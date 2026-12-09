@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal, cast
 from pydantic import Field
 
 from openproject_mcp import compat
-from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
@@ -28,7 +28,11 @@ from openproject_mcp.params import (
 from openproject_mcp.registry import Area
 from openproject_mcp.results.work_packages import (
     AllowedValuesReport,
+    CreatedWorkPackage,
+    DeletedWorkPackage,
+    UpdatedWorkPackage,
     WorkPackageActivityList,
+    WorkPackageComment,
     WorkPackageList,
     WorkPackagePriorityList,
     WorkPackageSearchList,
@@ -42,6 +46,7 @@ from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    after_write,
     answer_id,
     failure,
     missing_item,
@@ -49,8 +54,6 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils import formatting
-from openproject_mcp.utils.formatting import format_success, is_milestone
 from openproject_mcp.utils.formatting import href_id as _href_id
 from openproject_mcp.utils.paging import (
     MAX_PAGE_SIZE,
@@ -60,6 +63,7 @@ from openproject_mcp.utils.paging import (
 )
 
 AREA = Area("work_packages", "Work packages")
+
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object
@@ -570,7 +574,7 @@ async def create_work_package(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedWorkPackage:
     """Create a work package (task, bug, feature, ...) in a project.
 
     Only project_id, subject and type_id are required; the other fields are
@@ -597,7 +601,8 @@ async def create_work_package(
         custom_fields: Custom field values (see the parameter).
 
     Returns:
-        Success message with created work package ID and details
+        The work package as created, with the fields OpenProject set on its
+        own and the other work packages it rescheduled
     """
     # Build data dict for API
     data = {
@@ -647,7 +652,7 @@ async def create_work_package(
     # OpenProject creates work packages in their type's default status: set
     # the requested one with an update. If the workflow refuses it, the
     # work package exists anyway; say so rather than fail (#143).
-    status_note = ""
+    status_notice = None
     status_href = result.get("_links", {}).get("status", {}).get("href")
     if status_id is not None and _href_id(status_href) != str(status_id):
         try:
@@ -655,8 +660,8 @@ async def create_work_package(
                 created_id, {"status_id": status_id}, current=result
             )
         except Exception as e:
-            status_note = (
-                f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
+            status_notice = wp_mapping.status_not_set(
+                f"Created, but the status could not be set to #{status_id}: {e}"
             )
         else:
             # An answer with no work package (by the rule require_updated
@@ -665,17 +670,30 @@ async def create_work_package(
             if answer_id(updated) is not None:
                 result = updated
             else:
-                status_note = (
-                    f"\n⚠️ Created, but OpenProject's answer to setting the "
+                status_notice = wp_mapping.status_not_set(
+                    f"Created, but OpenProject's answer to setting the "
                     f"status to #{status_id} {missing_item(updated)}: check it "
-                    f"with get_work_package (work_package_id={created_id}).\n"
+                    f"with get_work_package (work_package_id={created_id})."
                 )
 
-    return (
-        formatting.create_answer(result, data)
-        + status_note
-        + await rescheduling.report(client, knock_on, [created_id])
-    )
+    # Other work packages OpenProject moved as a consequence (#176).
+    moved = await rescheduling.outcome(client, knock_on, [created_id])
+    # A failure of a request is the registry's to report; one reading the
+    # answer is not: OpenProject has created the work package by then.
+    try:
+        return wp_mapping.created_work_package(
+            result,
+            data,
+            rescheduled=moved,
+            status_notice=status_notice,
+        )
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't create it twice.
+        raise after_write(
+            e,
+            f"created work package #{created_id}",
+            f"Check it with get_work_package (work_package_id={created_id})",
+        ) from e
 
 
 @AREA.tool(annotations=None)
@@ -774,7 +792,7 @@ async def update_work_package(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedWorkPackage:
     """Update an existing work package: status, assignee, dates, progress and
     other fields. Only the fields you pass are changed; to empty a field, name
     it in clear. The answer shows every field set or cleared; fields OpenProject
@@ -806,7 +824,8 @@ async def update_work_package(
         it shows "(read-only)" when % Complete can't be written.
 
     Returns:
-        Success message with updated work package details
+        The work package as updated, with the fields OpenProject changed on
+        its own and the other work packages it rescheduled
     """
     # Build data dict for API (only include provided fields)
     data: dict[str, Any] = {}
@@ -884,12 +903,12 @@ async def update_work_package(
     # still applies rather than failing the whole request.
     # Fetch once: the lock version for the PATCH, and the "before" state for
     # reporting fields OpenProject changed on its own (see
-    # utils.formatting.unrequested_changes).
+    # mapping.work_packages.updated_changes).
     wp_id, current = await work_package_refs.fetch(client, work_package_id)
     requested_keys = set(data)
     knock_on = await rescheduling.watch_update(client, wp_id, data, current)
 
-    readonly_note = ""
+    skipped = False
     try:
         result = await client.update_work_package(wp_id, data, current=current)
     except ValidationError as exc:
@@ -917,24 +936,25 @@ async def update_work_package(
                 "provided to update.",
             ) from exc
         result = await client.update_work_package(wp_id, data, current=current)
-        readonly_note = (
-            "\n⚠️ percentage_done is read-only on this instance and was "
-            "skipped; the other fields were updated."
-        )
+        skipped = True
     # An answer with no work package: the change may be made all the same
     # (#431).
-    require_updated(
-        result,
-        f"updated work package #{wp_id}",
-        f"Check it with get_work_package (work_package_id={wp_id})",
-    )
+    check = f"Check it with get_work_package (work_package_id={wp_id})"
+    require_updated(result, f"updated work package #{wp_id}", check)
 
-    text = formatting.update_answer(
-        current, result, data, requested_keys, readonly_note
-    )
     # Other work packages OpenProject moved as a consequence (#176).
-    text += await rescheduling.report(client, knock_on, {wp_id})
-    return text
+    moved = await rescheduling.outcome(client, knock_on, {wp_id})
+    try:
+        return wp_mapping.updated_work_package(
+            current,
+            result,
+            data,
+            requested_keys,
+            rescheduled=moved,
+            percentage_done_skipped=skipped,
+        )
+    except Exception as e:
+        raise after_write(e, f"updated work package #{wp_id}", check) from e
 
 
 # The API attributes a rejected milestone date change is reported on: the
@@ -952,7 +972,9 @@ def _milestone_dates_hint(
     refused for another reason (say, a milestone as parent) gets no hint.
     An error without details can't be told apart and keeps the hint.
     """
-    if not ({"startDate", "dueDate"} & set(data)) or not is_milestone(current):
+    if not ({"startDate", "dueDate"} & set(data)) or not wp_mapping.is_milestone(
+        current
+    ):
         return ""
     if exc.details and not any(
         d.attribute in _DATE_ERROR_ATTRIBUTES for d in exc.details
@@ -1136,7 +1158,7 @@ async def delete_work_package(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedWorkPackage:
     """Delete a work package permanently.
 
     This cannot be undone, and OpenProject also deletes its child work
@@ -1154,7 +1176,8 @@ async def delete_work_package(
         work_package_id: ID of the work package to delete
 
     Returns:
-        Success or error message
+        What OpenProject deleted with it, the descendants it kept, and the
+        other work packages it rescheduled
     """
     # Read first what OpenProject deletes with it (#177), and the schedule
     # of the work packages it may reschedule (#176).
@@ -1163,17 +1186,22 @@ async def delete_work_package(
     knock_on = await rescheduling.watch(client, [wp_id], known=deletion.known(subtree))
     success = await client.delete_work_package(wp_id)
 
-    if success:
-        # Which descendants OpenProject kept (17.7+), so that they are
-        # neither listed as deleted nor left out of the rescheduling check.
-        await deletion.settle(client, subtree)
-        return (
-            format_success(f"Work package #{wp_id} deleted successfully\n")
-            + deletion.format_deleted(subtree)
-            + await rescheduling.report(client, knock_on, subtree.deleted_ids)
-        )
-    else:
+    if not success:
         raise failure(OPENPROJECT_ERROR, f"Failed to delete work package #{wp_id}")
+    # Which descendants OpenProject kept (17.7+), so that they are neither
+    # listed as deleted nor left out of the rescheduling check.
+    await deletion.settle(client, subtree)
+    moved = await rescheduling.outcome(client, knock_on, subtree.deleted_ids)
+    try:
+        return wp_mapping.deleted_work_package(wp_id, deletion.outcome(subtree), moved)
+    except Exception as e:
+        # Say that it was deleted, so that a retry doesn't fail on it.
+        raise after_write(
+            e,
+            f"deleted work package #{wp_id}",
+            f"Check with get_work_package (work_package_id={wp_id}), which "
+            "answers Not found once it is gone,",
+        ) from e
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package types")
@@ -1251,7 +1279,7 @@ async def add_work_package_comment(
         ),
     ] = False,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageComment:
     """Add a comment to a work package's activity, e.g. a progress update or
     a note for the team.
 
@@ -1263,7 +1291,7 @@ async def add_work_package_comment(
             publicly
 
     Returns:
-        Success message with the created comment details
+        The comment as posted, with its activity ID
 
     Example:
         A progress update:
@@ -1294,15 +1322,17 @@ async def add_work_package_comment(
         if user_link
         else {}
     )
-    return formatting.comment_answer(
-        result,
-        wp_id,
-        activity_id,
-        comment,
-        internal,
-        names,
-        ".".join(map(str, compat.INTERNAL_COMMENTS)),
-    )
+    try:
+        return wp_mapping.work_package_comment(
+            cast(Activity, result), wp_id, names, comment=comment, internal=internal
+        )
+    except Exception as e:
+        # Say that it was posted, so that a retry doesn't post it twice.
+        raise after_write(
+            e,
+            f"posted comment #{activity_id} on work package #{wp_id}",
+            f"Look for it with list_work_package_activities (work_package_id={wp_id})",
+        ) from e
 
 
 def _untitled_user_ids(activities: Iterable[Mapping[str, Any]]) -> list[int]:

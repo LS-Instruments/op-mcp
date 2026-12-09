@@ -37,6 +37,17 @@ can't see (#277 area 7, decision 3).
 An activity's ``kind`` is op-mcp's word for OpenProject's ``_type``
 ("comment", "changes"; #277 area 7, decision 1), snake_case like every other
 kind.
+
+The writes (#277 area 8): ``CreatedWorkPackage`` and ``UpdatedWorkPackage``
+are the work package as ``WorkPackage`` publishes it, flat, with the custom
+fields the call set (ADR 0002, part 5, "Custom fields"), the fields
+OpenProject set or changed on its own (``FieldChange``, typed as
+``FieldValue``, #277 Q3 (b)), the other work packages it rescheduled
+(results/rescheduling.py) and the notices beside it (#277, Q23 (a)).
+``DeletedWorkPackage`` publishes what went with a deleted work package and
+what OpenProject kept (``Deletion``), and ``WorkPackageComment`` the comment
+posted, as an activity. Their one hidden value, ``fields_given``, is what the
+call set (ADR 0004, "echoed"): the text shows such a field even when empty.
 """
 
 from datetime import date, datetime
@@ -44,6 +55,7 @@ from datetime import date, datetime
 from pydantic import Field
 
 from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
+from openproject_mcp.results.rescheduling import Rescheduling
 
 
 class ProjectRef(Ref):
@@ -449,4 +461,245 @@ class AllowedValuesReport(ResultModel):
         description="What to know about this answer. Codes: unknown_field (a "
         "field asked for that the form doesn't have; the message lists the "
         "ones it has)."
+    )
+
+
+# --- the work-package writes (#277 area 8) -------------------------------------
+#
+# create_work_package and update_work_package return the work package as
+# get_work_package shows it, flat, with what the write did beside it (#277,
+# Q23 (a)): the custom fields the call set, the fields OpenProject set or
+# changed on its own (``changes``, typed as #277 Q3 (b) decided), the other
+# work packages it rescheduled (``rescheduled``, results/rescheduling.py) and
+# the notices. delete_work_package returns the ID with what OpenProject
+# deleted with it and what it kept (``deleted``), and add_work_package_comment
+# the comment, as list_work_package_activities shows an activity.
+
+# The notice codes of the writes (``notices``): advice, or a part of the call
+# that OpenProject didn't apply.
+_WRITE_NOTICES = (
+    "What to know about this answer. Codes: milestone_date (a milestone has "
+    "one date: which of the dates given OpenProject kept), dates_from_parent "
+    "(a new child took its parent's dates), status_not_set (the work package "
+    "was created, but not in the status asked for), schedule_mode_not_applied "
+    "(OpenProject kept the other scheduling mode), percentage_done_read_only "
+    "(percentage_done was skipped; the other fields were updated)."
+)
+
+
+class FieldChange(ResultModel):
+    """A field of the work package that OpenProject set or changed on its
+    own: the call didn't ask for it."""
+
+    field: str = Field(
+        description="The field, by its API name, as "
+        "get_work_package_allowed_values' fields parameter takes it: status, "
+        "type, priority, assignee, responsible, category, version, "
+        "targetVersions (several versions, OpenProject 17.7+), "
+        "observedInVersions, project, parent, startDate, dueDate, date (a "
+        "milestone's one date), percentageDone, scheduleManually or "
+        "description. New values may be added."
+    )
+    before: FieldValue = Field(
+        description="Its value before the call; null when it was not set, and "
+        "for a new work package. A link is a reference, several links a list "
+        "of them ([] for none); a date is a date; percentageDone a number, "
+        "scheduleManually a boolean (true: manual), description its raw "
+        "Markdown."
+    )
+    after: FieldValue = Field(
+        description="Its value after the call, in the same form as before; "
+        "null when it is not set now."
+    )
+
+
+class CustomFieldValue(ResultModel):
+    """A custom field the call set, as OpenProject stored it."""
+
+    key: str = Field(
+        description="The custom field, as the custom_fields parameter names it "
+        "('customField3')."
+    )
+    name: str | None = Field(
+        description="Its name; null: OpenProject's answer to a write doesn't "
+        "name it (get_work_package_allowed_values with fields=[key] does)."
+    )
+    value: str | None = Field(
+        description="Its value now: text as its raw text; a linked value (a "
+        "list option, a user, a version) as its name and ID, 'Ada Lovelace "
+        "(ID: 5)', several joined with ', '; a number as written, a boolean as "
+        "Yes or No. null when it is empty: the call cleared it, or OpenProject "
+        "didn't store the value."
+    )
+
+
+class CreatedWorkPackage(WorkPackage):
+    """The work package create_work_package created, as OpenProject stored
+    it, with what OpenProject did that the call didn't ask for."""
+
+    custom_fields: list[CustomFieldValue] = Field(
+        description="The custom fields the call set, by key; [] for none."
+    )
+    changes: list[FieldChange] = Field(
+        description="The fields OpenProject filled in on its own (before is "
+        "null): a child created without dates gets its parent's dates, a type "
+        "can come with a description template; [] for none."
+    )
+    rescheduled: Rescheduling | None = Field(
+        description="The other work packages OpenProject rescheduled on its "
+        "own: a parent scheduled automatically takes its dates from its "
+        "children. null without parent_id: a new work package without a "
+        "parent moves no other, and op-mcp doesn't check."
+    )
+    notices: list[Notice] = Field(description=_WRITE_NOTICES)
+    fields_given: dict[str, bool] = Field(
+        exclude=True,
+        description="The fields the call set, by the key op-mcp sent them "
+        "under (assignee_id, startDate, customField3, ...), each true when the "
+        "value sent empties the field: the text shows these fields even when "
+        "empty. Not sent.",
+    )
+
+
+class UpdatedWorkPackage(WorkPackage):
+    """The work package update_work_package changed, as it is now, with what
+    OpenProject did that the call didn't ask for."""
+
+    custom_fields: list[CustomFieldValue] = Field(
+        description="The custom fields the call set or cleared, by key; [] for none."
+    )
+    changes: list[FieldChange] = Field(
+        description="The fields OpenProject changed on its own, which the call "
+        "didn't set: a type change can reset the status, a status change can "
+        "recompute percentageDone, a move to another project can drop the "
+        "versions it can't use; [] for none. Check them with "
+        "get_work_package_allowed_values to see which values are allowed now."
+    )
+    rescheduled: Rescheduling | None = Field(
+        description="The other work packages OpenProject rescheduled on its "
+        "own; null when the call changed nothing that schedules (dates, "
+        "scheduling mode, parent, type, project), for which op-mcp doesn't "
+        "check."
+    )
+    notices: list[Notice] = Field(description=_WRITE_NOTICES)
+    fields_given: dict[str, bool] = Field(
+        exclude=True,
+        description="The fields the call set or cleared, by the key op-mcp "
+        "sent them under (assignee_id, startDate, customField3, ...), each "
+        "true when the value sent empties the field: the text shows these "
+        "fields even when empty. Not sent.",
+    )
+
+
+class RemovedRelation(ResultModel):
+    """A relation deleted with the work package, to a work package outside
+    what was deleted."""
+
+    id: int = Field(description="Relation ID.")
+    type: str = Field(
+        description="How from_work_package related to to_work_package, read as "
+        '"from <type> to", as OpenProject stored it (a precedes relation is '
+        "stored as follows, the two work packages swapped): relates, "
+        "duplicates, duplicated, blocks, blocked, precedes, follows, includes, "
+        "partof, requires or required. New values may be added."
+    )
+    from_work_package: Ref = Field(
+        description='The work package the relation started from (A in "A '
+        '<type> B"), named by its subject.'
+    )
+    to_work_package: Ref = Field(
+        description='The work package the relation pointed to (B in "A <type> '
+        'B"), named by its subject.'
+    )
+
+
+class KeptWorkPackage(ResultModel):
+    """A descendant OpenProject kept: the API key may not delete it."""
+
+    work_package: Ref = Field(description="The work package, named by its subject.")
+    parent_removed: bool = Field(
+        description="true when OpenProject removed its parent; false when it "
+        "stays under another kept work package."
+    )
+
+
+class Deletion(ResultModel):
+    """What OpenProject deleted with a work package, and what it kept."""
+
+    descendants: list[Ref] = Field(
+        description="Its descendants deleted with it (its children, theirs, "
+        "and so on), those the API key can see, named by their subjects; [] "
+        "for none."
+    )
+    descendants_complete: bool = Field(
+        description="false when op-mcp stopped listing the descendants at "
+        "200: there were more, and the relations and logged time are those of "
+        "the work packages listed; also false when op-mcp couldn't list what "
+        "was deleted (error)."
+    )
+    relations: list[RemovedRelation] = Field(
+        description="The relations deleted with it to work packages outside "
+        "what was deleted; the work packages at their other end are kept, and "
+        "one that was a successor or predecessor lost it. [] for none."
+    )
+    relations_within: int = Field(
+        description="How many relations between the deleted work packages were "
+        "deleted with them."
+    )
+    time_entries: int = Field(
+        description="How many time entries logged on the deleted work packages "
+        "were deleted with them."
+    )
+    logged_hours: float = Field(
+        description="The hours of those time entries, of those op-mcp could read."
+    )
+    kept: list[KeptWorkPackage] = Field(
+        description="The descendants OpenProject kept, because the API key may "
+        "not delete work packages in their project (OpenProject 17.7+); [] for "
+        "none."
+    )
+    kept_unchecked: list[Ref] = Field(
+        description="Descendants in other projects that op-mcp couldn't check "
+        "after the delete (kept_error): listed in descendants, though "
+        "OpenProject may have kept them (17.7+). [] for none."
+    )
+    kept_error: str | None = Field(
+        description="Why op-mcp couldn't check which descendants OpenProject "
+        "kept; null when it checked."
+    )
+    error: str | None = Field(
+        description="Why op-mcp couldn't list what was deleted with it before "
+        "the delete: then the lists are empty and the counts 0, and the "
+        "descendants, their relations and their logged time may still have "
+        "been deleted. null when it listed them."
+    )
+
+
+class DeletedWorkPackage(ResultModel):
+    """The work package delete_work_package deleted, with what OpenProject
+    deleted with it and what it rescheduled."""
+
+    id: int = Field(description="ID of the deleted work package.")
+    deleted: Deletion = Field(
+        description="What OpenProject deleted with it, and the descendants it kept."
+    )
+    rescheduled: Rescheduling = Field(
+        description="The other work packages OpenProject rescheduled on its "
+        "own: a parent takes its dates from the children left, and a successor "
+        "that lost its last predecessor can go back to manual scheduling."
+    )
+
+
+class WorkPackageComment(WorkPackageActivity):
+    """The comment add_work_package_comment posted, as OpenProject stored
+    it: an entry of the work package's activity."""
+
+    work_package_id: int = Field(
+        description="The work package commented on (a project-based ID given "
+        "resolved to its numeric ID)."
+    )
+    notices: list[Notice] = Field(
+        description="What to know about this answer. Codes: internal_ignored "
+        "(internal=true was asked for, and OpenProject stored the comment "
+        "publicly: everyone who can see the work package can read it)."
     )

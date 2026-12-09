@@ -32,6 +32,13 @@ OpenProject's ISO 8601 strings (ADR 0005, Q10 (a)); a link that names no
 resource by ID is null (decision 3). The schema's own entries (``_links``,
 ``_dependencies``) are no fields: asking for one gives the unknown_field
 notice (decision 4).
+
+The writes (#277 area 8) map OpenProject's answer as get_work_package's
+work package, as strictly, and add what the call set and what OpenProject
+did on its own: the fields it filled in on a create (``created_changes``)
+or changed on an update (``updated_changes``), the custom fields set
+(``custom_fields``), and the notices of what it didn't apply. A comment is
+read as an activity (``work_package_comment``).
 """
 
 import re
@@ -39,6 +46,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, Literal
 
+from openproject_mcp import compat
 from openproject_mcp.api.types import (
     Activity,
     Collection,
@@ -56,15 +64,23 @@ from openproject_mcp.mapping.base import (
     ref_of_link,
 )
 from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
     AllowedValuesReport,
+    CreatedWorkPackage,
+    CustomFieldValue,
+    DeletedWorkPackage,
+    Deletion,
+    FieldChange,
     FieldError,
     FieldValue,
     ProjectRef,
+    UpdatedWorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
@@ -728,4 +744,448 @@ def allowed_values_report(
         proposed_type_id=type_id,
         proposed_status_id=status_id,
         proposed_project_id=None if new else project_id,
+    )
+
+
+# --- the work-package writes (#277 area 8) -------------------------------------
+#
+# A written work package maps as get_work_package's does (``work_package``),
+# strictly: OpenProject 15-18 answer a create and an update with the work
+# package in full, its type, status, priority and project embedded (every
+# recorded answer). Beside it go what the call set and what OpenProject did on
+# its own, as the text has always reported them (#174, #175, #176, #350).
+
+# The writes' notice codes (CreatedWorkPackage.notices, UpdatedWorkPackage's,
+# WorkPackageComment's).
+MILESTONE_DATE = "milestone_date"
+DATES_FROM_PARENT = "dates_from_parent"
+STATUS_NOT_SET = "status_not_set"
+SCHEDULE_MODE_NOT_APPLIED = "schedule_mode_not_applied"
+PERCENTAGE_DONE_READ_ONLY = "percentage_done_read_only"
+INTERNAL_IGNORED = "internal_ignored"
+
+DATES_FROM_PARENT_NOTICE = Notice(
+    code=DATES_FROM_PARENT,
+    field="parent_id",
+    message="A new child without dates gets its parent's dates; change them "
+    "with update_work_package if they don't fit.",
+)
+PERCENTAGE_DONE_SKIPPED = Notice(
+    code=PERCENTAGE_DONE_READ_ONLY,
+    field="percentage_done",
+    message="percentage_done is read-only on this instance and was skipped; "
+    "the other fields were updated.",
+)
+
+# The date fields of a work package: a milestone's one date, set through
+# start_date or due_date (#174), or a start and a due date.
+_DATE_KEYS: dict[str, tuple[str, ...]] = {
+    "startDate": ("startDate",),
+    "dueDate": ("dueDate",),
+}
+_MILESTONE_DATE_KEYS: dict[str, tuple[str, ...]] = {"date": ("startDate", "dueDate")}
+
+
+def _date_keys(wp: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
+    return _MILESTONE_DATE_KEYS if is_milestone(wp) else _DATE_KEYS
+
+
+def is_empty(value: Any) -> bool:
+    """Whether a value the call sent empties the field.
+
+    Besides None and "", a custom field is emptied with an empty list (a
+    multi-value field), {"raw": ""} (a long-text field) or {"href": null}
+    (a link).
+    """
+    if value in (None, "") or value == []:
+        return True
+    if isinstance(value, Mapping):
+        for key in ("raw", "href"):
+            if key in value:
+                return bool(value[key] in (None, ""))
+    return False
+
+
+def fields_given(data: Mapping[str, Any]) -> dict[str, bool]:
+    """What the call sent, by its create or update data key, each true when
+    the value empties the field (CreatedWorkPackage.fields_given)."""
+    return {key: is_empty(value) for key, value in data.items()}
+
+
+def _href_tail(href: Any) -> str:
+    """The last segment of an href, as the text prints a link's ID."""
+    return str(href).rstrip("/").split("/")[-1] if href else ""
+
+
+def _shown(value: str) -> str | None:
+    """Text as a custom field's value: None when it has nothing but
+    whitespace, which the text shows as empty."""
+    return value if value.split() else None
+
+
+def custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
+    """A custom field's value as CustomFieldValue publishes it: a link as its
+    title and ID, "Ada Lovelace (ID: 5)" ("?" for no title), several joined
+    with ", " (a multi-value field, under ``_links`` as a list); text, plain
+    or formatted ({"raw": ...}), as its raw text, whole; a boolean as Yes or
+    No, a number as written. None when it is empty, or for an object that
+    holds no text.
+
+    A multi-value custom field (list, user, version, hierarchy) is a list of
+    links under ``_links``, and a long-text one is formattable: seen on
+    17.9.8, and the same in the 15.5.1, 16.6.10, 17.9.10 and 18.0.1 source
+    (API::V3::Utilities::CustomFieldInjector).
+    """
+    link = (wp.get("_links") or {}).get(key)
+    if isinstance(link, Mapping):
+        if not link.get("href"):
+            return None
+        return f"{link.get('title') or '?'} (ID: {_href_tail(link['href'])})"
+    if isinstance(link, list):
+        shown = [
+            f"{v.get('title') or '?'} (ID: {_href_tail(v['href'])})"
+            for v in link
+            if isinstance(v, Mapping) and v.get("href")
+        ]
+        return ", ".join(shown) or None
+    value = wp.get(key)
+    if isinstance(value, Mapping):
+        value = value.get("raw")
+        if not isinstance(value, str):
+            return None
+    if isinstance(value, str):
+        return _shown(value)
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    return None if value is None else str(value)
+
+
+def custom_fields(
+    wp: Mapping[str, Any], data: Mapping[str, Any]
+) -> list[CustomFieldValue]:
+    """The custom fields the call set (``customFieldN`` keys of ``data``), by
+    key, as OpenProject stored them."""
+    return [
+        CustomFieldValue(key=key, name=None, value=custom_field_value(wp, key))
+        for key in sorted(k for k in data if k.startswith("customField"))
+    ]
+
+
+def _link_value(links: Mapping[str, Any], field: str) -> FieldValue:
+    """A link field's value in ``changes``: a link as a reference (None
+    without an href), a list of links as a list of them."""
+    link = links.get(field)
+    if isinstance(link, list):
+        refs = (ref_of_link(v) for v in link if isinstance(v, Mapping))
+        return [ref for ref in refs if ref is not None]
+    if isinstance(link, Mapping):
+        return ref_of_link(link)
+    return None
+
+
+def _plain_value(field: str, value: Any) -> FieldValue:
+    """A plain field's value in ``changes``: a date as a date, anything else
+    as OpenProject sends it."""
+    if field in ("startDate", "dueDate", "date") and isinstance(value, str):
+        return date_of(value)
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    raise ValueError(f"unreadable value of {field}: {type(value).__name__}")
+
+
+# Links OpenProject may fill in on create without being asked, with the
+# create data key that would ask for each. Status and priority are always
+# the defaults when not given, and the work package shows them anyway.
+_CREATE_DEFAULT_LINKS = {
+    "assignee": "assignee_id",
+    "responsible": None,
+    "category": None,
+}
+
+
+def created_changes(
+    wp: Mapping[str, Any], data: Mapping[str, Any]
+) -> list[FieldChange]:
+    """Fields OpenProject filled in on a new work package that the call
+    didn't set (``before`` null): a child created without dates gets its
+    parent's dates (15-18), a type with a description template fills in the
+    description."""
+    asked = set(data)
+    links = wp.get("_links") or {}
+    changes = []
+    for field, keys in _date_keys(wp).items():
+        if wp.get(field) and not set(keys) & asked:
+            changes.append(
+                FieldChange(
+                    field=field, before=None, after=_plain_value(field, wp[field])
+                )
+            )
+    for field, key in _CREATE_DEFAULT_LINKS.items():
+        value = _link_value(links, field)
+        if value and key not in asked:
+            changes.append(FieldChange(field=field, before=None, after=value))
+    versions = version_refs(links)
+    if "version_id" not in asked and versions:
+        changes.append(FieldChange(field="version", before=None, after=versions))
+    description = wp.get("description")
+    raw = description.get("raw") if isinstance(description, Mapping) else description
+    if raw and "description" not in asked:
+        changes.append(FieldChange(field="description", before=None, after=str(raw)))
+    return changes
+
+
+# Fields compared before and after an update, with the update_work_package
+# data key that asks for a change to each.
+_TRACKED_LINK_FIELDS = {
+    "status": "status_id",
+    "type": "type_id",
+    "priority": "priority_id",
+    "assignee": "assignee_id",
+    "responsible": None,
+    "version": "version_id",
+    # OpenProject 17.7+ also has a list of target versions; from 17.8 it
+    # replaces `version` while the work_package_multiple_versions setting is
+    # on, its default (#161, #350).
+    "targetVersions": "version_id",
+    # On a project move, 17.9+ also drops the observed-in versions the new
+    # project can't use (WorkPackages::SetAttributesService). No parameter
+    # sets them, so any change is unrequested (#350).
+    "observedInVersions": None,
+    "project": "project_id",
+    "parent": "parent_id",
+}
+_TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
+    "startDate": ("startDate",),
+    "dueDate": ("dueDate",),
+    # A milestone's single date (#174), set through start_date/due_date.
+    "date": ("startDate", "dueDate"),
+    "percentageDone": ("percentage_done",),
+    "scheduleManually": ("schedule_manually",),
+}
+
+
+def _version_links(links: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The version links, each version once (``version_refs``' rule)."""
+    seen: set[str] = set()
+    found = []
+    for link in [links.get("version"), *(links.get("targetVersions") or [])]:
+        if isinstance(link, Mapping) and link.get("href") and link["href"] not in seen:
+            seen.add(link["href"])
+            found.append(link)
+    return found
+
+
+def updated_changes(
+    before: Mapping[str, Any], after: Mapping[str, Any], requested: set[str]
+) -> list[FieldChange]:
+    """Fields that differ between before and after although the call didn't
+    set them (``requested``: the update data keys it sent).
+
+    OpenProject applies side effects on update: a type change can reset the
+    status, a status change can recompute % complete, a date change can shift
+    the other date. A link is compared on its targets, a list of links
+    without its order.
+    """
+    if not isinstance(before, Mapping) or not isinstance(after, Mapping):
+        return []
+    changes = []
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    old: FieldValue
+    new: FieldValue
+    for field, key in _TRACKED_LINK_FIELDS.items():
+        if key in requested or field not in after_links:
+            continue
+        if field == "version" and "targetVersions" in after_links:
+            continue  # reported once, with targetVersions (#350)
+        if field in ("version", "targetVersions"):
+            # OpenProject 17.7, and 17.8+ with the multiple-versions setting
+            # off, send both links: each version counts once (#350).
+            old_links: Any = _version_links(before_links)
+            new_links: Any = _version_links(after_links)
+            old, new = version_refs(before_links), version_refs(after_links)
+        else:
+            old_links, new_links = before_links.get(field), after_links.get(field)
+            old = _link_value(before_links, field)
+            new = _link_value(after_links, field)
+        if _hrefs(old_links) != _hrefs(new_links):
+            changes.append(FieldChange(field=field, before=old, after=new))
+    for field, keys in _TRACKED_PLAIN_FIELDS.items():
+        if requested.intersection(keys) or field not in after:
+            continue
+        if before.get(field) != after.get(field):
+            changes.append(
+                FieldChange(
+                    field=field,
+                    before=_plain_value(field, before.get(field)),
+                    after=_plain_value(field, after.get(field)),
+                )
+            )
+    return changes
+
+
+def milestone_notice(wp: Mapping[str, Any], data: Mapping[str, Any]) -> Notice | None:
+    """What became of start_date/due_date on a milestone, or None (#174).
+
+    A milestone has one date. On create, OpenProject (15-18) stores the due
+    date, or else the start date, as that date; on update it accepts them
+    only as the same day.
+    """
+    sent = [
+        (name, key)
+        for name, key in (("start_date", "startDate"), ("due_date", "dueDate"))
+        if key in data
+    ]
+    if not sent or not is_milestone(wp):
+        return None
+    stored = wp.get("date")
+    given = ", ".join(f"{name} {data[key] or '(cleared)'}" for name, key in sent)
+    message = (
+        f"This is a milestone: it has a single date, not a start and a due "
+        f"date. From {given}, OpenProject stored the date {stored or '(none)'}."
+    )
+    dropped = [
+        f"{name} {data[key]}" for name, key in sent if data[key] and data[key] != stored
+    ]
+    if dropped:
+        message += f" Not kept: {', '.join(dropped)}."
+    return Notice(code=MILESTONE_DATE, field=None, message=message)
+
+
+def schedule_mode_notice(
+    wp: Mapping[str, Any], data: Mapping[str, Any]
+) -> Notice | None:
+    """When the requested scheduling mode was not applied, or None (#174).
+
+    OpenProject 15+ answers 200 to schedule_manually=false but keeps a work
+    package without predecessors or children in manual scheduling
+    (SetScheduleService#reschedule; checked on 17.9.8, and in the 15.5.1 and
+    16.6.10 source; 14 has no such rule).
+    """
+    wanted = data.get("schedule_manually")
+    stored = wp.get("scheduleManually")
+    if wanted is None or stored is None or bool(stored) == bool(wanted):
+        return None
+    if wanted:
+        message = (
+            "schedule_manually=true was not applied: OpenProject kept "
+            "automatic scheduling."
+        )
+    else:
+        message = (
+            "schedule_manually=false was not applied: OpenProject kept manual "
+            "scheduling. On OpenProject 15 and later, only a work package with "
+            "predecessors or children is scheduled automatically."
+        )
+    return Notice(
+        code=SCHEDULE_MODE_NOT_APPLIED, field="schedule_manually", message=message
+    )
+
+
+def status_not_set(message: str) -> Notice:
+    """The notice of a work package created, but not in the status asked for
+    (#143): ``message`` says why."""
+    return Notice(code=STATUS_NOT_SET, field="status_id", message=message)
+
+
+def created_work_package(
+    wp: WorkPackage,
+    data: Mapping[str, Any],
+    *,
+    rescheduled: Rescheduling | None,
+    status_notice: Notice | None = None,
+) -> CreatedWorkPackage:
+    """The work package create_work_package created, ``data`` what the call
+    sent (the create data keys), ``rescheduled`` what OpenProject moved, and
+    ``status_notice`` why the status asked for wasn't set."""
+    changes = created_changes(wp, data)
+    notices = [milestone_notice(wp, data)]
+    if "parent_id" in data and any(
+        change.field in ("startDate", "dueDate", "date") for change in changes
+    ):
+        notices.append(DATES_FROM_PARENT_NOTICE)
+    notices.append(status_notice)
+    return CreatedWorkPackage(
+        **work_package(wp).model_dump(),
+        custom_fields=custom_fields(wp, data),
+        changes=changes,
+        rescheduled=rescheduled,
+        notices=[notice for notice in notices if notice is not None],
+        fields_given=fields_given(data),
+    )
+
+
+def updated_work_package(
+    before: Mapping[str, Any],
+    after: WorkPackage,
+    data: Mapping[str, Any],
+    requested: set[str],
+    *,
+    rescheduled: Rescheduling | None,
+    percentage_done_skipped: bool = False,
+) -> UpdatedWorkPackage:
+    """The work package update_work_package changed: ``after`` as
+    OpenProject answered, ``before`` as it was, ``data`` what the update sent
+    (without percentage_done when it was skipped as read-only) and
+    ``requested`` every key the call asked for."""
+    notices = [milestone_notice(after, data), schedule_mode_notice(after, data)]
+    if percentage_done_skipped:
+        notices.append(PERCENTAGE_DONE_SKIPPED)
+    return UpdatedWorkPackage(
+        **work_package(after).model_dump(),
+        custom_fields=custom_fields(after, data),
+        changes=updated_changes(before, after, requested),
+        rescheduled=rescheduled,
+        notices=[notice for notice in notices if notice is not None],
+        fields_given=fields_given(data),
+    )
+
+
+def deleted_work_package(
+    work_package_id: int, deleted: Deletion, rescheduled: Rescheduling | None
+) -> DeletedWorkPackage:
+    """The work package delete_work_package deleted, with what went with it
+    (services.deletion) and what OpenProject rescheduled."""
+    return DeletedWorkPackage(
+        id=work_package_id,
+        deleted=deleted,
+        rescheduled=rescheduled,  # type: ignore[arg-type]  # None: refused
+    )
+
+
+def work_package_comment(
+    item: Activity,
+    work_package_id: int,
+    names: Mapping[int, str],
+    *,
+    comment: str,
+    internal: bool,
+) -> WorkPackageComment:
+    """The comment add_work_package_comment posted on work package
+    ``work_package_id``, read as an activity (``activity``), with the notice
+    when internal=true was asked for and OpenProject stored it publicly:
+    before 16.1, which the tool refuses where it can tell (#349).
+
+    ``comment`` is the text the call posted: it stands in for the comment
+    only where the answer's comment has no raw text, which OpenProject 15-18
+    always send, as the tool's answer always did."""
+    posted = activity(item, names).model_dump()
+    sent = item.get("comment")
+    if not (isinstance(sent, Mapping) and "raw" in sent):
+        posted["comment"] = comment or None
+    notices = []
+    if internal and not posted["internal"]:
+        since = ".".join(map(str, compat.INTERNAL_COMMENTS))
+        notices.append(
+            Notice(
+                code=INTERNAL_IGNORED,
+                field="internal",
+                message="The comment was posted publicly: OpenProject didn't "
+                "store it as internal (internal comments need OpenProject "
+                f"{since} or later), so everyone who can see the work package "
+                "can read it.",
+            )
+        )
+    return WorkPackageComment(
+        **posted, work_package_id=work_package_id, notices=notices
     )

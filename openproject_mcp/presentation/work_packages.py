@@ -50,6 +50,10 @@ every fact too (ADR 0006, #277 area 7):
   an existing work package's parent, which 17.9.8 sends as null for one the
   API key can't see, as get_work_package words it (``NO_PARENT``).
 
+The writes (#277 area 8) are printed as 1.x printed them, byte for byte
+(ADR 0002, part 6), until their parity text pull request: what each
+confirmation leaves out of the result is listed in tests/parity_lists.py.
+
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). A list prints each
 subject and name on one line (#423); a detail prints them as OpenProject
@@ -61,22 +65,31 @@ from collections.abc import Sequence
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     display_value,
+    excerpt,
     notices_block,
     one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
 )
+from openproject_mcp.presentation.rescheduling import rescheduled
 from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
     AllowedValuesReport,
+    CreatedWorkPackage,
+    DeletedWorkPackage,
+    Deletion,
+    FieldChange,
     FieldError,
     FieldValue,
+    RemovedRelation,
+    UpdatedWorkPackage,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
@@ -659,3 +672,322 @@ def _(result: AllowedValuesReport) -> str:
     elif changes:
         text += "\nNo validation errors: OpenProject would accept these changes.\n"
     return text
+
+
+# --- the work-package writes (#277 area 8) -------------------------------------
+#
+# Byte for byte what the writes wrote before they returned result models
+# (utils/formatting.py: create_answer, update_answer, comment_answer, and
+# services/deletion.py's format_deleted; ADR 0002, part 6): the confirmation,
+# the work package's fields as OpenProject stored them, a field the call set
+# or cleared shown even when empty (``fields_given``, hidden), the notices
+# where each note stood, what OpenProject set or changed on its own, and what
+# it rescheduled. A list of changes prints each on one line (#423).
+
+# How a notice of a write is printed where it stands: its mark, and what
+# follows it.
+_NOTICE_FORMS = {
+    "milestone_date": "\nℹ️ {}\n",
+    "dates_from_parent": "{}\n",
+    "status_not_set": "\n⚠️ {}\n",
+    "schedule_mode_not_applied": "\n⚠️ {}\n",
+    "percentage_done_read_only": "\n⚠️ {}",
+    "internal_ignored": "⚠️ {}\n\n",
+}
+# Lines listed per section of a delete's report; the rest is counted
+# (services/deletion.py, MAX_LISTED and MAX_DESCENDANTS).
+_MAX_LISTED = 25
+_MAX_DESCENDANTS = 200
+
+
+def _notice(notices: Sequence[Notice], code: str) -> str:
+    """The notices of ``code``, each where its note stood."""
+    form = _NOTICE_FORMS[code]
+    return "".join(form.format(n.message) for n in notices if n.code == code)
+
+
+def _linked_value(ref: Ref) -> str:
+    """A link as the writes print it: "Ada Lovelace (ID: 5)", "?" for no
+    name."""
+    return f"{ref.name or '?'} (ID: {ref.id})"
+
+
+def _change_value(value: FieldValue) -> str | None:
+    """A value in a change, as the writes print it; None for none."""
+    if isinstance(value, Ref):
+        return _linked_value(value)
+    if isinstance(value, list):
+        return ", ".join(_linked_value(ref) for ref in value) or None
+    if value is None:
+        return None
+    return display_value(value)
+
+
+def _set_by_openproject(change: FieldChange) -> str:
+    """A field OpenProject filled in on create: "startDate: 2026-11-02"; a
+    description as its first 80 characters on one line."""
+    if change.field == "description" and isinstance(change.after, str):
+        return f"{change.field}: {excerpt(change.after, 80)}"
+    return f"{change.field}: {_change_value(change.after)}"
+
+
+def _changed(change: FieldChange) -> str:
+    """A field OpenProject changed on update: "status: New (ID: 1) → Closed
+    (ID: 12)"."""
+    before = _change_value(change.before) or "none"
+    after = _change_value(change.after) or "none"
+    return f"{change.field}: {before} → {after}"
+
+
+def _written_lines(result: CreatedWorkPackage | UpdatedWorkPackage) -> str:
+    """The fields of a created or updated work package, one per line: a field
+    the call set or cleared is shown even when empty, as "(cleared)" when the
+    call emptied it."""
+    given = result.fields_given
+    lines = [f"**Subject**: {result.subject}"]
+
+    def show(label: str, value: str | None, *keys: str) -> None:
+        sent = [given[k] for k in keys if k in given]
+        if value not in (None, ""):
+            lines.append(f"**{label}**: {value}")
+        elif sent and all(sent):
+            lines.append(f"**{label}**: (cleared)")
+        elif sent:
+            lines.append(f"**{label}**: none (OpenProject didn't store it)")
+
+    project = result.project
+    lines.append(f"**Project**: {project.name or 'Unknown'} (ID: {project.id})")
+    for label, ref in (
+        ("Type", result.type),
+        ("Status", result.status),
+        ("Priority", result.priority),
+    ):
+        lines.append(f"**{label}**: {ref.name or 'Unknown'}")
+    assignee = result.assignee
+    show(
+        "Assignee",
+        None if assignee is None else assignee.name or "Unknown",
+        "assignee_id",
+    )
+    parent = result.parent
+    show(
+        "Parent",
+        None if parent is None else f"#{parent.id} {parent.name or ''}".rstrip(),
+        "parent_id",
+    )
+    show("Version", _change_value(result.versions), "version_id")
+    if result.is_milestone:
+        due = result.due_date
+        show("Date", None if due is None else str(due), "startDate", "dueDate")
+    else:
+        start, due = result.start_date, result.due_date
+        show("Start Date", None if start is None else str(start), "startDate")
+        show("Due Date", None if due is None else str(due), "dueDate")
+    lines.append(f"**Scheduling mode**: {_scheduling_mode(result.schedule_manually)}")
+    done = result.percentage_done
+    show("Progress", None if done is None else f"{done}%", "percentage_done")
+    if "description" in given:
+        show("Description", excerpt(result.description or ""), "description")
+    for field in result.custom_fields:
+        value = None if field.value is None else excerpt(field.value) or None
+        show(field.key, value, field.key)
+    return "\n".join(lines) + "\n"
+
+
+@render.register
+def _(result: CreatedWorkPackage) -> str:
+    text = f"✅ Work package #{result.id} created successfully!\n\n"
+    text += _written_lines(result)
+    text += _notice(result.notices, "milestone_date")
+    if result.changes:
+        text += "\n⚠️ Set by OpenProject (not requested):\n"
+        text += "".join(
+            f"  - {one_line(_set_by_openproject(change))}\n"
+            for change in result.changes
+        )
+        text += _notice(result.notices, "dates_from_parent")
+    text += _notice(result.notices, "status_not_set")
+    return text + rescheduled(result.rescheduled)
+
+
+@render.register
+def _(result: UpdatedWorkPackage) -> str:
+    text = f"✅ Work package #{result.id} updated successfully!\n\n"
+    text += _written_lines(result)
+    text += _notice(result.notices, "milestone_date")
+    text += _notice(result.notices, "schedule_mode_not_applied")
+    text += _notice(result.notices, "percentage_done_read_only")
+    if result.changes:
+        text += "\n⚠️ Also changed by OpenProject (not requested):\n"
+        text += "".join(
+            f"  - {one_line(_changed(change))}\n" for change in result.changes
+        )
+        text += (
+            "Check these are acceptable; use get_work_package_allowed_values "
+            "to see which values are allowed now.\n"
+        )
+    return text + rescheduled(result.rescheduled)
+
+
+def _listed_lines(lines: Sequence[str], indent: str) -> str:
+    """Lines of a delete's report, each on one line (#423), the first 25 and
+    then how many more."""
+    text = "".join(f"{indent}- {one_line(line)}\n" for line in lines[:_MAX_LISTED])
+    if len(lines) > _MAX_LISTED:
+        text += f"{indent}- … and {len(lines) - _MAX_LISTED} more\n"
+    return text
+
+
+def _labelled(ref: Ref) -> str:
+    """A work package at one end of a relation: "#12 Order parts", "#12"
+    without a subject."""
+    return f"#{ref.id} {ref.name}" if ref.name else f"#{ref.id}"
+
+
+def _subject_line(ref: Ref) -> str:
+    return f"#{ref.id} {ref.name or ''}"
+
+
+def _end_of(relation: RemovedRelation, wp_id: int | None) -> Ref:
+    """The end of ``relation`` that is work package ``wp_id``."""
+    if relation.from_work_package.id == wp_id:
+        return relation.from_work_package
+    return relation.to_work_package
+
+
+def _scheduled_ends(relation: RemovedRelation) -> tuple[int | None, int | None]:
+    """(successor, predecessor) of a follows/precedes relation: OpenProject
+    stores "A precedes B" as "B follows A" (#172), both read here; (None,
+    None) for the other types, which don't move dates."""
+    if relation.type == "follows":
+        return relation.from_work_package.id, relation.to_work_package.id
+    if relation.type == "precedes":
+        return relation.to_work_package.id, relation.from_work_package.id
+    return None, None
+
+
+def _kept(deletion: Deletion) -> str:
+    text = ""
+    if deletion.kept:
+        count = len(deletion.kept)
+        noun = WORK_PACKAGE if count == 1 else WORK_PACKAGES
+        text += (
+            f"Kept: {count} descendant {noun} you may not delete. OpenProject "
+            "removed the parent of those marked; the others stay under them:\n"
+        )
+        text += _listed_lines(
+            [
+                _subject_line(kept.work_package)
+                + (" (parent removed)" if kept.parent_removed else "")
+                for kept in deletion.kept
+            ],
+            "  ",
+        )
+    if deletion.kept_error is not None:
+        count = len(deletion.kept_unchecked)
+        noun = WORK_PACKAGE if count == 1 else WORK_PACKAGES
+        text += (
+            f"⚠️ Could not check whether OpenProject kept {count} descendant "
+            f"{noun} in other projects, listed above as deleted (from 17.7 on "
+            "it keeps those you may not delete, and removes their parent): "
+            f"{deletion.kept_error}\n"
+        )
+    return text
+
+
+def _deletion(wp_id: int, deletion: Deletion) -> str:
+    """What was deleted along with work package ``wp_id``, what was kept, and
+    the work packages outside that lost a predecessor or a successor."""
+    if deletion.error is not None:
+        return (
+            "\n⚠️ Could not list what was deleted with it (child work packages, "
+            f"relations, logged time): {deletion.error}\n"
+        )
+    deleted = deletion.descendants
+    relations = deletion.relations
+    # Without descendants there are no relations inside the subtree either.
+    if not (deleted or relations or deletion.time_entries):
+        if deletion.kept:
+            return "\nNothing else was deleted with it.\n" + _kept(deletion)
+        return (
+            "\nNothing else was deleted with it: it had no child work packages "
+            "you can see, no relations and no logged time.\n"
+        )
+
+    text = "\nDeleted with it:\n"
+    if deleted:
+        count = len(deleted)
+        noun = WORK_PACKAGE if count == 1 else WORK_PACKAGES
+        prefix = "" if deletion.descendants_complete else "at least "
+        text += f"  - {prefix}{count} descendant {noun}:\n"
+        text += _listed_lines([_subject_line(ref) for ref in deleted], "    ")
+        if not deletion.descendants_complete:
+            text += (
+                f"    (listing stopped at {_MAX_DESCENDANTS}; the relations and "
+                "time below are those of the work packages listed)\n"
+            )
+    if relations:
+        count = len(relations)
+        noun = "relation" if count == 1 else "relations"
+        text += f"  - {count} {noun} to work packages outside it:\n"
+        text += _listed_lines(
+            [
+                f"#{rel.id}: {_labelled(rel.from_work_package)} {rel.type} "
+                f"{_labelled(rel.to_work_package)}"
+                for rel in relations
+            ],
+            "    ",
+        )
+    within = deletion.relations_within
+    if within:
+        noun = "relation" if within == 1 else "relations"
+        text += f"  - {within} {noun} between the deleted work packages\n"
+    entries = deletion.time_entries
+    if entries:
+        noun = "entry" if entries == 1 else "entries"
+        text += (
+            f"  - logged time: {entries} time {noun}, "
+            f"{round(deletion.logged_hours, 2):g} h in total\n"
+        )
+    text += _kept(deletion)
+
+    lost = []
+    gone = {wp_id, *(ref.id for ref in deleted)}
+    for rel in relations:
+        after, before = _scheduled_ends(rel)
+        if after is None or before is None:
+            continue
+        if after in gone:  # the work package outside waited for nothing
+            outside, removed, role = before, after, "a successor"
+        else:
+            outside, removed, role = after, before, "a predecessor"
+        lost.append(
+            f"{_labelled(_end_of(rel, outside))} lost {role}: "
+            f"{_labelled(_end_of(rel, removed))} (relation #{rel.id})"
+        )
+    if lost:
+        text += "Work packages outside it that lost a predecessor or successor:\n"
+        text += _listed_lines(lost, "  ")
+    return text
+
+
+@render.register
+def _(result: DeletedWorkPackage) -> str:
+    text = f"✅ Work package #{result.id} deleted successfully\n"
+    text += _deletion(result.id, result.deleted)
+    return text + rescheduled(result.rescheduled)
+
+
+@render.register
+def _(result: WorkPackageComment) -> str:
+    text = (
+        f"✅ Comment added to work package #{result.work_package_id} successfully!\n\n"
+    )
+    text += _notice(result.notices, "internal_ignored")
+    text += f"**Activity ID**: {result.id}\n"
+    text += f"**Internal**: {'Yes' if result.internal else 'No'}\n"
+    comment = result.comment or ""
+    text += f"**Comment**: {comment[:200]}{'...' if len(comment) > 200 else ''}\n"
+    if result.user is not None:
+        text += f"**Posted by**: {result.user.name or 'Unknown'}\n"
+    return text + f"**Created**: {sent_time(result.created_at)}\n"

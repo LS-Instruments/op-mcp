@@ -55,6 +55,11 @@ from openproject_mcp.results.projects import (
     ProjectList,
     UpdatedProject,
 )
+from openproject_mcp.results.rescheduling import (
+    RescheduledWorkPackage,
+    Rescheduling,
+    ScheduleChange,
+)
 from openproject_mcp.results.sprints import (
     BacklogWorkPackageList,
     Sprint,
@@ -76,11 +81,20 @@ from openproject_mcp.results.versions import CreatedVersion, Version, VersionLis
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
+    CreatedWorkPackage,
+    CustomFieldValue,
+    DeletedWorkPackage,
+    Deletion,
+    FieldChange,
     FieldError,
+    KeptWorkPackage,
     ProjectRef,
+    RemovedRelation,
+    UpdatedWorkPackage,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
@@ -960,6 +974,359 @@ PROJECT_ITEMS = [
 ]
 
 
+# work-package writes (#277 area 8). The numbers a tool's sample carries are
+# distinctive (3 digits or more, 81xx-84xx), so the parity check finds them
+# by value: 130 or more work packages checked by the rescheduling check, and
+# a delete's counts and hours, only in the samples.
+WRITE_MOVED = RescheduledWorkPackage(
+    work_package=Ref(id=8141, name="Align the mirrors"),
+    changes=[
+        ScheduleChange(
+            field="start_date", before=date(2027, 4, 5), after=date(2027, 4, 12)
+        ),
+        ScheduleChange(field="due_date", before=None, after=date(2027, 4, 16)),
+        ScheduleChange(field="schedule_manually", before=True, after=False),
+    ],
+)
+WRITE_MOVED_MILESTONE = RescheduledWorkPackage(
+    work_package=Ref(id=8142, name="Mirrors\naligned"),
+    changes=[
+        ScheduleChange(field="date", before=date(2027, 4, 23), after=date(2027, 4, 30)),
+        ScheduleChange(field="schedule_manually", before=None, after=True),
+    ],
+)
+WRITE_RESCHEDULED = Rescheduling(
+    work_packages=[WRITE_MOVED, WRITE_MOVED_MILESTONE],
+    checked=131,
+    complete=True,
+    error=None,
+)
+WRITE_RESCHEDULED_CUT = Rescheduling(
+    work_packages=[WRITE_MOVED], checked=152, complete=False, error=None
+)
+WRITE_NONE_RESCHEDULED = Rescheduling(
+    work_packages=[], checked=133, complete=True, error=None
+)
+WRITE_UNCHECKED = Rescheduling(
+    work_packages=[], checked=None, complete=False, error="API Error 502: proxy"
+)
+# What the call set, as the text needs it: each field it sent, and whether
+# the value sent empties it.
+WRITE_SENT = {
+    "project": False,
+    "subject": False,
+    "type": False,
+    "assignee_id": False,
+    "parent_id": False,
+    "version_id": False,
+    "startDate": False,
+    "dueDate": False,
+    "percentage_done": False,
+    "description": False,
+    "customField8": False,
+    "customField9": False,
+}
+WRITTEN_FIELDS = {
+    **WORK_PACKAGE.model_dump(),
+    "id": 8101,
+    "display_id": "OPT-8101",
+    "subject": "Grind the lenses",
+    "type": Ref(id=8102, name="Task"),
+    "status": Ref(id=8103, name="In progress"),
+    "priority": Ref(id=8104, name="High"),
+    "project": ProjectRef(id=8105, name="Optics lab", identifier="optics-lab"),
+    "assignee": Ref(id=8106, name="Grace Hopper"),
+    "parent": Ref(id=8107, name="Lens bench"),
+    "versions": [Ref(id=8108, name="Sprint 14"), Ref(id=8109, name=None)],
+    "lock_version": 8110,
+}
+CREATED_WORK_PACKAGE = CreatedWorkPackage(
+    **WRITTEN_FIELDS,
+    custom_fields=[
+        CustomFieldValue(key="customField8", name=None, value="Coated (ID: 8111)"),
+        CustomFieldValue(key="customField9", name=None, value="Polished twice"),
+    ],
+    changes=[
+        FieldChange(field="startDate", before=None, after=date(2026, 11, 2)),
+        FieldChange(field="responsible", before=None, after=Ref(id=8112, name="Ada")),
+        FieldChange(field="category", before=None, after=Ref(id=8113, name=None)),
+        FieldChange(
+            field="version",
+            before=None,
+            after=[Ref(id=8114, name="Release 4"), Ref(id=8115, name="Patch 4.1")],
+        ),
+        FieldChange(
+            field="description", before=None, after="## Template\n\nFill in: scope"
+        ),
+    ],
+    rescheduled=WRITE_RESCHEDULED,
+    notices=[
+        Notice(
+            code="dates_from_parent",
+            field="parent_id",
+            message="Notice 8116: a new child gets its parent's dates.",
+        ),
+        Notice(
+            code="status_not_set",
+            field="status_id",
+            message="Notice 8117: created, but the status could not be set.",
+        ),
+    ],
+    fields_given=WRITE_SENT,
+)
+# A milestone given two dates, a description and a custom field cleared, and
+# a field OpenProject didn't store; nothing set on its own, no parent.
+CREATED_MILESTONE = CreatedWorkPackage(
+    **{
+        **MILESTONE.model_dump(),
+        "id": 8121,
+        "lock_version": 8122,
+        "type": Ref(id=8123, name="Milestone"),
+        "status": Ref(id=8124, name="New"),
+        "priority": Ref(id=8125, name="Normal"),
+        "project": ProjectRef(id=8126, name="Optics lab", identifier=None),
+        "parent": None,
+        "assignee": None,
+    },
+    custom_fields=[CustomFieldValue(key="customField8", name=None, value=None)],
+    changes=[],
+    rescheduled=None,
+    notices=[
+        Notice(
+            code="milestone_date",
+            field=None,
+            message="Notice 8127: this is a milestone, it has a single date.",
+        )
+    ],
+    fields_given={
+        "startDate": False,
+        "dueDate": False,
+        "assignee_id": False,
+        "description": True,
+        "customField8": True,
+    },
+)
+UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
+    **{**WRITTEN_FIELDS, "id": 8131, "lock_version": 8132},
+    custom_fields=[
+        CustomFieldValue(
+            key="customField8",
+            name=None,
+            value="Coated (ID: 8133), Anti-glare (ID: 8134)",
+        ),
+        CustomFieldValue(key="customField9", name=None, value="x" * 250),
+    ],
+    changes=[
+        FieldChange(
+            field="status",
+            before=Ref(id=8135, name="New"),
+            after=Ref(id=8136, name="Rejected"),
+        ),
+        FieldChange(
+            field="targetVersions",
+            before=[Ref(id=8137, name="Sprint 13")],
+            after=[],
+        ),
+        FieldChange(field="parent", before=Ref(id=8138, name="Old bench"), after=None),
+        FieldChange(
+            field="dueDate", before=date(2026, 11, 20), after=date(2026, 11, 27)
+        ),
+        FieldChange(field="percentageDone", before=None, after=100),
+        FieldChange(field="scheduleManually", before=True, after=False),
+    ],
+    rescheduled=WRITE_RESCHEDULED_CUT,
+    notices=[
+        Notice(
+            code="schedule_mode_not_applied",
+            field="schedule_manually",
+            message="Notice 8139: schedule_manually=false was not applied.",
+        ),
+        Notice(
+            code="percentage_done_read_only",
+            field="percentage_done",
+            message="Notice 8140: percentage_done was skipped.",
+        ),
+    ],
+    fields_given=WRITE_SENT,
+)
+# Fields cleared and one OpenProject didn't store; nothing else changed or
+# checked.
+CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
+    **{
+        **BARE_WORK_PACKAGE.model_dump(),
+        "id": 8151,
+        "lock_version": 8152,
+        "type": Ref(id=8153, name="Task"),
+        "status": Ref(id=8154, name="New"),
+        "priority": Ref(id=8155, name="Normal"),
+        "project": ProjectRef(id=8156, name="Optics lab", identifier=None),
+    },
+    custom_fields=[],
+    changes=[],
+    rescheduled=WRITE_NONE_RESCHEDULED,
+    notices=[],
+    fields_given={
+        "assignee_id": True,
+        "parent_id": True,
+        "version_id": True,
+        "startDate": True,
+        "dueDate": False,
+        "description": True,
+    },
+)
+# What the API key can't see: an assignee, a parent, and a value OpenProject
+# changed on its own (the undisclosed link).
+HIDDEN_WRITTEN = UpdatedWorkPackage(
+    **{
+        **CLEARED_WORK_PACKAGE.model_dump(
+            exclude={"custom_fields", "changes", "rescheduled", "notices"}
+        ),
+        "id": 8157,
+        "lock_version": 8158,
+        "assignee": Ref(id=None, name=None),
+        "parent": Ref(id=None, name=None),
+    },
+    custom_fields=[],
+    changes=[
+        FieldChange(
+            field="responsible",
+            before=Ref(id=None, name=None),
+            after=Ref(id=8159, name="Ada"),
+        )
+    ],
+    rescheduled=None,
+    notices=[],
+    fields_given={},
+)
+# A delete: descendants deleted, relations to work packages outside (a
+# successor and a predecessor lost, a relates relation), relations between
+# them and logged time counted, descendants kept (one detached), and some
+# that couldn't be checked.
+DELETION = Deletion(
+    descendants=[
+        Ref(id=8162, name="Grind the lenses"),
+        Ref(id=8163, name=None),
+        Ref(id=8164, name="Coat\nthe lenses"),
+    ],
+    descendants_complete=True,
+    relations=[
+        RemovedRelation(
+            id=8165,
+            type="follows",
+            from_work_package=Ref(id=8166, name="Mount the lenses"),
+            to_work_package=Ref(id=8161, name="Lens bench"),
+        ),
+        RemovedRelation(
+            id=8167,
+            type="follows",
+            from_work_package=Ref(id=8162, name="Grind the lenses"),
+            to_work_package=Ref(id=8168, name="Order glass"),
+        ),
+        RemovedRelation(
+            id=8169,
+            type="relates",
+            from_work_package=Ref(id=8164, name="Coat\nthe lenses"),
+            to_work_package=Ref(id=8170, name=None),
+        ),
+    ],
+    relations_within=171,
+    time_entries=172,
+    logged_hours=173.25,
+    kept=[
+        KeptWorkPackage(work_package=Ref(id=8174, name="Inspect"), parent_removed=True),
+        KeptWorkPackage(work_package=Ref(id=8175, name=None), parent_removed=False),
+    ],
+    kept_unchecked=[Ref(id=8163, name=None)],
+    kept_error="API Error 503: maintenance",
+    error=None,
+)
+# More descendants than the report lists, the listing cut at its limit.
+DELETION_CUT = Deletion(
+    descendants=[Ref(id=8200 + n, name=f"Part {8200 + n}") for n in range(30)],
+    descendants_complete=False,
+    relations=[],
+    relations_within=231,
+    time_entries=232,
+    logged_hours=233.5,
+    kept=[],
+    kept_unchecked=[],
+    kept_error=None,
+    error=None,
+)
+# Nothing went with it, and op-mcp couldn't list what did: both stand alone,
+# their counts of 0 not distinctive enough for a tool's sample.
+NOTHING_DELETED = Deletion(
+    descendants=[],
+    descendants_complete=True,
+    relations=[],
+    relations_within=0,
+    time_entries=0,
+    logged_hours=0.0,
+    kept=[],
+    kept_unchecked=[],
+    kept_error=None,
+    error=None,
+)
+UNLISTED_DELETION = Deletion(
+    descendants=[],
+    descendants_complete=False,
+    relations=[],
+    relations_within=0,
+    time_entries=0,
+    logged_hours=0.0,
+    kept=[],
+    kept_unchecked=[],
+    kept_error=None,
+    error="API Error 500: boom",
+)
+COMMENT = WorkPackageComment(
+    id=8181,
+    kind="comment",
+    user=Ref(id=8182, name="Ada Lovelace"),
+    created_at=datetime(2026, 11, 30, 8, 0, 0, 125000, tzinfo=UTC),
+    comment="Lenses **ground**.",
+    internal=True,
+    details=["Status changed from New to Ground", "Assignee set to Ada Lovelace"],
+    work_package_id=8183,
+    notices=[],
+)
+# Asked for as internal and posted publicly (OpenProject before 16.1); a long
+# comment; a user whose name couldn't be looked up.
+PUBLIC_COMMENT = WorkPackageComment(
+    id=8184,
+    kind="comment",
+    user=Ref(id=8185, name=None),
+    created_at=datetime(2026, 12, 1, 9, 30, 0, 250000, tzinfo=UTC),
+    comment="Long note: " + "the coating needs a second pass. " * 8,
+    internal=False,
+    details=[],
+    work_package_id=8186,
+    notices=[
+        Notice(
+            code="internal_ignored",
+            field="internal",
+            message="Notice 8187: the comment was posted publicly.",
+        )
+    ],
+)
+# A user the API key can't see.
+HIDDEN_USER_COMMENT = WorkPackageComment(
+    **{**COMMENT.model_dump(), "id": 8194, "user": Ref(id=None, name=None)},
+)
+# No user named by OpenProject, and no comment text.
+BARE_COMMENT = WorkPackageComment(
+    id=8188,
+    kind="comment",
+    user=None,
+    created_at=datetime(2026, 12, 2, 10, 45, 0, 500000, tzinfo=UTC),
+    comment=None,
+    internal=False,
+    details=[],
+    work_package_id=8189,
+    notices=[],
+)
+
+
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
     Ref(id=None, name=None),  # one the API key can't see
@@ -1549,6 +1916,44 @@ SAMPLES: list[ResultModel] = [
     EDIT_REPORT,
     NEW_REPORT,
     PLAIN_REPORT,
+    # work-package writes (#277 area 8): a create with everything
+    # OpenProject set on its own, and a milestone; an update with every kind
+    # of change, and one that cleared fields; a delete with descendants,
+    # relations, logged time and kept ones, and one cut at its listing limit,
+    # each with a rescheduling report (moved, cut, none moved, the check
+    # failed); comments; and the pieces
+    CREATED_WORK_PACKAGE,
+    CREATED_MILESTONE,
+    UPDATED_WORK_PACKAGE,
+    CLEARED_WORK_PACKAGE,
+    HIDDEN_WRITTEN,
+    UpdatedWorkPackage(
+        **{**UPDATED_WORK_PACKAGE.model_dump(), "id": 8190, "lock_version": 8191},
+        fields_given=WRITE_SENT,
+    ),
+    DeletedWorkPackage(id=8161, deleted=DELETION, rescheduled=WRITE_RESCHEDULED),
+    DeletedWorkPackage(id=8192, deleted=DELETION_CUT, rescheduled=WRITE_UNCHECKED),
+    DeletedWorkPackage(
+        id=8193, deleted=DELETION_CUT, rescheduled=WRITE_NONE_RESCHEDULED
+    ),
+    DELETION,
+    NOTHING_DELETED,
+    UNLISTED_DELETION,
+    DELETION.relations[0],
+    DELETION.kept[0],
+    CREATED_WORK_PACKAGE.changes[0],
+    CREATED_WORK_PACKAGE.custom_fields[0],
+    COMMENT,
+    PUBLIC_COMMENT,
+    HIDDEN_USER_COMMENT,
+    BARE_COMMENT,
+    WRITE_MOVED,
+    WRITE_RESCHEDULED,
+    WRITE_RESCHEDULED_CUT,
+    WRITE_NONE_RESCHEDULED,
+    WRITE_UNCHECKED,
+    Rescheduling(work_packages=[], checked=0, complete=True, error=None),
+    WRITE_MOVED.changes[0],
     # projects
     PROJECT,
     PROGRAM,

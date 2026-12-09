@@ -37,9 +37,16 @@ import asyncio
 import logging
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from openproject_mcp.api.errors import NotFound, OpenProjectAPIError, ValidationError
+from openproject_mcp.results import Ref
+from openproject_mcp.results.rescheduling import (
+    RescheduledWorkPackage,
+    Rescheduling,
+    ScheduleChange,
+)
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import Filter, encode, status, where
 from openproject_mcp.services.links import id_of_href
@@ -520,25 +527,34 @@ def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
     return text + note
 
 
+async def _compare(
+    client: Any, watched: Watch, skip: set[int]
+) -> tuple[list[Change], str | None]:
+    """The watched work packages whose schedule changed, and why they
+    couldn't be compared (None when they were). Never raises."""
+    if watched.error is not None:
+        return [], watched.error
+    try:
+        return await changes(client, watched, skip), None
+    except Exception as exc:
+        logger.warning("could not read the schedule after writing: %s", exc)
+        return [], str(exc) or type(exc).__name__
+
+
 async def report(
     client: Any, watched: Watch | None, exclude: Iterable[int] = ()
 ) -> str:
     """Compare after the write and describe the result; "" without a watch.
 
     Never raises: the write has already happened, so a failed check is
-    reported as a warning, not as a failure of the tool.
+    reported as a warning, not as a failure of the tool. The text of the
+    tools that don't return result models yet (#277); the others publish
+    ``outcome``, which presentation/rescheduling.py writes the same way.
     """
     if watched is None:
         return ""
     skip = set(exclude)
-    error = watched.error
-    found: list[Change] = []
-    if error is None:
-        try:
-            found = await changes(client, watched, skip)
-        except Exception as exc:
-            logger.warning("could not read the schedule after writing: %s", exc)
-            error = str(exc) or type(exc).__name__
+    found, error = await _compare(client, watched, skip)
     if error is not None:
         return (
             "\n⚠️ Could not check whether OpenProject changed the schedule of "
@@ -546,3 +562,73 @@ async def report(
         )
     checked = len([i for i in watched.before if i not in skip])
     return format_report(found, checked, watched.complete)
+
+
+def _day(value: str | None) -> date | None:
+    """A date as OpenProject sends it ("2027-01-11"); None for none."""
+    return None if value is None else date.fromisoformat(value)
+
+
+def schedule_changes(
+    before: ScheduleState, after: ScheduleState
+) -> list[ScheduleChange]:
+    """What ``describe`` says changed, as values: the dates, then the
+    scheduling mode (``schedule_manually``: true for manual)."""
+    found = [
+        ScheduleChange(field=name, before=_day(old), after=_day(new))
+        for name, old, new in (
+            ("start_date", before.start_date, after.start_date),
+            ("due_date", before.due_date, after.due_date),
+            ("date", before.date, after.date),
+        )
+        if old != new
+    ]
+    if before.manual != after.manual:
+        found.append(
+            ScheduleChange(
+                field="schedule_manually", before=before.manual, after=after.manual
+            )
+        )
+    return found
+
+
+def _rescheduled(change: Change) -> RescheduledWorkPackage:
+    return RescheduledWorkPackage(
+        work_package=Ref(id=change.work_package_id, name=change.after.subject or None),
+        changes=schedule_changes(change.before, change.after),
+    )
+
+
+def _unchecked(error: str) -> Rescheduling:
+    return Rescheduling(work_packages=[], checked=None, complete=False, error=error)
+
+
+async def outcome(
+    client: Any, watched: Watch | None, exclude: Iterable[int] = ()
+) -> Rescheduling | None:
+    """``report``'s facts as the result a write publishes (ADR 0002, part
+    2): the work packages OpenProject rescheduled, how many were checked,
+    whether the check reached its end, or why it failed. None without a
+    watch: the write can't move other work packages, and nothing was
+    checked.
+
+    Never raises, as ``report``: a date that doesn't read as one (OpenProject
+    15-18 send ISO dates only) is reported as a failed check.
+    """
+    if watched is None:
+        return None
+    skip = set(exclude)
+    found, error = await _compare(client, watched, skip)
+    if error is not None:
+        return _unchecked(error)
+    try:
+        moved = [_rescheduled(change) for change in found]
+    except ValueError as exc:
+        logger.warning("could not read a rescheduled date: %s", exc)
+        return _unchecked(str(exc) or type(exc).__name__)
+    return Rescheduling(
+        work_packages=moved,
+        checked=len([i for i in watched.before if i not in skip]),
+        complete=watched.complete,
+        error=None,
+    )

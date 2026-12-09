@@ -116,10 +116,12 @@ def format_success(message: str) -> str:
 
 # --- the work-package writes' values ------------------------------------------
 
-# How the work-package writes print a field's value and a comment's author,
-# until their own area (#277 area 8). The reference lists, the activities and
-# the allowed-values report print through presentation/work_packages.py since
-# their parity text pull request (#277 area 7).
+# How the work-package writes printed a field's value and a comment's author
+# before they returned result models (#277 area 8), for the text below; and
+# create_work_package still compares a status link with href_id. The
+# reference lists, the activities and the allowed-values report print through
+# presentation/work_packages.py since their parity text pull request (#277
+# area 7).
 
 
 def href_id(href: str | None) -> str:

@@ -89,6 +89,10 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
+    # The fields the call set, which the writes' text shows even when empty
+    # (#277 area 8); its parity text pull request publishes them.
+    "work_packages.CreatedWorkPackage.fields_given": "echoed",
+    "work_packages.UpdatedWorkPackage.fields_given": "echoed",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

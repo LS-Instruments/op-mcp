@@ -280,6 +280,25 @@ a note for the team.
 | `comment` | string | yes |  |  | Comment text (markdown) |
 | `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where op-mcp can tell OpenProject is older than 16.1, which would store it publicly (from its version or API spec; if neither can be read, the comment is posted and the answer says if it was stored publicly), and where OpenProject refuses it (it needs its Enterprise plan, the permission to add internal comments in the project and, from 17.1, internal comments enabled in the project) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Activity ID. |
+| `kind` | string | What it is: comment for one with a comment (it may also have changes), or for changes that were made and then undone (see comment); changes for changes alone. New kinds may be added. |
+| `user` | object or null | Who made it. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user. |
+| `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When it was made. |
+| `comment` | string or null | Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it. |
+| `internal` | boolean | true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments. |
+| `details` | array of string | The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none. |
+| `work_package_id` | integer | The work package commented on (a project-based ID given resolved to its numeric ID). |
+| `notices` | array of object | What to know about this answer. Codes: internal_ignored (internal=true was asked for, and OpenProject stored the comment publicly: everyone who can see the work package can read it). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `create_work_package`
 
 Create a work package (task, bug, feature, ...) in a project.
@@ -308,6 +327,73 @@ due_date (if both are given, OpenProject keeps due_date).
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+) |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `subject` | string | Its subject. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `type` | object | Its type (see list_types). |
+| `type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `status` | object | Its status (see list_statuses). |
+| `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `priority` | object | Its priority (see list_priorities). |
+| `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project` | object | The project it belongs to. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project.identifier` | string or null | Its identifier, the short name in its URL and in project-based work package IDs such as 'PROJ-42'; null when OpenProject doesn't send it. |
+| `assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
+| `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `schedule_manually` | boolean | true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children. |
+| `percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `lock_version` | integer | Its lock version, which OpenProject raises with each change. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+| `custom_fields` | array of object | The custom fields the call set, by key; [] for none. |
+| `custom_fields[].key` | string | The custom field, as the custom_fields parameter names it ('customField3'). |
+| `custom_fields[].name` | string or null | Its name; null: OpenProject's answer to a write doesn't name it (get_work_package_allowed_values with fields=[key] does). |
+| `custom_fields[].value` | string or null | Its value now: text as its raw text; a linked value (a list option, a user, a version) as its name and ID, 'Ada Lovelace (ID: 5)', several joined with ', '; a number as written, a boolean as Yes or No. null when it is empty: the call cleared it, or OpenProject didn't store the value. |
+| `changes` | array of object | The fields OpenProject filled in on its own (before is null): a child created without dates gets its parent's dates, a type can come with a description template; [] for none. |
+| `changes[].field` | string | The field, by its API name, as get_work_package_allowed_values' fields parameter takes it: status, type, priority, assignee, responsible, category, version, targetVersions (several versions, OpenProject 17.7+), observedInVersions, project, parent, startDate, dueDate, date (a milestone's one date), percentageDone, scheduleManually or description. New values may be added. |
+| `changes[].before` | object or array of object or string (date) or boolean or integer or number or string or null | Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown. |
+| `changes[].before.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `changes[].before.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `changes[].after` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the call, in the same form as before; null when it is not set now. |
+| `changes[].after.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `changes[].after.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own: a parent scheduled automatically takes its dates from its children. null without parent_id: a new work package without a parent moves no other, and op-mcp doesn't check. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
+| `notices` | array of object | What to know about this answer. Codes: milestone_date (a milestone has one date: which of the dates given OpenProject kept), dates_from_parent (a new child took its parent's dates), status_not_set (the work package was created, but not in the status asked for), schedule_mode_not_applied (OpenProject kept the other scheduling mode), percentage_done_read_only (percentage_done was skipped; the other fields were updated). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `delete_work_package`
 
 Delete a work package permanently.
@@ -326,6 +412,51 @@ rescheduled as a consequence.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to delete: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted work package. |
+| `deleted` | object | What OpenProject deleted with it, and the descendants it kept. |
+| `deleted.descendants` | array of object | Its descendants deleted with it (its children, theirs, and so on), those the API key can see, named by their subjects; [] for none. |
+| `deleted.descendants[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `deleted.descendants[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `deleted.descendants_complete` | boolean | false when op-mcp stopped listing the descendants at 200: there were more, and the relations and logged time are those of the work packages listed; also false when op-mcp couldn't list what was deleted (error). |
+| `deleted.relations` | array of object | The relations deleted with it to work packages outside what was deleted; the work packages at their other end are kept, and one that was a successor or predecessor lost it. [] for none. |
+| `deleted.relations[].id` | integer | Relation ID. |
+| `deleted.relations[].type` | string | How from_work_package related to to_work_package, read as "from <type> to", as OpenProject stored it (a precedes relation is stored as follows, the two work packages swapped): relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. New values may be added. |
+| `deleted.relations[].from_work_package` | object | The work package the relation started from (A in "A <type> B"), named by its subject. |
+| `deleted.relations[].from_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `deleted.relations[].from_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `deleted.relations[].to_work_package` | object | The work package the relation pointed to (B in "A <type> B"), named by its subject. |
+| `deleted.relations[].to_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `deleted.relations[].to_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `deleted.relations_within` | integer | How many relations between the deleted work packages were deleted with them. |
+| `deleted.time_entries` | integer | How many time entries logged on the deleted work packages were deleted with them. |
+| `deleted.logged_hours` | number | The hours of those time entries, of those op-mcp could read. |
+| `deleted.kept` | array of object | The descendants OpenProject kept, because the API key may not delete work packages in their project (OpenProject 17.7+); [] for none. |
+| `deleted.kept[].work_package` | object | The work package, named by its subject. |
+| `deleted.kept[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `deleted.kept[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `deleted.kept[].parent_removed` | boolean | true when OpenProject removed its parent; false when it stays under another kept work package. |
+| `deleted.kept_unchecked` | array of object | Descendants in other projects that op-mcp couldn't check after the delete (kept_error): listed in descendants, though OpenProject may have kept them (17.7+). [] for none. |
+| `deleted.kept_unchecked[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `deleted.kept_unchecked[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `deleted.kept_error` | string or null | Why op-mcp couldn't check which descendants OpenProject kept; null when it checked. |
+| `deleted.error` | string or null | Why op-mcp couldn't list what was deleted with it before the delete: then the lists are empty and the counts 0, and the descendants, their relations and their logged time may still have been deleted. null when it listed them. |
+| `rescheduled` | object | The other work packages OpenProject rescheduled on its own: a parent takes its dates from the children left, and a successor that lost its last predecessor can go back to manual scheduling. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
 
 ### `get_work_package`
 
@@ -730,6 +861,73 @@ it shows "(read-only)" when % Complete can't be written.
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `subject` | string | Its subject. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `type` | object | Its type (see list_types). |
+| `type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `status` | object | Its status (see list_statuses). |
+| `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `priority` | object | Its priority (see list_priorities). |
+| `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project` | object | The project it belongs to. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project.identifier` | string or null | Its identifier, the short name in its URL and in project-based work package IDs such as 'PROJ-42'; null when OpenProject doesn't send it. |
+| `assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
+| `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `schedule_manually` | boolean | true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children. |
+| `percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `lock_version` | integer | Its lock version, which OpenProject raises with each change. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+| `custom_fields` | array of object | The custom fields the call set or cleared, by key; [] for none. |
+| `custom_fields[].key` | string | The custom field, as the custom_fields parameter names it ('customField3'). |
+| `custom_fields[].name` | string or null | Its name; null: OpenProject's answer to a write doesn't name it (get_work_package_allowed_values with fields=[key] does). |
+| `custom_fields[].value` | string or null | Its value now: text as its raw text; a linked value (a list option, a user, a version) as its name and ID, 'Ada Lovelace (ID: 5)', several joined with ', '; a number as written, a boolean as Yes or No. null when it is empty: the call cleared it, or OpenProject didn't store the value. |
+| `changes` | array of object | The fields OpenProject changed on its own, which the call didn't set: a type change can reset the status, a status change can recompute percentageDone, a move to another project can drop the versions it can't use; [] for none. Check them with get_work_package_allowed_values to see which values are allowed now. |
+| `changes[].field` | string | The field, by its API name, as get_work_package_allowed_values' fields parameter takes it: status, type, priority, assignee, responsible, category, version, targetVersions (several versions, OpenProject 17.7+), observedInVersions, project, parent, startDate, dueDate, date (a milestone's one date), percentageDone, scheduleManually or description. New values may be added. |
+| `changes[].before` | object or array of object or string (date) or boolean or integer or number or string or null | Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown. |
+| `changes[].before.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `changes[].before.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `changes[].after` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the call, in the same form as before; null when it is not set now. |
+| `changes[].after.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `changes[].after.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own; null when the call changed nothing that schedules (dates, scheduling mode, parent, type, project), for which op-mcp doesn't check. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
+| `notices` | array of object | What to know about this answer. Codes: milestone_date (a milestone has one date: which of the dates given OpenProject kept), dates_from_parent (a new child took its parent's dates), status_not_set (the work package was created, but not in the status asked for), schedule_mode_not_applied (OpenProject kept the other scheduling mode), percentage_done_read_only (percentage_done was skipped; the other fields were updated). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Work package hierarchy
 

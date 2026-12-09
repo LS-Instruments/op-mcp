@@ -44,11 +44,6 @@ from openproject_mcp.version import __version__
 # removes its tools, and the closing pull request empties the set.
 PENDING = frozenset(
     {
-        # work_packages
-        "create_work_package",
-        "update_work_package",
-        "delete_work_package",
-        "add_work_package_comment",
         # relations
         "create_work_package_relation",
         "list_work_package_relations",

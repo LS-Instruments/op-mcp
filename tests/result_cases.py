@@ -616,6 +616,99 @@ def _backlog_of(bodies: Bodies) -> dict[str, Any]:
     return {"project_id": _project_of(first), "active_only": True, "page_size": 50}
 
 
+# --- work-package writes (#277 area 8) --------------------------------------------
+#
+# Recorded on 15-18 (tests/contract/record_fixtures.py): a work package
+# created with a subject alone; a child created without dates, which takes
+# its parent's; a milestone created with a start and a due date, which keeps
+# the due date; the child updated with an assignee and a version, then with
+# new dates; the milestone updated to schedule_manually=false, which
+# OpenProject keeps manual; a work package's percentage done updated; a
+# comment posted; and a delete. Each update reads the work package as it was
+# before (``get_work_package``).
+
+# What the rescheduling check of a write reads (#176), the same before and
+# after it: no other work package the API key can see moves with the one
+# written, so the answer says none depend on it. Its text and JSON for work
+# packages that moved are the samples' (tests/result_samples.py).
+NOTHING_MOVES = {
+    "get_work_packages": EMPTY_COLLECTION,
+    "list_work_package_relations": EMPTY_COLLECTION,
+}
+
+
+def _created_work_package(*, parent: bool = False, dates: bool = False):
+    """The call that created the recorded work package: its project, subject
+    and type as stored, the parent of a child, and a milestone's two dates
+    (the recording gave both; a milestone keeps one)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        created = bodies["create_work_package"]
+        given: dict[str, Any] = {
+            "project_id": _project_of(created),
+            "subject": created["subject"],
+            "type_id": id_of_href(created["_links"]["type"]["href"]),
+        }
+        if parent:
+            given["parent_id"] = id_of_href(created["_links"]["parent"]["href"])
+        if dates:
+            given |= {"start_date": "2027-03-01", "due_date": "2027-03-05"}
+        return given
+
+    return arguments
+
+
+def _updated_work_package(*fields: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The update that gave the recorded work package ``fields`` as stored:
+    "assignee", "version", "dates", "schedule_manually" (to false) or
+    "percentage_done"."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        updated = bodies["update_work_package"]
+        links = updated["_links"]
+        given: dict[str, Any] = {"work_package_id": updated["id"]}
+        if "assignee" in fields:
+            given["assignee_id"] = id_of_href(links["assignee"]["href"])
+        if "version" in fields:
+            versions = [links.get("version"), *(links.get("targetVersions") or [])]
+            hrefs = [v["href"] for v in versions if v and v.get("href")]
+            given["version_id"] = id_of_href(hrefs[0])
+        if "dates" in fields:
+            given |= {
+                "start_date": updated["startDate"],
+                "due_date": updated["dueDate"],
+            }
+        if "schedule_manually" in fields:
+            given["schedule_manually"] = False
+        if "percentage_done" in fields:
+            given["percentage_done"] = updated["percentageDone"]
+        return given
+
+    return arguments
+
+
+def _deleted_work_package(bodies: Bodies) -> dict[str, Any]:
+    """The work package every recorded relation involves, deleted: its
+    relations go with it, and the work packages at their other end stay."""
+    elements = bodies["list_work_package_relations"]["_embedded"]["elements"]
+    ends = [
+        {id_of_href(rel["_links"][side]["href"]) for side in ("from", "to")}
+        for rel in elements
+    ]
+    (work_package_id,) = set.intersection(*ends)
+    return {"work_package_id": work_package_id}
+
+
+def _comment_of(bodies: Bodies) -> dict[str, Any]:
+    """The comment as posted on the recorded work package."""
+    posted = bodies["add_work_package_comment"]
+    return {
+        "work_package_id": id_of_href(posted["_links"]["workPackage"]["href"]),
+        "comment": posted["comment"]["raw"],
+        "internal": False,
+    }
+
+
 # --- projects ---------------------------------------------------------------------
 
 
@@ -1127,6 +1220,89 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("create form", "work_package_create_form"),
             ("create form, workspace", "work_package_create_form_workspace"),
         )
+    ),
+    # work-package writes (#277 area 8): created bare, as a child that takes
+    # its parent's dates, and as a milestone given two dates; updated with
+    # links, with dates, with a scheduling mode OpenProject keeps and with a
+    # percentage done; a comment; a delete that takes relations and logged
+    # time with it
+    *(
+        ResultCase(
+            "create_work_package",
+            {"create_work_package": fixture},
+            arguments,
+            fixed=NOTHING_MOVES,
+            label=label,
+        )
+        for label, fixture, arguments in (
+            ("bare", "work_package_created", _created_work_package()),
+            (
+                "child",
+                "work_package_child_created",
+                _created_work_package(parent=True),
+            ),
+            (
+                "milestone",
+                "work_package_milestone_created",
+                _created_work_package(dates=True),
+            ),
+        )
+    ),
+    *(
+        ResultCase(
+            "update_work_package",
+            {"get_work_package": before, "update_work_package": after},
+            _updated_work_package(*fields),
+            fixed=NOTHING_MOVES,
+            label=label,
+        )
+        for label, before, after, fields in (
+            (
+                "links",
+                "work_package_child_created",
+                "work_package_updated_links",
+                ("assignee", "version"),
+            ),
+            (
+                "dates",
+                "work_package_updated_links",
+                "work_package_updated_dates",
+                ("dates",),
+            ),
+            (
+                "scheduling kept",
+                "work_package_milestone_created",
+                "work_package_schedule_mode_kept",
+                ("schedule_manually",),
+            ),
+            (
+                "percentage done",
+                "work_package",
+                "percentage_done_update_work_based",
+                ("percentage_done",),
+            ),
+        )
+    ),
+    ResultCase(
+        "add_work_package_comment",
+        {
+            "add_work_package_comment": "activity_comment_created",
+            "get_user": "users_me",
+        },
+        _comment_of,
+    ),
+    ResultCase(
+        "delete_work_package",
+        {
+            "get_work_package": "work_package",
+            "list_work_package_relations": "relations_collection",
+            "get_time_entries": TIME_ENTRIES,
+        },
+        _deleted_work_package,
+        fixed={
+            "delete_work_package": True,
+            "get_work_packages": EMPTY_COLLECTION,
+        },
     ),
     # projects: an admin's list (recorded without filters), flat and as a
     # tree; a member's list with a hidden parent, flat and as a tree; a

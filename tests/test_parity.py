@@ -967,7 +967,7 @@ def test_a_detail_that_joins_a_value_s_lines_leaves_the_value_out():
 
 class _Confirmed(ResultModel):
     """A confirmation with a rescheduling report; its text joins the lines of
-    every value, its own name's too."""
+    its own name and of each moved work package's subject."""
 
     name: str = Field(description="Name.")
     rescheduled: Rescheduling = Field(description="What moved.")
@@ -980,9 +980,13 @@ def _(result: _Confirmed) -> str:
     )
 
 
+# Not the confirmation's own name: only the report's bullet can print it.
+MOVED_SUBJECT = "Test\nthe\tprototype"
+
+
 def _confirmed() -> _Confirmed:
     moved = RescheduledWorkPackage(
-        work_package=Ref(id=7341, name=SPACED),
+        work_package=Ref(id=7341, name=MOVED_SUBJECT),
         changes=[
             ScheduleChange(
                 field="start_date", before=date(2027, 3, 1), after=date(2027, 3, 8)
@@ -1009,6 +1013,44 @@ def test_in_a_confirmation_s_bullet_list_whitespace_is_layout():
     sample_findings(findings, [sample], {_Confirmed: ["confirm"]})
     ellipsis_findings(findings, [sample], {_Confirmed: ["confirm"]})
     assert findings.keys() == {("confirm", "name", NOT_IN_TEXT)}
+
+
+class _CutConfirmed(_Confirmed):
+    """A confirmation whose report prints only the first line of a moved work
+    package's subject."""
+
+
+@render.register
+def _(result: _CutConfirmed) -> str:
+    report = result.rescheduled.model_copy(
+        update={
+            "work_packages": [
+                moved.model_copy(
+                    update={
+                        "work_package": Ref(
+                            id=moved.work_package.id,
+                            name=(moved.work_package.name or "").splitlines()[0],
+                        )
+                    }
+                )
+                for moved in result.rescheduled.work_packages
+            ]
+        }
+    )
+    return render(_Confirmed(name=result.name, rescheduled=report))
+
+
+def test_a_bullet_that_cuts_a_moved_subject_leaves_it_out():
+    """The bullet's own subject is checked: printing its first line only is a
+    finding, though the report is a list (#423)."""
+    sample = _CutConfirmed(**dict(_confirmed()))
+    findings = Findings()
+    sample_findings(findings, [sample], {_CutConfirmed: ["confirm"]})
+    assert (
+        "confirm",
+        "rescheduled.work_packages[].work_package.name",
+        NOT_IN_TEXT,
+    ) in findings
 
 
 class _JoinedNews(NewsEntry):

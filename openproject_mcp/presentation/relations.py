@@ -19,9 +19,9 @@ area 9):
   the From and To lines, as create_work_package_relation's does;
 - a write's rescheduling report gives every fact of ``rescheduled``
   (presentation/rescheduling.py, ``in_full``): how many work packages were
-  checked, that a check stopped at its limit or failed is incomplete, each
-  change by its published field name, and each moved work package's subject
-  as sent.
+  checked, that a check stopped at its limit, or that nothing was checked
+  when it failed, each change by its published field name, and each moved
+  work package's subject as sent.
 """
 
 from openproject_mcp.presentation.base import render

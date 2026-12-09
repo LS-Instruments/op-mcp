@@ -10,11 +10,11 @@ Two texts of the same result:
 - ``in_full``, the text of the relation tools since their parity text pull
   request (#277 area 9; ADR 0006), which carries every fact the result
   publishes: how many work packages were checked, also next to the ones
-  that moved; that the check is incomplete, also when it failed; each
-  change by its published field name (start_date, due_date, date,
-  schedule_manually), the scheduling mode as true or false; and each moved
-  work package's subject as sent, since a write's confirmation isn't a list
-  (#419). The work-package writes opt in with their own parity text pull
+  that moved; that the check stopped at its limit, or that nothing was
+  checked when it failed; each change by its published field name
+  (start_date, due_date, date, schedule_manually), the scheduling mode as
+  true or false; and each moved work package's subject as sent, since a
+  write's confirmation isn't a list (#419). The work-package writes opt in with their own parity text pull
   request.
 
 The limits it names are the service's, ``MAX_WORK_PACKAGES`` and
@@ -97,10 +97,12 @@ def _(result: Rescheduling) -> str:
 
 # --- in full: the relation tools (#277 area 9) ---------------------------------
 
-# What a failed check adds when it is incomplete, as it always is.
+# What a failed check adds: it checked nothing (complete is false). Worded
+# for the relation tools, in_full's only callers today; the work-package
+# writes word their own when they opt in (#277 area 8).
 UNCHECKED = (
-    "The check is incomplete: read the dates of the work packages that depend "
-    "on it with get_work_package."
+    "Nothing was checked: read the dates of the relation's successor and of "
+    "the work packages after it with get_work_package."
 )
 
 

@@ -141,9 +141,9 @@ GAPS: dict[Key, Gap] = {
     # relations: none. Their parity text pull request closed their gaps
     # (#277 area 9: the list's shared pieces, its heading in the singular
     # for one, the update's two work packages, and the writes' rescheduling
-    # report in full: the work packages checked, a failed or cut check as
-    # incomplete, each change by its published field name, and a moved work
-    # package's subject as sent).
+    # report in full: the work packages checked, a cut check as incomplete
+    # and a failed one as checking nothing, each change by its published
+    # field name, and a moved work package's subject as sent).
 }
 
 

@@ -261,7 +261,7 @@ async def test_in_full_a_check_stopped_at_its_limit_says_so(found):
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
-async def test_in_full_a_failed_check_says_it_is_incomplete(when):
+async def test_in_full_a_failed_check_says_nothing_was_checked(when):
     op = chain()
     if when == "before":
         op.fail = OpenProjectAPIError(500, "boom")
@@ -272,8 +272,8 @@ async def test_in_full_a_failed_check_says_it_is_incomplete(when):
     assert await _in_full(op, watched) == (
         "\n⚠️ Could not check whether OpenProject changed the schedule of "
         f"other work packages ({error}).\n"
-        "  The check is incomplete: read the dates of the work packages that "
-        "depend on it with get_work_package.\n"
+        "  Nothing was checked: read the dates of the relation's successor and "
+        "of the work packages after it with get_work_package.\n"
     )
 
 

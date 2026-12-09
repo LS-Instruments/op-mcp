@@ -82,14 +82,22 @@ def test_the_sent_link_check_sees_a_sent_link():
 # D1): "flag", a presentation flag; "sent", a value OpenProject sent, in the
 # form the Markdown prints it; "echoed", a value the call gave that the
 # Markdown echoes. Each needs a reviewer's check that the payload carries the
-# same fact in its own form. The "sent" and "echoed" entries are added only by
-# an area's migration (#277); after #277's closing pull request they may only
-# be removed (ADR 0004, D3). Flags may still be added.
+# same fact in its own form. The "sent" and "echoed" entries were added only
+# by an area's migration (#277); since #277's closing pull request they may
+# only be removed (ADR 0004, D3 (c)): ``FROZEN`` holds them. Flags may still
+# be added.
 HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
 }
+FROZEN = frozenset(
+    {
+        "news.NewsItem.project_link",
+        "news.NewsItem.author_link",
+        "news.NewsItem.created_at_text",
+    }
+)
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."
 
@@ -153,6 +161,14 @@ def test_hidden_fields_are_listed():
         if not field.exclude and (field.description or "").endswith(NOT_SENT)
     ]
     assert sent_said_not_sent == [], f"published, yet described {NOT_SENT!r}"
+
+
+def test_no_hidden_value_is_added_after_the_migration():
+    """The hidden values other than flags are frozen since #277's closing
+    pull request: one may be dropped (and then from ``FROZEN`` too), none
+    added; a new tool uses the payload and flags only (ADR 0004, D3 (c))."""
+    values = {where for where, kind in HIDDEN.items() if kind != "flag"}
+    assert sorted(values - FROZEN) == [], "a hidden value other than a flag"
 
 
 def test_the_hidden_fields_are_found():

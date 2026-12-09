@@ -1329,9 +1329,8 @@ def test_the_footer_names_a_total_of_1_in_the_singular(name, expected):
 
 
 def test_the_singular_changes_nothing_else():
-    """Without say_complete it is ignored, so an area not yet converted
-    stays byte-identical (ADR 0006 Q7, as amended by ADR 0008); and it names
-    only a total of 1."""
+    """Without say_complete it is ignored, so the footer stays the 1.x one;
+    and it names only a total of 1."""
     for page in (*ONE.values(), *PAGES.values(), COMPLETE):
         assert pagination_footer(page, "entries", singular="entry") == (
             pagination_footer(page, "entries")

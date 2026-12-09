@@ -1,9 +1,8 @@
 """The shared pieces of the renderers (ADR 0002, part 2). Network-free.
 
-Each area keeps its Markdown byte-identical when it moves to result models
-(ADR 0002, part 6), so the paging text rendered from a ``Page`` must be the
-text ``utils/paging.py`` writes today for the same list: these tests compare
-the two over every paging form.
+Without ``say_complete``, the paging text rendered from a ``Page`` is the
+1.x text ``utils/paging.py`` writes for the same list (ADR 0002, part 6):
+these tests compare the two over every paging form.
 """
 
 import itertools

@@ -684,8 +684,9 @@ async def test_a_delete_lists_the_descendants_kept():
 
 async def test_a_delete_lists_the_descendants_it_couldnt_check():
     """deleted.kept_unchecked: which descendants, not only how many. Their
-    IDs are among the descendants deleted too, which the parity check can't
-    tell apart (tests/parity_lists.py)."""
+    IDs and subjects are among the descendants deleted too, so the parity
+    check (tests/parity.py) can't tell the unchecked list apart: this test
+    guards it."""
     found = (await _subtrees())["unchecked"]
     assert _deleted(found) == (
         "✅ Work package #1 deleted successfully\n\n"
@@ -726,6 +727,42 @@ def test_a_delete_lists_every_descendant_and_relation():
     )
     assert "more" not in text
     assert "  - logged time: 1 time entry, 0.25 h in total\n" in text
+
+
+def test_a_delete_lists_every_kept_unchecked_and_lost_work_package():
+    """No cap of 25 lines on the kept, unchecked or lost lines either (#277
+    area 8): every one, each on one line."""
+    kept, unchecked = range(200, 230), range(300, 330)
+    found = deletion.Subtree(
+        1,
+        descendants=[(n, f"Kept {n}") for n in kept]
+        + [(n, f"Unchecked {n}") for n in unchecked],
+        # 30 outside work packages, each following a deleted descendant
+        relations=[_rel(400 + n, 500 + n, "follows", 300 + n) for n in range(30)],
+        kept={n: _wp(n, f"Kept {n}") for n in kept},
+        unchecked=list(unchecked),
+        settle_error="boom",
+    )
+    text = _deleted(found)
+    assert (
+        "Kept: 30 descendant work packages you may not delete. OpenProject "
+        "removed the parent of those marked; the others stay under them:\n"
+        + "".join(f"  - #{n} Kept {n} (parent removed)\n" for n in kept)
+    ) in text
+    assert (
+        "⚠️ Could not check whether OpenProject kept 30 descendant work "
+        "packages in other projects, listed above as deleted (from 17.7 on it "
+        "keeps those you may not delete, and removes their parent): boom\n"
+        + "".join(f"  - #{n} Unchecked {n}\n" for n in unchecked)
+    ) in text
+    assert (
+        "Work packages outside it that lost a predecessor or successor:\n"
+        + "".join(
+            f"  - #{500 + n} x lost a predecessor: #{300 + n} y (relation #{400 + n})\n"
+            for n in range(30)
+        )
+    ) in text
+    assert "more" not in text
 
 
 def test_a_delete_s_logged_hours_are_given_to_every_digit():

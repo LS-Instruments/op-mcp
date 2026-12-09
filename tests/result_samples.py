@@ -1131,8 +1131,17 @@ CREATED_MILESTONE = CreatedWorkPackage(
         )
     ],
 )
+# A description longer than 200 characters, on several lines, so that the
+# parity check itself fails on a description cut (1.x cut it at 200).
 UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
-    **{**WRITTEN_FIELDS, "id": 8131, "lock_version": 8132},
+    **{
+        **WRITTEN_FIELDS,
+        "id": 8131,
+        "lock_version": 8132,
+        "description": "Grind both faces.\n\n"
+        + " ".join(["Check the curvature after each pass and log it."] * 6)
+        + "\n- Rinse\n- Dry",
+    },
     custom_fields_set=[
         CustomFieldValue(
             key="customField8",
@@ -1232,8 +1241,10 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
 # itself, so a descendant's ID is found only where the descendants are
 # listed; subjects with line breaks at both ends of a relation and in the
 # kept list. A descendant that couldn't be checked (kept_unchecked) is
-# always among the descendants, so its ID is printed there, which hides a
-# gap from the check (tests/parity_lists.py, the delete's entries).
+# always among the descendants, so its ID and subject are found there and
+# the parity check can't tell the unchecked list apart:
+# tests/test_work_package_writes.py,
+# test_a_delete_lists_the_descendants_it_couldnt_check, guards it.
 DELETION = Deletion(
     descendants=[
         Ref(id=8162, name="Grind the lenses"),
@@ -2037,6 +2048,32 @@ SAMPLES: list[ResultModel] = [
     CLEARED_WORK_PACKAGE,
     HIDDEN_WRITTEN,
     TEMPLATED_WORK_PACKAGE,
+    # a milestone's single date: set on its own on create (a child created
+    # without dates), and changed on its own on update; dates found nowhere
+    # else, so a dropped change line shows
+    CreatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8201,
+            "lock_version": 8202,
+            "parent": Ref(id=8205, name="Coating run"),
+            "notices": [],
+            "changes": [FieldChange(field="date", before=None, after=date(2027, 2, 3))],
+        },
+    ),
+    UpdatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8203,
+            "lock_version": 8204,
+            "notices": [],
+            "changes": [
+                FieldChange(
+                    field="date", before=date(2027, 2, 4), after=date(2027, 2, 5)
+                )
+            ],
+        },
+    ),
     # the rescheduling report of each write, moved and failed
     UPDATED_WORK_PACKAGE.model_copy(
         update={"id": 8195, "lock_version": 8196, "rescheduled": WRITE_RESCHEDULED}

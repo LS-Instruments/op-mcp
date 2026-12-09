@@ -57,15 +57,12 @@ _WRITTEN_LEFT_OUT = {
     "updated_at": "doesn't give when it was created or last changed",
 }
 
-# Where the relations' gaps are closed (#277 area 9).
-RELATIONS_TEXT = (
-    "the relations area's parity text pull request (ADR 0006 Q7, as amended "
-    "by ADR 0008), before 2.0.0rc1"
-)
-
 # What the rescheduling report of a write (presentation/rescheduling.py)
 # leaves out of rescheduled, by path: one renderer for every write that
-# reports it, so the same gaps for each (#277 areas 8 and 9).
+# reports it by default, so the same gaps for each (#277 area 8). A
+# moved work package's subject on one line needs no entry: the report is a
+# bullet list (#423), whose items the check compares with whitespace
+# collapsed (parity.py, LISTED_PARTS).
 _RESCHEDULED_LEFT_OUT = (
     (
         "rescheduled.checked",
@@ -82,11 +79,6 @@ _RESCHEDULED_LEFT_OUT = (
         "the report names a field as OpenProject does (startDate, dueDate, "
         "date) and the scheduling mode as 'scheduling', not by the published "
         "names (start_date, due_date, date, schedule_manually)",
-    ),
-    (
-        "rescheduled.work_packages[].work_package.name",
-        "the report prints each subject on one line (#423), though a write's "
-        "confirmation isn't a list (#419)",
     ),
 )
 
@@ -151,7 +143,7 @@ GAPS: dict[Key, Gap] = {
         " and memberships since its area 4, projects since its area 10, the "
         "work-package reads and hierarchy since its area 5, the sprint lists "
         "since its area 6, the work-package reference lists and activities "
-        "since its area 7), in the wording "
+        "since its area 7, the relation list since its area 9), in the wording "
         "'Showing 1-3 of 3 news entries total: the whole list', and the shared "
         "default stays as it is; the per-list "
         "check (list_piece_findings) asks every list for it, and #368 stays "
@@ -214,6 +206,16 @@ GAPS: dict[Key, Gap] = {
     # items as list_work_packages gives them, through the shared
     # work_package_list, and the three lists' shared pieces, the two
     # first-page lists saying a page with more after it as such).
+    #
+    # relations: none. Their parity text pull request closed their gaps
+    # (#277 area 9: the list's shared pieces, its heading in the singular
+    # for one, the update's two work packages, and the writes' rescheduling
+    # report in full: the work packages checked, a cut check as incomplete
+    # and a failed one as checking nothing, and each change by its published
+    # field name). The report joins a moved work package's subject onto one
+    # line (#423, point 3), which needs no entry: it is a bullet list, and
+    # the check compares its items with whitespace collapsed (parity.py,
+    # LISTED_PARTS).
     #
     # work-package writes (#277 area 8: migrated byte-identical, ADR 0006 Q7
     # as amended by ADR 0008).
@@ -344,7 +346,7 @@ GAPS: dict[Key, Gap] = {
         "line, and get_work_package doesn't give it whole (#486)",
     ),
     # The rescheduling report of a write (presentation/rescheduling.py), the
-    # same renderer as the relation writes': the same gaps.
+    # default text, which the relation writes left for their full one.
     **_rescheduled_gaps(
         WRITES_TEXT,
         "test_work_package_writes",
@@ -402,45 +404,6 @@ GAPS: dict[Key, Gap] = {
         WRITES_TEXT,
         "the confirmation doesn't print the changes OpenProject recorded in "
         "the same activity as the comment",
-    ),
-    # relations (#277 area 9: migrated byte-identical, ADR 0006 Q7 as
-    # amended by ADR 0008).
-    #
-    # The list prints no footer and no notices, as 1.x did: it reads every
-    # relation, up to the safety limit, whose warning it prints, but doesn't
-    # say when it is complete (#368), and has never had a notice to print.
-    **{
-        ("list_work_package_relations", where, NOT_IN_TEXT): Gap(
-            RELATIONS_TEXT,
-            "the list renderer calls neither pagination_footer nor "
-            f"notices_block, so {what}",
-        )
-        for where, what in (
-            ("complete list", "a list read whole doesn't say so (#368)"),
-            ("page.next_offset", "a page with more after it isn't stated"),
-            ("past the end", "an empty page past the end gets no total"),
-            ("notices[].message", "a notice would not be printed"),
-        )
-    },
-    # update_work_package_relation's confirmation names the type, the lag
-    # and the description, not the two work packages.
-    **{
-        ("update_work_package_relation", f"{end}.{leaf}", NOT_IN_TEXT): Gap(
-            RELATIONS_TEXT,
-            "the update's confirmation prints no From and To lines, though "
-            "the result publishes both work packages",
-        )
-        for end in ("from_work_package", "to_work_package")
-        for leaf in ("id", "name")
-    },
-    # The rescheduling report of a write (presentation/rescheduling.py, as
-    # services.rescheduling.report wrote it).
-    **_rescheduled_gaps(
-        RELATIONS_TEXT,
-        "test_relation_results",
-        "create_work_package_relation",
-        "update_work_package_relation",
-        "delete_work_package_relation",
     ),
 }
 

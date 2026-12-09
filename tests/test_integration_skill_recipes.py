@@ -206,7 +206,7 @@ def relations(text: str) -> list[Related]:
         )
         for m in re.finditer(
             r"^\*\*Relation #(\d+)\*\*\n  Type: (\w+)\n  From: .*\(#(\d+)\)\n"
-            r"  To: .*\(#(\d+)\)\n(?:  Lag: (-?\d+) days\n)?",
+            r"  To: .*\(#(\d+)\)\n(?:  Lag: (-?\d+) working days?\n)?",
             text,
             re.M,
         )
@@ -265,7 +265,9 @@ def new_id(answer: str) -> int:
 
 def schedule_changes(answer: str) -> dict[int, str]:
     """ID -> line of each work package a write answer says OpenProject
-    rescheduled ("#12 MS1 Launch: date ... → ..., scheduling ... → ...")."""
+    rescheduled ("#12 MS1 Launch: date ... → ..., scheduling ... → ..."; the
+    relation tools name each change by its published field, "date ... →
+    ..., schedule_manually ... → ...", #277 area 9)."""
     marker = "🔁 OpenProject also changed the schedule of"
     if marker not in answer:
         return {}
@@ -802,7 +804,7 @@ async def test_load_a_plan(agent, project):
     assert ids["B"] in rescheduled(loaded.answers["B2"]), loaded.answers["B2"]
     ms1_line = schedule_changes(loaded.answers["MS1 follows B3"]).get(ids["MS1"], "")
     assert "→ 2027-03-19" in ms1_line, loaded.answers["MS1 follows B3"]
-    assert "scheduling manual → automatic" in ms1_line, ms1_line
+    assert "schedule_manually true → false" in ms1_line, ms1_line
     # The pin holds.
     assert (await stored(ids["MS1"])) == State(None, "2027-03-26", "2027-03-26", True)
 

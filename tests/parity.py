@@ -51,8 +51,10 @@ In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
 #419): for a list result (``is_list``) both sample checks compare a string
 value with its whitespace collapsed (``" ".join(value.split())``), so a list
 may print a value's lines joined with spaces, as Q2 lets it give a timestamp
-as its date. A detail and a confirmation are compared exactly: they print a
-value as OpenProject sent it.
+as its date. The same holds for the items of a bullet list inside a detail or
+a confirmation (``LISTED_PARTS``: a write's rescheduling report, #423), whose
+values are compared the same way. The rest of a detail and a confirmation is
+compared exactly: they print a value as OpenProject sent it.
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
@@ -98,6 +100,7 @@ from openproject_mcp.presentation import (
 from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
     BacklogWorkPackageList,
     SprintList,
@@ -235,6 +238,34 @@ def tools_of_models() -> dict[type[ResultModel], list[str]]:
 def is_list(model: type[ResultModel]) -> bool:
     """A list result: it has the shared ``page``."""
     return "page" in model.model_fields and not model.model_fields["page"].exclude
+
+
+# The fields whose items a text prints as a bullet list though the result
+# they are in isn't a list (no ``page``): in those items too, whitespace is
+# layout (#419). A write's rescheduling report lists the work packages
+# that moved, one per line (#423, point 3; #277 area 9).
+LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
+    {(Rescheduling, "work_packages")}
+)
+
+
+def listed_at(model: ResultModel, path: tuple[str | int, ...]) -> bool:
+    """Whether the value at ``path`` of ``model`` is compared as a list's:
+    ``model`` is a list (``is_list``), or the path goes through the items of
+    one of ``LISTED_PARTS``."""
+    if is_list(type(model)):
+        return True
+    value: Any = model
+    for part in path:
+        if isinstance(value, ResultModel):
+            if (type(value), part) in LISTED_PARTS:
+                return True
+            value = getattr(value, str(part), None)
+        elif isinstance(value, list | tuple) and isinstance(part, int):
+            value = value[part]
+        else:
+            return False
+    return False
 
 
 # --- paths and leaves ----------------------------------------------------------
@@ -637,17 +668,20 @@ def sample_findings(
     number below 100 is not
     distinctive enough to be found by value: the sample must change it.
 
-    In a list, a string and the text are compared with their whitespace
-    collapsed (``layout``), so a list may join a value's lines, and a value
-    of whitespace only may print nothing; a detail or a confirmation must
-    print the value exactly (#419)."""
+    In a list, and in the items of a list inside a detail or a confirmation
+    (``listed_at``), a string and the text are compared with their
+    whitespace collapsed (``layout``), so a list may join a value's lines,
+    and a value of whitespace only may print nothing; the rest of a detail
+    or a confirmation must print the value exactly (#419)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        listed = is_list(type(sample))
-        text = layout(render(sample)) if listed else render(sample)
+        rendered = render(sample)
+        joined = layout(rendered)
         for path, value in leaves(sample.model_dump(mode="json")):
+            listed = listed_at(sample, path)
+            text = joined if listed else rendered
             where = pattern(path)
             if where == "page" or where.startswith("page.") or value is None:
                 continue
@@ -854,16 +888,16 @@ def ellipsis_findings(
     text shows whole, followed by an ellipsis (also after a space or an
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
-    print those (a link's title). In a list a value's words may be parted by
-    any whitespace, its lines joined or not (#419); an ellipsis on the next
-    line still doesn't count."""
+    print those (a link's title). In a list (``listed_at``) a value's words
+    may be parted by any whitespace, its lines joined or not (#419); an
+    ellipsis on the next line still doesn't count."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        listed = is_list(type(sample))
         text = render(sample)
         for path, value in _strings(sample):
+            listed = listed_at(sample, path)
             if len(layout(value) if listed else value) < 4:
                 continue
             if listed:

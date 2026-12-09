@@ -166,7 +166,11 @@ Tools: `update_work_package` (`parent_id: 456` to set the parent;
 `list_work_package_relations`.
 
 **Expected:** when a relation or a date change moves other work packages
-(automatic scheduling), the answer lists the ones OpenProject moved.
+(automatic scheduling), the answer lists the ones OpenProject moved. A
+relation write's answer also says how many related work packages op-mcp
+checked, and names each change by its field (`start_date`, `due_date`,
+`date`, `schedule_manually`). The relation list ends with "the whole list"
+("Showing 1-1 of 1 relation total: the whole list" for one).
 
 ## 5. Time tracking
 

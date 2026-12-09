@@ -70,10 +70,11 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     # A hung MCP session or subprocess fails the job instead of holding the
-    # runner for GitHub's six-hour default. The two runs take about 15
-    # minutes on GitHub's runners since the release-candidate script's tests
-    # (#457) came in.
-    timeout-minutes: 25
+    # runner for GitHub's six-hour default. The two runs took about 15
+    # minutes on GitHub's runners when the release-candidate script's tests
+    # (#457) came in, and 20 to 28 with #277's text tests: one run with
+    # coverage took 14 minutes on its own (#501).
+    timeout-minutes: 40
     env:
       # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
       # beside input_schema) off, so code that reads them fails now rather

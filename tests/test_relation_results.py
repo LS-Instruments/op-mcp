@@ -5,8 +5,9 @@ The relation tools' text carries every fact their structured content
 carries (their parity text pull request): the tests here hold the lines the
 parity check can't guard, their wording and order. The rescheduling report's
 result (``rescheduling.outcome``) renders in two texts: by default as
-``services.rescheduling.report`` writes it for the work-package writes, byte
-for byte, and ``in_full`` for the relation tools.
+``services.rescheduling.report`` writes it, byte for byte, which no write
+prints any more, and ``in_full`` for the relation tools and the
+work-package writes (tests/test_work_package_writes.py).
 """
 
 import pytest

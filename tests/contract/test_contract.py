@@ -39,11 +39,9 @@ from openproject_mcp.mapping import work_packages as work_packages_mapping
 from openproject_mcp.mapping.base import date_of, id_of_href
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.presentation.work_packages import work_package_list
-from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.utils import formatting
 
 
 def load(version: str, name: str):
@@ -1350,114 +1348,141 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# --- the work-package writes' text before their area (#277 area 8) ----------
-
-# The create and update data key of each argument, as the tools build it.
-_WRITE_KEYS = {
-    "project_id": "project_id",
-    "subject": "subject",
-    "description": "description",
-    "type_id": "type_id",
-    "status_id": "status_id",
-    "priority_id": "priority_id",
-    "assignee_id": "assignee_id",
-    "percentage_done": "percentage_done",
-    "version_id": "version_id",
-    "schedule_manually": "schedule_manually",
-    "parent_id": "parent_id",
-    "start_date": "startDate",
-    "due_date": "dueDate",
-}
-# The update data key each clear value empties (set to null).
-_CLEAR_KEYS = {
-    "assignee": "assignee_id",
-    "parent": "parent_id",
-    "version": "version_id",
-    "start_date": "startDate",
-    "due_date": "dueDate",
-    "description": "description",
-}
+# --- the work-package writes' text (#277 area 8) ---------------------------------
 
 
-def _write_client(bodies: dict[str, Any], fixed: dict[str, Any]):
-    return result_cases.FakeClient(bodies, fixed, result_cases.collections_of(bodies))
+def _report_in_full(rescheduled: dict[str, Any] | None) -> str:
+    """The rescheduling report in full a write's text ends with, stated from
+    the published ``rescheduled`` (ADR 0006, #277 areas 8 and 9): the work
+    packages checked, also next to the ones that moved, each change by its
+    published field name, and a cut check as incomplete. The recorded writes
+    check without failing."""
+    if rescheduled is None:
+        return ""
+    assert rescheduled["error"] is None, rescheduled
+    checked = rescheduled["checked"]
+    counted = f"{checked} related work package{'' if checked == 1 else 's'} checked"
+    moved = rescheduled["work_packages"]
+    if not moved and not checked:
+        text = (
+            "\nNo other work package's schedule changed: none depend on it "
+            "through follows/precedes relations or the hierarchy.\n"
+        )
+    elif not moved:
+        text = f"\nNo other work package's schedule changed ({counted}).\n"
+    else:
+        noun = "work package" if len(moved) == 1 else "work packages"
+        of = f" (of {counted})" if checked else ""
+        text = (
+            f"\n🔁 OpenProject also changed the schedule of {len(moved)} {noun}{of}:\n"
+        )
+        for item in moved:
+            name = " ".join((item["work_package"]["name"] or "").split())
+            changes = ", ".join(
+                f"{change['field']} {_schedule_value(change['field'], change['before'])}"
+                f" → {_schedule_value(change['field'], change['after'])}"
+                for change in item["changes"]
+            )
+            subject = f" {name}" if name else ""
+            text += f"  - #{item['work_package']['id']}{subject}: {changes}\n"
+    if not rescheduled["complete"]:
+        text += (
+            "  The check stopped at its limit of 50 work packages or 10 steps "
+            "along the dependencies, so work packages further along may have "
+            "changed too: check them with get_work_package.\n"
+        )
+    return text
 
 
-async def _created_work_package_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What create_work_package wrote before it returned a result model: the
-    work package as created, then the old rescheduling report of a child."""
-    created = bodies["create_work_package"]
-    data = {
-        "project": arguments["project_id"],
-        "subject": arguments["subject"],
-        "type": arguments["type_id"],
+WORK_PACKAGE_WRITES = [
+    case
+    for case in RESULT_CASES
+    if case.tool
+    in {
+        "create_work_package",
+        "update_work_package",
+        "delete_work_package",
+        "add_work_package_comment",
     }
-    for name in ("start_date", "due_date", "parent_id"):
-        if arguments.get(name):
-            data[_WRITE_KEYS[name]] = arguments[name]
-    client = _write_client(bodies, result_cases.NOTHING_MOVES)
-    watched = await rescheduling.watch_create(client, arguments.get("parent_id"))
-    text = formatting.create_answer(created, data)
-    return text + await rescheduling.report(client, watched, [created["id"]])
+]
 
 
-async def _updated_work_package_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What update_work_package wrote before it returned a result model: the
-    work package as updated, with what OpenProject changed on its own, then
-    the old rescheduling report."""
-    before, after = bodies["get_work_package"], bodies["update_work_package"]
-    data = {
-        _WRITE_KEYS[name]: value
-        for name, value in arguments.items()
-        if name in _WRITE_KEYS and value is not None
-    }
-    data |= {_CLEAR_KEYS[name]: None for name in arguments.get("clear") or []}
-    wp_id = arguments["work_package_id"]
-    client = _write_client(bodies, result_cases.NOTHING_MOVES)
-    watched = await rescheduling.watch_update(client, wp_id, data, before)
-    text = formatting.update_answer(before, after, data, set(data))
-    return text + await rescheduling.report(client, watched, {wp_id})
+def _change_text(value: Any) -> str:
+    """A change's value as the confirmation states it."""
+    if isinstance(value, list):
+        return ", ".join(_change_text(item) for item in value) or "none"
+    if isinstance(value, dict):
+        name = " ".join((value["name"] or "").split())
+        return f"{name or 'Unknown'} (ID: {value['id']})"
+    if value is None:
+        return "none"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
 
 
-async def _deleted_work_package_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What delete_work_package wrote before it returned a result model: what
-    was deleted with it and kept, then the old rescheduling report."""
-    wp_id = arguments["work_package_id"]
-    client = _write_client(
-        bodies,
-        {
-            "delete_work_package": True,
-            "get_work_packages": result_cases.EMPTY_COLLECTION,
-        },
+@pytest.mark.parametrize("case", WORK_PACKAGE_WRITES, ids=lambda case: case.name)
+async def test_the_write_text_of_real_responses_states_every_fact(version, case):
+    """The text of each recorded write gives what the JSON gives (ADR 0006,
+    #277 area 8): a created or updated work package as get_work_package
+    gives it, each change by its published name, a delete's descendants and
+    relations, a comment's kind, whole text, user's ID and time; and ends
+    with the rescheduling report in full."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    arguments = case.arguments(bodies)
+    text, data = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
-    subtree = await deletion.collect(client, wp_id)
-    watched = await rescheduling.watch(client, [wp_id], known=deletion.known(subtree))
-    await deletion.settle(client, subtree)
-    text = f"✅ Work package #{wp_id} deleted successfully\n"
-    text += deletion.format_deleted(subtree)
-    return text + await rescheduling.report(client, watched, subtree.deleted_ids)
-
-
-async def _comment_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What add_work_package_comment wrote before it returned a result model."""
-    posted = bodies["add_work_package_comment"]
-    user = id_of_href(posted["_links"]["user"]["href"])
-    names = await user_queries.names(_write_client(bodies, {}), [user])
-    return formatting.comment_answer(
-        posted,
-        arguments["work_package_id"],
-        posted["id"],
-        arguments["comment"],
-        arguments["internal"],
-        names,
-        ".".join(map(str, compat.INTERNAL_COMMENTS)),
-    )
+    if case.tool == "add_work_package_comment":
+        raw = bodies["add_work_package_comment"]
+        user = id_of_href(raw["_links"]["user"]["href"])
+        assert f"**Activity ID**: {raw['id']}\n**Kind**: comment\n" in text, text
+        assert f"**Comment**: {raw['comment']['raw']}\n" in text, text
+        # A comment OpenProject merged into older changes: the time is when
+        # the activity began, which the line says.
+        merged = " (when the activity began: " if data["details"] else "\n"
+        created = f"(ID: {user})\n**Created**: {raw['createdAt']}{merged}"
+        assert created in text, text
+        for detail in data["details"]:
+            assert f"  - {' '.join(detail.split())}\n" in text, text
+        return
+    report = _report_in_full(data["rescheduled"])
+    assert text.endswith(report), (report, text)
+    if case.tool == "delete_work_package":
+        deleted = data["deleted"]
+        for ref in deleted["descendants"]:
+            assert f"    - #{ref['id']}" in text, text
+        for rel in deleted["relations"]:
+            assert f"    - #{rel['id']}: #{rel['from_work_package']['id']} " in text
+        if deleted["time_entries"]:
+            hours = f"{deleted['logged_hours']!r} h in total\n"
+            assert f"{deleted['time_entries']} time " in text and hours in text, text
+        return
+    raw = bodies[case.tool]
+    shown = raw.get("displayId")
+    lead = f"#{raw['id']}"
+    if shown not in (None, raw["id"], str(raw["id"])):
+        lead = f"{shown} ({lead})"
+    verb = "created" if case.tool == "create_work_package" else "updated"
+    assert text.startswith(f"✅ Work package {lead} {verb} successfully!\n\n"), text
+    detail = render(work_packages_mapping.work_package(raw))
+    for line in detail.split("\n\n", 1)[1].splitlines():
+        assert line in text.splitlines(), (line, text)
+    for change in data["changes"]:
+        if change["field"] == "description" and change["after"] == data["description"]:
+            continue
+        if case.tool == "create_work_package":
+            line = f"  - {change['field']}: {_change_text(change['after'])}\n"
+        else:
+            line = (
+                f"  - {change['field']}: {_change_text(change['before'])} → "
+                f"{_change_text(change['after'])}\n"
+            )
+        assert line in text, (line, text)
 
 
 # What each migrated tool wrote before it returned a result model (#277): an
@@ -1466,15 +1491,10 @@ async def _comment_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> 
 # table (ADR 0006, Q8). News, versions and connection, attachments, time
 # entries, users and memberships, projects, the work-package reads and
 # hierarchy, sprints, the work-package reference lists, activities and
-# allowed values, and the relations have moved off it. An entry may be a
-# coroutine function: a list tool's old text needs the window it read.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
-    # work-package writes (#277 area 8)
-    "create_work_package": _created_work_package_before,
-    "update_work_package": _updated_work_package_before,
-    "delete_work_package": _deleted_work_package_before,
-    "add_work_package_comment": _comment_before,
-}
+# allowed values, the work-package writes and the relations have moved off
+# it. An entry may be a coroutine function: a list tool's old text needs the
+# window it read.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {}
 
 
 @pytest.mark.parametrize(

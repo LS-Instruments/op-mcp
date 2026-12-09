@@ -1018,22 +1018,6 @@ WRITE_NONE_RESCHEDULED = Rescheduling(
 WRITE_UNCHECKED = Rescheduling(
     work_packages=[], checked=None, complete=False, error="API Error 502: proxy"
 )
-# What the call set, as the text needs it: each field it sent, and whether
-# the value sent empties it.
-WRITE_SENT = {
-    "project": False,
-    "subject": False,
-    "type": False,
-    "assignee_id": False,
-    "parent_id": False,
-    "version_id": False,
-    "startDate": False,
-    "dueDate": False,
-    "percentage_done": False,
-    "description": False,
-    "customField8": False,
-    "customField9": False,
-}
 WRITTEN_FIELDS = {
     **WORK_PACKAGE.model_dump(),
     "id": 8101,
@@ -1057,31 +1041,26 @@ CREATED_WORK_PACKAGE = CreatedWorkPackage(
     changes=[
         FieldChange(
             field="start_date",
-            api_name="startDate",
             before=None,
             after=date(2026, 11, 9),
         ),
         FieldChange(
             field="responsible",
-            api_name="responsible",
             before=None,
             after=Ref(id=8112, name="Ada"),
         ),
         FieldChange(
             field="category",
-            api_name="category",
             before=None,
             after=Ref(id=8113, name=None),
         ),
         FieldChange(
             field="versions",
-            api_name="version",
             before=None,
             after=[Ref(id=8114, name="Release 4"), Ref(id=8115, name="Patch 4.1")],
         ),
         FieldChange(
             field="description",
-            api_name="description",
             before=None,
             after="## Template\n\nFill in: scope",
         ),
@@ -1099,7 +1078,33 @@ CREATED_WORK_PACKAGE = CreatedWorkPackage(
             message="Notice 8117: created, but the status could not be set.",
         ),
     ],
-    fields_given=WRITE_SENT,
+)
+# A description a type's template filled in, which the work package gives;
+# a named custom field whose text has several lines; a parent set on its own
+# whose subject has several lines, which the list of changes joins.
+TEMPLATE = "## Checklist\n\n- [ ] Clean the bench\n- [ ] Log the run"
+TEMPLATED_WORK_PACKAGE = CreatedWorkPackage(
+    **{
+        **WRITTEN_FIELDS,
+        "id": 8143,
+        "lock_version": 8144,
+        "description": TEMPLATE,
+    },
+    custom_fields_set=[
+        CustomFieldValue(
+            key="customField8", name="Coating notes", value="First pass\nSecond pass"
+        )
+    ],
+    changes=[
+        FieldChange(
+            field="parent",
+            before=None,
+            after=Ref(id=8145, name="Lens\nbench rebuild"),
+        ),
+        FieldChange(field="description", before=None, after=TEMPLATE),
+    ],
+    rescheduled=None,
+    notices=[],
 )
 # A milestone given two dates, a description and a custom field cleared, and
 # a field OpenProject didn't store; nothing set on its own, no parent.
@@ -1125,16 +1130,18 @@ CREATED_MILESTONE = CreatedWorkPackage(
             message="Notice 8127: this is a milestone, it has a single date.",
         )
     ],
-    fields_given={
-        "startDate": False,
-        "dueDate": False,
-        "assignee_id": False,
-        "description": True,
-        "customField8": True,
-    },
 )
+# A description longer than 200 characters, on several lines, so that the
+# parity check itself fails on a description cut (1.x cut it at 200).
 UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
-    **{**WRITTEN_FIELDS, "id": 8131, "lock_version": 8132},
+    **{
+        **WRITTEN_FIELDS,
+        "id": 8131,
+        "lock_version": 8132,
+        "description": "Grind both faces.\n\n"
+        + " ".join(["Check the curvature after each pass and log it."] * 6)
+        + "\n- Rinse\n- Dry",
+    },
     custom_fields_set=[
         CustomFieldValue(
             key="customField8",
@@ -1146,31 +1153,26 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
     changes=[
         FieldChange(
             field="status",
-            api_name="status",
             before=Ref(id=8135, name="New"),
             after=Ref(id=8136, name="Rejected"),
         ),
         FieldChange(
             field="versions",
-            api_name="targetVersions",
             before=[Ref(id=8137, name="Sprint 13")],
             after=[],
         ),
         FieldChange(
             field="parent",
-            api_name="parent",
-            before=Ref(id=8138, name="Old bench"),
+            before=Ref(id=8138, name="Old\nbench"),
             after=None,
         ),
         FieldChange(
             field="due_date",
-            api_name="dueDate",
             before=date(2026, 11, 6),
             after=date(2026, 11, 27),
         ),
         FieldChange(
             field="schedule_manually",
-            api_name="scheduleManually",
             before=True,
             after=False,
         ),
@@ -1188,7 +1190,6 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
             message="Notice 8140: percentage_done was skipped.",
         ),
     ],
-    fields_given=WRITE_SENT,
 )
 # Fields cleared and one OpenProject didn't store; nothing else changed or
 # checked.
@@ -1206,14 +1207,6 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
     changes=[],
     rescheduled=WRITE_NONE_RESCHEDULED,
     notices=[],
-    fields_given={
-        "assignee_id": True,
-        "parent_id": True,
-        "version_id": True,
-        "startDate": True,
-        "dueDate": False,
-        "description": True,
-    },
 )
 # What the API key can't see: an assignee, a parent, and a value OpenProject
 # changed on its own (the undisclosed link); and a percentage done
@@ -1233,17 +1226,13 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
     changes=[
         FieldChange(
             field="responsible",
-            api_name="responsible",
             before=Ref(id=None, name=None),
             after=Ref(id=8159, name="Ada"),
         ),
-        FieldChange(
-            field="percentage_done", api_name="percentageDone", before=None, after=100
-        ),
+        FieldChange(field="percentage_done", before=None, after=100),
     ],
     rescheduled=None,
     notices=[],
-    fields_given={},
 )
 # A delete: descendants deleted, relations to work packages outside (a
 # successor and a predecessor lost, a relates relation), relations between
@@ -1252,8 +1241,10 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
 # itself, so a descendant's ID is found only where the descendants are
 # listed; subjects with line breaks at both ends of a relation and in the
 # kept list. A descendant that couldn't be checked (kept_unchecked) is
-# always among the descendants, so its ID is printed there, which hides a
-# gap from the check (tests/parity_lists.py, the delete's entries).
+# always among the descendants, so its ID and subject are found there and
+# the parity check can't tell the unchecked list apart:
+# tests/test_work_package_writes.py,
+# test_a_delete_lists_the_descendants_it_couldnt_check, guards it.
 DELETION = Deletion(
     descendants=[
         Ref(id=8162, name="Grind the lenses"),
@@ -2056,10 +2047,34 @@ SAMPLES: list[ResultModel] = [
     UPDATED_WORK_PACKAGE,
     CLEARED_WORK_PACKAGE,
     HIDDEN_WRITTEN,
-    # model_copy keeps the hidden fields a dump leaves out (each change's
-    # api_name, fields_given).
-    UPDATED_WORK_PACKAGE.model_copy(update={"id": 8190, "lock_version": 8191}),
-    # the rescheduling report of each write, moved and failed
+    TEMPLATED_WORK_PACKAGE,
+    # a milestone's single date: set on its own on create (a child created
+    # without dates), and changed on its own on update; dates found nowhere
+    # else, so a dropped change line shows
+    CreatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8201,
+            "lock_version": 8202,
+            "parent": Ref(id=8205, name="Coating run"),
+            "notices": [],
+            "changes": [FieldChange(field="date", before=None, after=date(2027, 2, 3))],
+        },
+    ),
+    UpdatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8203,
+            "lock_version": 8204,
+            "notices": [],
+            "changes": [
+                FieldChange(
+                    field="date", before=date(2027, 2, 4), after=date(2027, 2, 5)
+                )
+            ],
+        },
+    ),
+    # the rescheduling report of each write: moved, none moved and failed
     UPDATED_WORK_PACKAGE.model_copy(
         update={"id": 8195, "lock_version": 8196, "rescheduled": WRITE_RESCHEDULED}
     ),
@@ -2070,7 +2085,14 @@ SAMPLES: list[ResultModel] = [
             "lock_version": 8198,
             "rescheduled": WRITE_UNCHECKED,
         },
-        fields_given=CREATED_MILESTONE.fields_given,
+    ),
+    CreatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8231,
+            "lock_version": 8232,
+            "rescheduled": WRITE_NONE_RESCHEDULED,
+        },
     ),
     UpdatedWorkPackage(
         **{
@@ -2079,7 +2101,6 @@ SAMPLES: list[ResultModel] = [
             "lock_version": 8176,
             "rescheduled": WRITE_UNCHECKED,
         },
-        fields_given=CLEARED_WORK_PACKAGE.fields_given,
     ),
     DeletedWorkPackage(id=8161, deleted=DELETION, rescheduled=WRITE_RESCHEDULED),
     DeletedWorkPackage(id=8192, deleted=DELETION_CUT, rescheduled=WRITE_UNCHECKED),

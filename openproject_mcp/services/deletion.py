@@ -16,9 +16,7 @@ the key can see, their relations and their logged time before deleting;
 been kept (those in another project than the deleted work package, and those
 below them), and ``outcome`` publishes what was deleted and what was kept,
 which the tool's text gives with the work packages outside that lost a
-predecessor or a successor. ``format_deleted`` is that text as the tool wrote
-it before it returned a result model (#277 area 8), which the byte-identity
-tests compare the renderer with.
+predecessor or a successor (presentation/work_packages.py).
 
 Uses the same version-independent queries as services/rescheduling.py, and
 compat for the time entry filter (it differs between 15 and 16+).
@@ -40,13 +38,10 @@ from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
 from openproject_mcp.services.links import id_of_href
 from openproject_mcp.utils.durations import hours_to_float
-from openproject_mcp.utils.formatting import one_line
 
 logger = logging.getLogger(__name__)
 
 MAX_DESCENDANTS = 200
-# Lines listed per section; the rest is counted.
-MAX_LISTED = 25
 
 
 @dataclass
@@ -246,136 +241,6 @@ async def settle(client: Any, found: Subtree) -> None:
         found.settle_error = str(exc) or type(exc).__name__
 
 
-def _label(relation: Mapping[str, Any], side: relation_queries.Side) -> str:
-    wp_id, subject = relation_queries.end(relation, side)
-    return f"#{wp_id} {subject}" if subject else f"#{wp_id}"
-
-
-def _label_of(relation: Mapping[str, Any], wp_id: int) -> str:
-    side: relation_queries.Side = (
-        "from" if relation_queries.end(relation, "from")[0] == wp_id else "to"
-    )
-    return _label(relation, side)
-
-
-def _listed(lines: list[str], indent: str) -> str:
-    # One line each: a subject can hold a line break (OpenProject 15-18),
-    # which would start a line that reads as another item (#423).
-    text = "".join(f"{indent}- {one_line(line)}\n" for line in lines[:MAX_LISTED])
-    if len(lines) > MAX_LISTED:
-        text += f"{indent}- … and {len(lines) - MAX_LISTED} more\n"
-    return text
-
-
-def _hours(hours: float) -> str:
-    return f"{round(hours, 2):g} h"
-
-
-def _kept(found: Subtree) -> str:
-    text = ""
-    if found.kept:
-        count = len(found.kept)
-        noun = "work package" if count == 1 else "work packages"
-        text += (
-            f"Kept: {count} descendant {noun} you may not delete. OpenProject "
-            "removed the parent of those marked; the others stay under them:\n"
-        )
-        lines = []
-        for wp_id, subject in found.descendants:
-            if wp_id in found.kept:
-                detached = _parent_of(found.kept[wp_id]) is None
-                lines.append(
-                    f"#{wp_id} {subject}" + (" (parent removed)" if detached else "")
-                )
-        text += _listed(lines, "  ")
-    if found.settle_error is not None:
-        count = len(found.unchecked)
-        noun = "work package" if count == 1 else "work packages"
-        text += (
-            f"⚠️ Could not check whether OpenProject kept {count} descendant "
-            f"{noun} in other projects, listed above as deleted (from 17.7 on "
-            "it keeps those you may not delete, and removes their parent): "
-            f"{found.settle_error}\n"
-        )
-    return text
-
-
-def format_deleted(found: Subtree) -> str:
-    """The answer's section on what was deleted along with the work package."""
-    if found.error is not None:
-        return (
-            "\n⚠️ Could not list what was deleted with it (child work packages, "
-            f"relations, logged time): {found.error}\n"
-        )
-    deleted = found.deleted
-    outside_relations = found.outside_relations
-    inside_relations = found.inside_relations
-    time_entries = found.time_entries
-    # Without descendants there are no relations inside the subtree either.
-    if not (deleted or outside_relations or time_entries):
-        if found.kept:
-            return "\nNothing else was deleted with it.\n" + _kept(found)
-        return (
-            "\nNothing else was deleted with it: it had no child work packages "
-            "you can see, no relations and no logged time.\n"
-        )
-
-    text = "\nDeleted with it:\n"
-    if deleted:
-        count = len(deleted)
-        noun = "work package" if count == 1 else "work packages"
-        prefix = "" if found.complete else "at least "
-        text += f"  - {prefix}{count} descendant {noun}:\n"
-        text += _listed([f"#{i} {subject}" for i, subject in deleted], "    ")
-        if not found.complete:
-            text += (
-                f"    (listing stopped at {MAX_DESCENDANTS}; the relations and "
-                "time below are those of the work packages listed)\n"
-            )
-    if outside_relations:
-        count = len(outside_relations)
-        noun = "relation" if count == 1 else "relations"
-        text += f"  - {count} {noun} to work packages outside it:\n"
-        text += _listed(
-            [
-                f"#{rel.get('id')}: {_label(rel, 'from')} {rel.get('type')} "
-                f"{_label(rel, 'to')}"
-                for rel in outside_relations
-            ],
-            "    ",
-        )
-    if inside_relations:
-        noun = "relation" if inside_relations == 1 else "relations"
-        text += f"  - {inside_relations} {noun} between the deleted work packages\n"
-    if time_entries:
-        noun = "entry" if time_entries == 1 else "entries"
-        text += (
-            f"  - logged time: {time_entries} time {noun}, "
-            f"{_hours(found.hours)} in total\n"
-        )
-    text += _kept(found)
-
-    lost = []
-    gone = found.deleted_ids
-    for rel in outside_relations:
-        after = relation_queries.successor(rel)
-        before = relation_queries.predecessor(rel)
-        if after is None or before is None:
-            continue
-        if after in gone:  # the work package outside waited for nothing
-            outside, removed, role = before, after, "a successor"
-        else:
-            outside, removed, role = after, before, "a predecessor"
-        lost.append(
-            f"{_label_of(rel, outside)} lost {role}: {_label_of(rel, removed)} "
-            f"(relation #{rel.get('id')})"
-        )
-    if lost:
-        text += "Work packages outside it that lost a predecessor or successor:\n"
-        text += _listed(lost, "  ")
-    return text
-
-
 def _work_package(wp_id: int, subject: str | None) -> Ref:
     return Ref(id=wp_id, name=subject or None)
 
@@ -391,7 +256,7 @@ def _removed(relation: Mapping[str, Any]) -> RemovedRelation:
 
 
 def outcome(found: Subtree) -> Deletion:
-    """``format_deleted``'s facts as the result delete_work_package
+    """What was deleted and kept, as the result delete_work_package
     publishes (ADR 0002, part 2): the descendants deleted and kept, the
     relations and the logged time deleted with them, or why op-mcp couldn't
     list them. The relations deleted are those to work packages outside

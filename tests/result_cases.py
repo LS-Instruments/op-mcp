@@ -1342,9 +1342,9 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     # work-package writes (#277 area 8): created bare, as a child that takes
     # its parent's dates, and as a milestone given two dates; updated with
     # links, with dates, with a scheduling mode OpenProject keeps and with a
-    # percentage done that also clears the description (which the text
-    # echoes as "(cleared)"); a comment; a delete that takes relations and
-    # logged time with it
+    # percentage done that also clears the description (which the text then
+    # gives as none); a comment; a delete that takes relations and logged
+    # time with it
     *(
         ResultCase(
             "create_work_package",

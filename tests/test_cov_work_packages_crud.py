@@ -8,6 +8,7 @@ branches of get_work_package_allowed_values and the unrequested-change report.
 """
 
 import json
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -17,9 +18,11 @@ from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.work_packages import WorkPackagesGateway
+from openproject_mcp.mapping import work_packages as wp_mapping
+from openproject_mcp.results import Ref
+from openproject_mcp.results.work_packages import FieldChange
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils import formatting
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -214,22 +217,27 @@ async def test_create_sends_all_fields(tool_text):
             },
         )
     ]
-    # Every field the call set is shown as stored, and nothing is flagged.
+    # Every field is shown as stored, as get_work_package gives it, and
+    # nothing is flagged.
     assert result == (
         "✅ Work package #101 created successfully!\n\n"
-        "**Subject**: Calibrate laser module\n"
+        "**Subject**: Calibrate laser module\n\n"
+        "**Type**: Task (ID: 1)\n"
+        "**Status**: In progress (ID: 7)\n"
+        "**Priority**: High (ID: 9)\n"
         "**Project**: CS Tasks (ID: 98)\n"
-        "**Type**: Task\n"
-        "**Status**: In progress\n"
-        "**Priority**: High\n"
-        "**Assignee**: Ada Lovelace\n"
+        "**Assignee**: Ada Lovelace (ID: 3)\n"
         "**Parent**: #50 Optics\n"
         "**Version**: Release 2 (ID: 181)\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
         "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
+        "**Created**: 2026-11-02T08:15:00.000Z\n"
+        "**Updated**: 2026-11-02T08:15:00.000Z\n\n"
+        "**Description**:\nAlign the optics\n\n"
         "**Progress**: 40%\n"
-        "**Description**: Align the optics\n"
+        "**Lock Version**: 1\n\n"
+        "Custom fields the call set, as OpenProject stored them:\n"
         "**customField4**: abc\n"
         # The parent (#50) was checked for rescheduling (#176).
         "\nNo other work package's schedule changed (1 related work package checked).\n"
@@ -245,7 +253,9 @@ async def test_create_shows_a_requested_field_openproject_did_not_store(tool_tex
         type_id=2,
         parent_id=50,
     )
-    assert "**Parent**: none (OpenProject didn't store it)\n" in result
+    # As it is now: the text states what the result publishes, not what the
+    # call sent (ADR 0006, Q4).
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
 
 async def test_create_minimal(tool_text):
@@ -258,13 +268,23 @@ async def test_create_minimal(tool_text):
     assert fake.reads == []
     assert result == (
         "✅ Work package #5 created successfully!\n\n"
-        "**Subject**: Bare\n"
-        "**Project**: CS Tasks (ID: 98)\n"
-        "**Type**: Task\n"
-        "**Status**: New\n"
-        "**Priority**: Normal\n"
+        "**Subject**: Bare\n\n"
+        "**Type**: Task (ID: 1)\n"
+        "**Status**: New (ID: 1)\n"
+        "**Priority**: Normal (ID: 8)\n"
+        "**Project**: CS Tasks (ID: 98, identifier: tasks)\n"
+        "**Assignee**: Unassigned\n"
+        "**Parent**: none (top-level, or one you can't see)\n"
+        "**Version**: none\n"
+        "**Start Date**: not set\n"
+        "**Due Date**: not set\n"
         "**Scheduling mode**: automatic (its dates follow its predecessors and "
         "children)\n"
+        "**Created**: 2026-11-02T08:15:00.000Z\n"
+        "**Updated**: 2026-11-02T08:15:00.000Z\n\n"
+        "**Description**: none\n\n"
+        "**Progress**: not set\n"
+        "**Lock Version**: 1\n"
     )
 
 
@@ -295,13 +315,12 @@ async def test_create_flags_dates_inherited_from_the_parent(tool_text):
         type_id=1,
         parent_id=8325,
     )
+    assert "**Start Date**: 2026-12-07\n**Due Date**: 2026-12-10\n" in result
     assert result.endswith(
-        "**Start Date**: 2026-12-07\n"
-        "**Due Date**: 2026-12-10\n"
-        "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
+        "**Lock Version**: 1\n"
         "\n⚠️ Set by OpenProject (not requested):\n"
-        "  - startDate: 2026-12-07\n"
-        "  - dueDate: 2026-12-10\n"
+        "  - start_date: 2026-12-07\n"
+        "  - due_date: 2026-12-10\n"
         "A new child without dates gets its parent's dates; change them with "
         "update_work_package if they don't fit.\n"
         "\nNo other work package's schedule changed (1 related work package checked).\n"
@@ -319,8 +338,8 @@ async def test_create_flags_only_the_date_not_requested(tool_text):
         parent_id=8325,
         due_date="2026-12-20",
     )
-    assert "  - startDate: 2026-12-07\n" in result
-    assert "  - dueDate" not in result
+    assert "  - start_date: 2026-12-07\n" in result
+    assert "  - due_date" not in result
 
 
 async def test_create_flags_links_and_a_template_description(tool_text):
@@ -340,12 +359,14 @@ async def test_create_flags_links_and_a_template_description(tool_text):
         subject="S",
         type_id=1,
     )
+    # The template's description is the work package's, given whole above.
+    assert "**Description**:\n## Goal\n\nDescribe the goal here.\n" in result
     assert result.endswith(
         "\n⚠️ Set by OpenProject (not requested):\n"
         "  - assignee: Ada (ID: 3)\n"
         "  - responsible: Bob (ID: 4)\n"
-        "  - version: R1 (ID: 9)\n"
-        "  - description: ## Goal Describe the goal here.\n"
+        "  - versions: R1 (ID: 9)\n"
+        "  - description: filled in, shown whole under **Description** above\n"
     )
 
 
@@ -435,7 +456,8 @@ async def test_create_milestone_without_dates_has_no_note(tool_text):
         subject="MS1",
         type_id=2,
     )
-    assert "ℹ️" not in result and "**Date**" not in result
+    # A milestone without its date says so (#277 area 8).
+    assert "ℹ️" not in result and "**Date**: not set (milestone)\n" in result
 
 
 async def test_create_flags_a_milestone_date_set_by_openproject(tool_text):
@@ -604,7 +626,7 @@ async def test_create_with_another_status_updates_it_with_current(tool_text):
     assert len(fake.calls) == 2
     # The answer shows the work package after the status update.
     assert result.startswith("✅ Work package #101 created successfully!")
-    assert "**Status**: In progress\n" in result
+    assert "**Status**: In progress (ID: 7)\n" in result
     assert "status could not be set" not in result
 
 
@@ -622,7 +644,7 @@ async def test_create_status_update_refused_still_succeeds_with_a_warning(
     assert [call[0] for call in fake.calls] == ["create", "update"]
     # The created work package is reported (no error: a retry would duplicate it)
     assert result.startswith("✅ Work package #101 created successfully!")
-    assert "**Status**: New\n" in result
+    assert "**Status**: New (ID: 1)\n" in result
     assert result.endswith(
         "\n⚠️ Created, but the status could not be set to #7: Status is invalid.\n"
     )
@@ -639,9 +661,10 @@ async def test_create_output_from_recorded_response(version, tool_text):
         type_id=1,
     )
     assert result.startswith(f"✅ Work package #{body['id']} created successfully!")
-    assert f"**Type**: {body['_embedded']['type']['name']}\n" in result
-    assert f"**Status**: {body['_embedded']['status']['name']}\n" in result
-    assert f"**Priority**: {body['_embedded']['priority']['name']}\n" in result
+    for name in ("type", "status", "priority"):
+        ref = body["_embedded"][name]
+        label = name.title()
+        assert f"**{label}**: {ref['name']} (ID: {ref['id']})\n" in result
 
 
 # --- update_work_package -------------------------------------------------------
@@ -696,17 +719,23 @@ async def test_update_output_lists_resulting_fields(tool_text):
     )
     assert result == (
         "✅ Work package #101 updated successfully!\n\n"
-        "**Subject**: Calibrate laser module\n"
+        "**Subject**: Calibrate laser module\n\n"
+        "**Type**: Task (ID: 1)\n"
+        "**Status**: In progress (ID: 7)\n"
+        "**Priority**: High (ID: 9)\n"
         "**Project**: CS Tasks (ID: 98)\n"
-        "**Type**: Task\n"
-        "**Status**: In progress\n"
-        "**Priority**: High\n"
-        "**Assignee**: Ada Lovelace\n"
+        "**Assignee**: Ada Lovelace (ID: 3)\n"
+        "**Parent**: none (top-level, or one you can't see)\n"
+        "**Version**: none\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
         "**Scheduling mode**: automatic (its dates follow its predecessors and "
         "children)\n"
+        "**Created**: 2026-11-02T08:15:00.000Z\n"
+        "**Updated**: 2026-11-02T08:15:00.000Z\n\n"
+        "**Description**: none\n\n"
         "**Progress**: 40%\n"
+        "**Lock Version**: 1\n"
     )
 
 
@@ -764,13 +793,13 @@ async def test_update_requested_fields_are_not_reported_as_side_effects(tool_tex
         status_id=7,
     )
     assert "status:" not in result
-    assert "  - dueDate: none → 2026-12-10\n" in result
-    assert "  - startDate: none → 2026-12-01\n" in result
+    assert "  - due_date: none → 2026-12-10\n" in result
+    assert "  - start_date: none → 2026-12-01\n" in result
 
 
 @pytest.mark.parametrize("before, after", [(None, {}), ({}, None), ("x", {})])
 def test_unrequested_changes_ignores_non_dicts(before, after):
-    assert formatting.unrequested_changes(before, after, set()) == []
+    assert wp_mapping.updated_changes(before, after, set()) == []
 
 
 def test_unrequested_changes_link_cleared_and_plain_value_removed():
@@ -779,9 +808,9 @@ def test_unrequested_changes_link_cleared_and_plain_value_removed():
         "percentageDone": 40,
     }
     after = {"_links": {"assignee": {"href": None}}, "percentageDone": None}
-    assert formatting.unrequested_changes(before, after, set()) == [
-        "assignee: Ada (ID: 3) → none",
-        "percentageDone: 40 → none",
+    assert wp_mapping.updated_changes(before, after, set()) == [
+        FieldChange(field="assignee", before=Ref(id=3, name="Ada"), after=None),
+        FieldChange(field="percentage_done", before=40, after=None),
     ]
 
 
@@ -947,7 +976,7 @@ async def test_update_assigns_and_reports_the_assignee(tool_text):
         "_links": {"assignee": {"href": "/api/v3/users/3"}}
     }
     assert result.startswith("✅ Work package #101 updated successfully!")
-    assert "**Assignee**: Ada Lovelace\n" in result
+    assert "**Assignee**: Ada Lovelace (ID: 3)\n" in result
 
 
 async def test_update_unassigns_with_clear(tool_text):
@@ -961,7 +990,7 @@ async def test_update_unassigns_with_clear(tool_text):
     )
     assert _sent(fake) == {"assignee_id": None}
     assert result.startswith("✅ Work package #101 updated successfully!")
-    assert "**Assignee**: (cleared)\n" in result
+    assert "**Assignee**: Unassigned\n" in result
 
 
 async def test_update_sets_the_parent(tool_text):
@@ -1082,14 +1111,15 @@ async def test_add_comment_passes_arguments_and_reports(tool_text):
     assert result == (
         "✅ Comment added to work package #101 successfully!\n\n"
         "**Activity ID**: 77\n"
+        "**Kind**: comment\n"
         "**Internal**: Yes\n"
         "**Comment**: Done with alignment\n"
-        "**Posted by**: Ada Lovelace\n"
+        "**Posted by**: Ada Lovelace (ID: 3)\n"
         "**Created**: 2026-11-30T10:00:00.000Z\n"
     )
 
 
-async def test_add_comment_falls_back_to_input_and_truncates(tool_text):
+async def test_add_comment_falls_back_to_input_whole(tool_text):
     long = "x" * 250
     result = await tool_text(
         "add_work_package_comment",
@@ -1100,8 +1130,10 @@ async def test_add_comment_falls_back_to_input_and_truncates(tool_text):
     assert result == (
         "✅ Comment added to work package #5 successfully!\n\n"
         "**Activity ID**: 31\n"
+        "**Kind**: comment\n"
         "**Internal**: No\n"
-        f"**Comment**: {'x' * 200}...\n"
+        f"**Comment**: {long}\n"
+        "**Posted by**: Unknown\n"
         "**Created**: 2026-11-30T08:00:00.000Z\n"
     )
 
@@ -1412,7 +1444,11 @@ async def test_api_failure_is_reported(tool_text, tool, arguments, prefix):
     assert str(caught.value) == f"Internal error: {prefix}: boom"
 
 
-# --- the update answer shows every field set or cleared (#175) -----------------
+# --- the update answer shows every field, set or cleared, as it is now (#175) ----
+#
+# Every field has a line, an empty one too, so a field the call cleared or
+# that OpenProject didn't store reads as it is now, as the result publishes
+# it (#277 area 8: the text no longer echoes what the call sent).
 
 
 def _stored(**fields):
@@ -1428,7 +1464,7 @@ def _stored(**fields):
     }
 
 
-async def test_update_echoes_the_new_parent(tool_text):
+async def test_update_shows_the_new_parent(tool_text):
     after = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
@@ -1442,7 +1478,7 @@ async def test_update_echoes_the_new_parent(tool_text):
     assert "parent:" not in result  # requested: not a side effect
 
 
-async def test_update_echoes_a_removed_parent(tool_text):
+async def test_update_shows_a_removed_parent_as_none(tool_text):
     before = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
@@ -1452,10 +1488,10 @@ async def test_update_echoes_a_removed_parent(tool_text):
         work_package_id=8328,
         clear=["parent"],
     )
-    assert "**Parent**: (cleared)\n" in result
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
 
-async def test_update_echoes_a_description_excerpt(tool_text):
+async def test_update_gives_the_description_whole(tool_text):
     long_text = "First line.\n\n" + "word " * 100
     after = _stored(description={"raw": long_text})
     result = await tool_text(
@@ -1464,12 +1500,10 @@ async def test_update_echoes_a_description_excerpt(tool_text):
         work_package_id=8328,
         description=long_text,
     )
-    line = next(x for x in result.splitlines() if x.startswith("**Description**"))
-    assert line.startswith("**Description**: First line. word word")
-    assert line.endswith("…") and len(line) <= len("**Description**: ") + 200
+    assert f"\n**Description**:\n{long_text}\n\n**Progress**" in result
 
 
-async def test_update_echoes_a_cleared_description(tool_text):
+async def test_update_shows_a_cleared_description_as_none(tool_text):
     before = _stored(description={"raw": "Old text"})
     after = _stored(description={"format": "markdown", "raw": ""})
     result = await tool_text(
@@ -1478,10 +1512,10 @@ async def test_update_echoes_a_cleared_description(tool_text):
         work_package_id=8328,
         clear=["description"],
     )
-    assert "**Description**: (cleared)\n" in result
+    assert "**Description**: none\n" in result
 
 
-async def test_update_does_not_show_an_untouched_description(tool_text):
+async def test_update_shows_an_untouched_description_too(tool_text):
     after = _stored(description={"raw": "Kept"})
     result = await tool_text(
         "update_work_package",
@@ -1489,10 +1523,10 @@ async def test_update_does_not_show_an_untouched_description(tool_text):
         work_package_id=8328,
         subject="A2",
     )
-    assert "Description" not in result
+    assert "\n**Description**:\nKept\n" in result
 
 
-async def test_update_echoes_cleared_dates_and_version(tool_text):
+async def test_update_shows_cleared_dates_and_version_as_unset(tool_text):
     before = _stored(
         startDate="2026-12-01",
         dueDate="2026-12-04",
@@ -1505,8 +1539,8 @@ async def test_update_echoes_cleared_dates_and_version(tool_text):
         work_package_id=8328,
         clear=["start_date", "due_date", "version"],
     )
-    assert "**Version**: (cleared)\n" in result
-    assert "**Start Date**: (cleared)\n**Due Date**: (cleared)\n" in result
+    assert "**Version**: none\n" in result
+    assert "**Start Date**: not set\n**Due Date**: not set\n" in result
     assert "Also changed" not in result
 
 
@@ -1519,10 +1553,10 @@ async def test_update_shows_only_the_date_that_was_cleared(tool_text):
         work_package_id=8328,
         clear=["due_date"],
     )
-    assert "**Start Date**: 2026-12-01\n**Due Date**: (cleared)\n" in result
+    assert "**Start Date**: 2026-12-01\n**Due Date**: not set\n" in result
 
 
-async def test_update_echoes_custom_fields(tool_text):
+async def test_update_shows_custom_fields(tool_text):
     after = _stored(
         customField4="abc",
         _links={"customField2": {"href": "/api/v3/users/3", "title": "Ada"}},
@@ -1539,7 +1573,7 @@ async def test_update_echoes_custom_fields(tool_text):
     assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
 
 
-async def test_update_echoes_boolean_custom_fields_as_yes_no(tool_text):
+async def test_update_shows_boolean_custom_fields_as_yes_no(tool_text):
     after = _stored(customField5=True, customField6=False)
     result = await tool_text(
         "update_work_package",
@@ -1551,7 +1585,7 @@ async def test_update_echoes_boolean_custom_fields_as_yes_no(tool_text):
     assert "**customField5**: Yes\n**customField6**: No\n" in result
 
 
-async def test_update_echoes_long_text_and_multi_value_custom_fields(tool_text):
+async def test_update_shows_long_text_and_multi_value_custom_fields(tool_text):
     # A long-text custom field comes back formattable, a multi-value one as
     # a list of links (seen on 17.9.8; 15, 16 and 18 not checked).
     after = _stored(
@@ -1580,7 +1614,7 @@ async def test_update_echoes_long_text_and_multi_value_custom_fields(tool_text):
     assert "didn't store it" not in result
 
 
-async def test_update_echoes_cleared_custom_fields(tool_text):
+async def test_update_shows_cleared_custom_fields_as_none(tool_text):
     after = _stored(
         customField7={"format": "markdown", "raw": "", "html": ""},
         _links={"customField8": [], "customField2": {"href": None}},
@@ -1596,32 +1630,35 @@ async def test_update_echoes_cleared_custom_fields(tool_text):
         },
     )
     assert (
-        "**customField2**: (cleared)\n"
-        "**customField7**: (cleared)\n"
-        "**customField8**: (cleared)\n"
+        "**customField2**: none\n**customField7**: none\n**customField8**: none\n"
     ) in result
 
 
-async def test_update_says_when_a_custom_field_was_not_stored(tool_text):
+async def test_update_shows_a_custom_field_not_stored_as_empty(tool_text):
     result = await tool_text(
         "update_work_package",
         _Client(current=_stored(), result=_stored()),
         work_package_id=8328,
         custom_fields={"customField7": {"raw": "hello"}},
     )
-    assert "**customField7**: none (OpenProject didn't store it)\n" in result
+    assert "**customField7**: none\n" in result
 
 
-def test_create_answer_echoes_multi_value_custom_fields():
+async def test_create_shows_multi_value_custom_fields(tool_text):
     created = _stored(
         _links={
             "customField8": [{"href": "/api/v3/users/5", "title": "Ada"}],
         }
     )
-    text = formatting.create_answer(
-        created, {"customField8": [{"href": "/api/v3/users/5"}]}
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=created),
+        project_id=1,
+        subject="A2",
+        type_id=1,
+        custom_fields={"customField8": [{"href": "/api/v3/users/5"}]},
     )
-    assert "**customField8**: Ada (ID: 5)\n" in text
+    assert "**customField8**: Ada (ID: 5)\n" in result
 
 
 async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
@@ -1637,7 +1674,8 @@ async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
         work_package_id=8328,
         parent_id=8325,
     )
-    assert "  - scheduleManually: Yes → No\n" in result  # not True/False (#194)
+    # As the rescheduling report gives the scheduling mode (#277 areas 8, 9).
+    assert "  - schedule_manually: true → false\n" in result
     assert "**Scheduling mode**: automatic" in result
 
 
@@ -1684,7 +1722,7 @@ async def test_update_says_when_manual_scheduling_was_not_applied(tool_text):
 def test_unrequested_changes_report_a_milestone_date():
     before = {"date": "2026-12-21", "_links": {}}
     after = {"date": "2026-12-28", "_links": {}}
-    assert formatting.unrequested_changes(before, after, set()) == [
-        "date: 2026-12-21 → 2026-12-28"
+    assert wp_mapping.updated_changes(before, after, set()) == [
+        FieldChange(field="date", before=date(2026, 12, 21), after=date(2026, 12, 28))
     ]
-    assert formatting.unrequested_changes(before, after, {"dueDate"}) == []
+    assert wp_mapping.updated_changes(before, after, {"dueDate"}) == []

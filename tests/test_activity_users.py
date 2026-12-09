@@ -225,12 +225,12 @@ async def test_the_comment_answer_names_who_posted_it(tool_text, version):
     fake = _Client(comment=created, users={me["id"]: me})
     text = await _comment(tool_text, fake)
     assert fake.user_reads == [me["id"]]
-    assert f"**Posted by**: {me['name']}\n" in text
+    assert f"**Posted by**: {me['name']} (ID: {me['id']})\n" in text
 
 
 async def test_the_comment_answer_keeps_unknown_for_a_hidden_poster(tool_text):
     fake = _Client(comment=_activity(9, GONE))
-    assert "**Posted by**: Unknown\n" in await _comment(tool_text, fake)
+    assert f"**Posted by**: Unknown (ID: {GONE})\n" in await _comment(tool_text, fake)
     assert fake.user_reads == [GONE]
 
 
@@ -241,7 +241,7 @@ async def test_a_failed_lookup_doesnt_report_a_posted_comment_as_failed(tool_tex
     )
     text = await _comment(tool_text, fake)
     assert text.startswith("✅ Comment added to work package #42")
-    assert "**Posted by**: Unknown\n" in text
+    assert f"**Posted by**: Unknown (ID: {ADA})\n" in text
     assert fake.user_reads == [ADA]
 
 

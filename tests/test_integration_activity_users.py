@@ -72,7 +72,7 @@ async def test_the_api_users_changes_carry_its_name(
         work_package_id=work_package,
         comment="[activity-users] by me",
     )
-    assert f"**Posted by**: {me['name']}\n" in answer, answer
+    assert f"**Posted by**: {me['name']} (ID: {me['id']})\n" in answer, answer
 
     text = await op_tool("list_work_package_activities", work_package_id=work_package)
     lines = _by_lines(text)

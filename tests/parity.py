@@ -52,7 +52,8 @@ In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
 value with its whitespace collapsed (``" ".join(value.split())``), so a list
 may print a value's lines joined with spaces, as Q2 lets it give a timestamp
 as its date. The same holds for the items of a bullet list inside a detail or
-a confirmation (``LISTED_PARTS``: a write's rescheduling report, #423), whose
+a confirmation (``LISTED_PARTS``: a write's lists of changes, a delete's
+work packages and relations, a write's rescheduling report, #423), whose
 values are compared the same way. The rest of a detail and a confirmation is
 compared exactly: they print a value as OpenProject sent it.
 - ``list_piece_findings``, (v): every list renderer prints the shared
@@ -106,7 +107,13 @@ from openproject_mcp.results.sprints import (
     SprintList,
     SprintWorkPackageList,
 )
-from openproject_mcp.results.work_packages import WorkPackageList
+from openproject_mcp.results.work_packages import (
+    CreatedWorkPackage,
+    Deletion,
+    UpdatedWorkPackage,
+    WorkPackageComment,
+    WorkPackageList,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "plugins" / "op-mcp" / "skills"
@@ -242,10 +249,22 @@ def is_list(model: type[ResultModel]) -> bool:
 
 # The fields whose items a text prints as a bullet list though the result
 # they are in isn't a list (no ``page``): in those items too, whitespace is
-# layout (#419). A write's rescheduling report lists the work packages
-# that moved, one per line (#423, point 3; #277 area 9).
+# layout (#419). The work-package writes list the changes OpenProject made
+# on its own, a delete's descendants deleted, kept and left unchecked and
+# its relations removed, and the changes of a comment's activity, one per
+# line (#423; #277 area 8). A write's rescheduling report lists the work
+# packages that moved, one per line (#423, point 3; #277 area 9).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
-    {(Rescheduling, "work_packages")}
+    {
+        (CreatedWorkPackage, "changes"),
+        (UpdatedWorkPackage, "changes"),
+        (Deletion, "descendants"),
+        (Deletion, "relations"),
+        (Deletion, "kept"),
+        (Deletion, "kept_unchecked"),
+        (WorkPackageComment, "details"),
+        (Rescheduling, "work_packages"),
+    }
 )
 
 

@@ -50,12 +50,10 @@ change names its field as the work package's own fields do, snake_case, with
 one name, ``versions``, on every major, as ``rescheduled`` names its fields
 (#277 area 8, decision 1). ``DeletedWorkPackage`` publishes what went with a
 deleted work package and what OpenProject kept (``Deletion``), and
-``WorkPackageComment`` the comment posted, as an activity. Their hidden
-values (ADR 0004, D1): ``fields_given``, what the call set ("echoed"), as
-the text shows such a field even when empty; and a change's ``api_name``,
-the field's name in OpenProject's API ("sent"), which the text prints: as
-OpenProject sent it, but ``version`` for a create's versions, as 1.x
-printed them.
+``WorkPackageComment`` the comment posted, as an activity. They hide no
+value: their text states what they publish (ADR 0006; #277 area 8, the
+parity text pull request removed ``fields_given`` and a change's
+``api_name``, ADR 0004, D3).
 """
 
 from datetime import date, datetime
@@ -523,14 +521,6 @@ class FieldChange(ResultModel):
         description="Its value after the call, in the same form as before; "
         "null when it is not set now."
     )
-    api_name: str = Field(
-        exclude=True,
-        description="The field's name in OpenProject's API, which the text "
-        "prints: as OpenProject sent it (startDate, percentageDone, version or "
-        "targetVersions, ...), except a create's versions, always version, as "
-        "1.x printed them, even where 17.8+ sent only targetVersions. Not "
-        "sent.",
-    )
 
 
 class CustomFieldValue(ResultModel):
@@ -573,13 +563,6 @@ class CreatedWorkPackage(WorkPackage):
         "parent moves no other, and op-mcp doesn't check."
     )
     notices: list[Notice] = Field(description=_WRITE_NOTICES)
-    fields_given: dict[str, bool] = Field(
-        exclude=True,
-        description="The fields the call set, by the key op-mcp sent them "
-        "under (assignee_id, startDate, customField3, ...), each true when the "
-        "value sent empties the field: the text shows these fields even when "
-        "empty. Not sent.",
-    )
 
 
 class UpdatedWorkPackage(WorkPackage):
@@ -610,13 +593,6 @@ class UpdatedWorkPackage(WorkPackage):
         "scheduling mode, parent, type), for which op-mcp doesn't check."
     )
     notices: list[Notice] = Field(description=_WRITE_NOTICES)
-    fields_given: dict[str, bool] = Field(
-        exclude=True,
-        description="The fields the call set or cleared, by the key op-mcp "
-        "sent them under (assignee_id, startDate, customField3, ...), each "
-        "true when the value sent empties the field: the text shows these "
-        "fields even when empty. Not sent.",
-    )
 
 
 class RemovedRelation(ResultModel):

@@ -212,7 +212,7 @@ async def test_posted_on_16_1_and_later(post_comment, http, major):
         }
     ]
     assert "**Internal**: Yes\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert "posted publicly" not in text
 
 
@@ -226,7 +226,7 @@ async def test_posted_from_16_1_0(post_comment, http, version):
     _poster(http, 16, stored)
     text = await post_comment()
     assert "**Internal**: Yes\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert len(_posted(http)) == 1
 
 
@@ -240,7 +240,7 @@ async def test_posted_when_the_spec_lists_it(post_comment, http, major):
     _poster(http, major, stored)
     text = await post_comment()
     assert "**Internal**: Yes\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert len(_posted(http)) == 1
 
 
@@ -279,7 +279,7 @@ async def test_a_comment_stored_publicly_is_reported_as_public(
     text = await post_comment()
     assert len(_posted(http)) == 1
     assert "**Internal**: No\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert "**Internal**: Yes" not in text
     assert "⚠️ The comment was posted publicly" in text
 
@@ -294,7 +294,7 @@ async def test_unknown_version_and_spec_post_and_report_what_was_stored(
     _poster(http, 17, stored)
     text = await post_comment()
     assert "**Internal**: Yes\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert "posted publicly" not in text
 
 
@@ -313,7 +313,7 @@ async def test_a_public_comment_needs_no_check(post_comment, http, major):
         {"comment": {"format": "markdown", "raw": "Contract internal comment"}}
     ]
     assert "**Internal**: No\n" in text
-    assert "**Posted by**: OpenProject Admin\n" in text
+    assert "**Posted by**: OpenProject Admin (ID: " in text
     assert "posted publicly" not in text
 
 

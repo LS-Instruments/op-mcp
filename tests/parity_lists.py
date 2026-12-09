@@ -26,80 +26,11 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
-    NOT_IN_JSON,
     NOT_IN_TEXT,
     Exempt,
     Gap,
     Key,
 )
-
-# Where the work-package writes' gaps are closed (#277 area 8).
-WRITES_TEXT = (
-    "the work-package writes' parity text pull request (ADR 0006 Q7, as "
-    "amended by ADR 0008), before 2.0.0rc1"
-)
-
-# The recorded cases of the writes (tests/result_cases.py), by label: a
-# differential finding of a labelled case starts with its label.
-_CREATED = ("bare", "child", "milestone")
-_UPDATED = ("links", "dates", "scheduling kept", "percentage done")
-# What a create's and an update's confirmation leaves out of the work
-# package it wrote, by field (the samples' findings, and each recorded
-# case's).
-_WRITTEN_LEFT_OUT = {
-    "type.id": "names the type, status and priority without their IDs",
-    "status.id": "names the type, status and priority without their IDs",
-    "priority.id": "names the type, status and priority without their IDs",
-    "project.identifier": "gives the project's name and ID, not its identifier",
-    "display_id": "gives the numeric ID only, not the ID OpenProject shows",
-    "lock_version": "doesn't give the lock version",
-    "created_at": "doesn't give when it was created or last changed",
-    "updated_at": "doesn't give when it was created or last changed",
-}
-
-# What the rescheduling report of a write (presentation/rescheduling.py)
-# leaves out of rescheduled, by path: one renderer for every write that
-# reports it by default, so the same gaps for each (#277 area 8). A
-# moved work package's subject on one line needs no entry: the report is a
-# bullet list (#423), whose items the check compares with whitespace
-# collapsed (parity.py, LISTED_PARTS).
-_RESCHEDULED_LEFT_OUT = (
-    (
-        "rescheduled.checked",
-        "the report counts the work packages checked only when none moved, "
-        "not next to the ones that did",
-    ),
-    (
-        "rescheduled.complete",
-        "a failed check says only that op-mcp couldn't check, not that the "
-        "check is incomplete",
-    ),
-    (
-        "rescheduled.work_packages[].changes[].field",
-        "the report names a field as OpenProject does (startDate, dueDate, "
-        "date) and the scheduling mode as 'scheduling', not by the published "
-        "names (start_date, due_date, date, schedule_manually)",
-    ),
-)
-
-
-def _rescheduled_gaps(closed_by: str, tests: str, *tools: str) -> dict[Key, Gap]:
-    """The rescheduling report's gaps for ``tools``, closed by ``closed_by``.
-    An entry hides every value of its path the text leaves out, not only the
-    one it names: until the text pull request closes it, ``tests`` and the
-    contract tests, which compare the text byte for byte, guard the rest."""
-    return {
-        (tool, where, NOT_IN_TEXT): Gap(
-            closed_by,
-            f"{why}. Until the text pull request closes it, the entry also "
-            "hides any other value of this path left out of the text: the "
-            "byte-for-byte tests of the text guard those "
-            f"({tests}, the contract tests)",
-        )
-        for tool in tools
-        for where, why in _RESCHEDULED_LEFT_OUT
-    }
-
 
 EXEMPT: dict[Key, Exempt] = {
     # every tool
@@ -217,194 +148,20 @@ GAPS: dict[Key, Gap] = {
     # the check compares its items with whitespace collapsed (parity.py,
     # LISTED_PARTS).
     #
-    # work-package writes (#277 area 8: migrated byte-identical, ADR 0006 Q7
-    # as amended by ADR 0008).
-    #
-    # The confirmations of create_work_package and update_work_package print
-    # a field of the work package only as 1.x did (utils/formatting.py,
-    # work_package_lines), not every field the result publishes as
-    # get_work_package does.
-    **{
-        (tool, f"{label}{where}", NOT_IN_TEXT): Gap(
-            WRITES_TEXT, f"the {tool} confirmation {why}"
-        )
-        for tool, labels in (
-            ("create_work_package", ("", *(f"{c}: " for c in _CREATED))),
-            ("update_work_package", ("", *(f"{u}: " for u in _UPDATED))),
-        )
-        for label in labels
-        for where, why in _WRITTEN_LEFT_OUT.items()
-    },
-    **{
-        (tool, f"{label}{field} @precision", NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            f"the {tool} confirmation doesn't give when it was created or last changed",
-        )
-        for tool, labels in (
-            ("create_work_package", _CREATED),
-            ("update_work_package", _UPDATED),
-        )
-        for label in (f"{c}: " for c in labels)
-        for field in ("created_at", "updated_at")
-    },
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            f"the {tool} confirmation names the assignee without its ID",
-        )
-        for tool, where in (
-            ("create_work_package", "assignee.id"),
-            ("update_work_package", "assignee.id"),
-            ("update_work_package", "links: assignee.id"),
-        )
-    },
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            f"the {tool} confirmation shows the description only when the call "
-            "set it, and then its first 200 characters on one line",
-        )
-        for tool, where in (
-            ("create_work_package", "description"),
-            ("update_work_package", "description"),
-            *(
-                ("update_work_package", f"{u}: description")
-                for u in _UPDATED
-                # cleared there: the text prints it as "(cleared)"
-                if u != "percentage done"
-            ),
-        )
-    },
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            f"the {tool} confirmation of a work package without dates reads the "
-            "same whether it is a milestone or not",
-        )
-        for tool, where in (
-            ("create_work_package", "bare: is_milestone"),
-            ("update_work_package", "is_milestone"),
-            ("update_work_package", "percentage done: is_milestone"),
-        )
-    },
-    # A reference the API key can't see (the undisclosed link) reads as 1.x
-    # read it: "Unknown", "#None", "? (ID: None)".
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            "a reference the API key can't see doesn't read as hidden",
-        )
-        for tool, where in (
-            ("update_work_package", "assignee"),
-            ("update_work_package", "parent"),
-            ("update_work_package", "changes[].before"),
-            ("add_work_package_comment", "user"),
-        )
-    },
-    ("create_work_package", "changes[].after", NOT_IN_TEXT): Gap(
-        WRITES_TEXT,
-        "a description OpenProject filled in is shown on one line, its line "
-        "breaks and runs of whitespace joined into single spaces (and cut at "
-        "80 characters, ending in '…', which alone the check reads as "
-        "abridged)",
-    ),
-    # A change names its field by op-mcp's name in the payload (start_date,
-    # versions, ...; #277 area 8, decision 1), and by OpenProject's in the
-    # text (startDate, version or targetVersions, ...), from the hidden
-    # api_name (tests/test_results.py, HIDDEN).
-    **{
-        (tool, "changes[].field", NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            f"the {tool} confirmation names a field OpenProject set or changed "
-            "on its own by its API name (startDate, dueDate, percentageDone, "
-            "version or targetVersions, ...), not by the published one "
-            "(start_date, due_date, percentage_done, versions, ...)",
-        )
-        for tool in ("create_work_package", "update_work_package")
-    },
-    # The writes' text echoes what the call gave, from the hidden echoed
-    # fields_given (tests/test_results.py, HIDDEN): a field the call cleared
-    # reads "(cleared)", and one it set that OpenProject didn't store reads
-    # "none (OpenProject didn't store it)", in both create_work_package's and
-    # update_work_package's confirmation. The payload has only null for
-    # either, the same null as a field the call didn't touch. An echoed value
-    # is a gap (ADR 0006 Q4). The check finds the "(cleared)" line through
-    # the recorded update case that clears a field; no recording has
-    # OpenProject drop a value the call sent, and the check never removes
-    # an argument, so this entry stands for the "didn't store it" line too.
-    ("update_work_package", "percentage done: argument clear[]", NOT_IN_JSON): Gap(
-        WRITES_TEXT,
-        "the confirmation shows a field the call cleared as '(cleared)', and "
-        "one the call set that OpenProject didn't store as 'none (OpenProject "
-        "didn't store it)', from the hidden echoed fields_given; the payload "
-        "gives only null, which reads the same as a field the call didn't "
-        "touch",
-    ),
-    ("update_work_package", "custom_fields_set[].value", ABRIDGED): Gap(
-        WRITES_TEXT,
-        "a custom field's text is shown as its first 200 characters on one "
-        "line, and get_work_package doesn't give it whole (#486)",
-    ),
-    # The rescheduling report of a write (presentation/rescheduling.py), the
-    # default text, which the relation writes left for their full one.
-    **_rescheduled_gaps(
-        WRITES_TEXT,
-        "test_work_package_writes",
-        "create_work_package",
-        "update_work_package",
-        "delete_work_package",
-    ),
-    # delete_work_package's report lists at most 25 lines a section and
-    # counts the rest (services/deletion.py, MAX_LISTED), each on one line.
-    ("delete_work_package", "deleted.descendants[].id", NOT_IN_TEXT): Gap(
-        WRITES_TEXT,
-        "the report lists the first 25 descendants deleted and counts the "
-        "rest ('… and 5 more')",
-    ),
-    ("delete_work_package", "deleted.descendants[].name", NOT_IN_TEXT): Gap(
-        WRITES_TEXT,
-        "the report lists the first 25 descendants deleted and counts the "
-        "rest, and prints each subject on one line (#423), though a write's "
-        "confirmation isn't a list (#419)",
-    ),
-    **{
-        ("delete_work_package", f"deleted.relations[].{end}.name", NOT_IN_TEXT): Gap(
-            WRITES_TEXT,
-            "the report prints each relation on one line, a subject's line "
-            "breaks joined (#423), though a write's confirmation isn't a list "
-            "(#419)",
-        )
-        for end in ("from_work_package", "to_work_package")
-    },
-    ("delete_work_package", "deleted.kept[].work_package.name", NOT_IN_TEXT): Gap(
-        WRITES_TEXT,
-        "the report lists the first 25 descendants kept and counts the rest, "
-        "and prints each subject on one line (#423), though a write's "
-        "confirmation isn't a list (#419)",
-    ),
-    # Not listed, as no value check can see it: the report gives only how
-    # many descendants op-mcp couldn't check after the delete, not which
-    # (presentation/work_packages.py, _kept), though deleted.kept_unchecked
-    # publishes them; their IDs are printed among the descendants deleted,
-    # which always hold them. Still a gap: the writes' parity text pull
-    # request closes it before 2.0.0rc1, with a test of its own.
-    # add_work_package_comment's confirmation, as 1.x wrote it.
-    ("add_work_package_comment", "comment", ABRIDGED): Gap(
-        WRITES_TEXT,
-        "the confirmation shows the comment's first 200 characters, then "
-        "'...'; list_work_package_activities gives it whole",
-    ),
-    ("add_work_package_comment", "user.id", NOT_IN_TEXT): Gap(
-        WRITES_TEXT, "the confirmation names who posted it without the user's ID"
-    ),
-    ("add_work_package_comment", "kind", NOT_IN_TEXT): Gap(
-        WRITES_TEXT, "the confirmation doesn't say the activity's kind (comment)"
-    ),
-    ("add_work_package_comment", "details[]", NOT_IN_TEXT): Gap(
-        WRITES_TEXT,
-        "the confirmation doesn't print the changes OpenProject recorded in "
-        "the same activity as the comment",
-    ),
+    # work-package writes: none. Their parity text pull request closed
+    # their gaps (#277 area 8: a created or updated work package as
+    # get_work_package gives it, every field on a line of its own, an empty
+    # one too, with its times, its displayId, its references' IDs, its lock
+    # version, its description whole and a milestone without its date as a
+    # milestone; a reference the API key can't see as hidden; each change
+    # by its published name, a description OpenProject filled in whole; the
+    # text from the published fields only, no longer the hidden fields_given
+    # it echoed; a custom field's text whole; a delete's every descendant,
+    # relation, kept and unchecked work package; a comment's whole text,
+    # kind, user's ID and changes; and the rescheduling report in full, as
+    # the relation writes print it: the work packages checked, a cut check
+    # as incomplete and a failed one as checking nothing, and each change
+    # by its published field name).
 }
 
 

@@ -4,21 +4,18 @@ import json
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
 from openproject_mcp.server import mcp
 
-RELATION = {
-    "_type": "Relation",
-    "id": 77,
-    "type": "follows",
-    "lag": 2,
-    "description": "Wait for calibration",
-    "_embedded": {
-        "from": {"id": 2, "subject": "Write release notes"},
-        "to": {"id": 1, "subject": "Calibrate laser module"},
-    },
-}
+# A relation as OpenProject 15-18 answer a create, a get and an update: both
+# work packages linked and embedded (hal.relation).
+RELATION = hal.relation(
+    77, kind="follows", lag=2, description="Wait for calibration", embedded=True
+)
+# The same relation in a list, which only links the work packages.
+LISTED = hal.relation(77, kind="follows", lag=2, description="Wait for calibration")
 
 
 class FakeClient:
@@ -57,6 +54,11 @@ class FakeClient:
 
     async def delete_work_package_relation(self, relation_id):
         return await self._answer("delete", relation_id)
+
+    async def get_work_packages(self, filters=None, offset=None, page_size=None):
+        """The rescheduling check's read (#176), not recorded: no work package
+        the API key can see depends on the relation's successor."""
+        return hal.collection([])
 
 
 @pytest.fixture
@@ -124,7 +126,9 @@ async def test_create_sends_all_fields_and_formats_result(use, call):
 
 
 async def test_create_minimal_omits_optional_fields(use, call):
-    fake = use(response={"id": 5, "type": "relates"})
+    fake = use(
+        response=hal.relation(5, (3, "Order parts"), (4, "Assemble"), embedded=True)
+    )
 
     text = await call(
         "create_work_package_relation", from_id=3, to_id=4, type="relates"
@@ -132,12 +136,17 @@ async def test_create_minimal_omits_optional_fields(use, call):
 
     assert fake.calls == [("create", {"from_id": 3, "to_id": 4, "type": "relates"})]
     assert "**ID**: #5" in text
-    assert "**From**" not in text and "**To**" not in text
+    assert "**From**: Order parts (#3)\n**To**: Assemble (#4)\n" in text
     assert "**Lag**" not in text and "**Description**" not in text
 
 
 async def test_create_keeps_zero_lag(use, call):
-    fake = use(response={"id": 5, "type": "precedes", "lag": 0})
+    # "3 precedes 4" is stored as "4 follows 3" (#172).
+    fake = use(
+        response=hal.relation(
+            5, (4, "Assemble"), (3, "Order parts"), "follows", lag=0, embedded=True
+        )
+    )
 
     text = await call(
         "create_work_package_relation", from_id=3, to_id=4, type="precedes", lag=0
@@ -161,7 +170,8 @@ LAG_CASES = [
 
 
 async def _answers(use, call, lag_field):
-    rel = {"id": 12, "type": "follows", **lag_field}
+    rel = {**hal.relation(12, (1, "Assemble"), (2, "Order parts")), **lag_field}
+    rel["type"] = "follows"
     use(response=rel)
     created = await call(
         "create_work_package_relation", from_id=1, to_id=2, type="follows"
@@ -192,7 +202,7 @@ async def test_lag_line_in_every_answer(use, call, lag_field, shown):
 
 async def test_update_to_zero_lag_shows_it(use, call):
     """update_work_package_relation(lag=0) answers with the 0 it set (#193)."""
-    use(response={"id": 77, "type": "follows", "lag": 0})
+    use(response=hal.relation(77, kind="follows", lag=0, embedded=True))
     text = await call("update_work_package_relation", relation_id=77, lag=0)
     assert "**Lag**: 0 days\n" in text
 
@@ -201,7 +211,7 @@ async def test_update_to_zero_lag_shows_it(use, call):
 
 
 async def test_list_filters_by_involved_work_package(use, call):
-    fake = use(response={"total": 1, "count": 1, "_embedded": {"elements": [RELATION]}})
+    fake = use(response={"total": 1, "count": 1, "_embedded": {"elements": [LISTED]}})
 
     text = await call("list_work_package_relations", work_package_id=2)
 
@@ -219,13 +229,15 @@ async def test_list_filters_by_involved_work_package(use, call):
 
 
 async def test_list_relation_without_embedded_parts(use, call):
-    use(response={"_embedded": {"elements": [{"id": 9, "type": "blocks"}]}})
+    blocks = hal.relation(9, (4, "Order parts"), (5, "Assemble"), "blocks")
+    use(response={"_embedded": {"elements": [blocks]}})
 
     text = await call("list_work_package_relations", work_package_id=4)
 
     assert "**Relation #9**" in text
     assert "Type: blocks" in text
-    assert "From:" not in text and "Lag:" not in text and "Description:" not in text
+    assert "  From: Order parts (#4)\n  To: Assemble (#5)\n" in text
+    assert "Lag:" not in text and "Description:" not in text
 
 
 # What GET /relations returns on OpenProject 17.9: the work packages are only
@@ -266,15 +278,12 @@ async def test_get_and_create_show_linked_work_packages(use, call):
 
 
 async def test_link_without_title_shows_unknown(use, call):
-    rel = {
-        "id": 4,
-        "type": "relates",
-        "_links": {"from": {"href": "/api/v3/work_packages/7"}},
-    }
+    rel = hal.relation(4, (7, "x"), (8, "Other"))
+    del rel["_links"]["from"]["title"]
     use(response={"_embedded": {"elements": [rel]}})
     text = await call("list_work_package_relations", work_package_id=7)
     assert "  From: Unknown (#7)\n" in text
-    assert "To:" not in text
+    assert "  To: Other (#8)\n" in text
 
 
 @pytest.mark.parametrize("response", [{}, {"_embedded": {"elements": []}}])
@@ -285,7 +294,7 @@ async def test_list_empty(use, call, response):
 
 
 async def test_list_warns_when_truncated(use, call):
-    use(response={"total": 478, "count": 1, "_embedded": {"elements": [RELATION]}})
+    use(response={"total": 478, "count": 1, "_embedded": {"elements": [LISTED]}})
     text = await call("list_work_package_relations", work_package_id=2)
     assert "⚠️ Showing 1 of 478 relations" in text
 
@@ -307,10 +316,10 @@ async def test_get_formats_relation(use, call):
 
 
 async def test_get_minimal(use, call):
-    use(response={"id": 3, "type": "relates"})
+    use(response=hal.relation(3, embedded=True))
     text = await call("get_work_package_relation", relation_id=3)
     assert "**Type**: relates" in text
-    assert "**From**" not in text and "**Lag**" not in text
+    assert "**Lag**" not in text and "**Description**" not in text
 
 
 # --- update ------------------------------------------------------------------------
@@ -326,12 +335,14 @@ async def test_get_minimal(use, call):
     ],
 )
 async def test_update_sends_given_fields(use, call, kwargs, sent):
-    fake = use(response={"id": 77, "type": "follows", "lag": 3, "description": "x"})
+    fake = use(
+        response=hal.relation(77, kind="follows", lag=3, description="x", embedded=True)
+    )
 
     text = await call("update_work_package_relation", relation_id=77, **kwargs)
 
     # A new lag can reschedule: the relation is read first to find its
-    # successor (#176); this one has none to watch (no links).
+    # successor (#176), which no work package depends on.
     read_first = [("get", 77)] if "lag" in kwargs else []
     assert fake.calls == [*read_first, ("update", 77, sent)]
     assert text.startswith("✅")

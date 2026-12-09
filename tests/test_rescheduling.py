@@ -10,6 +10,7 @@ import json
 from urllib.parse import unquote
 
 import pytest
+from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.services import relations as relation_queries
@@ -398,13 +399,28 @@ class ToolFake(FakeOpenProject):
         super().__init__(*args, **kwargs)
         self.on_write = on_write or (lambda: None)
 
+    def _relation(self, rel_id, from_id, kind, to_id, **fields):
+        """A relation as OpenProject answers a write: both work packages
+        linked and embedded, titled with their subjects."""
+        ends = [(i, self.wps[i]["subject"]) for i in (from_id, to_id)]
+        rel = hal.relation(rel_id, *ends, kind, embedded=True)
+        return {**rel, **fields}
+
+    # The answer names the work packages as they were when the relation was
+    # written, before the rescheduling the fake applies next.
     async def create_work_package_relation(self, data):
+        answer = self._relation(50, data["from_id"], data["type"], data["to_id"])
         self.on_write()
-        return {"id": 50, "type": data["type"]}
+        return answer
 
     async def update_work_package_relation(self, relation_id, data):
+        stored = await self.get_work_package_relation(relation_id)
+        ends = [relation_queries.end(stored, side)[0] for side in ("from", "to")]
+        answer = self._relation(
+            relation_id, ends[0], stored["type"], ends[1], lag=data.get("lag")
+        )
         self.on_write()
-        return {"id": relation_id, "type": "follows", "lag": data.get("lag")}
+        return answer
 
     async def delete_work_package_relation(self, relation_id):
         self.on_write()

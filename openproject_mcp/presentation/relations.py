@@ -18,7 +18,7 @@ area 9):
 - update_work_package_relation's confirmation gives the two work packages,
   the From and To lines, as create_work_package_relation's does;
 - a write's rescheduling report gives every fact of ``rescheduled``
-  (presentation/rescheduling.py, ``in_full``): how many work packages were
+  (presentation/rescheduling.py): how many work packages were
   checked, that a check stopped at its limit, or that nothing was checked
   when it failed, and each change by its published field name; each moved
   work package's subject is on one line, as the report is a bullet list
@@ -126,16 +126,16 @@ def _(result: Relation) -> str:
 def _(result: CreatedRelation) -> str:
     text = "✅ Relation created successfully!\n\n"
     text += f"**ID**: #{result.id}\n" + _details(result)
-    return text + rescheduled(result.rescheduled, in_full=True)
+    return text + rescheduled(result.rescheduled)
 
 
 @render.register
 def _(result: UpdatedRelation) -> str:
     text = f"✅ Relation #{result.id} updated successfully!\n\n"
-    return text + _details(result) + rescheduled(result.rescheduled, in_full=True)
+    return text + _details(result) + rescheduled(result.rescheduled)
 
 
 @render.register
 def _(result: DeletedRelation) -> str:
     text = f"✅ Relation #{result.id} deleted successfully\n"
-    return text + rescheduled(result.rescheduled, in_full=True)
+    return text + rescheduled(result.rescheduled)

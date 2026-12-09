@@ -8,7 +8,7 @@ add_work_package_comment. Network-free.
   wording, a descendant left unchecked) and the recorded responses of
   OpenProject 15-18 in tests/contract/test_contract.py. The rescheduling
   report is given in full, as the relation writes give it
-  (presentation/rescheduling.py, ``in_full``).
+  (presentation/rescheduling.py).
 - The structured content: the written work package as get_work_package
   publishes it, flat, with what the write did beside it (#277, Q23 (a)): the
   custom fields the call set, what OpenProject set or changed on its own

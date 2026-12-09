@@ -56,10 +56,10 @@ of its own, with the custom fields the call set, whole; each change
 OpenProject made on its own by its published name, a value the API key
 can't see as hidden; a delete's every descendant, relation and kept work
 package; a comment's kind, its whole text, its user's ID and the changes of
-its activity; and their rescheduling report in full
-(presentation/rescheduling.py, ``in_full``), as the relation writes print
-it: the work packages checked, a cut check as incomplete and a failed one
-as checking nothing, and each change by its published field name.
+its activity; and their rescheduling report
+(presentation/rescheduling.py), as the relation writes print it: the work
+packages checked, a cut check as incomplete and a failed one as checking
+nothing, and each change by its published field name.
 
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). A list prints each
@@ -717,11 +717,11 @@ def _(result: AllowedValuesReport) -> str:
 # didn't store, reads as it is now; the custom fields the call set, whole;
 # the notices where each note stands; what OpenProject set or changed on its
 # own, each field by its published name (start_date, versions, ...), a
-# value the API key can't see as hidden; what it rescheduled, in full
-# (presentation/rescheduling.py, ``in_full``). A
-# delete lists every descendant deleted, kept and left unchecked, and every
-# relation removed; a comment gives its kind, its whole text, its user's ID
-# and the changes OpenProject recorded in the same activity.
+# value the API key can't see as hidden; what it rescheduled
+# (presentation/rescheduling.py). A delete lists every descendant deleted,
+# kept and left unchecked, and every relation removed; a comment gives its
+# kind, its whole text, its user's ID and the changes OpenProject recorded
+# in the same activity.
 #
 # The lists inside a confirmation (the changes, a delete's work packages and
 # relations, a comment's changes) print each value on one line (#423):
@@ -859,8 +859,8 @@ _DELETE_UNCHECKED = (
 
 
 def _rescheduled(result: Rescheduling | None, unchecked: str = _WRITE_UNCHECKED) -> str:
-    """A write's rescheduling report, in full (#277 area 8)."""
-    return rescheduled(result, in_full=True, unchecked=unchecked)
+    """A write's rescheduling report (#277 area 8)."""
+    return rescheduled(result, unchecked=unchecked)
 
 
 @render.register

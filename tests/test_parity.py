@@ -975,9 +975,7 @@ class _Confirmed(ResultModel):
 
 @render.register
 def _(result: _Confirmed) -> str:
-    return f"Name: {layout(result.name)}\n" + rescheduled(
-        result.rescheduled, in_full=True
-    )
+    return f"Name: {layout(result.name)}\n" + rescheduled(result.rescheduled)
 
 
 # Not the confirmation's own name: only the report's bullet can print it.

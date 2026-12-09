@@ -456,35 +456,9 @@ async def changes(
     for wp_id in sorted(now):
         after = ScheduleState.of(now[wp_id])
         before = watched.before[wp_id]
-        if describe(before, after):
+        if schedule_changes(before, after):
             found.append(Change(wp_id, before, after))
     return found
-
-
-def _value(value: str | None) -> str:
-    return "none" if value is None else value
-
-
-def _mode(manual: bool | None) -> str:
-    if manual is None:
-        return "unknown"
-    return "manual" if manual else "automatic"
-
-
-def describe(before: ScheduleState, after: ScheduleState) -> str:
-    """What changed, e.g. "startDate 2027-01-11 → 2027-02-08, scheduling
-    manual → automatic"; "" when nothing did."""
-    parts = []
-    for label, old, new in (
-        ("startDate", before.start_date, after.start_date),
-        ("dueDate", before.due_date, after.due_date),
-        ("date", before.date, after.date),
-    ):
-        if old != new:
-            parts.append(f"{label} {_value(old)} → {_value(new)}")
-    if before.manual != after.manual:
-        parts.append(f"scheduling {_mode(before.manual)} → {_mode(after.manual)}")
-    return ", ".join(parts)
 
 
 async def _compare(
@@ -509,8 +483,9 @@ def _day(value: str | None) -> date | None:
 def schedule_changes(
     before: ScheduleState, after: ScheduleState
 ) -> list[ScheduleChange]:
-    """What ``describe`` says changed, as values: the dates, then the
-    scheduling mode (``schedule_manually``: true for manual)."""
+    """What changed between the two snapshots, as values: the dates, then
+    the scheduling mode (``schedule_manually``: true for manual); empty when
+    nothing did."""
     found = [
         ScheduleChange(field=name, before=_day(old), after=_day(new))
         for name, old, new in (

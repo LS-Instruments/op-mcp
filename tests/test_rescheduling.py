@@ -6,6 +6,7 @@ queries the module makes (work packages by ``id``, by ``parent``, relations
 OpenProject would reschedule.
 """
 
+import datetime
 import json
 from urllib.parse import unquote
 
@@ -14,9 +15,10 @@ from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.presentation.rescheduling import rescheduled
+from openproject_mcp.results.rescheduling import ScheduleChange
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
-from openproject_mcp.services.rescheduling import ScheduleState, describe
+from openproject_mcp.services.rescheduling import ScheduleState, schedule_changes
 
 
 def _wp(wp_id, subject, start=None, due=None, parent=None, manual=False, date=None):
@@ -367,13 +369,16 @@ async def test_watch_create_goes_up_from_the_parent():
     assert watched is not None and set(watched.before) == {3, 5, 8}
 
 
-def test_describe():
+def test_schedule_changes():
     before = ScheduleState("A", None, None, None, None)
     after = ScheduleState("A", "2027-01-01", None, None, True)
-    assert describe(before, after) == (
-        "startDate none → 2027-01-01, scheduling unknown → manual"
-    )
-    assert describe(after, after) == ""
+    assert schedule_changes(before, after) == [
+        ScheduleChange(
+            field="start_date", before=None, after=datetime.date(2027, 1, 1)
+        ),
+        ScheduleChange(field="schedule_manually", before=None, after=True),
+    ]
+    assert schedule_changes(after, after) == []
 
 
 def test_successor_and_predecessor():

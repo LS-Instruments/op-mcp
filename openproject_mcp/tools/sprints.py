@@ -5,9 +5,11 @@ projects without it these tools simply return an empty result.
 
 Some sprint facts OpenProject's API v3 sends aren't published yet: a work
 package's ``storyPoints``, when its project has the Backlogs module and its
-type has the attribute, and from 17.5 its ``sprint`` link; from 17.9 a
-sprint's ``startedAt`` and ``completedAt``. Adding them later is a minor
-change.
+type has the attribute, and its ``sprint`` link, from 17.4 (on 17.3 only with
+the scrum-projects feature flag); from 17.9 a sprint's ``startedAt`` and
+``completedAt`` (modules/backlogs: patches/api/work_package_representer.rb and
+api/v3/sprints/sprint_representer.rb; recorded on 17.9.10 and 18.0.1).
+Adding them later is a minor change.
 """
 
 from typing import Annotated, Any, Literal, cast

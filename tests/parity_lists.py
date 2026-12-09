@@ -177,7 +177,13 @@ GAPS: dict[Key, Gap] = {
     # The rescheduling report of a write (presentation/rescheduling.py, as
     # services.rescheduling.report writes it for the work-package writes).
     **{
-        (tool, where, NOT_IN_TEXT): Gap(RELATIONS_TEXT, why)
+        (tool, where, NOT_IN_TEXT): Gap(
+            RELATIONS_TEXT,
+            f"{why}. Until the text pull request closes it, the entry also "
+            "hides any other value of this path left out of the text: the "
+            "byte-for-byte tests of the text guard those "
+            "(test_relation_results, the contract tests)",
+        )
         for tool in (
             "create_work_package_relation",
             "update_work_package_relation",

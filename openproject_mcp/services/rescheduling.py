@@ -547,9 +547,10 @@ async def report(
     """Compare after the write and describe the result; "" without a watch.
 
     Never raises: the write has already happened, so a failed check is
-    reported as a warning, not as a failure of the tool. The text of the
-    tools that don't return result models yet (#277); the others publish
-    ``outcome``, which presentation/rescheduling.py writes the same way.
+    reported as a warning, not as a failure of the tool. The text the writes
+    wrote before they returned result models (#277), which the byte-identity
+    tests compare presentation/rescheduling.py with; the writes publish
+    ``outcome``.
     """
     if watched is None:
         return ""

@@ -436,11 +436,12 @@ class ToolFake(FakeOpenProject):
             parent=data.get("parent_id"),
         )
         self.on_write()
-        return self.wps[new_id]
+        # Answered as OpenProject 15-18 answer a create (hal.answered).
+        return hal.answered(self.wps[new_id])
 
     async def update_work_package(self, wp_id, data, current=None):
         self.on_write()
-        return dict(self.wps[wp_id], id=wp_id)
+        return hal.answered(dict(self.wps[wp_id], id=wp_id))
 
     async def delete_work_package(self, wp_id):
         self.on_write()

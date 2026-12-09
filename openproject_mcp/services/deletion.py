@@ -14,8 +14,11 @@ The API answer to the delete is empty, so ``collect`` reads the descendants
 the key can see, their relations and their logged time before deleting;
 ``settle`` then reads again, after the delete, the descendants that may have
 been kept (those in another project than the deleted work package, and those
-below them), and ``format_deleted`` lists what was deleted and what was kept,
-with the work packages outside that lost a predecessor or a successor.
+below them), and ``outcome`` publishes what was deleted and what was kept,
+which the tool's text gives with the work packages outside that lost a
+predecessor or a successor. ``format_deleted`` is that text as the tool wrote
+it before it returned a result model (#277 area 8), which the byte-identity
+tests compare the renderer with.
 
 Uses the same version-independent queries as services/rescheduling.py, and
 compat for the time entry filter (it differs between 15 and 16+).
@@ -27,6 +30,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openproject_mcp import compat
+from openproject_mcp.results import Ref
+from openproject_mcp.results.work_packages import (
+    Deletion,
+    KeptWorkPackage,
+    RemovedRelation,
+)
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
 from openproject_mcp.services.links import id_of_href
@@ -365,3 +374,66 @@ def format_deleted(found: Subtree) -> str:
         text += "Work packages outside it that lost a predecessor or successor:\n"
         text += _listed(lost, "  ")
     return text
+
+
+def _work_package(wp_id: int, subject: str | None) -> Ref:
+    return Ref(id=wp_id, name=subject or None)
+
+
+def _removed(relation: Mapping[str, Any]) -> RemovedRelation:
+    ends = [relation_queries.end(relation, side) for side in ("from", "to")]
+    return RemovedRelation(
+        id=relation["id"],
+        type=relation["type"],
+        from_work_package=Ref(id=ends[0][0], name=ends[0][1] or None),
+        to_work_package=Ref(id=ends[1][0], name=ends[1][1] or None),
+    )
+
+
+def outcome(found: Subtree) -> Deletion:
+    """``format_deleted``'s facts as the result delete_work_package
+    publishes (ADR 0002, part 2): the descendants deleted and kept, the
+    relations and the logged time deleted with them, or why op-mcp couldn't
+    list them. The relations deleted are those to work packages outside
+    what was deleted; those between deleted work packages are counted.
+
+    Raises when OpenProject sent a relation without its ID or type, which
+    OpenProject 15-18 always send: the tool reports it after the write
+    (``after_write``)."""
+    if found.error is not None:
+        return Deletion(
+            descendants=[],
+            descendants_complete=False,
+            relations=[],
+            relations_within=0,
+            time_entries=0,
+            logged_hours=0.0,
+            kept=[],
+            kept_unchecked=[],
+            kept_error=None,
+            error=found.error,
+        )
+    unchecked = set(found.unchecked)
+    return Deletion(
+        descendants=[_work_package(i, subject) for i, subject in found.deleted],
+        descendants_complete=found.complete,
+        relations=[_removed(rel) for rel in found.outside_relations],
+        relations_within=found.inside_relations,
+        time_entries=found.time_entries,
+        logged_hours=found.hours,
+        kept=[
+            KeptWorkPackage(
+                work_package=_work_package(i, subject),
+                parent_removed=_parent_of(found.kept[i]) is None,
+            )
+            for i, subject in found.descendants
+            if i in found.kept
+        ],
+        kept_unchecked=[
+            _work_package(i, subject)
+            for i, subject in found.descendants
+            if i in unchecked
+        ],
+        kept_error=found.settle_error,
+        error=None,
+    )

@@ -3,6 +3,7 @@ report in update_work_package (issue #19). Network-free."""
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.client import OpenProjectClient
 
@@ -300,16 +301,20 @@ async def test_client_form_payloads_match_update_payloads():
 
 
 class _UpdateClient:
+    """Reads CURRENT and answers ``after``, as OpenProject 15-18 read and
+    answer a work package (hal.answered)."""
+
     def __init__(self, after):
         self.after = after
+        self.current = hal.answered(CURRENT)
         self.currents = []
 
     async def get_work_package(self, wp_id):
-        return CURRENT
+        return self.current
 
     async def update_work_package(self, wp_id, data, current=None):
         self.currents.append(current)
-        return self.after
+        return hal.answered(self.after)
 
 
 AFTER_TYPE_CHANGE = {
@@ -332,7 +337,8 @@ async def test_type_change_reports_status_reset(tool_text):
         "update_work_package", fake, work_package_id=5253, type_id=1
     )
 
-    assert fake.currents == [CURRENT]  # fetched once, reused for the lock version
+    # Fetched once, reused for the lock version.
+    assert fake.currents == [fake.current]
     assert "Also changed by OpenProject (not requested)" in result
     assert "status: In development (ID: 3) → New (ID: 1)" in result
     assert "percentageDone: 50 → 0" in result

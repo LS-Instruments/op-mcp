@@ -39,7 +39,7 @@ from openproject_mcp.mapping import work_packages as work_packages_mapping
 from openproject_mcp.mapping.base import date_of, id_of_href
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.presentation.work_packages import work_package_list
-from openproject_mcp.services import rescheduling
+from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
@@ -1350,6 +1350,119 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# --- the work-package writes' text before their area (#277 area 8) ----------
+
+# The create and update data key of each argument, as the tools build it.
+_WRITE_KEYS = {
+    "project_id": "project_id",
+    "subject": "subject",
+    "description": "description",
+    "type_id": "type_id",
+    "status_id": "status_id",
+    "priority_id": "priority_id",
+    "assignee_id": "assignee_id",
+    "percentage_done": "percentage_done",
+    "version_id": "version_id",
+    "schedule_manually": "schedule_manually",
+    "parent_id": "parent_id",
+    "start_date": "startDate",
+    "due_date": "dueDate",
+}
+# The update data key each clear value empties (set to null).
+_CLEAR_KEYS = {
+    "assignee": "assignee_id",
+    "parent": "parent_id",
+    "version": "version_id",
+    "start_date": "startDate",
+    "due_date": "dueDate",
+    "description": "description",
+}
+
+
+def _write_client(bodies: dict[str, Any], fixed: dict[str, Any]):
+    return result_cases.FakeClient(bodies, fixed, result_cases.collections_of(bodies))
+
+
+async def _created_work_package_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What create_work_package wrote before it returned a result model: the
+    work package as created, then the old rescheduling report of a child."""
+    created = bodies["create_work_package"]
+    data = {
+        "project": arguments["project_id"],
+        "subject": arguments["subject"],
+        "type": arguments["type_id"],
+    }
+    for name in ("start_date", "due_date", "parent_id"):
+        if arguments.get(name):
+            data[_WRITE_KEYS[name]] = arguments[name]
+    client = _write_client(bodies, result_cases.NOTHING_MOVES)
+    watched = await rescheduling.watch_create(client, arguments.get("parent_id"))
+    text = formatting.create_answer(created, data)
+    return text + await rescheduling.report(client, watched, [created["id"]])
+
+
+async def _updated_work_package_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What update_work_package wrote before it returned a result model: the
+    work package as updated, with what OpenProject changed on its own, then
+    the old rescheduling report."""
+    before, after = bodies["get_work_package"], bodies["update_work_package"]
+    data = {
+        _WRITE_KEYS[name]: value
+        for name, value in arguments.items()
+        if name in _WRITE_KEYS and value is not None
+    }
+    data |= {_CLEAR_KEYS[name]: None for name in arguments.get("clear") or []}
+    wp_id = arguments["work_package_id"]
+    client = _write_client(bodies, result_cases.NOTHING_MOVES)
+    watched = await rescheduling.watch_update(client, wp_id, data, before)
+    text = formatting.update_answer(before, after, data, set(data))
+    return text + await rescheduling.report(client, watched, {wp_id})
+
+
+async def _deleted_work_package_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What delete_work_package wrote before it returned a result model: what
+    was deleted with it and kept, then the old rescheduling report."""
+    wp_id = arguments["work_package_id"]
+    client = _write_client(
+        bodies,
+        {
+            "delete_work_package": True,
+            "get_work_packages": result_cases.EMPTY_COLLECTION,
+        },
+    )
+    subtree = await deletion.collect(client, wp_id)
+    watched = await rescheduling.watch(client, [wp_id], known=deletion.known(subtree))
+    await deletion.settle(client, subtree)
+    text = f"✅ Work package #{wp_id} deleted successfully\n"
+    text += deletion.format_deleted(subtree)
+    return text + await rescheduling.report(client, watched, subtree.deleted_ids)
+
+
+async def _comment_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What add_work_package_comment wrote before it returned a result model."""
+    posted = bodies["add_work_package_comment"]
+    user = id_of_href(posted["_links"]["user"]["href"])
+    names = await user_queries.names(_write_client(bodies, {}), [user])
+    return formatting.comment_answer(
+        posted,
+        arguments["work_package_id"],
+        posted["id"],
+        arguments["comment"],
+        arguments["internal"],
+        names,
+        ".".join(map(str, compat.INTERNAL_COMMENTS)),
+    )
+
+
+# --- the relation tools' text before their area (#277 area 9) ---------------
+
+
 def _relation_client(bodies: dict[str, Any]) -> result_cases.FakeClient:
     """The fake client the relation cases' rescheduling check reads (#176)."""
     return result_cases.FakeClient(
@@ -1410,6 +1523,11 @@ async def _deleted_relation_before(
 # allowed values have moved off it. An entry may be a coroutine function:
 # a list tool's old text needs the window it read.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
+    # work-package writes (#277 area 8)
+    "create_work_package": _created_work_package_before,
+    "update_work_package": _updated_work_package_before,
+    "delete_work_package": _deleted_work_package_before,
+    "add_work_package_comment": _comment_before,
     # relations (#277 area 9)
     "get_work_package_relation": lambda bodies, arguments: formatting.format_relation(
         bodies["get_work_package_relation"]

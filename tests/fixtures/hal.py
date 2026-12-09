@@ -4,6 +4,8 @@ Shapes follow what OpenProject 17 returns (embedded resources, `_links` with
 `href` + `title`, ISO-8601 durations for hours); values are made up.
 """
 
+import copy
+
 
 def collection(elements, total=None):
     return {
@@ -307,6 +309,91 @@ def sprint(sprint_id, name, status="active", **fields):
             **links,
         },
     }
+
+
+# What OpenProject 15-18 answer a create or an update of a work package with
+# (POST /work_packages, PATCH /work_packages/{id}): the work package in full,
+# as GET returns it, its type, status, priority and project linked and
+# embedded (the recorded tests/contract/fixtures/<major>/work_package_created
+# .json and percentage_done_update_work_based.json).
+_WRITTEN_DEFAULTS = {
+    "type": ("types", {"_type": "Type", "id": 1, "name": "Task"}),
+    "status": ("statuses", {"_type": "Status", "id": 1, "name": "New"}),
+    "priority": ("priorities", {"_type": "Priority", "id": 8, "name": "Normal"}),
+    "project": (
+        "projects",
+        {"_type": "Project", "id": 98, "name": "CS Tasks", "identifier": "tasks"},
+    ),
+}
+
+
+def _id_of(href):
+    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
+    return int(tail) if tail.isascii() and tail.isdigit() else None
+
+
+def answered(wp):
+    """``wp`` as OpenProject 15-18 answer a write with it, or a read of a
+    single work package: what a test gives, with what such an answer always
+    holds filled in where the test leaves it out, so that it reads as the
+    test meant it:
+
+    - its type, status, priority and project embedded: the one the test
+      links (a link's title is the embedded name), else Task, New, Normal
+      and project 98;
+    - an assignee and a parent linked (``{"href": null}`` for none), the
+      assignee from the embedded one where the test embeds it;
+    - its subject, scheduling mode (automatic), lock version and times.
+
+    Only what the test leaves out is added, so a test that compares a
+    work package before and after a write sees only the differences it
+    made.
+    """
+    wp = copy.deepcopy(dict(wp))
+    links = dict(wp.get("_links") or {})
+    embedded = dict(wp.get("_embedded") or {})
+    for name, (_, default) in _WRITTEN_DEFAULTS.items():
+        if isinstance(embedded.get(name), dict):
+            continue
+        link = links.get(name)
+        if isinstance(link, dict) and link.get("href"):
+            embedded[name] = {
+                **default,
+                "id": _id_of(link["href"]),
+                "name": link.get("title") or default["name"],
+            }
+        else:
+            embedded[name] = dict(default)
+    assignee = embedded.get("assignee")
+    if "assignee" not in links:
+        links["assignee"] = (
+            {"href": f"/api/v3/users/{assignee['id']}", "title": assignee.get("name")}
+            if isinstance(assignee, dict)
+            else {"href": None}
+        )
+    links.setdefault("parent", {"href": None})
+    wp["_links"] = links
+    wp["_embedded"] = embedded
+    wp.setdefault("_type", "WorkPackage")
+    wp.setdefault("subject", "Untitled")
+    wp.setdefault("scheduleManually", False)
+    wp.setdefault("lockVersion", 1)
+    wp.setdefault("createdAt", "2026-11-02T08:15:00.000Z")
+    wp.setdefault("updatedAt", "2026-11-02T08:15:00.000Z")
+    return wp
+
+
+def comment_answer(activity):
+    """``activity`` as OpenProject 15-18 answer a comment with it (POST
+    /work_packages/{id}/activities): an Activity::Comment with its ID, the
+    comment, the time and the user who posted it linked by href alone (the
+    recorded activity_comment_created.json), filled in where the test leaves
+    them out."""
+    activity = copy.deepcopy(dict(activity))
+    activity.setdefault("_type", "Activity::Comment")
+    activity.setdefault("createdAt", "2026-11-30T08:00:00.000Z")
+    activity.setdefault("details", [])
+    return activity
 
 
 # The types OpenProject 15-18 schedule by: only these carry a lag

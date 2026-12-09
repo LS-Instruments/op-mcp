@@ -143,7 +143,7 @@ class FakeClient:
         if name == "get_time_entry_activities":
             return [{"id": 1, "name": "Development", "default": True}]
         if name == "add_work_package_comment":
-            return {"id": 5, "comment": {"raw": "c"}}
+            return hal.comment_answer({"id": 5, "comment": {"raw": "c"}})
         if name == "create_time_entry":
             return hal.time_entry(9, embedded=True)
         if name == "create_work_package_relation":

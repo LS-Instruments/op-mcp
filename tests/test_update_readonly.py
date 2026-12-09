@@ -10,6 +10,7 @@ import json
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient, ValidationError
@@ -33,13 +34,13 @@ class _FakeClient:
         self.calls = []
 
     async def get_work_package(self, wp_id):
-        return {"id": wp_id, "lockVersion": 1}
+        return hal.answered({"id": wp_id, "lockVersion": 1})
 
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))
         if "percentage_done" in data:
             raise _read_only_error()
-        return {"id": wp_id, "subject": "S", "_embedded": {}}
+        return hal.answered({"id": wp_id, "subject": "S", "_embedded": {}})
 
 
 def test_the_client_builds_a_typed_read_only_error():
@@ -83,7 +84,7 @@ async def test_percentage_readonly_only_field_returns_clear_message(tool_text):
 async def test_non_readonly_error_is_not_swallowed(tool_text):
     class _BoomClient:
         async def get_work_package(self, wp_id):
-            return {"id": wp_id, "lockVersion": 1}
+            return hal.answered({"id": wp_id, "lockVersion": 1})
 
         async def update_work_package(self, wp_id, data, current=None):
             raise OpenProjectAPIError(404, "API Error 404: not found")
@@ -108,7 +109,7 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(tool_t
             self.calls = []
 
         async def get_work_package(self, wp_id):
-            return {"id": wp_id, "lockVersion": 1}
+            return hal.answered({"id": wp_id, "lockVersion": 1})
 
         async def update_work_package(self, wp_id, data, current=None):
             self.calls.append(dict(data))
@@ -116,7 +117,7 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(tool_t
                 raise _read_only_error(
                     message="Fertigstellungsgrad ist schreibgeschuetzt."
                 )
-            return {"id": wp_id, "subject": "S", "_embedded": {}}
+            return hal.answered({"id": wp_id, "subject": "S", "_embedded": {}})
 
     fake = _LocalizedClient()
 
@@ -137,7 +138,7 @@ class _RejectingClient:
         self.calls = []
 
     async def get_work_package(self, wp_id):
-        return {"id": wp_id, "lockVersion": 1}
+        return hal.answered({"id": wp_id, "lockVersion": 1})
 
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))

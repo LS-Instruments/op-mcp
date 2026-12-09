@@ -92,12 +92,19 @@ scope = ["image"]
 reason = "Fixed in CPython 3.14.11, which is not released yet (3.14.10 is the newest). Ends with the python:3.14.11-slim-trixie image."
 expires = 2026-12-19
 
-# The scan of 2026-12-09 (#502): Debian has fixed this glibc advisory in
+# The scans of 2026-12-09 (#502): Debian has fixed these glibc advisories in
 # 2.41-12+deb13u6; python:3.14.10-slim-trixie still has 2.41-12+deb13u5, and
 # no newer build of it is published yet.
 
 [[advisory]]
 id = "CVE-2026-84243"
+package = "glibc"
+scope = ["image"]
+reason = "Fixed in Debian's glibc 2.41-12+deb13u6, not yet in python:3.14.10-slim-trixie (2.41-12+deb13u5). Ends with a base image that has the fix."
+expires = 2026-12-23
+
+[[advisory]]
+id = "CVE-2026-136270"
 package = "glibc"
 scope = ["image"]
 reason = "Fixed in Debian's glibc 2.41-12+deb13u6, not yet in python:3.14.10-slim-trixie (2.41-12+deb13u5). Ends with a base image that has the fix."

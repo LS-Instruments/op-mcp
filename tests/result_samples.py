@@ -2074,7 +2074,7 @@ SAMPLES: list[ResultModel] = [
             ],
         },
     ),
-    # the rescheduling report of each write, moved and failed
+    # the rescheduling report of each write: moved, none moved and failed
     UPDATED_WORK_PACKAGE.model_copy(
         update={"id": 8195, "lock_version": 8196, "rescheduled": WRITE_RESCHEDULED}
     ),
@@ -2084,6 +2084,14 @@ SAMPLES: list[ResultModel] = [
             "id": 8197,
             "lock_version": 8198,
             "rescheduled": WRITE_UNCHECKED,
+        },
+    ),
+    CreatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8231,
+            "lock_version": 8232,
+            "rescheduled": WRITE_NONE_RESCHEDULED,
         },
     ),
     UpdatedWorkPackage(

@@ -1083,7 +1083,9 @@ async def get_work_package_allowed_values(
         NameList,
         Field(
             description="API field names to report, e.g. ['status', 'type', "
-            "'assignee', 'responsible', 'version', 'priority', 'category']. "
+            "'assignee', 'responsible', 'version', 'priority', 'category']: "
+            "OpenProject's camelCase names (startDate, percentageDone), not the "
+            "snake_case names of a write's changes. "
             "Default: status, type, priority, assignee, version."
         ),
     ] = None,

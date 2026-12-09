@@ -504,7 +504,11 @@ class FieldChange(ResultModel):
         "observed_in_versions, project, parent, start_date, due_date, date (a "
         "milestone's one date), percentage_done, schedule_manually or "
         "description. versions on every OpenProject version: one version at "
-        "most, or several from 17.7 on. New values may be added."
+        "most, or several from 17.7 on. New values may be added. "
+        "get_work_package_allowed_values' fields parameter takes OpenProject's "
+        "API names instead: startDate, dueDate, percentageDone, "
+        "scheduleManually, observedInVersions, and version for versions; the "
+        "other names are the same."
     )
     before: FieldValue = Field(
         description="Its value before the call; null when it was not set, and "
@@ -593,7 +597,8 @@ class UpdatedWorkPackage(WorkPackage):
         "category, Work, Remaining work and duration, are not compared (a "
         "percentage_done change can adjust Remaining work). "
         "get_work_package_allowed_values gives a field's value now and which "
-        "values are allowed."
+        "values are allowed; its fields parameter takes OpenProject's API "
+        "names (startDate, percentageDone, ...; see field)."
     )
     rescheduled: Rescheduling | None = Field(
         description="The other work packages OpenProject rescheduled on its "

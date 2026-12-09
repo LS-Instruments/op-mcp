@@ -1468,7 +1468,11 @@ async def test_the_write_text_of_real_responses_states_every_fact(version, case)
         user = id_of_href(raw["_links"]["user"]["href"])
         assert f"**Activity ID**: {raw['id']}\n**Kind**: comment\n" in text, text
         assert f"**Comment**: {raw['comment']['raw']}\n" in text, text
-        assert f"(ID: {user})\n**Created**: {raw['createdAt']}\n" in text, text
+        # A comment OpenProject merged into older changes: the time is when
+        # the activity began, which the line says.
+        merged = " (when the activity began: " if data["details"] else "\n"
+        created = f"(ID: {user})\n**Created**: {raw['createdAt']}{merged}"
+        assert created in text, text
         for detail in data["details"]:
             assert f"  - {' '.join(detail.split())}\n" in text, text
         return

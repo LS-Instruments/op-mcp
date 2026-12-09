@@ -1035,7 +1035,15 @@ def _(result: WorkPackageComment) -> str:
     text += f"**Internal**: {yes_no(result.internal)}\n"
     text += _block("**Comment**", result.comment or "none")
     text += f"**Posted by**: {_by(result.user, listed=False)}\n"
-    text += f"**Created**: {sent_time(result.created_at)}\n"
+    created = sent_time(result.created_at)
+    if result.details:
+        # OpenProject merged the comment into an older activity: its time is
+        # when that activity began (WorkPackageComment.created_at).
+        created += (
+            " (when the activity began: OpenProject merged the comment into it, "
+            "so this can be before the comment was posted)"
+        )
+    text += f"**Created**: {created}\n"
     if result.details:
         text += "\n" + MERGED_CHANGES
         text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)

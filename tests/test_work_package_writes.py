@@ -571,7 +571,9 @@ def test_a_comment_gives_the_changes_of_its_activity():
         ],
     }
     assert render(_posted(answer)).endswith(
-        "**Created**: 2026-11-30T08:00:00.000Z\n\n"
+        "**Created**: 2026-11-30T08:00:00.000Z (when the activity began: "
+        "OpenProject merged the comment into it, so this can be before the "
+        "comment was posted)\n\n"
         "Changes OpenProject recorded in the same activity (it merges a comment "
         "into the same user's changes of the last few minutes; the comment "
         "didn't make them):\n"

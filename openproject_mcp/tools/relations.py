@@ -10,19 +10,27 @@ from openproject_mcp.api.errors import ValidationError
 from openproject_mcp.arguments import nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import relations as relations_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
+from openproject_mcp.results.relations import (
+    CreatedRelation,
+    DeletedRelation,
+    Relation,
+    RelationList,
+    UpdatedRelation,
+)
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling, work_package_refs
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    after_write,
     failure,
     require_created,
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils import formatting
 
 AREA = Area("relations", "Relations")
 
@@ -128,7 +136,7 @@ async def create_work_package_relation(
         Field(description="Free-text note on the relation. Omitted or empty: none."),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedRelation:
     """Create a relation between two work packages (A = from_id, B = to_id).
 
     Relation types, read as "A <type> B":
@@ -192,14 +200,29 @@ async def create_work_package_relation(
             raise
         hint = await _already_related(client, from_wp, to_wp)
         raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
+    check = f"Look for it with list_work_package_relations (work_package_id={from_wp})"
     relation_id = require_created(
         result,
         f"created the relation between work packages #{from_wp} and #{to_wp}",
-        f"Look for it with list_work_package_relations (work_package_id={from_wp})",
+        check,
     )
 
-    text = formatting.format_created_relation(result, relation_id)
-    return text + await rescheduling.report(client, knock_on)
+    # OpenProject keeps "follows" as given but stores the reverse types
+    # the other way round: "A precedes B" becomes "B follows A" (checked
+    # on 17.9, #172). The result is what it stored, with its own IDs.
+    rescheduled = await rescheduling.outcome(client, knock_on)
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has created the relation by then.
+    try:
+        return relations_mapping.created_relation(result, rescheduled)
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't fail on it.
+        raise after_write(
+            e,
+            f"created relation #{relation_id} between work packages #{from_wp} "
+            f"and #{to_wp}",
+            check,
+        ) from e
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list relations")
@@ -212,7 +235,7 @@ async def list_work_package_relations(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> RelationList:
     """List the relations of a work package, in both directions.
 
     Shows each relation's ID, type, both work packages, lag and description.
@@ -222,7 +245,7 @@ async def list_work_package_relations(
     wp_id = await work_package_refs.resolve(client, work_package_id)
     filters = encode(relation_queries.involving(wp_id))
     result = await client.list_work_package_relations(filters)
-    return formatting.format_relation_list(result, wp_id)
+    return relations_mapping.relation_list(result, wp_id)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get relation")
@@ -232,11 +255,10 @@ async def get_work_package_relation(
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> Relation:
     """Get one relation: its type, both work packages, lag and description."""
     rel = await client.get_work_package_relation(relation_id)
-
-    return formatting.format_relation(rel)
+    return relations_mapping.relation(rel)
 
 
 @AREA.tool(annotations=None, failing="update relation")
@@ -257,7 +279,7 @@ async def update_work_package_relation(
         Field(description='New description; "" clears it. Omitted: unchanged.'),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedRelation:
     """Update the lag or description of a work package relation.
 
     At least one of lag and description is required. The type and the two work
@@ -282,14 +304,14 @@ async def update_work_package_relation(
     )
     result = await client.update_work_package_relation(relation_id, update_data)
     # An answer with no relation: the change may be made all the same (#431).
-    require_updated(
-        result,
-        f"updated relation #{relation_id}",
-        f"Check it with get_work_package_relation (relation_id={relation_id})",
-    )
+    check = f"Check it with get_work_package_relation (relation_id={relation_id})"
+    require_updated(result, f"updated relation #{relation_id}", check)
 
-    text = formatting.format_updated_relation(result, relation_id)
-    return text + await rescheduling.report(client, knock_on)
+    rescheduled = await rescheduling.outcome(client, knock_on)
+    try:
+        return relations_mapping.updated_relation(result, rescheduled)
+    except Exception as e:
+        raise after_write(e, f"updated relation #{relation_id}", check) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE, failing="delete relation")
@@ -299,7 +321,7 @@ async def delete_work_package_relation(
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedRelation:
     """Delete a work package relation. The two work packages are kept.
 
     Deleting a precedes/follows relation can make OpenProject reschedule the
@@ -309,8 +331,7 @@ async def delete_work_package_relation(
     success = await client.delete_work_package_relation(relation_id)
 
     if success:
-        return formatting.format_deleted_relation(
-            relation_id
-        ) + await rescheduling.report(client, knock_on)
+        rescheduled = await rescheduling.outcome(client, knock_on)
+        return relations_mapping.deleted_relation(relation_id, rescheduled)
     else:
         raise failure(OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}")

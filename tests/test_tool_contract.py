@@ -49,12 +49,6 @@ PENDING = frozenset(
         "update_work_package",
         "delete_work_package",
         "add_work_package_comment",
-        # relations
-        "create_work_package_relation",
-        "list_work_package_relations",
-        "get_work_package_relation",
-        "update_work_package_relation",
-        "delete_work_package_relation",
     }
 )
 

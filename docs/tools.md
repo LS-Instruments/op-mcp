@@ -823,6 +823,33 @@ relation: update or delete it instead.
 | `lag` | integer | no | `None` |  | Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag). |
 | `description` | string | no | `None` |  | Free-text note on the relation. Omitted or empty: none. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id. |
+| `type` | string | How from_work_package relates to to_work_package, read as "from <type> to", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added. |
+| `from_work_package` | object | The work package the relation starts from (A in "A <type> B"), as OpenProject stored it. |
+| `from_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `from_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `to_work_package` | object | The work package the relation points to (B in "A <type> B"), as OpenProject stored it. |
+| `to_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `to_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `lag` | integer or null | Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one. |
+| `description` | string or null | Its free-text note; null when it has none. |
+| `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own; null for a type that doesn't schedule (all but follows and precedes), for which op-mcp doesn't check. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
+
 ### `delete_work_package_relation`
 
 Delete a work package relation. The two work packages are kept.
@@ -834,6 +861,24 @@ successor (e.g. back to manual scheduling); the answer lists such changes.
 |---|---|---|---|---|---|
 | `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted relation. |
+| `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own (a successor that lost its last predecessor can go back to manual scheduling); null when the relation didn't schedule, for which op-mcp doesn't check. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
+
 ### `get_work_package_relation`
 
 Get one relation: its type, both work packages, lag and description.
@@ -841,6 +886,21 @@ Get one relation: its type, both work packages, lag and description.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id. |
+| `type` | string | How from_work_package relates to to_work_package, read as "from <type> to", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added. |
+| `from_work_package` | object | The work package the relation starts from (A in "A <type> B"), as OpenProject stored it. |
+| `from_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `from_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `to_work_package` | object | The work package the relation points to (B in "A <type> B"), as OpenProject stored it. |
+| `to_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `to_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `lag` | integer or null | Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one. |
+| `description` | string or null | Its free-text note; null when it has none. |
 
 ### `list_work_package_relations`
 
@@ -852,6 +912,34 @@ Parent/child hierarchy is not a relation: see list_work_package_children.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+); relations from and to it are listed |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer | The work package whose relations these are (a project-based ID given resolved to its numeric ID): one end of each. |
+| `items` | array of object | The relations. |
+| `items[].id` | integer | Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id. |
+| `items[].type` | string | How from_work_package relates to to_work_package, read as "from <type> to", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added. |
+| `items[].from_work_package` | object | The work package the relation starts from (A in "A <type> B"), as OpenProject stored it. |
+| `items[].from_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].from_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].to_work_package` | object | The work package the relation points to (B in "A <type> B"), as OpenProject stored it. |
+| `items[].to_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].to_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].lag` | integer or null | Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one. |
+| `items[].description` | string or null | Its free-text note; null when it has none. |
+| `page` | object | Where these relations sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_work_package_relation`
 
@@ -867,6 +955,33 @@ work packages it moved.
 | `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
 | `lag` | integer | no | `None` |  | New lag in working days (precedes/follows only); 0 removes the lag. Omitted: unchanged. |
 | `description` | string | no | `None` |  | New description; "" clears it. Omitted: unchanged. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id. |
+| `type` | string | How from_work_package relates to to_work_package, read as "from <type> to", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added. |
+| `from_work_package` | object | The work package the relation starts from (A in "A <type> B"), as OpenProject stored it. |
+| `from_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `from_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `to_work_package` | object | The work package the relation points to (B in "A <type> B"), as OpenProject stored it. |
+| `to_work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `to_work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `lag` | integer or null | Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one. |
+| `description` | string or null | Its free-text note; null when it has none. |
+| `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own after a new lag; null when the call didn't change the lag, or the relation doesn't schedule, for which op-mcp doesn't check. |
+| `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
+| `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |
+| `rescheduled.work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `rescheduled.work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `rescheduled.work_packages[].changes` | array of object | What OpenProject changed, in this order: start_date, due_date, date, schedule_manually. |
+| `rescheduled.work_packages[].changes[].field` | string | What changed: "start_date", "due_date", "date" (a milestone's one date) or "schedule_manually" (true: scheduled manually, false: automatically). New values may be added. |
+| `rescheduled.work_packages[].changes[].before` | string (date) or boolean or null | Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send. |
+| `rescheduled.work_packages[].changes[].after` | string (date) or boolean or null | Its value after the write, in the same form as before. |
+| `rescheduled.checked` | integer or null | How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error). |
+| `rescheduled.complete` | boolean | false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). |
+| `rescheduled.error` | string or null | Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked. |
 
 ## Time tracking
 

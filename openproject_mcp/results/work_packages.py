@@ -53,7 +53,9 @@ deleted work package and what OpenProject kept (``Deletion``), and
 ``WorkPackageComment`` the comment posted, as an activity. Their hidden
 values (ADR 0004, D1): ``fields_given``, what the call set ("echoed"), as
 the text shows such a field even when empty; and a change's ``api_name``,
-the field's name as OpenProject sent it ("sent"), which the text prints.
+the field's name in OpenProject's API ("sent"), which the text prints: as
+OpenProject sent it, but ``version`` for a create's versions, as 1.x
+printed them.
 """
 
 from datetime import date, datetime
@@ -523,9 +525,11 @@ class FieldChange(ResultModel):
     )
     api_name: str = Field(
         exclude=True,
-        description="The field's name in OpenProject's API, where OpenProject "
-        "sent it (startDate, version or targetVersions, ...), which the text "
-        "prints. Not sent.",
+        description="The field's name in OpenProject's API, which the text "
+        "prints: as OpenProject sent it (startDate, percentageDone, version or "
+        "targetVersions, ...), except a create's versions, always version, as "
+        "1.x printed them, even where 17.8+ sent only targetVersions. Not "
+        "sent.",
     )
 
 

@@ -245,6 +245,26 @@ def test_an_update_of_versions_on_17_7_reads_as_before():
     ]
 
 
+def test_a_create_names_its_versions_version_as_1_x_printed_them():
+    """17.8+ can send only targetVersions; the text still says version, as
+    1.x printed it, so the hidden api_name does too (#277 area 8)."""
+    wp = hal.answered(
+        {
+            "id": 6,
+            "subject": "S",
+            "_links": {
+                "targetVersions": [{"href": "/api/v3/versions/2", "title": "B"}]
+            },
+        }
+    )
+    data = {"project": 98, "subject": "S", "type": 1}
+    created = wp_mapping.created_work_package(wp, data, rescheduled=NOTHING_MOVED)
+    assert ("versions", "version") in [(c.field, c.api_name) for c in created.changes]
+    assert render(created) == formatting.create_answer(
+        wp, data
+    ) + rescheduling.format_report([], 0, True)
+
+
 COMMENTS = {
     "posted": ({"id": 77, "comment": {"raw": "Done"}, "internal": True}, True),
     "public though asked internal": ({"id": 78, "comment": {"raw": "Done"}}, True),

@@ -99,7 +99,9 @@ HIDDEN = {
     # the writes' text prints (#277 area 8, decision 1); the payload names
     # the same field by op-mcp's name (changes[].field): a gap in
     # tests/parity_lists.py GAPS, which the writes' parity text pull request
-    # closes before 2.0.0rc1.
+    # closes before 2.0.0rc1. "sent" save one value: a create's versions are
+    # named version, as 1.x printed them, whatever OpenProject sent; that
+    # pull request removes it with the gap.
     "work_packages.FieldChange.api_name": "sent",
 }
 KINDS = {"flag", "sent", "echoed"}

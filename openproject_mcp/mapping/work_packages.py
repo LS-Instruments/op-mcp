@@ -950,6 +950,9 @@ def created_changes(
             changes.append(_field_change(field, None, value))
     versions = version_refs(links)
     if "version_id" not in asked and versions:
+        # Named version on every major, as 1.x printed it, even where
+        # OpenProject sent only targetVersions (17.8+): the text's name, not
+        # OpenProject's. updated_changes names the link OpenProject sent.
         changes.append(_field_change("version", None, versions))
     description = wp.get("description")
     raw = description.get("raw") if isinstance(description, Mapping) else description

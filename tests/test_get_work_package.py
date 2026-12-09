@@ -1,11 +1,16 @@
 """Unit coverage for the get_work_package tool (issue #5). Network-free."""
 
+import datetime as dt
+
 import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping import page_of_list
+from openproject_mcp.mapping.work_packages import listed_work_package
+from openproject_mcp.presentation.work_packages import work_package_list
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils.formatting import format_work_package_list, is_milestone
+from openproject_mcp.utils.formatting import is_milestone
 
 # A work package as GET /work_packages/{id} answers on OpenProject 15-18
 # (work_package_representer.rb; the recorded
@@ -190,23 +195,32 @@ async def test_get_work_package_without_what_openproject_always_sends(field, too
         await tool_text("get_work_package", _FakeClient(partial), work_package_id=1)
 
 
+def _listed(rows, **days):
+    """``rows`` as a list of work packages prints them
+    (presentation/work_packages.py's work_package_list); ``days``, as
+    list_work_packages counts them (mapping.work_packages.listed_work_package)."""
+    items = [listed_work_package(row, **days) for row in rows]
+    return work_package_list(items, page_of_list(items))
+
+
 def test_list_rows_show_a_milestones_date():
-    text = format_work_package_list([MILESTONE, dict(MILESTONE, id=8332, date=None)])
+    text = _listed([MILESTONE, dict(MILESTONE, id=8332, date=None)])
     assert "### ⚪ #8331: MS1\n" in text
     assert "  Date: 2026-12-21\n" in text
-    assert text.count("Date:") == 1  # no date: no line
+    # No date: it says so, as a milestone (#277 area 5).
+    assert text.count("Date:") == 2
+    assert "  Date: not set (milestone)\n" in text
 
 
 @pytest.mark.parametrize(
-    "flags, line",
+    "days, today, line",
     [
-        ({"show_days_overdue": True}, "  Date: 2026-12-21 ⚠️ **3 days overdue**\n"),
-        ({"show_days_until": True}, "  Date: 2026-12-21 🟠 **Due tomorrow**\n"),
+        ("overdue", dt.date(2026, 12, 24), "  Date: 2026-12-21 ⚠️ **3 days overdue**\n"),
+        ("left", dt.date(2026, 12, 20), "  Date: 2026-12-21 🟠 **Due tomorrow**\n"),
     ],
 )
-def test_list_rows_count_days_for_a_milestone(flags, line):
-    row = dict(MILESTONE, _days_overdue=3, _days_until=1)
-    assert line in format_work_package_list([row], **flags)
+def test_list_rows_count_days_for_a_milestone(days, today, line):
+    assert line in _listed([MILESTONE], days=days, today=today)
 
 
 def test_milestone_detection():
@@ -268,8 +282,8 @@ def test_progress_line_says_not_set_for_null(done, line):
 def test_list_entries_show_progress(done, line):
     """Every list entry shows % complete, so a list filtered or sorted by
     progress shows the values that matched (#237); null is "not set"."""
-    text = format_work_package_list([dict(WP, percentageDone=done)])
-    assert "  Assignee: Ada Lovelace\n" + line in text
+    text = _listed([dict(WP, percentageDone=done)])
+    assert "  Parent: #4700 Epic\n" + line in text
     assert text.count("Progress:") == 1
     assert "None%" not in text
 
@@ -277,8 +291,8 @@ def test_list_entries_show_progress(done, line):
 def test_list_entry_without_progress_says_not_set():
     """A row without percentageDone (OpenProject 15-18 always send it, null
     when unset) still gets the line, like every other entry."""
-    text = format_work_package_list([{"id": 1, "subject": "S"}])
-    assert "  Progress: not set\n" in text
+    row = {k: v for k, v in WP.items() if k != "percentageDone"}
+    assert "  Progress: not set\n" in _listed([row])
 
 
 class _Lists:

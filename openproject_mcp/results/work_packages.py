@@ -503,9 +503,11 @@ class FieldChange(ResultModel):
     before: FieldValue = Field(
         description="Its value before the call; null when it was not set, and "
         "for a new work package. A link is a reference, several links a list "
-        "of them ([] for none); a date is a date; percentageDone a number, "
-        "scheduleManually a boolean (true: manual), description its raw "
-        "Markdown."
+        "of them ([] for none); version, targetVersions and "
+        "observedInVersions are always a list of references, [] for none "
+        "(version too, though it holds one); a date is a date; "
+        "percentageDone a number, scheduleManually a boolean (true: manual), "
+        "description its raw Markdown."
     )
     after: FieldValue = Field(
         description="Its value after the call, in the same form as before; "
@@ -570,16 +572,21 @@ class UpdatedWorkPackage(WorkPackage):
     )
     changes: list[FieldChange] = Field(
         description="The fields OpenProject changed on its own, which the call "
-        "didn't set: a type change can reset the status, a status change can "
-        "recompute percentageDone, a move to another project can drop the "
-        "versions it can't use; [] for none. Check them with "
-        "get_work_package_allowed_values to see which values are allowed now."
+        "didn't set, among those op-mcp compares: status, type, priority, "
+        "assignee, responsible, version, targetVersions, observedInVersions, "
+        "project, parent, startDate, dueDate, date, percentageDone and "
+        "scheduleManually. A type change can reset the status, a status "
+        "change can recompute percentageDone, a move to another project can "
+        "drop the versions it can't use; [] for none. Other fields, such as "
+        "category, Work, Remaining work and duration, are not compared (a "
+        "percentage_done change can adjust Remaining work). "
+        "get_work_package_allowed_values gives a field's value now and which "
+        "values are allowed."
     )
     rescheduled: Rescheduling | None = Field(
         description="The other work packages OpenProject rescheduled on its "
         "own; null when the call changed nothing that schedules (dates, "
-        "scheduling mode, parent, type, project), for which op-mcp doesn't "
-        "check."
+        "scheduling mode, parent, type), for which op-mcp doesn't check."
     )
     notices: list[Notice] = Field(description=_WRITE_NOTICES)
     fields_given: dict[str, bool] = Field(

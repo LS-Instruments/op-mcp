@@ -1724,7 +1724,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown."
+                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); version, targetVersions and observedInVersions are always a list of references, [] for none (version too, though it holds one); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown."
               },
               "field": {
                 "description": "The field, by its API name, as get_work_package_allowed_values' fields parameter takes it: status, type, priority, assignee, responsible, category, version, targetVersions (several versions, OpenProject 17.7+), observedInVersions, project, parent, startDate, dueDate, date (a milestone's one date), percentageDone, scheduleManually or description. New values may be added.",
@@ -1996,7 +1996,7 @@
         "rescheduled": {
           "anyOf": [
             {
-              "description": "The other work packages whose dates or scheduling mode OpenProject\nchanged on its own after the write.",
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
               "properties": {
                 "checked": {
                   "anyOf": [
@@ -2007,10 +2007,10 @@
                       "type": "null"
                     }
                   ],
-                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
                 },
                 "complete": {
-                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
                   "type": "boolean"
                 },
                 "error": {
@@ -2022,7 +2022,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
                 },
                 "work_packages": {
                   "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
@@ -2575,7 +2575,7 @@
           "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
         },
         "changes": {
-          "description": "The fields OpenProject changed on its own, which the call didn't set: a type change can reset the status, a status change can recompute percentageDone, a move to another project can drop the versions it can't use; [] for none. Check them with get_work_package_allowed_values to see which values are allowed now.",
+          "description": "The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, version, targetVersions, observedInVersions, project, parent, startDate, dueDate, date, percentageDone and scheduleManually. A type change can reset the status, a status change can recompute percentageDone, a move to another project can drop the versions it can't use; [] for none. Other fields, such as category, Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed.",
           "items": {
             "description": "A field of the work package that OpenProject set or changed on its\nown: the call didn't ask for it.",
             "properties": {
@@ -2759,7 +2759,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown."
+                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference, several links a list of them ([] for none); version, targetVersions and observedInVersions are always a list of references, [] for none (version too, though it holds one); a date is a date; percentageDone a number, scheduleManually a boolean (true: manual), description its raw Markdown."
               },
               "field": {
                 "description": "The field, by its API name, as get_work_package_allowed_values' fields parameter takes it: status, type, priority, assignee, responsible, category, version, targetVersions (several versions, OpenProject 17.7+), observedInVersions, project, parent, startDate, dueDate, date (a milestone's one date), percentageDone, scheduleManually or description. New values may be added.",
@@ -3031,7 +3031,7 @@
         "rescheduled": {
           "anyOf": [
             {
-              "description": "The other work packages whose dates or scheduling mode OpenProject\nchanged on its own after the write.",
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
               "properties": {
                 "checked": {
                   "anyOf": [
@@ -3042,10 +3042,10 @@
                       "type": "null"
                     }
                   ],
-                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
                 },
                 "complete": {
-                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
                   "type": "boolean"
                 },
                 "error": {
@@ -3057,7 +3057,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
                 },
                 "work_packages": {
                   "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
@@ -3167,7 +3167,7 @@
               "type": "null"
             }
           ],
-          "description": "The other work packages OpenProject rescheduled on its own; null when the call changed nothing that schedules (dates, scheduling mode, parent, type, project), for which op-mcp doesn't check."
+          "description": "The other work packages OpenProject rescheduled on its own; null when the call changed nothing that schedules (dates, scheduling mode, parent, type), for which op-mcp doesn't check."
         },
         "schedule_manually": {
           "description": "true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children.",
@@ -4585,10 +4585,10 @@
                   "type": "null"
                 }
               ],
-              "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+              "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
             },
             "complete": {
-              "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+              "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
               "type": "boolean"
             },
             "error": {
@@ -4600,7 +4600,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+              "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
             },
             "work_packages": {
               "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",

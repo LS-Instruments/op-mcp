@@ -46,8 +46,8 @@ class RescheduledWorkPackage(ResultModel):
 
 
 class Rescheduling(ResultModel):
-    """The other work packages whose dates or scheduling mode OpenProject
-    changed on its own after the write."""
+    """The work packages, other than one the call wrote itself, whose dates
+    or scheduling mode OpenProject changed on its own after the write."""
 
     work_packages: list[RescheduledWorkPackage] = Field(
         description="The work packages OpenProject rescheduled; [] when it "
@@ -56,17 +56,20 @@ class Rescheduling(ResultModel):
     checked: int | None = Field(
         description="How many related work packages (successors along "
         "follows/precedes relations, ancestors and descendants, and theirs) "
-        "op-mcp compared before and after the write; 0 when none depend on "
-        "the one written; null when it couldn't check (error)."
+        "op-mcp compared before and after the write (for a relation, its "
+        "successor included); 0 when none depend on what was written; null "
+        "when it couldn't check (error)."
     )
     complete: bool = Field(
         description="false when the check stopped at its limit of 50 work "
         "packages or 10 steps along the dependencies, so work packages further "
         "along may have changed too (check them with get_work_package), or "
-        "when op-mcp couldn't check (error)."
+        "when op-mcp couldn't check (error). Work packages the API key can't "
+        "see are never checked, nor those reached only through them (a "
+        "successor of a hidden successor), even when this is true."
     )
     error: str | None = Field(
         description="Why op-mcp couldn't check whether OpenProject changed "
-        "other work packages' schedules: then nothing is listed, and their "
+        "work packages' schedules: then nothing is listed, and their "
         "dates are to be read with get_work_package. null when it checked."
     )

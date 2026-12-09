@@ -500,8 +500,10 @@ async def test_work_package_tools_report_rescheduling(tool_text):
         due_date="2027-02-05",
     )
     assert updated.endswith(
-        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
-        "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
+        "\n🔁 OpenProject also changed the schedule of 1 work package (of 5 "
+        "related work packages checked):\n"
+        "  - #2 B: start_date 2027-01-11 → 2027-02-08, due_date 2027-01-13 → "
+        "2027-02-10\n"
     )
 
     deleted = await tool_text(
@@ -520,7 +522,7 @@ async def test_work_package_tools_report_rescheduling(tool_text):
         work_package_id=2,
     )
     assert deleted.startswith("✅ Work package #2 deleted successfully\n")
-    assert "  - #3 C: scheduling automatic → manual\n" in deleted
+    assert "  - #3 C: schedule_manually false → true\n" in deleted
 
 
 async def test_create_work_package_reports_the_parent_chain(tool_text):
@@ -543,9 +545,12 @@ async def test_create_work_package_reports_the_parent_chain(tool_text):
     )
     assert created.startswith("✅ Work package #9 created successfully!")
     assert created.endswith(
-        "\n🔁 OpenProject also changed the schedule of 2 work packages:\n"
-        "  - #1 A: dueDate 2027-01-08 → 2027-01-15, scheduling manual → automatic\n"
-        "  - #2 B: startDate 2027-01-11 → 2027-01-18, dueDate 2027-01-13 → 2027-01-20\n"
+        "\n🔁 OpenProject also changed the schedule of 2 work packages (of 6 "
+        "related work packages checked):\n"
+        "  - #1 A: due_date 2027-01-08 → 2027-01-15, schedule_manually true → "
+        "false\n"
+        "  - #2 B: start_date 2027-01-11 → 2027-01-18, due_date 2027-01-13 → "
+        "2027-01-20\n"
     )
     assert "#9 Child:" not in created  # the new work package itself
 

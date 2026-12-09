@@ -6,19 +6,19 @@ Two texts of the same result:
 
 - by default, byte for byte the section ``services.rescheduling.report``
   wrote for the writes before they returned result models (#277 areas 8 and
-  9): the work-package writes keep it until their parity text pull request,
-  and the byte-identity tests compare the two (ADR 0002, part 6);
-- ``in_full``, the text of the relation tools since their parity text pull
-  request (#277 area 9; ADR 0006), which carries every fact the result
-  publishes: how many work packages were checked, also next to the ones
-  that moved; that the check stopped at its limit, or that nothing was
-  checked when it failed; each change by its published field name
-  (start_date, due_date, date, schedule_manually), the scheduling mode as
-  true or false. Each moved work package's subject is on one line
-  (``one_line``), as in the default text: the report is a bullet list
-  (#423), so a line break in a subject can't start a line that reads as
-  another work package. The work-package writes opt in with their own
-  parity text pull request.
+  9): no write prints it any more, and the closing pull request of #277
+  removes it with the report;
+- ``in_full``, the text of the relation tools and the work-package writes
+  since their parity text pull requests (#277 areas 9 and 8; ADR 0006),
+  which carries every fact the result publishes: how many work packages
+  were checked, also next to the ones that moved; that the check stopped at
+  its limit, or that nothing was checked when it failed, with where to look
+  instead (``unchecked``, worded for each kind of write); each change by
+  its published field name (start_date, due_date, date, schedule_manually),
+  the scheduling mode as true or false. Each moved work package's subject
+  is on one line (``one_line``), as in the default text: the report is a
+  bullet list (#423), so a line break in a subject can't start a line that
+  reads as another work package.
 
 The limits it names are the service's, ``MAX_WORK_PACKAGES`` and
 ``MAX_ROUNDS``.
@@ -98,11 +98,12 @@ def _(result: Rescheduling) -> str:
     return text + note
 
 
-# --- in full: the relation tools (#277 area 9) ---------------------------------
+# --- in full: the relation tools and the work-package writes (#277 areas 9, 8)
 
-# What a failed check adds: it checked nothing (complete is false). Worded
-# for the relation tools, in_full's only callers today; the work-package
-# writes word their own when they opt in (#277 area 8).
+# What a failed check adds: it checked nothing (complete is false), and
+# where to read the schedule instead. The relation tools' wording is the
+# default; the work-package writes pass their own (presentation/
+# work_packages.py).
 UNCHECKED = (
     "Nothing was checked: read the dates of the relation's successor and of "
     "the work packages after it with get_work_package."
@@ -143,15 +144,15 @@ def _checked(checked: int) -> str:
     return f"{checked} related {noun} checked"
 
 
-def _in_full(result: Rescheduling) -> str:
+def _in_full(result: Rescheduling, unchecked: str) -> str:
     """``result`` with every fact it publishes (``rescheduled``'s
-    ``in_full``)."""
+    ``in_full``); ``unchecked`` is what a failed check adds."""
     if result.error is not None:
         text = (
             "\n⚠️ Could not check whether OpenProject changed the schedule of "
             f"other work packages ({result.error}).\n"
         )
-        note = UNCHECKED
+        note = unchecked
     elif not result.work_packages:
         checked = result.checked or 0
         if checked == 0:
@@ -174,12 +175,15 @@ def _in_full(result: Rescheduling) -> str:
     return text if result.complete else text + f"  {note}\n"
 
 
-def rescheduled(result: Rescheduling | None, *, in_full: bool = False) -> str:
+def rescheduled(
+    result: Rescheduling | None, *, in_full: bool = False, unchecked: str = UNCHECKED
+) -> str:
     """What a write's text ends with: "" when op-mcp didn't check. With
     ``in_full``, every fact the result publishes (the relation tools, #277
-    area 9); without it, the text ``services.rescheduling.report`` writes,
-    which the work-package writes keep until their parity text pull
-    request."""
+    area 9, and the work-package writes, #277 area 8), a failed check
+    followed by ``unchecked``; without it, the text
+    ``services.rescheduling.report`` writes, which no write prints any
+    more."""
     if result is None:
         return ""
-    return _in_full(result) if in_full else render(result)
+    return _in_full(result, unchecked) if in_full else render(result)

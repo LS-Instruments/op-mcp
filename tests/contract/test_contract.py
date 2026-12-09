@@ -39,7 +39,6 @@ from openproject_mcp.mapping import work_packages as work_packages_mapping
 from openproject_mcp.mapping.base import date_of, id_of_href
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.presentation.work_packages import work_package_list
-from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
@@ -1351,72 +1350,48 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
 
 # --- the work-package writes' text (#277 area 8) ---------------------------------
 
-# The create and update data key of each argument, as the tools build it.
-_WRITE_KEYS = {
-    "project_id": "project_id",
-    "subject": "subject",
-    "description": "description",
-    "type_id": "type_id",
-    "status_id": "status_id",
-    "priority_id": "priority_id",
-    "assignee_id": "assignee_id",
-    "percentage_done": "percentage_done",
-    "version_id": "version_id",
-    "schedule_manually": "schedule_manually",
-    "parent_id": "parent_id",
-    "start_date": "startDate",
-    "due_date": "dueDate",
-}
-# The update data key each clear value empties (set to null).
-_CLEAR_KEYS = {
-    "assignee": "assignee_id",
-    "parent": "parent_id",
-    "version": "version_id",
-    "start_date": "startDate",
-    "due_date": "dueDate",
-    "description": "description",
-}
 
-
-def _write_client(bodies: dict[str, Any], fixed: dict[str, Any]):
-    return result_cases.FakeClient(bodies, fixed, result_cases.collections_of(bodies))
-
-
-async def _old_report(case, bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """The rescheduling report services.rescheduling.report writes for the
-    recorded write, which the writes' text keeps until it prints it in full
-    (#277 areas 8 and 9): its gaps in tests/parity_lists.py hide its values
-    the text leaves out, which this guards."""
-    if case.tool == "create_work_package":
-        client = _write_client(bodies, result_cases.NOTHING_MOVES)
-        watched = await rescheduling.watch_create(client, arguments.get("parent_id"))
-        created = bodies["create_work_package"]
-        return await rescheduling.report(client, watched, [created["id"]])
-    if case.tool == "update_work_package":
-        data = {
-            _WRITE_KEYS[name]: value
-            for name, value in arguments.items()
-            if name in _WRITE_KEYS and value is not None
-        }
-        data |= {_CLEAR_KEYS[name]: None for name in arguments.get("clear") or []}
-        wp_id = arguments["work_package_id"]
-        client = _write_client(bodies, result_cases.NOTHING_MOVES)
-        watched = await rescheduling.watch_update(
-            client, wp_id, data, bodies["get_work_package"]
+def _report_in_full(rescheduled: dict[str, Any] | None) -> str:
+    """The rescheduling report in full a write's text ends with, stated from
+    the published ``rescheduled`` (ADR 0006, #277 areas 8 and 9): the work
+    packages checked, also next to the ones that moved, each change by its
+    published field name, and a cut check as incomplete. The recorded writes
+    check without failing."""
+    if rescheduled is None:
+        return ""
+    assert rescheduled["error"] is None, rescheduled
+    checked = rescheduled["checked"]
+    counted = f"{checked} related work package{'' if checked == 1 else 's'} checked"
+    moved = rescheduled["work_packages"]
+    if not moved and not checked:
+        text = (
+            "\nNo other work package's schedule changed: none depend on it "
+            "through follows/precedes relations or the hierarchy.\n"
         )
-        return await rescheduling.report(client, watched, {wp_id})
-    wp_id = arguments["work_package_id"]
-    client = _write_client(
-        bodies,
-        {
-            "delete_work_package": True,
-            "get_work_packages": result_cases.EMPTY_COLLECTION,
-        },
-    )
-    subtree = await deletion.collect(client, wp_id)
-    watched = await rescheduling.watch(client, [wp_id], known=deletion.known(subtree))
-    await deletion.settle(client, subtree)
-    return await rescheduling.report(client, watched, subtree.deleted_ids)
+    elif not moved:
+        text = f"\nNo other work package's schedule changed ({counted}).\n"
+    else:
+        noun = "work package" if len(moved) == 1 else "work packages"
+        of = f" (of {counted})" if checked else ""
+        text = (
+            f"\n🔁 OpenProject also changed the schedule of {len(moved)} {noun}{of}:\n"
+        )
+        for item in moved:
+            name = " ".join((item["work_package"]["name"] or "").split())
+            changes = ", ".join(
+                f"{change['field']} {_schedule_value(change['field'], change['before'])}"
+                f" → {_schedule_value(change['field'], change['after'])}"
+                for change in item["changes"]
+            )
+            subject = f" {name}" if name else ""
+            text += f"  - #{item['work_package']['id']}{subject}: {changes}\n"
+    if not rescheduled["complete"]:
+        text += (
+            "  The check stopped at its limit of 50 work packages or 10 steps "
+            "along the dependencies, so work packages further along may have "
+            "changed too: check them with get_work_package.\n"
+        )
+    return text
 
 
 WORK_PACKAGE_WRITES = [
@@ -1452,7 +1427,7 @@ async def test_the_write_text_of_real_responses_states_every_fact(version, case)
     #277 area 8): a created or updated work package as get_work_package
     gives it, each change by its published name, a delete's descendants and
     relations, a comment's kind, whole text, user's ID and time; and ends
-    with the rescheduling report services.rescheduling.report wrote."""
+    with the rescheduling report in full."""
     bodies = {}
     for method, fixture in case.responses.items():
         bodies[method] = result_cases.load(version, fixture)
@@ -1475,10 +1450,8 @@ async def test_the_write_text_of_real_responses_states_every_fact(version, case)
         for detail in data["details"]:
             assert f"  - {' '.join(detail.split())}\n" in text, text
         return
-    old_report = await _old_report(
-        case, json.loads(json.dumps(bodies)), dict(arguments)
-    )
-    assert text.endswith(old_report), (old_report, text)
+    report = _report_in_full(data["rescheduled"])
+    assert text.endswith(report), (report, text)
     if case.tool == "delete_work_package":
         deleted = data["deleted"]
         for ref in deleted["descendants"]:

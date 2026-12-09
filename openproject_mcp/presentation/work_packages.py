@@ -56,9 +56,10 @@ of its own, with the custom fields the call set, whole; each change
 OpenProject made on its own by its published name, a value the API key
 can't see as hidden; a delete's every descendant, relation and kept work
 package; a comment's kind, its whole text, its user's ID and the changes of
-its activity. Their rescheduling report is still the one
-services.rescheduling.report wrote (presentation/rescheduling.py): its gaps
-close when the writes print it in full.
+its activity; and their rescheduling report in full
+(presentation/rescheduling.py, ``in_full``), as the relation writes print
+it: the work packages checked, a cut check as incomplete and a failed one
+as checking nothing, and each change by its published field name.
 
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). A list prints each
@@ -80,6 +81,7 @@ from openproject_mcp.presentation.common import (
 )
 from openproject_mcp.presentation.rescheduling import rescheduled
 from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
@@ -715,8 +717,8 @@ def _(result: AllowedValuesReport) -> str:
 # didn't store, reads as it is now; the custom fields the call set, whole;
 # the notices where each note stands; what OpenProject set or changed on its
 # own, each field by its published name (start_date, versions, ...), a
-# value the API key can't see as hidden; what it rescheduled
-# (presentation/rescheduling.py, whose own text closes its gaps later). A
+# value the API key can't see as hidden; what it rescheduled, in full
+# (presentation/rescheduling.py, ``in_full``). A
 # delete lists every descendant deleted, kept and left unchecked, and every
 # relation removed; a comment gives its kind, its whole text, its user's ID
 # and the changes OpenProject recorded in the same activity.
@@ -841,6 +843,26 @@ def _changed(change: FieldChange) -> str:
     return f"  - {change.field}: {before} → {after}\n"
 
 
+# What a write's rescheduling report adds when the check failed: it checked
+# nothing, so where to read the schedule instead (the relation writes word
+# their own, presentation/rescheduling.py, UNCHECKED). After a delete, the
+# work package, its descendants and its relations are gone: what is left to
+# read is its former parent and successors.
+_WRITE_UNCHECKED = (
+    "Nothing was checked: read the dates of the work package's parent, "
+    "children and successors with get_work_package."
+)
+_DELETE_UNCHECKED = (
+    "Nothing was checked: read the dates of the deleted work package's "
+    "parent and of the work packages that followed it with get_work_package."
+)
+
+
+def _rescheduled(result: Rescheduling | None, unchecked: str = _WRITE_UNCHECKED) -> str:
+    """A write's rescheduling report, in full (#277 area 8)."""
+    return rescheduled(result, in_full=True, unchecked=unchecked)
+
+
 @render.register
 def _(result: CreatedWorkPackage) -> str:
     text = f"✅ Work package {_heading_id(result)} created successfully!\n\n"
@@ -853,7 +875,7 @@ def _(result: CreatedWorkPackage) -> str:
     text += _notice(result.notices, "dates_from_parent")
     text += _notice(result.notices, "status_not_set")
     text += _other_notices(result.notices, _CREATED_PLACED)
-    return text + rescheduled(result.rescheduled)
+    return text + _rescheduled(result.rescheduled)
 
 
 @render.register
@@ -872,7 +894,7 @@ def _(result: UpdatedWorkPackage) -> str:
             "Check these are acceptable; use get_work_package_allowed_values "
             "to see which values are allowed now.\n"
         )
-    return text + rescheduled(result.rescheduled)
+    return text + _rescheduled(result.rescheduled)
 
 
 def _listed_lines(lines: Sequence[str], indent: str) -> str:
@@ -1024,7 +1046,7 @@ def _deletion(wp_id: int, deletion: Deletion) -> str:
 def _(result: DeletedWorkPackage) -> str:
     text = f"✅ Work package #{result.id} deleted successfully\n"
     text += _deletion(result.id, result.deleted)
-    return text + rescheduled(result.rescheduled)
+    return text + _rescheduled(result.rescheduled, _DELETE_UNCHECKED)
 
 
 # What a comment's confirmation says before the changes OpenProject recorded

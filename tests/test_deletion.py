@@ -13,6 +13,11 @@ from openproject_mcp.results.work_packages import DeletedWorkPackage
 from openproject_mcp.services import deletion, rescheduling
 
 NOTHING_MOVED = Rescheduling(work_packages=[], checked=0, complete=True, error=None)
+# The rescheduling report of NOTHING_MOVED, which ends the delete's text.
+NONE_MOVED_TEXT = (
+    "\nNo other work package's schedule changed: none depend on it through "
+    "follows/precedes relations or the hierarchy.\n"
+)
 
 
 def _report(found: deletion.Subtree) -> str:
@@ -25,7 +30,8 @@ def _report(found: deletion.Subtree) -> str:
     )
     head = f"✅ Work package #{found.root} deleted successfully\n"
     assert text.startswith(head), text
-    return text[len(head) :].removesuffix(rescheduling.format_report([], 0, True))
+    assert text.endswith(NONE_MOVED_TEXT), text
+    return text[len(head) : -len(NONE_MOVED_TEXT)]
 
 
 class WithTime(FakeOpenProject):
@@ -193,8 +199,9 @@ async def test_delete_work_package_answer(tool_text):
     assert text.startswith("✅ Work package #1 deleted successfully\n" + EXPECTED)
     # The deleted subtree is not "rescheduled"; 9 went back to manual.
     assert text.endswith(
-        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
-        "  - #9 Review: scheduling automatic → manual\n"
+        "\n🔁 OpenProject also changed the schedule of 1 work package (of 2 "
+        "related work packages checked):\n"
+        "  - #9 Review: schedule_manually false → true\n"
     )
     assert ("delete", 1) in op.requests
 
@@ -233,9 +240,10 @@ async def test_descendants_kept_by_openproject(tool_text):
         "Work packages outside it that lost a predecessor or successor:\n"
         "  - #9 x lost a predecessor: #2 y (relation #20)\n"
         "  - #10 y lost a predecessor: #1 x (relation #21)\n"
-        "\n🔁 OpenProject also changed the schedule of 2 work packages:\n"
-        "  - #3 Build: scheduling automatic → manual\n"
-        "  - #9 Review: scheduling automatic → manual\n"
+        "\n🔁 OpenProject also changed the schedule of 2 work packages (of 4 "
+        "related work packages checked):\n"
+        "  - #3 Build: schedule_manually false → true\n"
+        "  - #9 Review: schedule_manually false → true\n"
     )
 
 

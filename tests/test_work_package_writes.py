@@ -7,8 +7,8 @@ add_work_package_comment. Network-free.
   parity check can't see (a line's wording and place, a hidden reference's
   wording, a descendant left unchecked) and the recorded responses of
   OpenProject 15-18 in tests/contract/test_contract.py. The rescheduling
-  report keeps services.rescheduling.report's text until the writes print
-  it in full (tests/parity_lists.py).
+  report is given in full, as the relation writes give it
+  (presentation/rescheduling.py, ``in_full``).
 - The structured content: the written work package as get_work_package
   publishes it, flat, with what the write did beside it (#277, Q23 (a)): the
   custom fields the call set, what OpenProject set or changed on its own
@@ -179,14 +179,18 @@ BARE_LINES = (
     "**Progress**: not set\n"
     "**Lock Version**: 1\n"
 )
-NONE_MOVED_TEXT = rescheduling.format_report([], 0, True)
+# The rescheduling report of NOTHING_MOVED.
+NONE_MOVED_TEXT = (
+    "\nNo other work package's schedule changed: none depend on it through "
+    "follows/precedes relations or the hierarchy.\n"
+)
 
 
 def test_a_create_confirms_every_field_and_what_openproject_set():
     """The work package as get_work_package gives it, its displayId, times,
     IDs and description whole; the custom fields the call set, each whole;
     what OpenProject set on its own by its published name; then the
-    rescheduling report as services.rescheduling.report wrote it."""
+    rescheduling report."""
     created = wp_mapping.created_work_package(
         WRITTEN, CREATES["every field set"][1], rescheduled=NOTHING_MOVED
     )
@@ -794,11 +798,25 @@ async def test_a_delete_that_took_nothing_else_or_couldnt_tell_says_so():
     ) in failed
 
 
-def test_a_write_s_rescheduling_report_is_still_the_one_services_wrote():
-    """The rescheduling report keeps services.rescheduling.report's text
-    until the writes print it in full (#277 areas 8 and 9): its gaps in
-    tests/parity_lists.py hide its values the text leaves out, which this
-    guards."""
+def _written(report: Rescheduling):
+    """A create, an update and a delete that rescheduled ``report``."""
+    created = wp_mapping.created_work_package(
+        WRITTEN, {"parent_id": 50}, rescheduled=report
+    )
+    updated = wp_mapping.updated_work_package(
+        WRITTEN, WRITTEN, {"subject": "S"}, {"subject"}, rescheduled=report
+    )
+    deleted = DeletedWorkPackage(
+        id=1, deleted=deletion.outcome(deletion.Subtree(11)), rescheduled=report
+    )
+    return created, updated, deleted
+
+
+def test_a_write_s_rescheduling_report_is_given_in_full():
+    """The rescheduling report gives every fact it publishes, as the relation
+    writes give it (#277 areas 8 and 9): the work packages checked next to
+    the ones that moved, each change by its published field name, the
+    scheduling mode as true or false, and a cut check as incomplete."""
     moved = rescheduling.Change(
         7,
         rescheduling.ScheduleState("Mount", "2026-01-01", "2026-01-02", None, False),
@@ -815,18 +833,47 @@ def test_a_write_s_rescheduling_report_is_still_the_one_services_wrote():
         complete=False,
         error=None,
     )
-    expected = rescheduling.format_report([moved], 3, False)
-    created = wp_mapping.created_work_package(
-        WRITTEN, {"parent_id": 50}, rescheduled=report
+    expected = (
+        "\n🔁 OpenProject also changed the schedule of 1 work package (of 3 "
+        "related work packages checked):\n"
+        "  - #7 Mount: start_date 2026-01-01 → 2026-01-05, due_date 2026-01-02 "
+        "→ 2026-01-06, schedule_manually false → true\n"
+        "  The check stopped at its limit of 50 work packages or 10 steps along "
+        "the dependencies, so work packages further along may have changed "
+        "too: check them with get_work_package.\n"
     )
-    updated = wp_mapping.updated_work_package(
-        WRITTEN, WRITTEN, {"subject": "S"}, {"subject"}, rescheduled=report
+    for result in _written(report):
+        assert render(result).endswith(expected), render(result)
+
+
+def test_a_write_s_rescheduling_report_counts_the_checked_when_none_moved():
+    report = Rescheduling(work_packages=[], checked=1, complete=True, error=None)
+    for result in _written(report):
+        assert render(result).endswith(
+            "\nNo other work package's schedule changed (1 related work "
+            "package checked).\n"
+        ), render(result)
+
+
+def test_a_write_s_failed_rescheduling_check_says_nothing_was_checked():
+    """A failed check checked nothing: the report says where to read the
+    schedule instead, worded for a work package written or deleted."""
+    report = Rescheduling(work_packages=[], checked=None, complete=False, error="boom")
+    failed = (
+        "\n⚠️ Could not check whether OpenProject changed the schedule of "
+        "other work packages (boom).\n"
     )
-    deleted = DeletedWorkPackage(
-        id=1, deleted=deletion.outcome(deletion.Subtree(11)), rescheduled=report
-    )
-    for result in (created, updated, deleted):
-        assert render(result).endswith(expected)
+    created, updated, deleted = _written(report)
+    for result in (created, updated):
+        assert render(result).endswith(
+            failed + "  Nothing was checked: read the dates of the work "
+            "package's parent, children and successors with get_work_package.\n"
+        ), render(result)
+    assert render(deleted).endswith(
+        failed + "  Nothing was checked: read the dates of the deleted work "
+        "package's parent and of the work packages that followed it with "
+        "get_work_package.\n"
+    ), render(deleted)
 
 
 # --- what the results publish -------------------------------------------------

@@ -32,57 +32,6 @@ from parity import (
     Key,
 )
 
-# Where the work-package writes' gaps are closed (#277 area 8).
-WRITES_TEXT = (
-    "the work-package writes' parity text pull request (ADR 0006 Q7, as "
-    "amended by ADR 0008), before 2.0.0rc1"
-)
-
-
-# What the rescheduling report of a write (presentation/rescheduling.py)
-# leaves out of rescheduled, by path: one renderer for every write that
-# reports it by default, so the same gaps for each (#277 area 8). A
-# moved work package's subject on one line needs no entry: the report is a
-# bullet list (#423), whose items the check compares with whitespace
-# collapsed (parity.py, LISTED_PARTS).
-_RESCHEDULED_LEFT_OUT = (
-    (
-        "rescheduled.checked",
-        "the report counts the work packages checked only when none moved, "
-        "not next to the ones that did",
-    ),
-    (
-        "rescheduled.complete",
-        "a failed check says only that op-mcp couldn't check, not that the "
-        "check is incomplete",
-    ),
-    (
-        "rescheduled.work_packages[].changes[].field",
-        "the report names a field as OpenProject does (startDate, dueDate, "
-        "date) and the scheduling mode as 'scheduling', not by the published "
-        "names (start_date, due_date, date, schedule_manually)",
-    ),
-)
-
-
-def _rescheduled_gaps(closed_by: str, tests: str, *tools: str) -> dict[Key, Gap]:
-    """The rescheduling report's gaps for ``tools``, closed by ``closed_by``.
-    An entry hides every value of its path the text leaves out, not only the
-    one it names: until the text pull request closes it, ``tests`` and the
-    contract tests, which compare the text byte for byte, guard the rest."""
-    return {
-        (tool, where, NOT_IN_TEXT): Gap(
-            closed_by,
-            f"{why}. Until the text pull request closes it, the entry also "
-            "hides any other value of this path left out of the text: the "
-            "byte-for-byte tests of the text guard those "
-            f"({tests}, the contract tests)",
-        )
-        for tool in tools
-        for where, why in _RESCHEDULED_LEFT_OUT
-    }
-
-
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -199,27 +148,20 @@ GAPS: dict[Key, Gap] = {
     # the check compares its items with whitespace collapsed (parity.py,
     # LISTED_PARTS).
     #
-    # work-package writes: their parity text pull request closed their gaps
-    # (#277 area 8: a created or updated work package as get_work_package
-    # gives it, every field on a line of its own, an empty one too, with
-    # its times, its displayId, its references' IDs, its lock version, its
-    # description whole and a milestone without its date as a milestone; a
-    # reference the API key can't see as hidden; each change by its
-    # published name, a description OpenProject filled in whole; the text
-    # from the published fields only, no longer the hidden fields_given it
-    # echoed; a custom field's text whole; a delete's every descendant,
+    # work-package writes: none. Their parity text pull request closed
+    # their gaps (#277 area 8: a created or updated work package as
+    # get_work_package gives it, every field on a line of its own, an empty
+    # one too, with its times, its displayId, its references' IDs, its lock
+    # version, its description whole and a milestone without its date as a
+    # milestone; a reference the API key can't see as hidden; each change
+    # by its published name, a description OpenProject filled in whole; the
+    # text from the published fields only, no longer the hidden fields_given
+    # it echoed; a custom field's text whole; a delete's every descendant,
     # relation, kept and unchecked work package; a comment's whole text,
-    # kind, user's ID and changes), but for the rescheduling report.
-    #
-    # The rescheduling report of a write (presentation/rescheduling.py), the
-    # default text, which the relation writes left for their full one.
-    **_rescheduled_gaps(
-        WRITES_TEXT,
-        "test_work_package_writes",
-        "create_work_package",
-        "update_work_package",
-        "delete_work_package",
-    ),
+    # kind, user's ID and changes; and the rescheduling report in full, as
+    # the relation writes print it: the work packages checked, a cut check
+    # as incomplete and a failed one as checking nothing, and each change
+    # by its published field name).
 }
 
 

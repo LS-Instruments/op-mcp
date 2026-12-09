@@ -1464,7 +1464,7 @@ def _stored(**fields):
     }
 
 
-async def test_update_echoes_the_new_parent(tool_text):
+async def test_update_shows_the_new_parent(tool_text):
     after = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
@@ -1478,7 +1478,7 @@ async def test_update_echoes_the_new_parent(tool_text):
     assert "parent:" not in result  # requested: not a side effect
 
 
-async def test_update_echoes_a_removed_parent(tool_text):
+async def test_update_shows_a_removed_parent_as_none(tool_text):
     before = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
@@ -1503,7 +1503,7 @@ async def test_update_gives_the_description_whole(tool_text):
     assert f"\n**Description**:\n{long_text}\n\n**Progress**" in result
 
 
-async def test_update_echoes_a_cleared_description(tool_text):
+async def test_update_shows_a_cleared_description_as_none(tool_text):
     before = _stored(description={"raw": "Old text"})
     after = _stored(description={"format": "markdown", "raw": ""})
     result = await tool_text(
@@ -1526,7 +1526,7 @@ async def test_update_shows_an_untouched_description_too(tool_text):
     assert "\n**Description**:\nKept\n" in result
 
 
-async def test_update_echoes_cleared_dates_and_version(tool_text):
+async def test_update_shows_cleared_dates_and_version_as_unset(tool_text):
     before = _stored(
         startDate="2026-12-01",
         dueDate="2026-12-04",
@@ -1556,7 +1556,7 @@ async def test_update_shows_only_the_date_that_was_cleared(tool_text):
     assert "**Start Date**: 2026-12-01\n**Due Date**: not set\n" in result
 
 
-async def test_update_echoes_custom_fields(tool_text):
+async def test_update_shows_custom_fields(tool_text):
     after = _stored(
         customField4="abc",
         _links={"customField2": {"href": "/api/v3/users/3", "title": "Ada"}},
@@ -1573,7 +1573,7 @@ async def test_update_echoes_custom_fields(tool_text):
     assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
 
 
-async def test_update_echoes_boolean_custom_fields_as_yes_no(tool_text):
+async def test_update_shows_boolean_custom_fields_as_yes_no(tool_text):
     after = _stored(customField5=True, customField6=False)
     result = await tool_text(
         "update_work_package",
@@ -1585,7 +1585,7 @@ async def test_update_echoes_boolean_custom_fields_as_yes_no(tool_text):
     assert "**customField5**: Yes\n**customField6**: No\n" in result
 
 
-async def test_update_echoes_long_text_and_multi_value_custom_fields(tool_text):
+async def test_update_shows_long_text_and_multi_value_custom_fields(tool_text):
     # A long-text custom field comes back formattable, a multi-value one as
     # a list of links (seen on 17.9.8; 15, 16 and 18 not checked).
     after = _stored(
@@ -1614,7 +1614,7 @@ async def test_update_echoes_long_text_and_multi_value_custom_fields(tool_text):
     assert "didn't store it" not in result
 
 
-async def test_update_echoes_cleared_custom_fields(tool_text):
+async def test_update_shows_cleared_custom_fields_as_none(tool_text):
     after = _stored(
         customField7={"format": "markdown", "raw": "", "html": ""},
         _links={"customField8": [], "customField2": {"href": None}},

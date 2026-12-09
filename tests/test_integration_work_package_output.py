@@ -314,7 +314,7 @@ async def test_create_without_defaults_flags_nothing(new_wp):
     assert "Set by OpenProject" not in created, created
 
 
-async def test_update_echoes_parent_and_description(new_wp, op_tool):
+async def test_update_shows_parent_and_description(new_wp, op_tool):
     parent, _ = await new_wp("echo parent")
     wp_id, _ = await new_wp("echo child", description="Initial text")
 

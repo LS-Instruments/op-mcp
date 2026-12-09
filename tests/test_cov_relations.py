@@ -218,7 +218,7 @@ async def test_list_filters_by_involved_work_package(use, call):
     ((name, filters),) = fake.calls
     assert name == "list"
     assert json.loads(filters) == [{"involved": {"operator": "=", "values": ["2"]}}]
-    assert text.startswith("✅ **Relations for Work Package #2 (1):**")
+    assert text.startswith("✅ **Relation for Work Package #2 (1):**")
     assert "**Relation #77**" in text
     assert "Type: follows" in text
     assert "From: Write release notes (#2)" in text

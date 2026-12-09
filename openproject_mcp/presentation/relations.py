@@ -1,18 +1,36 @@
 """The Markdown of the relation tools' results (tools/relations.py).
 
-Byte for byte what the tools wrote before they returned result models
-(utils.formatting's relation formatters; ADR 0002, part 6): the From and To
-lines of a relation as OpenProject stored it, "Unknown" for a work package
-without a subject, and none for an end without an ID; the lag in days, 0
-included, and no Lag line without one (#193); each subject and description
-on one line in the list (#423), as OpenProject sent them elsewhere; and a
-write's rescheduling report (presentation/rescheduling.py). What the text
-doesn't carry yet is in the parity check's GAPS, for the area's parity text
-pull request (ADR 0006 Q7, as amended by ADR 0008).
+The From and To lines of a relation as OpenProject stored it, "Unknown" for
+a work package without a subject, and none for an end without an ID; the
+lag in days, 0 included, and no Lag line without one (#193); each subject
+and description on one line in the list (#423), as OpenProject sent them
+elsewhere.
+
+The text carries every fact the structured content carries (ADR 0006, #277
+area 9):
+
+- the list prints the shared pieces every list prints: the safety limit's
+  warning, the footer, which says when the list is whole ("Showing 1-3 of 3
+  relations total: the whole list"; "1 relation" for one, #418, as its
+  heading does) and gives an empty page past the end its total, and the
+  notices, although list_work_package_relations reads the whole list today
+  and sends no notice;
+- update_work_package_relation's confirmation gives the two work packages,
+  the From and To lines, as create_work_package_relation's does;
+- a write's rescheduling report gives every fact of ``rescheduled``
+  (presentation/rescheduling.py, ``in_full``): how many work packages were
+  checked, that a check stopped at its limit or failed is incomplete, each
+  change by its published field name, and each moved work package's subject
+  as sent.
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.presentation.common import one_line, truncation_warning
+from openproject_mcp.presentation.common import (
+    notices_block,
+    one_line,
+    pagination_footer,
+    truncation_warning,
+)
 from openproject_mcp.presentation.rescheduling import rescheduled
 from openproject_mcp.results import Ref
 from openproject_mcp.results.relations import (
@@ -24,6 +42,7 @@ from openproject_mcp.results.relations import (
 )
 
 NOUN = "relations"
+SINGULAR = "relation"
 
 
 def _ends(relation: Relation, from_label: str, to_label: str, *, listed: bool) -> str:
@@ -48,12 +67,11 @@ def _lag(relation: Relation, label: str) -> str:
     return "" if relation.lag is None else f"{label}: {relation.lag} days\n"
 
 
-def _details(relation: Relation, *, ends: bool) -> str:
-    """The type, the ends (``ends``), the lag and the description, as a
-    detail prints them: the description as OpenProject sent it."""
+def _details(relation: Relation) -> str:
+    """The type, the ends, the lag and the description, as a detail prints
+    them: the description as OpenProject sent it."""
     text = f"**Type**: {relation.type}\n"
-    if ends:
-        text += _ends(relation, "**From**", "**To**", listed=False)
+    text += _ends(relation, "**From**", "**To**", listed=False)
     text += _lag(relation, "**Lag**")
     if relation.description:
         text += f"**Description**: {relation.description}\n"
@@ -74,35 +92,44 @@ def _listed(relation: Relation) -> str:
 
 @render.register
 def _(result: RelationList) -> str:
+    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
     if not result.items:
-        return f"Work package #{result.work_package_id} has no relations."
-    text = (
-        f"✅ **Relations for Work Package #{result.work_package_id} "
-        f"({len(result.items)}):**\n\n"
-    )
-    text += truncation_warning(result.page, NOUN)
-    return text + "".join(_listed(relation) for relation in result.items)
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many relations the list holds in all.
+        head = (
+            f"✅ No relations for work package #{result.work_package_id} "
+            "on this page.\n"
+            if footer
+            else f"Work package #{result.work_package_id} has no relations."
+        )
+        return head + footer + notices_block(result.notices)
+    count = len(result.items)
+    noun = "Relation" if count == 1 else "Relations"
+    text = f"✅ **{noun} for Work Package #{result.work_package_id} ({count}):**\n\n"
+    text += truncation_warning(result.page, NOUN, singular=SINGULAR)
+    text += "".join(_listed(relation) for relation in result.items)
+    return text + footer + notices_block(result.notices)
 
 
 @render.register
 def _(result: Relation) -> str:
-    return f"✅ **Relation #{result.id}**\n\n" + _details(result, ends=True)
+    return f"✅ **Relation #{result.id}**\n\n" + _details(result)
 
 
 @render.register
 def _(result: CreatedRelation) -> str:
     text = "✅ Relation created successfully!\n\n"
-    text += f"**ID**: #{result.id}\n" + _details(result, ends=True)
-    return text + rescheduled(result.rescheduled)
+    text += f"**ID**: #{result.id}\n" + _details(result)
+    return text + rescheduled(result.rescheduled, in_full=True)
 
 
 @render.register
 def _(result: UpdatedRelation) -> str:
     text = f"✅ Relation #{result.id} updated successfully!\n\n"
-    return text + _details(result, ends=False) + rescheduled(result.rescheduled)
+    return text + _details(result) + rescheduled(result.rescheduled, in_full=True)
 
 
 @render.register
 def _(result: DeletedRelation) -> str:
     text = f"✅ Relation #{result.id} deleted successfully\n"
-    return text + rescheduled(result.rescheduled)
+    return text + rescheduled(result.rescheduled, in_full=True)

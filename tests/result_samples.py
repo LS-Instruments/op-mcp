@@ -588,10 +588,11 @@ ANONYMOUS_ACTIVITY = WorkPackageActivity(
 )
 # The fields of an edit form: a link the proposed changes change (the
 # status), a list of links, a date, a duration, an integer, a decimal and a
-# boolean, a long text the text cuts, a read-only one, one without a list of
-# allowed values and one that accepts none, and a list cut at its limit (the
-# first values of many). The links carry what OpenProject sent (current_link,
-# proposed_link), as the text prints them.
+# boolean (whose allowed values are booleans), a long text the text cuts, a
+# read-only one, one without a list of allowed values and one that accepts
+# none, and a list cut at its limit (the first values of many). The links
+# carry what OpenProject sent (current_link, proposed_link), as the text
+# prints them.
 STATUS_FIELD = AllowedField(
     field="status",
     name="Status",
@@ -683,8 +684,8 @@ SCHEDULING_FIELD = AllowedField(
     current=True,
     proposed=False,
     changed=True,
-    allowed_values=[],
-    allowed_total=None,
+    allowed_values=[True, False],
+    allowed_total=8741,
     current_link=None,
     proposed_link=None,
 )

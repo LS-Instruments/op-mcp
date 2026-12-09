@@ -171,6 +171,12 @@ GAPS: dict[Key, Gap] = {
             ("status change: argument status_id", "status (status_id)"),
             ("create form: argument type_id", "type (type_id)"),
             ("create form, workspace: argument type_id", "type (type_id)"),
+            ("create form: argument status_id", "status (status_id)"),
+            ("create form, workspace: argument status_id", "status (status_id)"),
+            (
+                "project proposed: argument project_id",
+                "project to move to (project_id)",
+            ),
         )
     },
     (
@@ -208,7 +214,11 @@ GAPS: dict[Key, Gap] = {
             REFERENCES_TEXT,
             "the report prints a text value on one line, cut to its first 200 "
             "characters and '…' (#350), but it isn't a list, so a text of "
-            "several lines, or a longer one, isn't printed as sent",
+            "several lines, or a longer one, isn't printed as sent. Until the "
+            "text pull request closes it, the entry also hides any other value "
+            "of this path left out of the text (a date, a number, a boolean): "
+            "the byte-for-byte tests of the text guard those "
+            "(test_work_package_references, the contract tests)",
         )
         for value in ("current", "proposed")
     },

@@ -448,7 +448,9 @@ def _updated_membership(bodies: Bodies) -> dict[str, Any]:
 # every major, under /workspaces on 17+); the activities are a commented and
 # edited work package's; the forms are a work package's edit form as it is,
 # with a type, a status or a blank subject proposed, and with a version, and
-# a project's create form (tests/contract/record_fixtures.py).
+# a project's create form (tests/contract/record_fixtures.py). The edit form
+# as it is also proposes its own project, so the project the heading echoes is
+# checked.
 
 
 def _typed_project(bodies: Bodies) -> dict[str, Any]:
@@ -504,7 +506,9 @@ def _allowed_edit(
 ) -> Callable[[Bodies], dict[str, Any]]:
     """An edit form's arguments: its work package, the fields asked for (the
     default ones unless ``fields``), and the type or status the recorded call
-    proposed (``propose``), read from the form's payload."""
+    proposed (``propose``), read from the form's payload; or its project,
+    proposed as the project to move to (moving a work package to its own
+    project is no change, so the recorded form is OpenProject's answer)."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         given: dict[str, Any] = {
@@ -523,14 +527,14 @@ def _allowed_edit(
 
 
 def _allowed_new(bodies: Bodies) -> dict[str, Any]:
-    """A create form's arguments: its project and the type it was recorded
-    with, from its payload."""
+    """A create form's arguments: its project, and the type and status it
+    was recorded with (its default status), from its payload."""
     links = bodies["get_create_form"]["_embedded"]["payload"]["_links"]
     return {
         "work_package_id": None,
         "project_id": id_of_href(links["project"]["href"]),
         "type_id": id_of_href(links["type"]["href"]),
-        "status_id": None,
+        "status_id": id_of_href(links["status"]["href"]),
         "fields": None,
     }
 
@@ -974,8 +978,9 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     # 7): every type and one project's (17+: also under /workspaces), the
     # statuses, the priorities; a work package's activities, and none; an
     # edit form as it is (the default fields, and every kind of field), with
-    # a type, a status or a blank subject proposed, with a version, and a
-    # project's create form (17+: also under /workspaces)
+    # a type, a status, its own project or a blank subject proposed, with a
+    # version, and a project's create form with its type and status (17+:
+    # also under /workspaces)
     ResultCase(
         "list_types",
         {"get_types": "types_collection"},
@@ -1035,6 +1040,12 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 "work_package_child",
                 "work_package_form_status_change",
                 _allowed_edit(propose="status"),
+            ),
+            (
+                "project proposed",
+                "work_package",
+                "work_package_form",
+                _allowed_edit(propose="project"),
             ),
             (
                 "invalid",

@@ -32,7 +32,7 @@ from openproject_mcp.presentation import render
 from openproject_mcp.presentation.common import one_line
 from openproject_mcp.services.deletion import Subtree, format_deleted
 from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
-from openproject_mcp.tools import work_packages as wp_tools
+from openproject_mcp.utils import formatting
 
 # The line breaks str.splitlines() knows besides LF; str.split(), and so
 # one_line, splits on each of them too.
@@ -703,7 +703,7 @@ async def test_allowed_values_print_values_as_sent(tool_text):
 
 def test_create_answer_prints_each_value_set_by_openproject_on_one_line():
     wp = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
-    text = wp_tools._create_answer(wp, {"subject": "Login page"})
+    text = formatting.create_answer(wp, {"subject": "Login page"})
     assert_joined(
         text.split("Set by OpenProject")[1], f"  - assignee: {FLAT} (ID: 5)\n"
     )
@@ -713,7 +713,7 @@ def test_update_answer_prints_each_unrequested_change_on_one_line():
     before = {"id": 483, "subject": "Login page", "_links": _assignee_link("Ada")}
     after = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
     after["_links"]["assignee"]["href"] = "/api/v3/users/6"
-    text = wp_tools._update_answer(before, after, {}, set())
+    text = formatting.update_answer(before, after, {}, set())
     side_effects = text.split("Also changed by OpenProject")[1]
     assert_joined(side_effects, f"  - assignee: Ada (ID: 5) → {FLAT} (ID: 6)\n")
 

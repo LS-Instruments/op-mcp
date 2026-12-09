@@ -18,6 +18,7 @@ from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.work_packages import WorkPackagesGateway
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils import formatting
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -751,7 +752,7 @@ async def test_update_requested_fields_are_not_reported_as_side_effects(tool_tex
 
 @pytest.mark.parametrize("before, after", [(None, {}), ({}, None), ("x", {})])
 def test_unrequested_changes_ignores_non_dicts(before, after):
-    assert wp._unrequested_changes(before, after, set()) == []
+    assert formatting.unrequested_changes(before, after, set()) == []
 
 
 def test_unrequested_changes_link_cleared_and_plain_value_removed():
@@ -760,7 +761,7 @@ def test_unrequested_changes_link_cleared_and_plain_value_removed():
         "percentageDone": 40,
     }
     after = {"_links": {"assignee": {"href": None}}, "percentageDone": None}
-    assert wp._unrequested_changes(before, after, set()) == [
+    assert formatting.unrequested_changes(before, after, set()) == [
         "assignee: Ada (ID: 3) → none",
         "percentageDone: 40 → none",
     ]
@@ -1598,7 +1599,9 @@ def test_create_answer_echoes_multi_value_custom_fields():
             "customField8": [{"href": "/api/v3/users/5", "title": "Ada"}],
         }
     )
-    text = wp._create_answer(created, {"customField8": [{"href": "/api/v3/users/5"}]})
+    text = formatting.create_answer(
+        created, {"customField8": [{"href": "/api/v3/users/5"}]}
+    )
     assert "**customField8**: Ada (ID: 5)\n" in text
 
 
@@ -1662,7 +1665,7 @@ async def test_update_says_when_manual_scheduling_was_not_applied(tool_text):
 def test_unrequested_changes_report_a_milestone_date():
     before = {"date": "2026-12-21", "_links": {}}
     after = {"date": "2026-12-28", "_links": {}}
-    assert wp._unrequested_changes(before, after, set()) == [
+    assert formatting.unrequested_changes(before, after, set()) == [
         "date: 2026-12-21 → 2026-12-28"
     ]
-    assert wp._unrequested_changes(before, after, {"dueDate"}) == []
+    assert formatting.unrequested_changes(before, after, {"dueDate"}) == []

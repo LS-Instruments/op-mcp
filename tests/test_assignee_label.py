@@ -3,9 +3,11 @@
 import pytest
 from fixtures import hal
 
-from openproject_mcp.mapping.work_packages import work_package
+from openproject_mcp.mapping import page_of_list
+from openproject_mcp.mapping.work_packages import work_package, work_package_item
 from openproject_mcp.presentation import render
-from openproject_mcp.utils.formatting import assignee_label, format_work_package_list
+from openproject_mcp.presentation.work_packages import work_package_list
+from openproject_mcp.utils.formatting import assignee_label
 
 
 @pytest.mark.parametrize(
@@ -30,9 +32,9 @@ def test_assignee_label(links, label):
 
 
 def test_list_and_detail_agree_for_unassigned():
-    """The sprint lists' old text (format_work_package_list, kept as their
-    byte-identity reference until the sprints' text pull request) and
+    """The shared work-package list's text (every list of work packages) and
     get_work_package's text."""
     wp = hal.work_package(1, "S", _links={"assignee": {"href": None}})
-    assert "Assignee: Unassigned" in format_work_package_list([wp])
+    items = [work_package_item(wp)]
+    assert "Assignee: Unassigned" in work_package_list(items, page_of_list(items))
     assert "**Assignee**: Unassigned" in render(work_package(wp))

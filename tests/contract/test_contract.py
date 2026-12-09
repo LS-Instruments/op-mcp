@@ -7,7 +7,6 @@ recorded version, offline, so a response shape that differs between versions
 shows up here rather than in production.
 """
 
-import copy
 import inspect
 import json
 import re
@@ -29,7 +28,7 @@ from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
-from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import page_of_list, principal_kind_of_href, timestamp_of
 from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.mapping import sprints as sprints_mapping
 from openproject_mcp.mapping import time_entries as time_entries_mapping
@@ -38,14 +37,10 @@ from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.mapping import work_packages as work_packages_mapping
 from openproject_mcp.mapping.base import date_of, id_of_href
 from openproject_mcp.presentation import render, sent_time
+from openproject_mcp.presentation.work_packages import work_package_list
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.utils import formatting
-from openproject_mcp.utils.formatting import (
-    format_work_package_list,
-)
-from openproject_mcp.utils.paging import fetch_window
 
 
 def load(version: str, name: str):
@@ -123,7 +118,8 @@ def test_work_package_list(version):
     collection = normalize_collection(load(version, "work_packages_collection")["body"])
     elements = collection["_embedded"]["elements"]
     assert elements, "the recorded project has a work package"
-    text = format_work_package_list(elements)
+    items = [work_packages_mapping.work_package_item(wp) for wp in elements]
+    text = work_package_list(items, page_of_list(items))
     for wp in elements:
         assert f"#{wp['id']}" in text
     assert "Assignee: Unassigned" in text
@@ -272,18 +268,12 @@ WORK_PACKAGE_LISTS = [
         "📥 **Product Backlog — Project #1**: ",
     ),
 ]
-# The sprint lists keep "work package(s)" until the sprints' text pull request
-# (#277 area 6); the others count in the singular for one, as their footer
-# does.
-_SPRINT_LISTS = {"list_sprint_work_packages", "list_backlog_work_packages"}
 
 
-def _found(tool: str, count: int, at_least: bool = False) -> str:
-    """The count a work package list's header gives."""
-    if tool in _SPRINT_LISTS:
-        noun = "work package(s)"
-    else:
-        noun = "work package" if count == 1 else "work packages"
+def _found(count: int, at_least: bool = False) -> str:
+    """The count a work package list's header gives, in the singular for one,
+    as its footer gives it (the sprint lists since #277's area 6)."""
+    noun = "work package" if count == 1 else "work packages"
     return f"Found {'at least ' if at_least else ''}{count} {noun}"
 
 
@@ -303,7 +293,7 @@ async def test_work_package_list_header_counts_the_whole_result(
     shown = client.returned
     text = await tool_text(tool, client, page_size=shown, **arguments)
     expected = total or shown
-    assert text.startswith(f"{title}{_found(tool, expected)}"), text
+    assert text.startswith(f"{title}{_found(expected)}"), text
     assert text.count("Found") == 1, text
     assert text.count("\n### ") == shown, text
     if total:
@@ -330,7 +320,7 @@ async def test_work_package_list_page_past_the_end_keeps_the_total(
     header gives the 45 and the footer says the page is past the end (#233)."""
     client = _WorkPackagesClient(version, fixture, total=45)
     text = await tool_text(tool, client, offset=60, page_size=20, **arguments)
-    assert text.startswith(f"{title}{_found(tool, 45)}\n"), text
+    assert text.startswith(f"{title}{_found(45)}\n"), text
     assert "offset 60 is past the end (45 work packages total)" in text, text
     assert "\n### " not in text, text
 
@@ -1344,64 +1334,6 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     Draft202012Validator(schema).validate(payload)
 
 
-def _pages_of(body: dict[str, Any]) -> Callable[[int, int], Any]:
-    """A fetch_page that answers every page with the recorded collection, as
-    the result table's fake client does."""
-
-    async def fetch(page: int, size: int) -> Any:
-        return copy.deepcopy(normalize_collection(body))
-
-    return fetch
-
-
-async def _sprints_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What list_sprints wrote before it returned a result model: the window
-    it read, or, with a status, every sprint it scanned for it (here the
-    recorded collection, which holds them all), through the old text
-    builders."""
-    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 25)
-    status = arguments.get("status")
-    if status is None:
-        result = await fetch_window(_pages_of(bodies["get_sprints"]), offset, page_size)
-        found = result["_embedded"]["elements"]
-        total, at_least, warning = result.get("total", len(found)), False, ""
-    else:
-        every = _read_whole(bodies["get_sprints"])
-        matching = [
-            s
-            for s in every["_embedded"]["elements"]
-            if formatting.sprint_status(s) == status
-        ]
-        found = matching[offset : offset + page_size]
-        total = len(matching)
-        at_least = every["count"] < every["total"]
-        assert not at_least, "a recorded collection holds every sprint"
-        warning = ""
-    return formatting.format_sprint_list(
-        found,
-        project_id=arguments.get("project_id"),
-        status=status,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        warning=warning,
-    )
-
-
-def _first_page_before(build: Callable[..., str], owner: str) -> Callable[..., str]:
-    """What list_sprint_work_packages or list_backlog_work_packages wrote
-    before it returned a result model: the first page, as recorded."""
-
-    def before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-        result = normalize_collection(bodies["get_work_packages"])
-        found = result["_embedded"]["elements"]
-        return build(
-            found, **{owner: arguments[owner]}, total=result.get("total", len(found))
-        )
-
-    return before
-
-
 def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     """A recorded collection as the gateway that reads every page returned
     it (Transport._get_all_pages): ``count`` the elements read, ``total`` at
@@ -1420,22 +1352,10 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). News, versions and connection, attachments, time
 # entries, users and memberships, projects, the work-package reads and
-# hierarchy, and the work-package reference lists, activities and allowed
-# values have moved off it. An entry may be a coroutine function: a list
-# tool's old text needs the window it read.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
-    # sprints (#277 area 6)
-    "list_sprints": _sprints_before,
-    "get_sprint": lambda bodies, arguments: formatting.format_sprint_detail(
-        bodies["get_sprint"]
-    ),
-    "list_sprint_work_packages": _first_page_before(
-        formatting.format_sprint_work_packages, "sprint_id"
-    ),
-    "list_backlog_work_packages": _first_page_before(
-        formatting.format_backlog_work_packages, "project_id"
-    ),
-}
+# hierarchy, sprints, and the work-package reference lists, activities and
+# allowed values have moved off it. An entry may be a coroutine function:
+# a list tool's old text needs the window it read.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {}
 
 
 @pytest.mark.parametrize(
@@ -1816,8 +1736,8 @@ def test_sprint_status_is_read_from_the_urn(version):
         assert href.startswith(SPRINT_STATUS_URN), href
         value = href.removeprefix(SPRINT_STATUS_URN)
         assert value in ("in_planning", "active", "completed")
-        assert formatting.sprint_status(sprint) == value
-        assert formatting.sprint_status(_in_german(sprint)) == value
+        assert sprints_mapping.status_of(sprint) == value
+        assert sprints_mapping.status_of(_in_german(sprint)) == value
 
 
 @pytest.mark.parametrize(
@@ -1866,7 +1786,8 @@ async def test_get_sprint_in_planning_without_dates(version, tool_text):
 
 async def test_sprint_work_packages_count_what_came_back(version, tool_text):
     """A recorded page of one work package, with more on the server than the
-    requested page size, says "Showing first 1", not the page size (#351)."""
+    requested page size, says it shows 1, not the page size (#351), and how
+    to see more: the tool takes no offset (#277, Q22 (a))."""
     body = json.loads(
         json.dumps(load(version, "sprint_work_packages_collection")["body"])
     )
@@ -1877,7 +1798,12 @@ async def test_sprint_work_packages_count_what_came_back(version, tool_text):
     text = await tool_text(
         "list_sprint_work_packages", client, sprint_id=1, page_size=50
     )
-    assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text
+    assert text.endswith(
+        f"\n📄 **Pagination**: Showing 1-{returned} of 60 work packages total\n"
+        f"\n⚠️ Showing {returned} of 60 work packages: only the first page is "
+        "returned. A larger page_size (up to 100) returns more; past 100, narrow "
+        "the filters.\n"
+    ), text
 
 
 def test_real_sprints_map_every_field(version):
@@ -1916,6 +1842,66 @@ def test_real_sprint_work_package_lists_map_their_first_page(version, fixture):
     assert mapped.page.total == body["total"]
     assert mapped.page.next_offset is None
     assert mapped.page.truncated is (body["total"] > len(elements))
+
+
+# The recorded sprint reads and the sprint lists of work packages (#277 area
+# 6; tests/result_cases.py).
+SPRINT_READS = [
+    case for case in RESULT_CASES if case.tool in {"list_sprints", "get_sprint"}
+]
+SPRINT_WORK_PACKAGE_LISTS = [
+    case
+    for case in RESULT_CASES
+    if case.tool in {"list_sprint_work_packages", "list_backlog_work_packages"}
+]
+
+
+@pytest.mark.parametrize("case", SPRINT_READS, ids=lambda case: case.name)
+async def test_the_sprint_text_of_real_responses_states_every_fact(version, case):
+    """The text of each recorded sprint list and sprint gives what the JSON
+    gives (ADR 0006, #277 area 6): each sprint's status and its defining
+    project by name and ID, the status the list was filtered by, and that a
+    list is whole."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    arguments = case.arguments(bodies)
+    text, data = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
+    )
+    listed = "items" in data
+    items = data.get("items", [data])
+    assert items, text
+    for item in items:
+        name = " ".join(item["name"].split()) if listed else item["name"]
+        assert f"**{name}** (ID: {item['id']})\n" in text, text
+        assert f"  Status: {item['status']}\n" in text, text
+        project = item["project"]
+        if project["id"] is None:
+            assert "  Project: hidden (a project you can't see)\n" in text, text
+        else:
+            line = f"  Project: {project['name']} (ID: {project['id']})\n"
+            assert line in text, text
+    if listed:
+        if data["status"]:
+            heading = f"🏃 **Sprints with status '{data['status']}' — "
+            assert text.startswith(heading), text
+            assert f"** ({len(items)} shown)" in text, text
+        count, page = len(items), data["page"]
+        noun = "sprint" if count == 1 else "sprints"
+        if page["total"] == count and page["total_exact"]:
+            assert text.endswith(
+                f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+            ), text
+
+
+@pytest.mark.parametrize("case", SPRINT_WORK_PACKAGE_LISTS, ids=lambda case: case.name)
+async def test_the_sprint_lists_of_real_responses_state_every_fact(version, case):
+    """The sprint and backlog lists print their items as list_work_packages
+    does (#277 area 6): the same check of the recorded responses."""
+    await test_the_work_package_text_of_real_responses_states_every_fact(version, case)
 
 
 # --- work packages and their children (#277 area 5) -------------------------------

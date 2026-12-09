@@ -461,11 +461,9 @@ def _work_package(**changes):
     return wp
 
 
-# Every tool that prints a work package list, with its arguments. The sprint
-# lists print the item lines from before #490, kept in presentation/sprints.py
-# until the sprints' text pull request (#277 area 6); the others print with
-# presentation/work_packages.py, which gives each reference's ID (#277 area 5).
-WITH_IDS = {"list_work_packages", "search_work_packages", "list_work_package_children"}
+# Every tool that prints a work package list, with its arguments: all print
+# with presentation/work_packages.py, which gives each reference's ID (#277
+# area 5; the sprint lists since area 6).
 WORK_PACKAGE_LISTS = [
     ("list_work_packages", {}),
     ("search_work_packages", {"query": "login"}),
@@ -504,18 +502,15 @@ async def test_work_package_lists_print_an_assignee_on_one_line(
     }
     wp = _work_package(_links=links)
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
-    assignee = f"{FLAT} (ID: 5)" if tool in WITH_IDS else FLAT
-    assert_joined(text, f"  Assignee: {assignee}\n")
+    assert_joined(text, f"  Assignee: {FLAT} (ID: 5)\n")
 
 
-@pytest.mark.parametrize(
-    ("tool", "arguments"),
-    [case for case in WORK_PACKAGE_LISTS if case[0] in WITH_IDS],
-)
+@pytest.mark.parametrize(("tool", "arguments"), WORK_PACKAGE_LISTS)
 async def test_work_package_lists_print_a_parent_on_one_line(
     tool, arguments, tool_text
 ):
-    """A parent's subject, which these lists print since #277's area 5."""
+    """A parent's subject, which these lists print since #277's area 5 (the
+    sprint lists since its area 6)."""
     parent = {"href": "/api/v3/work_packages/9", "title": BROKEN}
     wp = _work_package(_links={**_work_package()["_links"], "parent": parent})
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
@@ -548,7 +543,7 @@ async def test_work_package_lists_print_status_type_and_priority_on_one_line(
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
 
     def named(ref_id: int) -> str:
-        return f"{FLAT} (ID: {ref_id})" if tool in WITH_IDS else FLAT
+        return f"{FLAT} (ID: {ref_id})"
 
     assert_joined(
         text,

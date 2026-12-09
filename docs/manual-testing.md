@@ -300,17 +300,19 @@ item.
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`). A tool that
   filters on its own side after fetching (`list_work_packages` with its
-  client-side filters, `list_sprints` with `status`) says instead `⚠️ Only
-  the first N of M ... were checked ...`: the count it gives is a lower
-  bound, and the pagination
-  footer then reads `of at least N` instead of `of N total`. A ⚠️ alone
+  client-side filters, `list_sprints` with `status`) also says why, right
+  after it: `⚠️ Only the first N of M ... were checked ...`. The count it
+  gives is a lower bound: the warning reads `of at least N`, and so does the
+  pagination footer, instead of `of N total`. A ⚠️ alone
   doesn't mean a cut list: an overdue listing marks each item
   `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and
   `list_backlog_work_packages` return at most `page_size` items (default 50)
-  and take no `offset`; a cut list ends with `📄 Showing first N of M.`. Raise
-  `page_size` to see the rest. Every `list_work_packages` listing is paged with
-  `offset` and the pagination footer.
+  and take no `offset`. A first page with more after it ends with the
+  footer, without a next offset, and `⚠️ Showing N of M work packages: only
+  the first page is returned. ...`. Raise `page_size` to see the rest. Every
+  `list_work_packages` listing is paged with `offset` and the pagination
+  footer.
 
 ## Known limitations
 

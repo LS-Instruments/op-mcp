@@ -95,8 +95,14 @@ from openproject_mcp.presentation import (
     render,
     truncation_warning,
 )
+from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.sprints import (
+    BacklogWorkPackageList,
+    SprintList,
+    SprintWorkPackageList,
+)
 from openproject_mcp.results.work_packages import WorkPackageList
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -888,9 +894,20 @@ SCAN_NOTICE = Notice(
 )
 # The lists whose total can be a lower bound (``Page.total_exact`` false):
 # list_work_packages, when op-mcp checks the rows itself and its scan stops
-# at the safety limit. Every other list's total is OpenProject's, or the
-# count of a list read whole.
-LOWER_BOUND_LISTS: frozenset[type[ResultModel]] = frozenset({WorkPackageList})
+# at the safety limit, and list_sprints, whose status scan does the same
+# (#277 area 6). Every other list's total is OpenProject's, or the count of
+# a list read whole.
+LOWER_BOUND_LISTS: frozenset[type[ResultModel]] = frozenset(
+    {WorkPackageList, SprintList}
+)
+# The lists whose page is truncated for another reason than the safety
+# limit, with the warning they print for it in place of
+# ``truncation_warning``: the sprint lists return their first page only,
+# truncated whenever there are more (#277, Q22 (a), area 6).
+TRUNCATION_WARNINGS: dict[type[ResultModel], Callable[[Page, str], str]] = {
+    SprintWorkPackageList: first_page_warning,
+    BacklogWorkPackageList: first_page_warning,
+}
 
 
 def _parts(piece: str) -> list[str]:
@@ -923,18 +940,19 @@ def list_piece_findings(
 ) -> None:
     """(v): every list model's renderer prints the shared pieces. Its first
     sample with items is rendered with a notice, with a page cut as
-    ``page_of_fetch_all`` cuts it, as a page cut whose total is a lower
-    bound ("at least N", #277 area 5, decision 4 (d)) for a list that can
-    have one (``LOWER_BOUND_LISTS``), alone and with the notice that says
-    why, as a page past the first with a next page, so the footer must give both offsets, as a first page that holds
-    the whole list, which the footer must say (#368: ``say_complete``,
-    "complete list"), and as an empty page past the end, which must still
-    give the total ("past the end"); the text must hold what
-    ``notices_block``, ``truncation_warning`` and ``pagination_footer``
-    write for them (apart from the list's noun). The same two footers are
-    asked of a list of one, as the same facts, and a list that says it is
-    complete must name a total of 1 with its singular noun, not with the
-    noun it gives a longer list (#418: ``singular``)."""
+    ``page_of_fetch_all`` cuts it (whose warning a list that returns its first
+    page only words as such: ``TRUNCATION_WARNINGS``), as a page cut whose
+    total is a lower bound ("at least N", #277 area 5, decision 4 (d)) for a
+    list that can have one (``LOWER_BOUND_LISTS``), alone and with the notice
+    that says why, as a page past the first with a next page, so the footer
+    must give both offsets, as a first page that holds the whole list, which
+    the footer must say (#368: ``say_complete``, "complete list"), and as an
+    empty page past the end, which must still give the total ("past the end");
+    the text must hold what ``notices_block``, ``truncation_warning`` and
+    ``pagination_footer`` write for them (apart from the list's noun). The
+    same two footers are asked of a list of one, as the same facts, and a list
+    that says it is complete must name a total of 1 with its singular noun,
+    not with the noun it gives a longer list (#418: ``singular``)."""
     samples = list(samples)
     for model in models:
         if not is_list(model):
@@ -1003,6 +1021,7 @@ def list_piece_findings(
             truncated=False,
         )
         first = sample.items[:1]  # type: ignore[attr-defined]
+        cut_warning = TRUNCATION_WARNINGS.get(model, truncation_warning)
         lower_bound: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "page.total_exact",
@@ -1027,7 +1046,7 @@ def list_piece_findings(
             (
                 "page.truncated",
                 {"page": cut, "notices": []},
-                _parts(truncation_warning(cut, _NOUN)),
+                _parts(cut_warning(cut, _NOUN)),
             ),
             *(lower_bound if model in LOWER_BOUND_LISTS else []),
             (

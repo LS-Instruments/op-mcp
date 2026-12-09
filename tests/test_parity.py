@@ -79,9 +79,12 @@ from openproject_mcp.results.news import NewsEntry
 from openproject_mcp.server import mcp
 from openproject_mcp.version import __version__
 
-# A pull request's run takes well under a second for news (#373); past this,
-# the bound on what it changes needs a review (ADR 0006, Q6).
-PULL_REQUEST_BUDGET_SECONDS = 30
+# A pull request's run took well under a second for news (#373), and 42 s on
+# GitHub's runners with #277's areas 1-7 (#494), past the first guard of
+# 30 s. Reviewed then (#277): the run stays one leaf per path pattern, as
+# ADR 0006 Q6 decides, with room for the areas still to come. Past this,
+# the bound on what it changes needs a review again (ADR 0006, Q6).
+PULL_REQUEST_BUDGET_SECONDS = 90
 
 
 @pytest.fixture

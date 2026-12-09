@@ -697,19 +697,25 @@ REFERENCE_READS = [
 
 
 def _flags(raw: dict[str, Any]) -> list[str]:
-    """The lines a recorded type's, status's or priority's set flags give."""
+    """The lines a recorded type's, status's or priority's flags give: a
+    line for each flag that is set, and for a priority OpenProject no longer
+    offers (isActive false), whose active ones get no line."""
     lines = {
         "isMilestone": "✓ Milestone",
         "isClosed": "✓ Closed status",
-        "isActive": "✓ Active",
     }
     if "isMilestone" in raw:
-        lines["isDefault"] = "✓ Enabled in new projects"
+        lines["isDefault"] = "✓ Enabled by default in new projects"
     elif "isClosed" in raw:
         lines["isDefault"] = "✓ Default status"
     else:
         lines["isDefault"] = "✓ Default priority"
-    return [line for key, line in lines.items() if raw.get(key)]
+    flags = [line for key, line in lines.items() if raw.get(key)]
+    if "isActive" in raw and not raw["isActive"]:
+        flags.append(
+            "✗ Inactive: no longer offered (work packages that have it keep it)"
+        )
+    return flags
 
 
 def _reference_text(value: Any) -> str:

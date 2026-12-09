@@ -1233,7 +1233,7 @@ async def test_list_types_passes_project(tool_text):
 @pytest.mark.parametrize(
     "tool, fixture, default_mark",
     [
-        ("list_types", "types_collection", "  ✓ Enabled in new projects\n"),
+        ("list_types", "types_collection", "  ✓ Enabled by default in new projects\n"),
         ("list_statuses", "statuses_collection", "  ✓ Default status\n"),
         ("list_priorities", "priorities_collection", "  ✓ Default priority\n"),
     ],

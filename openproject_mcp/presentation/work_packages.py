@@ -34,15 +34,19 @@ every fact too (ADR 0006, #277 area 7):
 - each reference list and the activities say when the list is whole, in the
   singular for one ("Showing 1-1 of 1 status total: the whole list"), as
   their headings do;
-- a type's isDefault reads "Enabled in new projects", which is what it
-  means (decision 5);
+- a type's isDefault reads "Enabled by default in new projects", which is
+  what it means (decision 5), and a priority OpenProject no longer offers
+  says so ("Inactive"): an active one, the usual case, has no line;
 - an activity gives its kind in op-mcp's words ("comment", "changes";
   decision 1), its user's ID ("Ada Lovelace (ID: 3)"), its whole comment
   and every change;
 - the report gives each value whole and as sent, with a reference's ID
   ("New (ID: 1)", an allowed value's too), a value the API key can't see as
   hidden, and the changes the call proposed, which it publishes
-  (decision 2).
+  (decision 2); a null that isn't "not set" is worded apart from "none":
+  costsByType, which links a summary on OpenProject 15-16 (decision 3), and
+  an existing work package's parent, which 17.9.8 sends as null for one the
+  API key can't see, as get_work_package words it (``NO_PARENT``).
 
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). The sprint lists (#277
@@ -394,6 +398,11 @@ HIDDEN_USER = "hidden (a user you can't see)"
 # A form field's value, or allowed value, the API key can't see (the
 # undisclosed link), worded as a hidden parent is.
 HIDDEN_VALUE = "hidden (a value you can't see)"
+# A priority OpenProject no longer offers (isActive false), as the field's
+# description says it.
+INACTIVE_PRIORITY = (
+    "  ✗ Inactive: no longer offered (work packages that have it keep it)\n"
+)
 # What the allowed-values report says after a proposed status: the allowed
 # statuses are the transitions from the saved one (observed on 17).
 STATUS_NOTE = (
@@ -434,10 +443,10 @@ def _(result: WorkPackageTypeList) -> str:
     rows = []
     for item in result.items:
         row = _row(item)
-        # isDefault: enabled in new projects, not the type a new work
-        # package gets (#277 area 7, decision 5).
+        # isDefault: enabled by default in new projects, not the type a new
+        # work package gets (#277 area 7, decision 5).
         if item.is_default:
-            row += "  ✓ Enabled in new projects\n"
+            row += "  ✓ Enabled by default in new projects\n"
         if item.is_milestone:
             row += "  ✓ Milestone\n"
         rows.append(row)
@@ -466,8 +475,9 @@ def _(result: WorkPackagePriorityList) -> str:
         row = _row(item) + f"  Position: {item.position}\n"
         if item.is_default:
             row += "  ✓ Default priority\n"
-        if item.is_active:
-            row += "  ✓ Active\n"
+        # Active is the usual case: the line marks the one that matters.
+        if not item.is_active:
+            row += INACTIVE_PRIORITY
         rows.append(row)
     heading = "Priority" if len(rows) == 1 else "Priorities"
     return _listed(result, (PRIORITIES, PRIORITY), heading, rows)
@@ -555,6 +565,27 @@ def _value(value: FieldValue) -> str:
     return display_value(value)
 
 
+# costsByType's null on OpenProject 15-16: the link names a summary of the
+# costs, no value (#277 area 7, decision 3), so "none" would say no units
+# were spent.
+LINKED_SUMMARY = (
+    "not given (OpenProject links a summary of the costs here, not a value)"
+)
+
+
+def _field_value(field: AllowedField, value: FieldValue, *, current: bool) -> str:
+    """A field's value as ``_value`` prints it, but for a null that doesn't
+    only mean "not set": costsByType's (``LINKED_SUMMARY``), and an existing
+    work package's current parent, which 17.9.8 sends as null for one the API
+    key can't see too, worded as get_work_package words it (``NO_PARENT``)."""
+    if value is None:
+        if field.field == "costsByType":
+            return LINKED_SUMMARY
+        if field.field == "parent" and current:
+            return NO_PARENT
+    return _value(value)
+
+
 def _allowed_value(value: AllowedValue) -> str:
     """An allowed value: a reference with its ID labelled ("New (ID: 1)"),
     a plain value as it reads."""
@@ -566,13 +597,16 @@ def _allowed_value(value: AllowedValue) -> str:
 def _allowed_field(field: AllowedField, *, new: bool) -> str:
     line = f"**{field.name}** (`{field.field}`)"
     if field.changed:
-        line += f": {_value(field.current)} → **{_value(field.proposed)}**"
+        before = _field_value(field, field.current, current=True)
+        after = _field_value(field, field.proposed, current=False)
+        line += f": {before} → **{after}**"
         line += " after the change"
         if field.field == "status":
             line += STATUS_NOTE
     else:
         # A new work package has no current value: the value it would get.
-        line += f": {_value(field.proposed if new else field.current)}"
+        value = field.proposed if new else field.current
+        line += f": {_field_value(field, value, current=not new)}"
     if not field.writable:
         line += " (read-only)"
     text = line + "\n"
@@ -599,7 +633,7 @@ def _(result: AllowedValuesReport) -> str:
     new = result.work_package_id is None
     if new:
         text = (
-            f"✅ Allowed values for a new work package in project {result.project_id}"
+            f"✅ Allowed values for a new work package in project #{result.project_id}"
         )
     else:
         text = f"✅ Allowed values for work package #{result.work_package_id}"

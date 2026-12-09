@@ -181,7 +181,7 @@ async def test_create_form_used_without_work_package(tool_text):
 
     assert fake.create_calls == [(98, {"type_id": 1})]
     assert fake.form_calls == []
-    assert "new work package in project 98" in result
+    assert "new work package in project #98" in result
     assert "**Status** (`status`): New (ID: 1)" in result
 
 

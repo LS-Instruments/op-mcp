@@ -95,7 +95,9 @@ PRIORITIES = [
 async def test_the_reference_lists_state_each_item_and_that_they_are_whole(tool_text):
     """Each item with its ID and a line for each flag that is set, then the
     footer, which says the list is whole (#368). A type's isDefault is what
-    OpenProject enables in new projects (#277 area 7, decision 5)."""
+    OpenProject enables by default in new projects (#277 area 7, decision 5);
+    a priority's line marks one OpenProject no longer offers, not the active
+    ones."""
     client = _Client(
         types=_collection(TYPES),
         statuses=_collection(STATUSES),
@@ -104,12 +106,12 @@ async def test_the_reference_lists_state_each_item_and_that_they_are_whole(tool_
     assert await tool_text("list_types", client) == (
         "✅ **Available Work Package Types:**\n\n"
         "- **Task** (ID: 1)\n"
-        "  ✓ Enabled in new projects\n"
+        "  ✓ Enabled by default in new projects\n"
         "- **Milestone** (ID: 2)\n"
         "  ✓ Milestone\n"
         "- **Line break name** (ID: 3)\n"
         "- **Gate** (ID: 4)\n"
-        "  ✓ Enabled in new projects\n"
+        "  ✓ Enabled by default in new projects\n"
         "  ✓ Milestone\n"
         "\n📄 **Pagination**: Showing 1-4 of 4 work package types total: the "
         "whole list\n"
@@ -133,13 +135,12 @@ async def test_the_reference_lists_state_each_item_and_that_they_are_whole(tool_
         "✅ **Available Work Package Priorities:**\n\n"
         "- **Low** (ID: 7)\n"
         "  Position: 1\n"
-        "  ✓ Active\n"
         "- **Normal** (ID: 8)\n"
         "  Position: 2\n"
         "  ✓ Default priority\n"
-        "  ✓ Active\n"
         "- **Line break name** (ID: 9)\n"
         "  Position: 3\n"
+        "  ✗ Inactive: no longer offered (work packages that have it keep it)\n"
         "\n📄 **Pagination**: Showing 1-3 of 3 priorities total: the whole list\n"
     )
 
@@ -796,10 +797,12 @@ LINK_FIELDS = ["costsByType", "version", "targetVersions", "_links"]
 
 
 async def test_links_without_an_id_read_as_none_or_hidden(call_tool):
-    """A link that names no resource is null, and reads "none"; one the API
-    key can't see is the hidden reference, and reads "hidden" (#277 area 7,
-    decision 3). The schema's own _links is no field: asking for it gives
-    the unknown_field notice, as any other name does (decision 4)."""
+    """A link that names no resource is null; costsByType's reads as a
+    summary OpenProject links, never "none", which would say no units were
+    spent. One the API key can't see is the hidden reference, and reads
+    "hidden" (#277 area 7, decision 3). The schema's own _links is no
+    field: asking for it gives the unknown_field notice, as any other name
+    does (decision 4)."""
     client = _Client(current=LINKS_CURRENT, form=LINKS_FORM, linked=LINKED)
     result = await call_tool(
         "get_work_package_allowed_values",
@@ -830,7 +833,8 @@ async def test_links_without_an_id_read_as_none_or_hidden(call_tool):
     assert result.content[0].text == (
         "✅ Allowed values for work package #5253\n"
         "(dry run, nothing was saved)\n\n"
-        "**Spent units** (`costsByType`): none (read-only)\n"
+        "**Spent units** (`costsByType`): not given (OpenProject links a summary "
+        "of the costs here, not a value) (read-only)\n"
         "  Allowed: any value\n"
         "**Version** (`version`): hidden (a value you can't see) → **Sprint 4 "
         "(ID: 4)** after the change\n"
@@ -842,6 +846,47 @@ async def test_links_without_an_id_read_as_none_or_hidden(call_tool):
         "\n⚠️ Unknown field(s): _links. Available: costsByType, targetVersions, "
         "version\n"
     )
+
+
+# A parent sent with a null href: none, and how 17.9.8 sends a parent the API
+# key can't see (#277 area 5).
+NULL_PARENT_FORM = {
+    "_type": "Form",
+    "_embedded": {
+        "payload": {"_links": {"parent": {"href": None}}},
+        "schema": {
+            "_type": "Schema",
+            "_links": {"baseSchema": {"href": "/api/v3/work_packages/schemas/3-1"}},
+            "parent": _field("Parent", "WorkPackage"),
+        },
+    },
+}
+
+
+async def test_an_existing_work_packages_null_parent_reads_as_get_work_package_reads_it(
+    call_tool,
+):
+    """An existing work package's parent sent as null can be one the API key
+    can't see (17.9.8): the report words it as get_work_package does. A new
+    work package has none to miss: its parent reads "none"."""
+    current = {"id": 5253, "_links": {"parent": {"href": None}}}
+    client = _Client(current=current, form=NULL_PARENT_FORM, linked=LINKED)
+    existing = await call_tool(
+        "get_work_package_allowed_values",
+        {"work_package_id": 5253, "fields": ["parent"]},
+        client,
+    )
+    assert existing.structured_content["fields"][0]["current"] is None
+    assert (
+        "**Parent** (`parent`): none (top-level, or one you can't see)\n"
+        in existing.content[0].text
+    ), existing.content[0].text
+    new = await call_tool(
+        "get_work_package_allowed_values",
+        {"project_id": 98, "fields": ["parent"]},
+        client,
+    )
+    assert "**Parent** (`parent`): none\n" in new.content[0].text, new.content[0].text
 
 
 async def test_the_allowed_values_state_each_value_whole(tool_text):
@@ -929,13 +974,13 @@ async def test_the_allowed_values_state_each_value_whole(tool_text):
         (
             WITHOUT_ERRORS,
             {"project_id": 98, "fields": ["status"]},
-            "✅ Allowed values for a new work package in project 98\n",
+            "✅ Allowed values for a new work package in project #98\n",
             "  Allowed (2): New (ID: 1), Line\nbreak\r\nname (ID: 2)\n",
         ),
         (
             NO_SUBJECT,
             {"project_id": 98, "type_id": 1, "fields": ["subject", "type"]},
-            "✅ Allowed values for a new work package in project 98 with proposed "
+            "✅ Allowed values for a new work package in project #98 with proposed "
             "changes: type_id=1\n",
             "  - base: Start date is invalid.\n",
         ),

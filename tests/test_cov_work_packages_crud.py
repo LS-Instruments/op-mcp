@@ -1122,21 +1122,22 @@ async def test_activities_listing(tool_text):
     )
     assert result == (
         "✅ Work Package #5 Activities (2):\n\n"
-        "**Activity #1** - Activity::Comment\n"
-        "  By: Ada Lovelace\n"
+        "**Activity #1** - comment\n"
+        "  By: Ada Lovelace (ID: 3)\n"
         "  Date: 2026-11-29T09:00:00.000Z\n"
-        f"  Comment: {'y' * 150}...\n"
+        f"  Comment: {'y' * 160}\n"
         "  🔒 Internal comment\n"
         "\n"
-        "**Activity #2** - Activity\n"
+        "**Activity #2** - changes\n"
         "  By: Unknown\n"
         "  Date: 2026-11-30T09:00:00.000Z\n"
         "  Changes:\n"
         "    - a\n"
         "    - b\n"
         "    - c\n"
-        "    - ... and 1 more\n"
+        "    - d\n"
         "\n"
+        "\n📄 **Pagination**: Showing 1-2 of 2 activities total: the whole list\n"
     )
 
 
@@ -1167,7 +1168,9 @@ def _formattable(raw):
     return {"format": "custom", "raw": raw, "html": f"<p>{raw}</p>"}
 
 
-async def test_activity_details_beyond_three_are_counted(tool_text):
+async def test_every_activity_detail_is_shown(tool_text):
+    """Every change, not the first three (#277 area 7); a blank one has no
+    text to give."""
     activity = {
         "id": 4,
         "_type": "Activity",
@@ -1184,7 +1187,8 @@ async def test_activity_details_beyond_three_are_counted(tool_text):
         "    - Change 1",
         "    - Change 2",
         "    - Change 3",
-        "    - ... and 3 more",
+        "    - Change 4",
+        "    - Change 5",
     ]
 
 
@@ -1229,7 +1233,7 @@ async def test_list_types_passes_project(tool_text):
 @pytest.mark.parametrize(
     "tool, fixture, default_mark",
     [
-        ("list_types", "types_collection", "  ✓ Default type\n"),
+        ("list_types", "types_collection", "  ✓ Enabled by default in new projects\n"),
         ("list_statuses", "statuses_collection", "  ✓ Default status\n"),
         ("list_priorities", "priorities_collection", "  ✓ Default priority\n"),
     ],

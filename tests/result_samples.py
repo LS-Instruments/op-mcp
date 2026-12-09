@@ -563,12 +563,17 @@ WORK_PACKAGE_PRIORITY = WorkPackagePriority(
 RETIRED_PRIORITY = WorkPackagePriority(
     id=8709, name="Someday", position=8710, is_default=False, is_active=False
 )
-# A comment and changes, more than a list shows; an internal comment longer
-# than a list shows, of several lines; changes alone, by a user the API key
-# can't see; and one by no user OpenProject names.
+# A comment and more than three changes, all of which the text prints; an
+# internal comment of several lines, longer than 1.x's list showed, which
+# the text prints whole; changes alone, by a user whose name the API key
+# can't read; one by no user OpenProject names; and one by a user OpenProject
+# says the API key can't see (the undisclosed link), which reads "hidden",
+# unlike the one by no user. The kind "comment" is also in the internal
+# comment's "🔒 Internal comment" line, so a list of ACTIVITY alone shows
+# the kind can't be found there by chance.
 ACTIVITY = WorkPackageActivity(
     id=8711,
-    kind="Activity::Comment",
+    kind="comment",
     user=Ref(id=8712, name="Ada Lovelace"),
     created_at=datetime(2026, 11, 3, 10, 20, 30, 125000, tzinfo=UTC),
     comment="Aligned the **mirrors**.",
@@ -582,7 +587,7 @@ ACTIVITY = WorkPackageActivity(
 )
 INTERNAL_ACTIVITY = WorkPackageActivity(
     id=8713,
-    kind="Activity::Comment",
+    kind="comment",
     user=Ref(id=8714, name="Grace Hopper"),
     created_at=datetime(2026, 11, 4, 11, 21, 31, 250000, tzinfo=UTC),
     comment="Budget note for the team.\n" + "The vendor quote is pending. " * 8,
@@ -591,7 +596,7 @@ INTERNAL_ACTIVITY = WorkPackageActivity(
 )
 CHANGES_ACTIVITY = WorkPackageActivity(
     id=8715,
-    kind="Activity",
+    kind="changes",
     user=Ref(id=8716, name=None),
     created_at=datetime(2026, 11, 5, 12, 22, 32, 375000, tzinfo=UTC),
     comment=None,
@@ -600,20 +605,31 @@ CHANGES_ACTIVITY = WorkPackageActivity(
 )
 ANONYMOUS_ACTIVITY = WorkPackageActivity(
     id=8717,
-    kind="Activity",
+    kind="changes",
     user=None,
     created_at=datetime(2026, 11, 6, 13, 23, 33, 500000, tzinfo=UTC),
     comment=None,
     internal=False,
     details=["Due date set to 2026-12-24"],
 )
+HIDDEN_USER_ACTIVITY = WorkPackageActivity(
+    id=8748,
+    kind="changes",
+    user=Ref(id=None, name=None),
+    created_at=datetime(2026, 11, 7, 14, 24, 34, 625000, tzinfo=UTC),
+    comment=None,
+    internal=False,
+    details=["Start date set to 2026-12-21"],
+)
 # The fields of an edit form: a link the proposed changes change (the
-# status), a list of links, a date, a duration, an integer, a decimal and a
-# boolean (whose allowed values are booleans), a long text the text cuts, a
-# read-only one, one without a list of allowed values and one that accepts
-# none, and a list cut at its limit (the first values of many). The links
-# carry what OpenProject sent (current_link, proposed_link), as the text
-# prints them.
+# status), a list of links, a link the API key can't see (the undisclosed
+# link), a date, a duration, an integer, a decimal and a boolean (whose
+# allowed values are booleans), a long text of several lines, which the text
+# prints whole, a read-only one, one without a list of allowed values and one
+# that accepts none, and a list cut at its limit (the first values of many).
+# No current or proposed value is repeated among the allowed values, or as an
+# echoed ID labelled as one, so the sample check finds each where it is meant
+# to be printed, not through a copy.
 STATUS_FIELD = AllowedField(
     field="status",
     name="Status",
@@ -622,18 +638,12 @@ STATUS_FIELD = AllowedField(
     proposed=Ref(id=8719, name="Commissioning"),
     changed=True,
     allowed_values=[
-        Ref(id=8719, name="Commissioning"),
+        Ref(id=8746, name="Bench testing"),
         Ref(id=8720, name="Shelved"),
         Ref(id=None, name="Hidden status"),
     ],
     allowed_total=8738,
-    current_link=SentLink(href="/api/v3/statuses/8718", title="Planned"),
-    proposed_link=SentLink(href="/api/v3/statuses/8719", title="Commissioning"),
 )
-VERSION_LINKS = [
-    SentLink(href="/api/v3/versions/8721", title="Sprint 87"),
-    SentLink(href="/api/v3/versions/8722", title=None),
-]
 VERSIONS_FIELD = AllowedField(
     field="targetVersions",
     name="Target versions",
@@ -641,10 +651,18 @@ VERSIONS_FIELD = AllowedField(
     current=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     proposed=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     changed=False,
-    allowed_values=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
+    allowed_values=[Ref(id=8744, name="Sprint 89"), Ref(id=8745, name=None)],
     allowed_total=8739,
-    current_link=VERSION_LINKS,
-    proposed_link=VERSION_LINKS,
+)
+HIDDEN_VERSION_FIELD = AllowedField(
+    field="version",
+    name="Version",
+    writable=True,
+    current=Ref(id=None, name=None),
+    proposed=Ref(id=8742, name="Sprint 88"),
+    changed=True,
+    allowed_values=[Ref(id=8742, name="Sprint 88"), Ref(id=None, name=None)],
+    allowed_total=8743,
 )
 ASSIGNEE_FIELD = AllowedField(
     field="assignee",
@@ -659,8 +677,6 @@ ASSIGNEE_FIELD = AllowedField(
         Ref(id=8725, name=None),
     ],
     allowed_total=8726,
-    current_link=SentLink(href=None, title=None),
-    proposed_link=SentLink(href=None, title=None),
 )
 DATE_FIELD = AllowedField(
     field="dueDate",
@@ -671,8 +687,6 @@ DATE_FIELD = AllowedField(
     changed=True,
     allowed_values=[],
     allowed_total=None,
-    current_link=None,
-    proposed_link=None,
 )
 DURATION_FIELD = AllowedField(
     field="estimatedTime",
@@ -683,8 +697,6 @@ DURATION_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
-    current_link=None,
-    proposed_link=None,
 )
 POSITION_FIELD = AllowedField(
     field="position",
@@ -695,8 +707,6 @@ POSITION_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
-    current_link=None,
-    proposed_link=None,
 )
 SCHEDULING_FIELD = AllowedField(
     field="scheduleManually",
@@ -707,8 +717,6 @@ SCHEDULING_FIELD = AllowedField(
     changed=True,
     allowed_values=[True, False],
     allowed_total=8741,
-    current_link=None,
-    proposed_link=None,
 )
 COST_FIELD = AllowedField(
     field="customField87",
@@ -719,8 +727,6 @@ COST_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
-    current_link=None,
-    proposed_link=None,
 )
 NOTES_FIELD = AllowedField(
     field="customField88",
@@ -731,8 +737,6 @@ NOTES_FIELD = AllowedField(
     changed=True,
     allowed_values=[],
     allowed_total=None,
-    current_link=None,
-    proposed_link=None,
 )
 EDIT_REPORT = AllowedValuesReport(
     work_package_id=8731,
@@ -740,6 +744,7 @@ EDIT_REPORT = AllowedValuesReport(
     fields=[
         STATUS_FIELD,
         VERSIONS_FIELD,
+        HIDDEN_VERSION_FIELD,
         ASSIGNEE_FIELD,
         DATE_FIELD,
         DURATION_FIELD,
@@ -763,9 +768,9 @@ EDIT_REPORT = AllowedValuesReport(
             message="Unknown field(s): bogus. Available: dueDate, status",
         )
     ],
-    type_id_given=8732,
-    status_id_given=8719,
-    project_id_given=8733,
+    proposed_type_id=8732,
+    proposed_status_id=8719,
+    proposed_project_id=8733,
 )
 # A new work package's create form: the values it would be created with, and
 # no validation error; and an edit form without proposed changes.
@@ -780,17 +785,15 @@ NEW_REPORT = AllowedValuesReport(
             current=None,
             proposed=Ref(id=8701, name="Calibration"),
             changed=False,
-            allowed_values=[Ref(id=8701, name="Calibration")],
+            allowed_values=[Ref(id=8747, name="Inspection")],
             allowed_total=8740,
-            current_link=None,
-            proposed_link=SentLink(href="/api/v3/types/8701", title="Calibration"),
         )
     ],
     validation_errors=[],
     notices=[],
-    type_id_given=8701,
-    status_id_given=None,
-    project_id_given=None,
+    proposed_type_id=8701,
+    proposed_status_id=None,
+    proposed_project_id=None,
 )
 PLAIN_REPORT = AllowedValuesReport(
     work_package_id=8735,
@@ -798,9 +801,9 @@ PLAIN_REPORT = AllowedValuesReport(
     fields=[VERSIONS_FIELD],
     validation_errors=[],
     notices=[],
-    type_id_given=None,
-    status_id_given=None,
-    project_id_given=None,
+    proposed_type_id=None,
+    proposed_status_id=None,
+    proposed_project_id=None,
 )
 
 
@@ -1609,8 +1612,20 @@ SAMPLES: list[ResultModel] = [
     ACTIVITY,
     WorkPackageActivityList(
         work_package_id=8736,
-        items=[ACTIVITY, INTERNAL_ACTIVITY, CHANGES_ACTIVITY, ANONYMOUS_ACTIVITY],
-        page=_work_package_page(4, 4),
+        items=[
+            ACTIVITY,
+            INTERNAL_ACTIVITY,
+            CHANGES_ACTIVITY,
+            ANONYMOUS_ACTIVITY,
+            HIDDEN_USER_ACTIVITY,
+        ],
+        page=_work_package_page(5, 5),
+        notices=[],
+    ),
+    WorkPackageActivityList(
+        work_package_id=8749,
+        items=[ACTIVITY],
+        page=_work_package_page(1, 1),
         notices=[],
     ),
     WorkPackageActivityList(

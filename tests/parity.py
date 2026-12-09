@@ -773,6 +773,62 @@ def boolean_findings(
                     )
 
 
+# Every area words a reference the API key can't see (the undisclosed link,
+# ``Ref(id=None, name=None)``) as "hidden (a ... you can't see)".
+HIDDEN_WORDING = "hidden ("
+# Where a text reads more references as hidden than the JSON has.
+HIDDEN_WHERE = "hidden reference"
+
+
+def _hidden(value: Any, path: Path_ = ()) -> Iterator[Path_]:
+    """The paths of the hidden references a dumped result holds: a dict whose
+    keys are exactly ``id`` and ``name``, both null."""
+    if isinstance(value, dict):
+        if set(value) == {"id", "name"} and value["id"] is value["name"] is None:
+            yield path
+            return
+        for key, item in value.items():
+            yield from _hidden(item, (*path, key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _hidden(item, (*path, index))
+
+
+def hidden_findings(
+    findings: Findings,
+    samples: Iterable[ResultModel],
+    tools: Mapping[type[ResultModel], list[str]],
+) -> None:
+    """Each sample a tool returns reads as many references as hidden as it
+    publishes. A hidden reference dumps as two nulls, which
+    ``sample_findings`` skips, and the recorded responses hold few, so only
+    this check sees a hidden one read as "Unknown" or "none", or dropped
+    from a list (fewer in the text: NOT_IN_TEXT at each hidden reference's
+    path), or a null, which says nothing about one, read as hidden (more:
+    NOT_IN_JSON at ``HIDDEN_WHERE``). Whether the wording names the right
+    kind of thing is left to review and the tools' tests."""
+    for sample in samples:
+        scopes = tools.get(type(sample))
+        if not scopes:
+            continue
+        paths = list(_hidden(sample.model_dump(mode="json")))
+        read = render(sample).count(HIDDEN_WORDING)
+        if read == len(paths):
+            continue
+        evidence = (
+            f"sample {type(sample).__name__}: {len(paths)} hidden reference(s), "
+            f"{read} read as hidden"
+        )
+        keys = (
+            {(pattern(path), NOT_IN_TEXT) for path in paths}
+            if read < len(paths)
+            else {(HIDDEN_WHERE, NOT_IN_JSON)}
+        )
+        for scope in scopes:
+            for where, effect in keys:
+                findings.add((scope, where, effect), evidence)
+
+
 def _strings(model: ResultModel, path: Path_ = ()) -> Iterator[tuple[Path_, str]]:
     """Every string a model holds, hidden fields included, with its path."""
     for name in type(model).model_fields:

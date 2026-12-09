@@ -25,11 +25,16 @@ The reference lists, the activities and the allowed-values report (#277
 area 7) are read as strictly: a type's, status's and priority's ID, name,
 position and flags, an activity's ID, kind and time, and a form field's name
 and whether it is writable. An activity's user is named by the name the tool
-looked up (#355). A form field's values are typed as #277 Q3 (b) decided
-(``field_value``), its durations kept as OpenProject's ISO 8601 strings
-(ADR 0005, Q10 (a)).
+looked up (#355), and its kind is op-mcp's word for its ``_type``
+(``activity_kind``; #277 area 7, decision 1). A form field's values are
+typed as #277 Q3 (b) decided (``field_value``), its durations kept as
+OpenProject's ISO 8601 strings (ADR 0005, Q10 (a)); a link that names no
+resource by ID is null (decision 3). The schema's own entries (``_links``,
+``_dependencies``) are no fields: asking for one gives the unknown_field
+notice (decision 4).
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, Literal
@@ -43,14 +48,14 @@ from openproject_mcp.api.types import (
     WorkPackageType,
 )
 from openproject_mcp.mapping.base import (
+    UNDISCLOSED,
     date_of,
     id_of_href,
     page_of_list,
     page_of_window,
     ref_of_link,
-    sent_link,
 )
-from openproject_mcp.results import Notice, Page, Ref, SentLink
+from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
@@ -402,6 +407,23 @@ def _detail(detail: Any) -> str:
     return str(detail or "")
 
 
+# An activity's kind by its _type: OpenProject 15-18 send Activity::Comment
+# for a journal with a note (or whose changes were undone) and Activity for
+# changes alone (activity_representer.rb).
+_ACTIVITY_KINDS = {"Activity::Comment": "comment", "Activity": "changes"}
+
+
+def activity_kind(type_name: str) -> str:
+    """An activity's kind, op-mcp's word for its ``_type`` (#277 area 7,
+    decision 1): "comment" or "changes"; a _type OpenProject may add, its
+    last segment in snake_case ("Activity::WorkflowEvent" ->
+    "workflow_event")."""
+    if type_name in _ACTIVITY_KINDS:
+        return _ACTIVITY_KINDS[type_name]
+    last = type_name.rpartition("::")[2]
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", last).lower()
+
+
 def activity(item: Activity, names: Mapping[int, str]) -> WorkPackageActivity:
     """An activity: OpenProject 15-18 send its ID, kind (``_type``) and time
     (activity_representer.rb; every recorded list), and ``internal`` from 16
@@ -410,7 +432,7 @@ def activity(item: Activity, names: Mapping[int, str]) -> WorkPackageActivity:
     raw = comment.get("raw") if isinstance(comment, Mapping) else None
     return WorkPackageActivity(
         id=item["id"],
-        kind=item["_type"],
+        kind=activity_kind(item["_type"]),
         user=_user((item.get("_links") or {}).get("user"), names),
         created_at=datetime.fromisoformat(item["createdAt"]),
         comment=raw or None,
@@ -490,13 +512,26 @@ def differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> 
     return bool(value(before) != value(after))
 
 
+def _linked(link: Mapping[str, Any]) -> Ref | None:
+    """The resource a field's link points to (``ref_of_link``), or None for
+    a link that names none by ID: costsByType's, on OpenProject 15-16, links
+    a collection (".../summarized_costs_by_type"). ``Ref(id=None,
+    name=None)`` is kept for the undisclosed URN alone, which means one the
+    API key can't see (#277 area 7, decision 3)."""
+    href = link.get("href")
+    if href and href != UNDISCLOSED and id_of_href(str(href)) is None:
+        return None
+    return ref_of_link(link)
+
+
 def field_value(resource: Mapping[str, Any], field: str, kind: Any) -> FieldValue:
     """A field's value in a work package or a form's payload (#277, Q3 (b));
     ``kind`` is the field's type in the form's schema.
 
     - A link is a reference, a list of links (``targetVersions``, a
       multi-value custom field) a list of them; a link without an href is
-      none (unset), and so is a list's.
+      none (unset), and so is a list's; and so is a link that names no
+      resource by ID (``_linked``).
     - Text, plain or formatted ({"raw": ...}), is its raw text; "" is none.
       A Date field's text is a date. Any other object is none: it has no
       value to give.
@@ -507,9 +542,9 @@ def field_value(resource: Mapping[str, Any], field: str, kind: Any) -> FieldValu
     """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, Mapping):
-        return ref_of_link(link)
+        return _linked(link)
     if isinstance(link, list):
-        refs = (ref_of_link(v) for v in link if isinstance(v, Mapping))
+        refs = (_linked(v) for v in link if isinstance(v, Mapping))
         return [ref for ref in refs if ref is not None]
     value = resource.get(field)
     if isinstance(value, Mapping):
@@ -525,25 +560,6 @@ def field_value(resource: Mapping[str, Any], field: str, kind: Any) -> FieldValu
     raise ValueError(f"unreadable value of {field}: {type(value).__name__}")
 
 
-def _field_link(
-    resource: Mapping[str, Any], field: str
-) -> SentLink | list[SentLink] | None:
-    """A field's link, or list of links, as OpenProject sent it in a work
-    package or a form's payload, for the text (ADR 0004); None for a field
-    that is no link."""
-    links = resource.get("_links") or {}
-    link = links.get(field)
-    if isinstance(link, Mapping):
-        return sent_link(links, field)
-    if isinstance(link, list):
-        return [
-            SentLink(href=v.get("href"), title=v.get("title"))
-            for v in link
-            if isinstance(v, Mapping)
-        ]
-    return None
-
-
 def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
     """The name of an allowed value: a resource carries it in the property
     its _type names (``name`` for every other kind), a link as its title."""
@@ -557,6 +573,11 @@ def _allowed_resource(value: Mapping[str, Any]) -> Ref:
 
 
 def _allowed_link(value: Mapping[str, Any]) -> Ref:
+    """A value the form links one by one: its ID from the href, its name from
+    the title; one the API key can't see (the undisclosed URN, whose title
+    explains it) as ``Ref(id=None, name=None)``, as a field's value."""
+    if value.get("href") == UNDISCLOSED:
+        return Ref(id=None, name=None)
     return Ref(id=id_of_href(value.get("href")), name=_allowed_value_name(value))
 
 
@@ -596,35 +617,22 @@ def _allowed_field(
     in_payload = field in (payload.get("_links") or {}) or field in payload
     if current is not None:
         now = field_value(current, field, kind)
-        now_link = _field_link(current, field)
         changed = in_payload and differs(current, payload, field)
         proposed = field_value(payload, field, kind) if changed else now
-        proposed_link = _field_link(payload, field) if changed else now_link
     else:
-        now, now_link, changed = None, None, False
+        now, changed = None, False
         proposed = field_value(payload, field, kind)
-        proposed_link = _field_link(payload, field)
     allowed = _allowed(field_schema, collection)
     values, total = allowed if allowed is not None else ([], None)
-    if _is_form_field(field, field_schema):
-        name, writable = field_schema["name"], field_schema["writable"]
-    else:
-        # An object of the schema that is no field (its own _links, on
-        # OpenProject 15-18) has no name or writable: 1.x listed it by its
-        # key, as writable, and the text stays as it was (ADR 0002, part 6).
-        name = field_schema.get("name") or field
-        writable = field_schema.get("writable") is not False
     return AllowedField(
         field=field,
-        name=name,
-        writable=writable,
+        name=field_schema["name"],
+        writable=field_schema["writable"],
         current=now,
         proposed=proposed,
         changed=changed,
         allowed_values=values[:ALLOWED_VALUES_LIMIT],
         allowed_total=total if values or total is None else 0,
-        current_link=now_link,
-        proposed_link=proposed_link,
     )
 
 
@@ -685,7 +693,11 @@ def allowed_values_report(
     for asked in requested:
         field = allowed_field(asked, schema)
         field_schema = schema.get(field)
-        if not isinstance(field_schema, Mapping):
+        # The schema's own entries (_links, _dependencies) are no fields
+        # (#277 area 7, decision 4).
+        if not isinstance(field_schema, Mapping) or not _is_form_field(
+            field, field_schema
+        ):
             unknown.append(field)
             continue
         fields.append(
@@ -713,7 +725,7 @@ def allowed_values_report(
             for found in _errors(field, error if isinstance(error, Mapping) else {})
         ],
         notices=[_unknown_fields(unknown, schema)] if unknown else [],
-        type_id_given=type_id,
-        status_id_given=status_id,
-        project_id_given=None if new else project_id,
+        proposed_type_id=type_id,
+        proposed_status_id=status_id,
+        proposed_project_id=None if new else project_id,
     )

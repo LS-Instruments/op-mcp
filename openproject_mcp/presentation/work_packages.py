@@ -4,9 +4,7 @@ and the work-package list the lists of work packages print
 hierarchy's list_work_package_children, and the sprint lists,
 list_sprint_work_packages and list_backlog_work_packages, since #277 area
 6); and of the reference lists, the activities and the allowed-values
-report (#277 area 7), whose text is still the one their tools wrote before
-they returned result models, byte for byte (ADR 0002, part 6), until the
-area's parity text pull request: its gaps are in tests/parity_lists.py.
+report (#277 area 7).
 
 The text carries every fact the structured content carries (ADR 0006, #277
 area 5):
@@ -32,6 +30,26 @@ area 5):
   that is a lower bound as one ("of at least 47"), right before the notice
   that says why (list_work_packages' scan_capped).
 
+The reference lists, the activities and the allowed-values report carry
+every fact too (ADR 0006, #277 area 7):
+
+- each reference list and the activities say when the list is whole, in the
+  singular for one ("Showing 1-1 of 1 status total: the whole list"), as
+  their headings do;
+- a type's isDefault reads "Enabled by default in new projects", which is
+  what it means (decision 5), and a priority OpenProject no longer offers
+  says so ("Inactive"): an active one, the usual case, has no line;
+- an activity gives its kind in op-mcp's words ("comment", "changes";
+  decision 1), its user's ID ("Ada Lovelace (ID: 3)"), its whole comment
+  and every change;
+- the report gives each value whole and as sent, with a reference's ID
+  ("New (ID: 1)", an allowed value's too), a value the API key can't see as
+  hidden, and the changes the call proposed, which it publishes
+  (decision 2); a null that isn't "not set" is worded apart from "none":
+  costsByType, which links a summary on OpenProject 15-16 (decision 3), and
+  an existing work package's parent, which 17.9.8 sends as null for one the
+  API key can't see, as get_work_package words it (``NO_PARENT``).
+
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). A list prints each
 subject and name on one line (#423); a detail prints them as OpenProject
@@ -43,14 +61,13 @@ from collections.abc import Sequence
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     display_value,
-    excerpt,
     notices_block,
     one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
 )
-from openproject_mcp.results import Notice, Page, Ref, SentLink
+from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
@@ -63,9 +80,12 @@ from openproject_mcp.results.work_packages import (
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
+    WorkPackagePriority,
     WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatus,
     WorkPackageStatusList,
+    WorkPackageType,
     WorkPackageTypeList,
 )
 
@@ -362,21 +382,27 @@ def _scheduling_mode(manual: bool) -> str:
 # --- reference lists, activities and allowed values (#277 area 7) -------------
 #
 # Each list prints its items, then the pieces every list shares: the safety
-# limit's warning, the footer and the notices; an empty one says so, then
-# the footer and the notices. OpenProject doesn't page these lists and op-mcp
-# reads each whole, so the first two print nothing today (a footer only for
-# a page past the end), and no notice is sent: the text is the one the tools
-# wrote before they returned result models.
+# limit's warning, the footer, which says when the list is whole (#368), and
+# the notices; an empty one says so, then the footer and the notices.
+# OpenProject doesn't page these lists and op-mcp reads each whole, so the
+# footer says it is whole, and no notice is sent today.
 
-# What the shared pieces call the items (#418).
-TYPES = "work package types"
-STATUSES = "statuses"
-PRIORITIES = "priorities"
-ACTIVITIES = "activities"
-# A comment's first characters in the activity list, then "...".
-COMMENT_PREVIEW = 150
-# The changes an activity shows, then "... and N more".
-SHOWN_DETAILS = 3
+# What the shared pieces call the items, several and one (#418).
+TYPES, TYPE = "work package types", "work package type"
+STATUSES, STATUS = "statuses", "status"
+PRIORITIES, PRIORITY = "priorities", "priority"
+ACTIVITIES, ACTIVITY = "activities", "activity"
+# A user the API key can't see, where OpenProject says so (the undisclosed
+# link), worded as time entries word one.
+HIDDEN_USER = "hidden (a user you can't see)"
+# A form field's value, or allowed value, the API key can't see (the
+# undisclosed link), worded as a hidden parent is.
+HIDDEN_VALUE = "hidden (a value you can't see)"
+# A priority OpenProject no longer offers (isActive false), as the field's
+# description says it.
+INACTIVE_PRIORITY = (
+    "  ✗ Inactive: no longer offered (work packages that have it keep it)\n"
+)
 # What the allowed-values report says after a proposed status: the allowed
 # statuses are the transitions from the saved one (observed on 17).
 STATUS_NOTE = (
@@ -385,174 +411,202 @@ STATUS_NOTE = (
 )
 
 
-def _listed(heading: str, page: Page, noun: str, rows: Sequence[str]) -> str:
-    return f"{heading}\n\n" + truncation_warning(page, noun) + "".join(rows)
+def _listed(
+    result: WorkPackageTypeList | WorkPackageStatusList | WorkPackagePriorityList,
+    nouns: tuple[str, str],
+    heading: str,
+    rows: Sequence[str],
+) -> str:
+    """A reference list: its heading ("Types" or, for one, "Type"), the
+    safety limit's warning, its rows, the footer and the notices; "No ...
+    found." for none."""
+    plural, singular = nouns
+    footer = pagination_footer(
+        result.page, plural, say_complete=True, singular=singular
+    )
+    if not rows:
+        head = f"✅ No {plural} on this page.\n" if footer else f"No {plural} found."
+        return head + footer + notices_block(result.notices)
+    text = f"✅ **Available Work Package {heading}:**\n\n"
+    text += truncation_warning(result.page, plural) + "".join(rows)
+    return text + footer + notices_block(result.notices)
 
 
-def _shared(page: Page, noun: str, notices: Sequence[Notice]) -> str:
-    return pagination_footer(page, noun) + notices_block(notices)
+def _row(item: WorkPackageType | WorkPackageStatus | WorkPackagePriority) -> str:
+    """A type's, status's or priority's first line: its name on one line (it
+    can hold a line break, #423) and its ID."""
+    return f"- **{one_line(item.name)}** (ID: {item.id})\n"
 
 
 @render.register
 def _(result: WorkPackageTypeList) -> str:
-    if not result.items:
-        return "No work package types found." + _shared(
-            result.page, TYPES, result.notices
-        )
     rows = []
     for item in result.items:
-        # A name on one line: it can hold a line break (#423).
-        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
+        row = _row(item)
+        # isDefault: enabled by default in new projects, not the type a new
+        # work package gets (#277 area 7, decision 5).
         if item.is_default:
-            row += "  ✓ Default type\n"
+            row += "  ✓ Enabled by default in new projects\n"
         if item.is_milestone:
             row += "  ✓ Milestone\n"
         rows.append(row)
-    heading = "✅ **Available Work Package Types:**"
-    return _listed(heading, result.page, TYPES, rows) + _shared(
-        result.page, TYPES, result.notices
-    )
+    heading = "Type" if len(rows) == 1 else "Types"
+    return _listed(result, (TYPES, TYPE), heading, rows)
 
 
 @render.register
 def _(result: WorkPackageStatusList) -> str:
-    if not result.items:
-        return "No statuses found." + _shared(result.page, STATUSES, result.notices)
     rows = []
     for item in result.items:
-        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
-        row += f"  Position: {item.position}\n"
+        row = _row(item) + f"  Position: {item.position}\n"
         if item.is_default:
             row += "  ✓ Default status\n"
         if item.is_closed:
             row += "  ✓ Closed status\n"
         rows.append(row)
-    heading = "✅ **Available Work Package Statuses:**"
-    return _listed(heading, result.page, STATUSES, rows) + _shared(
-        result.page, STATUSES, result.notices
-    )
+    heading = "Status" if len(rows) == 1 else "Statuses"
+    return _listed(result, (STATUSES, STATUS), heading, rows)
 
 
 @render.register
 def _(result: WorkPackagePriorityList) -> str:
-    if not result.items:
-        return "No priorities found." + _shared(result.page, PRIORITIES, result.notices)
     rows = []
     for item in result.items:
-        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
-        row += f"  Position: {item.position}\n"
+        row = _row(item) + f"  Position: {item.position}\n"
         if item.is_default:
             row += "  ✓ Default priority\n"
-        if item.is_active:
-            row += "  ✓ Active\n"
+        # Active is the usual case: the line marks the one that matters.
+        if not item.is_active:
+            row += INACTIVE_PRIORITY
         rows.append(row)
-    heading = "✅ **Available Work Package Priorities:**"
-    return _listed(heading, result.page, PRIORITIES, rows) + _shared(
-        result.page, PRIORITIES, result.notices
-    )
+    heading = "Priority" if len(rows) == 1 else "Priorities"
+    return _listed(result, (PRIORITIES, PRIORITY), heading, rows)
+
+
+def _by(user: Ref | None) -> str:
+    """Who made an activity, on one line (#423): "Ada Lovelace (ID: 3)",
+    "Unknown (ID: 5)" when the API key can't see the user or the lookup of
+    the name failed, "hidden (a user you can't see)" where OpenProject says
+    so, the name alone without an ID, "Unknown" when OpenProject names no
+    user."""
+    if user is None:
+        return "Unknown"
+    if user.id is None and user.name is None:
+        return HIDDEN_USER
+    name = one_line(user.name) if user.name else ""
+    if user.id is None:
+        return name or "Unknown"
+    return f"{name or 'Unknown'} (ID: {user.id})"
 
 
 def _activity(activity: WorkPackageActivity) -> str:
-    """An activity. A user's name, a comment and a change's text (which
-    quotes the values, a subject included) can hold line breaks (OpenProject
-    15-18): each is printed on one line, so its next line can't read as
-    another activity (#423)."""
-    user = activity.user.name if activity.user is not None else None
+    """An activity, whole: its kind, who made it and when, its comment and
+    every change. A user's name, a comment and a change's text (which quotes
+    the values, a subject included) can hold line breaks (OpenProject 15-18):
+    each is printed on one line, so its next line can't read as another
+    activity (#423); in a list, whitespace is layout (#419)."""
     text = f"**Activity #{activity.id}** - {activity.kind}\n"
-    text += f"  By: {one_line(user or 'Unknown')}\n"
+    text += f"  By: {_by(activity.user)}\n"
     text += f"  Date: {sent_time(activity.created_at)}\n"
     comment = one_line(activity.comment or "")
     if comment:
-        cut = "..." if len(comment) > COMMENT_PREVIEW else ""
-        text += f"  Comment: {comment[:COMMENT_PREVIEW]}{cut}\n"
+        text += f"  Comment: {comment}\n"
     if activity.internal:
         text += "  🔒 Internal comment\n"
-    if activity.details:
-        text += "  Changes:\n"
-        for detail in activity.details[:SHOWN_DETAILS]:
-            line = one_line(detail)
-            if line:
-                text += f"    - {line}\n"
-        if len(activity.details) > SHOWN_DETAILS:
-            text += f"    - ... and {len(activity.details) - SHOWN_DETAILS} more\n"
+    changes = [line for line in map(one_line, activity.details) if line]
+    if changes:
+        text += "  Changes:\n" + "".join(f"    - {line}\n" for line in changes)
     return text + "\n"
 
 
 @render.register
 def _(result: WorkPackageActivityList) -> str:
+    footer = pagination_footer(
+        result.page, ACTIVITIES, say_complete=True, singular=ACTIVITY
+    )
+    wp_id = result.work_package_id
     if not result.items:
-        empty = f"No activities found for work package #{result.work_package_id}."
-        return empty + _shared(result.page, ACTIVITIES, result.notices)
-    heading = (
-        f"✅ Work Package #{result.work_package_id} Activities ({result.page.count}):"
-    )
-    rows = [_activity(activity) for activity in result.items]
-    return _listed(heading, result.page, ACTIVITIES, rows) + _shared(
-        result.page, ACTIVITIES, result.notices
-    )
+        if footer:
+            head = f"✅ No activities of work package #{wp_id} on this page.\n"
+        else:
+            head = f"No activities found for work package #{wp_id}."
+        return head + footer + notices_block(result.notices)
+    count = len(result.items)
+    noun = "Activity" if count == 1 else "Activities"
+    text = f"✅ Work Package #{wp_id} {noun} ({count}):\n\n"
+    text += truncation_warning(result.page, ACTIVITIES)
+    text += "".join(_activity(activity) for activity in result.items)
+    return text + footer + notices_block(result.notices)
 
 
 def _reference(ref: Ref) -> str:
-    """A linked value: "Ada (ID: 5)", "?" for no name, the name alone
-    without an ID (a resource the API key can't see)."""
-    name = ref.name or "?"
-    return name if ref.id is None else f"{name} (ID: {ref.id})"
+    """A linked value as a detail prints it, its name as sent: "Ada (ID: 5)",
+    "Unknown (ID: 5)" without a name, the name alone without an ID, and
+    "hidden (a value you can't see)" where OpenProject says the API key
+    can't see it (the undisclosed link)."""
+    if ref.id is None and ref.name is None:
+        return HIDDEN_VALUE
+    if ref.id is None:
+        return ref.name or "Unknown"
+    return f"{ref.name or 'Unknown'} (ID: {ref.id})"
 
 
-def _sent(link: SentLink) -> str:
-    """A link as 1.x printed it: "title (ID: n)", n the last segment of the
-    href, which needn't be an ID (costsByType's, the undisclosed URN); ""
-    without an href."""
-    if not link.href:
-        return ""
-    return f"{link.title or '?'} (ID: {link.href.rstrip('/').split('/')[-1]})"
+def _value(value: FieldValue) -> str:
+    """A field's value, whole and as sent (the report is a detail, not a
+    list): a reference with its ID, a list of them joined with commas, a
+    boolean as Yes or No, a date as OpenProject writes it, text as its raw
+    text; "none" when it is not set (null, or a list without values)."""
+    if isinstance(value, Ref):
+        return _reference(value)
+    if isinstance(value, list):
+        return ", ".join(_reference(ref) for ref in value) or "none"
+    if value is None:
+        return "none"
+    return display_value(value)
 
 
-def _value(value: FieldValue, link: SentLink | list[SentLink] | None) -> str:
-    """A field's value on one line, text cut to its excerpt; "none" when it
-    is not set. A link prints as OpenProject sent it (``link``). A name or a
-    subject can hold a line break (OpenProject 15-18), which would start a
-    line that reads as another field (#423)."""
-    if isinstance(link, SentLink):
-        shown = _sent(link)
-    elif isinstance(link, list):
-        shown = ", ".join(filter(None, (_sent(item) for item in link)))
-    elif isinstance(value, Ref):
-        shown = _reference(value)
-    elif isinstance(value, list):
-        shown = ", ".join(_reference(ref) for ref in value)
-    elif isinstance(value, str):
-        shown = excerpt(value)
-    elif value is None:
-        shown = ""
-    else:
-        shown = display_value(value)
-    return one_line(shown) or "none"
+# costsByType's null on OpenProject 15-16: the link names a summary of the
+# costs, no value (#277 area 7, decision 3), so "none" would say no units
+# were spent.
+LINKED_SUMMARY = (
+    "not given (OpenProject links a summary of the costs here, not a value)"
+)
+
+
+def _field_value(field: AllowedField, value: FieldValue, *, current: bool) -> str:
+    """A field's value as ``_value`` prints it, but for a null that doesn't
+    only mean "not set": costsByType's (``LINKED_SUMMARY``), and an existing
+    work package's current parent, which 17.9.8 sends as null for one the API
+    key can't see too, worded as get_work_package words it (``NO_PARENT``)."""
+    if value is None:
+        if field.field == "costsByType":
+            return LINKED_SUMMARY
+        if field.field == "parent" and current:
+            return NO_PARENT
+    return _value(value)
 
 
 def _allowed_value(value: AllowedValue) -> str:
-    """An allowed value: "ID: name", the name alone without an ID, a plain
-    value as it reads."""
+    """An allowed value: a reference with its ID labelled ("New (ID: 1)"),
+    a plain value as it reads."""
     if isinstance(value, Ref):
-        name = one_line(value.name or "?")
-        return name if value.id is None else f"{value.id}: {name}"
-    return one_line(display_value(value))
+        return _reference(value)
+    return display_value(value)
 
 
 def _allowed_field(field: AllowedField, *, new: bool) -> str:
-    line = f"**{field.name or field.field}** (`{field.field}`)"
+    line = f"**{field.name}** (`{field.field}`)"
     if field.changed:
-        current = _value(field.current, field.current_link)
-        line += f": {current} → **{_value(field.proposed, field.proposed_link)}**"
+        before = _field_value(field, field.current, current=True)
+        after = _field_value(field, field.proposed, current=False)
+        line += f": {before} → **{after}**"
         line += " after the change"
         if field.field == "status":
             line += STATUS_NOTE
     else:
         # A new work package has no current value: the value it would get.
-        if new:
-            line += f": {_value(field.proposed, field.proposed_link)}"
-        else:
-            line += f": {_value(field.current, field.current_link)}"
+        value = field.proposed if new else field.current
+        line += f": {_field_value(field, value, current=not new)}"
     if not field.writable:
         line += " (read-only)"
     text = line + "\n"
@@ -579,16 +633,16 @@ def _(result: AllowedValuesReport) -> str:
     new = result.work_package_id is None
     if new:
         text = (
-            f"✅ Allowed values for a new work package in project {result.project_id}"
+            f"✅ Allowed values for a new work package in project #{result.project_id}"
         )
     else:
         text = f"✅ Allowed values for work package #{result.work_package_id}"
     changes = [
         f"{name}={value}"
         for name, value in (
-            ("type_id", result.type_id_given),
-            ("status_id", result.status_id_given),
-            ("project_id", result.project_id_given),
+            ("type_id", result.proposed_type_id),
+            ("status_id", result.proposed_status_id),
+            ("project_id", result.proposed_project_id),
         )
         if value is not None
     ]

@@ -4,7 +4,8 @@ A list prints each name, title and description that OpenProject 15-18 let
 hold a line break with its lines joined by single spaces
 (``presentation.common.one_line``, as list_news's summaries since #419), so
 its next line can't start at the margin and read as another entry. Detail
-texts print the value as OpenProject sent it.
+texts, the allowed-values report among them, print the value as OpenProject
+sent it.
 
 Which fields can hold one was read from OpenProject's source at v15.5.1,
 v16.6.10, v17.9.10 and v18.0.1: work package subjects, version names and
@@ -645,15 +646,19 @@ async def test_list_activities_prints_a_comment_on_one_line(tool_text):
     assert_joined(text, f"  Comment: {FLAT}\n")
 
 
-async def test_list_activities_cuts_a_comment_after_joining_its_lines(tool_text):
+async def test_list_activities_prints_a_long_comment_whole_on_one_line(tool_text):
+    """A comment is printed whole, its lines joined (#277 area 7): no other
+    tool gives an activity's comment."""
     activity = _activity(comment={"format": "markdown", "raw": "word\r\n" * 40})
     text = await _activities_text(tool_text, activity)
-    assert f"  Comment: {('word ' * 30)[:150]}...\n" in text
+    assert f"  Comment: {'word ' * 39}word\n" in text
+    assert "..." not in text
 
 
 async def test_list_activities_prints_a_user_name_on_one_line(tool_text):
     activity = _activity(_links={"user": {"href": "/api/v3/users/5", "title": BROKEN}})
-    assert_joined(await _activities_text(tool_text, activity), f"  By: {FLAT}\n")
+    text = await _activities_text(tool_text, activity)
+    assert_joined(text, f"  By: {FLAT} (ID: 5)\n")
 
 
 async def test_list_activities_prints_a_change_on_one_line(tool_text):
@@ -670,7 +675,10 @@ def _assignee_link(title):
     return {"assignee": {"href": "/api/v3/users/5", "title": title}}
 
 
-async def test_allowed_values_print_values_on_one_line(tool_text):
+async def test_allowed_values_print_values_as_sent(tool_text):
+    """The allowed-values report is a detail, not a list: it prints a value
+    and an allowed value as OpenProject sent them, line breaks included, as
+    get_work_package prints a subject (#419; #277 area 7)."""
     current = {"id": 483, "lockVersion": 1, "_links": _assignee_link(BROKEN)}
     form = {
         "_embedded": {
@@ -689,11 +697,8 @@ async def test_allowed_values_print_values_on_one_line(tool_text):
     text = await tool_text(
         "get_work_package_allowed_values", fake, work_package_id=483, fields="assignee"
     )
-    assert_joined(
-        text,
-        f"**Assignee** (`assignee`): {FLAT} (ID: 5)\n",
-        f"  Allowed (1): 5: {FLAT}\n",
-    )
+    assert f"**Assignee** (`assignee`): {BROKEN} (ID: 5)\n" in text, text
+    assert f"  Allowed (1): {BROKEN} (ID: 5)\n" in text, text
 
 
 def test_create_answer_prints_each_value_set_by_openproject_on_one_line():

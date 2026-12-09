@@ -26,17 +26,24 @@ list_projects publishes ``show_hierarchy``.
 
 ``AllowedValuesReport`` types a field's values as #277 Q3 (b) decided
 (``FieldValue``), and keeps a duration as OpenProject's ISO 8601 string
-(ADR 0005, Q10 (a)). It keeps the changes the call proposed, which its text
-echoes, hidden (``type_id_given``, ``status_id_given``, ``project_id_given``;
-#277 Q1 (a), ADR 0004's echoed kind) until the area's parity text pull
-request publishes them (ADR 0006, Q4).
+(ADR 0005, Q10 (a)). It publishes the changes the call proposed, which its
+text echoes (``proposed_type_id``, ``proposed_status_id``,
+``proposed_project_id``; ADR 0006, Q4; #277 area 7, decision 2), named so
+that they don't clash with ``project_id``, a new work package's project.
+A link that names no resource by ID (costsByType's, on OpenProject 15-16) is
+null, not a reference: ``Ref(id=null, name=null)`` means one the API key
+can't see (#277 area 7, decision 3).
+
+An activity's ``kind`` is op-mcp's word for OpenProject's ``_type``
+("comment", "changes"; #277 area 7, decision 1), snake_case like every other
+kind.
 """
 
 from datetime import date, datetime
 
 from pydantic import Field
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
 class ProjectRef(Ref):
@@ -281,9 +288,9 @@ class WorkPackageActivity(ResultModel):
 
     id: int = Field(description="Activity ID.")
     kind: str = Field(
-        description="What it is, as OpenProject names it: Activity::Comment for "
-        "one with a comment, or for changes that were made and then undone (see "
-        "comment); Activity for changes alone. New kinds may be added."
+        description="What it is: comment for one with a comment (it may also have "
+        "changes), or for changes that were made and then undone (see comment); "
+        "changes for changes alone. New kinds may be added."
     )
     user: Ref | None = Field(
         description="Who made it. Its name is null when the API key can't see "
@@ -359,14 +366,17 @@ class AllowedField(ResultModel):
         "it itself, so an update can't change it."
     )
     current: FieldValue = Field(
-        description="Its value now; null when it is not set, and for a new work "
-        "package; [] for a field that takes several values and has none. " + _VALUE
+        description="Its value now; null when it is not set, for a link that names "
+        "no resource by ID (costsByType, a collection, on OpenProject 15-16), and "
+        "for a new work package; [] for a field that takes several values and has "
+        "none. " + _VALUE
     )
     proposed: FieldValue = Field(
         description="Its value after the proposed changes, the same as current "
         "when they leave it as it is; for a new work package, the value it would "
-        "be created with; null when not set, [] for a field that takes several "
-        "values and has none. Typed as current."
+        "be created with; null when not set and for a link that names no "
+        "resource by ID, [] for a field that takes several values and has none. "
+        "Typed as current."
     )
     changed: bool = Field(
         description="true when the proposed changes would change the value of an "
@@ -383,18 +393,6 @@ class AllowedField(ResultModel):
         description="How many values it accepts: more than allowed_values holds "
         "when the list was cut at 50; 0 when it accepts none; null when "
         "OpenProject gives no list, so it takes any value of its kind."
-    )
-    current_link: SentLink | list[SentLink] | None = Field(
-        exclude=True,
-        description="current's link, or list of links, as OpenProject sent it: "
-        "the text prints its title and the last segment of its href, as 1.x did "
-        "(costsByType's ends in no ID, the undisclosed URN's title explains it); "
-        "null for a field that is no link, and for a new work package. Not sent.",
-    )
-    proposed_link: SentLink | list[SentLink] | None = Field(
-        exclude=True,
-        description="proposed's link, or list of links, as OpenProject sent it, "
-        "like current_link. Not sent.",
     )
 
 
@@ -426,6 +424,18 @@ class AllowedValuesReport(ResultModel):
         description="The project a new work package would be created in; null "
         "for an existing work package."
     )
+    proposed_type_id: int | None = Field(
+        description="The type the call proposed (type_id): for a new work package, "
+        "the type it would have; null for none."
+    )
+    proposed_status_id: int | None = Field(
+        description="The status the call proposed (status_id); null for none."
+    )
+    proposed_project_id: int | None = Field(
+        description="The project the call proposed to move the work package to "
+        "(project_id); null for none, and for a new work package, whose project "
+        "is project_id."
+    )
     fields: list[AllowedField] = Field(
         description="The fields asked for, in the order asked, without the "
         "unknown ones."
@@ -439,18 +449,4 @@ class AllowedValuesReport(ResultModel):
         description="What to know about this answer. Codes: unknown_field (a "
         "field asked for that the form doesn't have; the message lists the "
         "ones it has)."
-    )
-    type_id_given: int | None = Field(
-        exclude=True,
-        description="The type the call proposed (type_id); null for none. Not sent.",
-    )
-    status_id_given: int | None = Field(
-        exclude=True,
-        description="The status the call proposed (status_id); null for none. "
-        "Not sent.",
-    )
-    project_id_given: int | None = Field(
-        exclude=True,
-        description="The project the call proposed to move the work package to "
-        "(project_id); null for none, and for a new work package. Not sent.",
     )

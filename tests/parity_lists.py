@@ -26,19 +26,10 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
-    NOT_IN_JSON,
     NOT_IN_TEXT,
-    UNLABELLED,
     Exempt,
     Gap,
     Key,
-)
-
-# Where the work-package reference lists' and activities' gaps are closed
-# (#277 area 7).
-REFERENCES_TEXT = (
-    "the work-package reference lists and activities area's parity text pull "
-    "request (ADR 0006 Q7, as amended by ADR 0008), before 2.0.0rc1"
 )
 
 # Where the relations' gaps are closed (#277 area 9).
@@ -88,8 +79,8 @@ GAPS: dict[Key, Gap] = {
         "2, time entries and their activities since its area 3, users, roles"
         " and memberships since its area 4, projects since its area 10, the "
         "work-package reads and hierarchy since its area 5, the sprint lists "
-        "since its area 6; the work-package reference lists and activities, "
-        "#277's area 7, list their own lists below), in the wording "
+        "since its area 6, the work-package reference lists and activities "
+        "since its area 7), in the wording "
         "'Showing 1-3 of 3 news entries total: the whole list', and the shared "
         "default stays as it is; the per-list "
         "check (list_piece_findings) asks every list for it, and #368 stays "
@@ -122,112 +113,13 @@ GAPS: dict[Key, Gap] = {
     # open-only flag as published fields, the lists' shared pieces, and a
     # cut scan's total as a lower bound in the safety limit's warning).
     #
-    # work-package reference lists, activities and allowed values (#277 area
-    # 7: migrated byte-identical, ADR 0006 Q7 as amended by ADR 0008).
-    #
-    # The lists say when they are complete only once the area's text pull
-    # request turns it on (#368).
-    **{
-        (tool, "complete list", NOT_IN_TEXT): Gap(
-            REFERENCES_TEXT,
-            "the list renderer calls pagination_footer without say_complete, "
-            "so a list whose first page holds every item gets no footer (#368)",
-        )
-        for tool in (
-            "list_types",
-            "list_statuses",
-            "list_priorities",
-            "list_work_package_activities",
-        )
-    },
-    # An activity's user by name only, its comment cut at 150 characters,
-    # and its changes past the third counted, not printed: no other tool gives
-    # an activity whole.
-    ("list_work_package_activities", "items[].user.id", NOT_IN_TEXT): Gap(
-        REFERENCES_TEXT,
-        "a reference's ID is a fact (ADR 0006, Q2): the text names the user "
-        "who made an activity without the user's ID",
-    ),
-    ("list_work_package_activities", "items[].comment", ABRIDGED): Gap(
-        REFERENCES_TEXT,
-        "the list shows a comment's first 150 characters and then '...', and "
-        "no tool gives an activity whole, so it isn't an abridged value its "
-        "detail tool gives (ADR 0006, Q4)",
-    ),
-    ("list_work_package_activities", "items[].details[]", NOT_IN_TEXT): Gap(
-        REFERENCES_TEXT,
-        "the list prints an activity's first three changes and counts the "
-        "others ('... and 2 more'), which the JSON gives",
-    ),
-    # The allowed-values report: the changes the call proposed are echoed
-    # from hidden values (#277, Q1 (a); ADR 0004's echoed kind), which ADR
-    # 0006 Q4 makes a gap; an allowed value's ID isn't called one ("7: New");
-    # and the report prints each value on one line (#423), a text cut to its
-    # first 200 characters and "…", though it isn't a list (#419).
-    **{
-        ("get_work_package_allowed_values", where, NOT_IN_JSON): Gap(
-            REFERENCES_TEXT,
-            "a value the call gave that the text echoes is a gap (ADR 0006, "
-            f"Q4): the heading repeats the proposed {what} from a hidden value "
-            "(AllowedValuesReport, #277 Q1 (a)), which the text pull request "
-            "publishes",
-        )
-        for where, what in (
-            ("type change: argument type_id", "type (type_id)"),
-            ("status change: argument status_id", "status (status_id)"),
-            ("create form: argument type_id", "type (type_id)"),
-            ("create form, workspace: argument type_id", "type (type_id)"),
-            ("create form: argument status_id", "status (status_id)"),
-            ("create form, workspace: argument status_id", "status (status_id)"),
-            (
-                "project proposed: argument project_id",
-                "project to move to (project_id)",
-            ),
-        )
-    },
-    (
-        "get_work_package_allowed_values",
-        "every kind: get_work_package _links.costsByType.href",
-        NOT_IN_JSON,
-    ): Gap(
-        REFERENCES_TEXT,
-        "the text prints costsByType's link (OpenProject 15-16) as 1.x did, "
-        "'? (ID: summarized_costs_by_type)', from a hidden value (ADR 0004's "
-        "sent kind): its href ends in no ID, so its reference has a null ID, "
-        "as an undisclosed one has. How the JSON gives a link that is no "
-        "resource is open for the maintainers (#277)",
-    ),
-    ("get_work_package_allowed_values", "fields[].allowed_values[].id", UNLABELLED): (
-        Gap(
-            REFERENCES_TEXT,
-            "an allowed value's ID leads it as '7: New', not as an ID",
-        )
-    ),
-    (
-        "get_work_package_allowed_values",
-        "fields[].allowed_values[].name",
-        NOT_IN_TEXT,
-    ): (
-        Gap(
-            REFERENCES_TEXT,
-            "the report joins an allowed value's name on one line (#423), but "
-            "it isn't a list, where whitespace is layout (#419): a name of "
-            "several lines isn't printed as sent",
-        )
-    ),
-    **{
-        ("get_work_package_allowed_values", f"fields[].{value}", NOT_IN_TEXT): Gap(
-            REFERENCES_TEXT,
-            "the report prints a text value on one line, cut to its first 200 "
-            "characters and '…' (#350), but it isn't a list, so a text of "
-            "several lines, or a longer one, isn't printed as sent. Until the "
-            "text pull request closes it, the entry also hides any other value "
-            "of this path left out of the text (a date, a number, a boolean): "
-            "the byte-for-byte tests of the text guard those "
-            "(test_work_package_references, the contract tests)",
-        )
-        for value in ("current", "proposed")
-    },
+    # work-package reference lists, activities and allowed values: none.
+    # Their parity text pull request closed their gaps (#277 area 7: the
+    # lists' complete list, in the singular for one, an activity's kind in
+    # op-mcp's words, its user's ID, its whole comment and every change, the
+    # proposed changes the report echoes as published fields, a link that
+    # names no resource as null and a hidden one as hidden, an allowed value's
+    # ID labelled, and the report's values whole and as sent).
     #
     # users, roles and memberships: none. Their parity text pull request
     # closed their gaps (#277 area 4: whether a user is an administrator,

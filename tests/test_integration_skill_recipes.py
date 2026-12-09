@@ -1143,8 +1143,9 @@ async def test_change_work(agent, project):
         status_id=statuses["In progress"],
     )
     assert re.search(
-        rf"Allowed \(\d+\): .*\b{statuses['In progress']}: In progress", preview
-    )
+        rf"Allowed \(\d+\): .*\bIn progress \(ID: {statuses['In progress']}\)",
+        preview,
+    ), preview
     assert "No validation errors" in preview, preview
     await agent(
         "update_work_package",

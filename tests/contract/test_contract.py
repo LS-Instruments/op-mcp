@@ -43,7 +43,6 @@ from openproject_mcp.services import rescheduling
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import work_packages as work_package_tools
 from openproject_mcp.utils import formatting
 
 
@@ -673,6 +672,119 @@ async def test_reference_data_tools(version, tool_text, tool, client_method, fix
         assert element["name"] in text
 
 
+# The recorded reference lists, activities and allowed-values reports
+# (tests/result_cases.py; #277 area 7).
+REFERENCE_READS = [
+    case
+    for case in RESULT_CASES
+    if case.responses
+    and case.tool
+    in {
+        "list_types",
+        "list_statuses",
+        "list_priorities",
+        "list_work_package_activities",
+        "get_work_package_allowed_values",
+    }
+]
+
+
+def _flags(raw: dict[str, Any]) -> list[str]:
+    """The lines a recorded type's, status's or priority's flags give: a
+    line for each flag that is set, and for a priority OpenProject no longer
+    offers (isActive false), whose active ones get no line."""
+    lines = {
+        "isMilestone": "✓ Milestone",
+        "isClosed": "✓ Closed status",
+    }
+    if "isMilestone" in raw:
+        lines["isDefault"] = "✓ Enabled by default in new projects"
+    elif "isClosed" in raw:
+        lines["isDefault"] = "✓ Default status"
+    else:
+        lines["isDefault"] = "✓ Default priority"
+    flags = [line for key, line in lines.items() if raw.get(key)]
+    if "isActive" in raw and not raw["isActive"]:
+        flags.append(
+            "✗ Inactive: no longer offered (work packages that have it keep it)"
+        )
+    return flags
+
+
+def _reference_text(value: Any) -> str:
+    """A published reference, or list of them, as the report states it."""
+    if isinstance(value, list):
+        return ", ".join(_reference_text(item) for item in value) or "none"
+    if value["id"] is None and value["name"] is None:
+        return "hidden (a value you can't see)"
+    if value["id"] is None:
+        return value["name"]
+    return f"{value['name'] or 'Unknown'} (ID: {value['id']})"
+
+
+@pytest.mark.parametrize("case", REFERENCE_READS, ids=lambda case: case.name)
+async def test_the_reference_text_of_real_responses_states_every_fact(version, case):
+    """The text of each recorded reference list, activity list and form
+    gives what the JSON gives (ADR 0006, #277 area 7): each item with its ID
+    and flags, and that the list is whole; each activity's kind, its user's
+    ID, its whole comment and every change; each field's values with their
+    IDs, each allowed value's ID labelled, and the proposed changes."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    arguments = case.arguments(bodies)
+    text, data = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
+    )
+    if case.tool == "get_work_package_allowed_values":
+        for name, value in (
+            ("type_id", data["proposed_type_id"]),
+            ("status_id", data["proposed_status_id"]),
+            ("project_id", data["proposed_project_id"]),
+        ):
+            assert (value is not None) == (f"{name}={value}" in text), (name, text)
+        for field in data["fields"]:
+            assert f"**{field['name']}** (`{field['field']}`)" in text, text
+            for value in (field["current"], field["proposed"]):
+                if isinstance(value, dict | list):
+                    assert _reference_text(value) in text, (value, text)
+            for value in field["allowed_values"]:
+                if isinstance(value, dict) and value["id"] is not None:
+                    assert f"{value['name']} (ID: {value['id']})" in text, text
+        return
+    raws = normalize_collection(next(iter(bodies.values())))["_embedded"]["elements"]
+    assert raws, text
+    if case.tool == "list_work_package_activities":
+        for raw, item in zip(raws, data["items"], strict=True):
+            assert f"**Activity #{raw['id']}** - {item['kind']}\n" in text, text
+            user = id_of_href(raw["_links"]["user"]["href"])
+            assert f"(ID: {user})\n" in text, text
+            comment = " ".join(((raw.get("comment") or {}).get("raw") or "").split())
+            if comment:
+                assert f"  Comment: {comment}\n" in text, text
+            for detail in raw["details"]:
+                assert f"    - {' '.join(detail['raw'].split())}\n" in text, text
+        noun = "activity" if len(raws) == 1 else "activities"
+    else:
+        for raw in raws:
+            row = f"- **{' '.join(raw['name'].split())}** (ID: {raw['id']})\n"
+            assert row in text, text
+            block = text.split(row, 1)[1].split("\n- ", 1)[0] + "\n"
+            for line in _flags(raw):
+                assert f"  {line}\n" in block, (raw, block)
+        noun = {
+            "list_types": ("work package type", "work package types"),
+            "list_statuses": ("status", "statuses"),
+            "list_priorities": ("priority", "priorities"),
+        }[case.tool][len(raws) != 1]
+    count = len(raws)
+    assert text.endswith(
+        f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+    ), text
+
+
 class _Connected:
     """A client whose API root is ``root`` and whose /users/me is ``me``."""
 
@@ -1238,67 +1350,6 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _elements_of(bodies: dict[str, Any], method: str) -> list[Any]:
-    """The elements of a recorded collection; none for a case whose answer
-    is fixed (an empty list)."""
-    if method not in bodies:
-        return []
-    return normalize_collection(bodies[method])["_embedded"]["elements"]
-
-
-def _activities_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What list_work_package_activities wrote before it returned a result
-    model: each user linked without a title named as the fake client's
-    get_user answers (every ID the same recorded user)."""
-    activities = _elements_of(bodies, "get_work_package_activities")
-    names = {}
-    if "get_user" in bodies:
-        names = {
-            user_id: bodies["get_user"]["name"]
-            for user_id in work_package_tools._untitled_user_ids(activities)
-        }
-    return formatting.format_activities(activities, arguments["work_package_id"], names)
-
-
-def _allowed_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What get_work_package_allowed_values wrote before it returned a result
-    model: the form, the work package as it was, and the collection the fake
-    client's get_by_href answers for every field whose values the form
-    links."""
-    wp_id = arguments.get("work_package_id")
-    form = bodies["get_work_package_form" if wp_id else "get_create_form"]
-    schema = (form.get("_embedded") or {}).get("schema") or {}
-    requested = [
-        field.strip() for field in arguments.get("fields") or [] if field.strip()
-    ] or work_package_tools.DEFAULT_ALLOWED_VALUE_FIELDS
-    linked = {}
-    for asked in requested:
-        field = formatting.allowed_field(asked, schema)
-        field_schema = schema.get(field)
-        if isinstance(field_schema, dict) and work_package_tools._linked_href(
-            field_schema
-        ):
-            linked[field] = normalize_collection(
-                json.loads(json.dumps(bodies["get_by_href"]))
-            )
-    changes = {
-        name: arguments[name]
-        for name in ("type_id", "status_id")
-        if arguments.get(name) is not None
-    }
-    if wp_id and arguments.get("project_id") is not None:
-        changes["project_id"] = arguments["project_id"]
-    return formatting.format_allowed_values(
-        form=form,
-        current=bodies.get("get_work_package") if wp_id else None,
-        requested=requested,
-        linked=linked,
-        work_package_id=wp_id,
-        project_id=arguments.get("project_id"),
-        changes=changes,
-    )
-
-
 def _relation_client(bodies: dict[str, Any]) -> result_cases.FakeClient:
     """The fake client the relation cases' rescheduling check reads (#176)."""
     return result_cases.FakeClient(
@@ -1355,21 +1406,10 @@ async def _deleted_relation_before(
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). News, versions and connection, attachments, time
 # entries, users and memberships, projects, the work-package reads and
-# hierarchy, and sprints have moved off it. An entry may be a coroutine
-# function: a list tool's old text needs the window it read.
+# hierarchy, sprints, and the work-package reference lists, activities and
+# allowed values have moved off it. An entry may be a coroutine function:
+# a list tool's old text needs the window it read.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
-    # work-package reference lists, activities and allowed values (#277 area 7)
-    "list_types": lambda bodies, arguments: formatting.format_type_list(
-        _elements_of(bodies, "get_types")
-    ),
-    "list_statuses": lambda bodies, arguments: formatting.format_status_list(
-        _elements_of(bodies, "get_statuses")
-    ),
-    "list_priorities": lambda bodies, arguments: formatting.format_priority_list(
-        _elements_of(bodies, "get_priorities")
-    ),
-    "list_work_package_activities": _activities_before,
-    "get_work_package_allowed_values": _allowed_before,
     # relations (#277 area 9)
     "get_work_package_relation": lambda bodies, arguments: formatting.format_relation(
         bodies["get_work_package_relation"]

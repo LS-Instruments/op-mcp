@@ -30,6 +30,7 @@ from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import page_of_list, principal_kind_of_href, timestamp_of
 from openproject_mcp.mapping import projects as projects_mapping
+from openproject_mcp.mapping import relations as relations_mapping
 from openproject_mcp.mapping import sprints as sprints_mapping
 from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
@@ -1459,6 +1460,60 @@ async def _comment_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> 
     )
 
 
+# --- the relation tools' text before their area (#277 area 9) ---------------
+
+
+def _relation_client(bodies: dict[str, Any]) -> result_cases.FakeClient:
+    """The fake client the relation cases' rescheduling check reads (#176)."""
+    return result_cases.FakeClient(
+        bodies, result_cases.NO_SUCCESSORS, result_cases.collections_of(bodies)
+    )
+
+
+async def _created_relation_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What create_work_package_relation wrote before it returned a result
+    model: the relation as stored, then the old rescheduling report."""
+    created = bodies["create_work_package_relation"]
+    client = _relation_client(bodies)
+    watched = await rescheduling.watch_relation(
+        client, arguments["type"], arguments["from_id"], arguments["to_id"]
+    )
+    text = formatting.format_created_relation(created, created["id"])
+    return text + await rescheduling.report(client, watched)
+
+
+async def _updated_relation_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What update_work_package_relation wrote before it returned a result
+    model: the relation as updated, then the old rescheduling report of a new
+    lag."""
+    relation_id = arguments["relation_id"]
+    client = _relation_client(bodies)
+    watched = (
+        await rescheduling.watch_existing_relation(client, relation_id)
+        if arguments.get("lag") is not None
+        else None
+    )
+    updated = bodies["update_work_package_relation"]
+    text = formatting.format_updated_relation(updated, relation_id)
+    return text + await rescheduling.report(client, watched)
+
+
+async def _deleted_relation_before(
+    bodies: dict[str, Any], arguments: dict[str, Any]
+) -> str:
+    """What delete_work_package_relation wrote before it returned a result
+    model, with the old rescheduling report."""
+    relation_id = arguments["relation_id"]
+    client = _relation_client(bodies)
+    watched = await rescheduling.watch_existing_relation(client, relation_id)
+    text = formatting.format_deleted_relation(relation_id)
+    return text + await rescheduling.report(client, watched)
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
@@ -1473,6 +1528,19 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
     "update_work_package": _updated_work_package_before,
     "delete_work_package": _deleted_work_package_before,
     "add_work_package_comment": _comment_before,
+    # relations (#277 area 9)
+    "get_work_package_relation": lambda bodies, arguments: formatting.format_relation(
+        bodies["get_work_package_relation"]
+    ),
+    "list_work_package_relations": lambda bodies, arguments: (
+        formatting.format_relation_list(
+            _read_whole(bodies["list_work_package_relations"]),
+            arguments["work_package_id"],
+        )
+    ),
+    "create_work_package_relation": _created_relation_before,
+    "update_work_package_relation": _updated_relation_before,
+    "delete_work_package_relation": _deleted_relation_before,
 }
 
 
@@ -2134,3 +2202,58 @@ def test_a_real_milestone_publishes_its_date_as_start_and_due(version):
     text = render(mapped)
     assert f"**Date**: {raw['date']}\n" in text
     assert "Start Date" not in text and "Due Date" not in text
+
+
+# --- relations (#277 area 9) ---------------------------------------------------------
+
+_RELATIONS = (
+    "relation",
+    "relation_created",
+    "relation_created_precedes",
+    "relation_created_relates",
+    "relation_updated",
+)
+
+
+def test_real_relations_map_every_field(version):
+    """Every recorded relation maps its fields (#277 area 9): its ID and type
+    as stored, both work packages from the links, titled with their
+    subjects, which a single relation also embeds; the lag only on follows
+    (null when unset, never on relates); the description, null for "" or
+    none. OpenProject stores "A precedes B" as "B follows A" (#172)."""
+    listed = normalize_collection(load(version, "relations_collection")["body"])
+    relations = [
+        *(load(version, name)["body"] for name in _RELATIONS),
+        *listed["_embedded"]["elements"],
+    ]
+    for raw in relations:
+        mapped = relations_mapping.relation(raw)
+        links = raw["_links"]
+        assert (mapped.id, mapped.type) == (raw["id"], raw["type"])
+        assert mapped.type in ("follows", "relates")
+        for ref, side in (
+            (mapped.from_work_package, "from"),
+            (mapped.to_work_package, "to"),
+        ):
+            assert (ref.id, ref.name) == _link_ref(links[side])
+            if "_embedded" in raw:
+                embedded = raw["_embedded"][side]
+                assert (embedded["id"], embedded["subject"]) == (ref.id, ref.name)
+        assert mapped.lag == raw.get("lag")
+        assert ("lag" in raw) is (raw["type"] == "follows")
+        assert mapped.description == (raw["description"] or None)
+    precedes = load(version, "relation_created_precedes")["body"]
+    assert precedes["type"] == "follows" and precedes["lag"] is None
+
+
+def test_real_relations_list_maps_every_relation(version):
+    """The recorded relations of a work package, read whole: every one, the
+    work package the list is about, and no safety-limit cut."""
+    body = _read_whole(load(version, "relations_collection")["body"])
+    involved = result_cases._listed_relations({"list_work_package_relations": body})
+    mapped = relations_mapping.relation_list(body, involved["work_package_id"])
+    assert [item.id for item in mapped.items] == [
+        rel["id"] for rel in body["_embedded"]["elements"]
+    ]
+    assert mapped.work_package_id == involved["work_package_id"]
+    assert (mapped.page.count, mapped.page.truncated) == (body["count"], False)

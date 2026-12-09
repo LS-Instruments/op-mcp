@@ -18,6 +18,7 @@ from pathlib import Path
 from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
+from openproject_mcp.mapping.base import page_of_list
 from openproject_mcp.mapping.sprints import scan_notice
 from openproject_mcp.mapping.users import KINDS_UNKNOWN
 from openproject_mcp.mapping.work_packages import UNSET_PROGRESS, scan_capped
@@ -54,6 +55,13 @@ from openproject_mcp.results.projects import (
     ProjectItem,
     ProjectList,
     UpdatedProject,
+)
+from openproject_mcp.results.relations import (
+    CreatedRelation,
+    DeletedRelation,
+    Relation,
+    RelationList,
+    UpdatedRelation,
 )
 from openproject_mcp.results.rescheduling import (
     RescheduledWorkPackage,
@@ -1337,6 +1345,80 @@ BARE_COMMENT = WorkPackageComment(
 )
 
 
+# relations (#277 area 9). The numbers a tool's sample carries are
+# distinctive (3 digits or more), so the parity check finds them by value:
+# a lag of 105 working days, and 120 work packages checked, past the
+# rescheduling check's limit of 50, only in the samples.
+MOVED = RescheduledWorkPackage(
+    work_package=Ref(id=8921, name="Test the prototype"),
+    changes=[
+        ScheduleChange(
+            field="start_date", before=date(2027, 3, 1), after=date(2027, 3, 8)
+        ),
+        ScheduleChange(field="due_date", before=None, after=date(2027, 3, 12)),
+        ScheduleChange(field="schedule_manually", before=True, after=False),
+    ],
+)
+MOVED_MILESTONE = RescheduledWorkPackage(
+    work_package=Ref(id=8922, name="Prototype\naccepted"),
+    changes=[
+        ScheduleChange(field="date", before=date(2027, 3, 19), after=date(2027, 3, 26)),
+        ScheduleChange(field="schedule_manually", before=None, after=True),
+    ],
+)
+RESCHEDULED = Rescheduling(
+    work_packages=[MOVED, MOVED_MILESTONE], checked=120, complete=True, error=None
+)
+RESCHEDULED_CUT = Rescheduling(
+    work_packages=[MOVED], checked=150, complete=False, error=None
+)
+NONE_RESCHEDULED = Rescheduling(
+    work_packages=[], checked=130, complete=True, error=None
+)
+NONE_RESCHEDULED_CUT = Rescheduling(
+    work_packages=[], checked=140, complete=False, error=None
+)
+NONE_DEPEND = Rescheduling(work_packages=[], checked=0, complete=True, error=None)
+UNCHECKED = Rescheduling(
+    work_packages=[], checked=None, complete=False, error="API Error 503: maintenance"
+)
+RELATION = Relation(
+    id=8901,
+    type="follows",
+    from_work_package=Ref(id=8911, name="Assemble the prototype"),
+    to_work_package=Ref(id=8912, name="Order the parts"),
+    lag=105,
+    description="Wait for the parts to clear customs",
+)
+# A relates relation: no lag, no description, an end without a subject.
+BARE_RELATION = Relation(
+    id=8902,
+    type="relates",
+    from_work_package=Ref(id=8913, name="Write the manual"),
+    to_work_package=Ref(id=8912, name=None),
+    lag=None,
+    description=None,
+)
+# A lag before the predecessor's finish (16.1+), and line breaks in a
+# subject and the description (#423).
+SPACED_RELATION = Relation(
+    id=8903,
+    type="follows",
+    from_work_package=Ref(id=8912, name="Order\nthe parts"),
+    to_work_package=Ref(id=8914, name="Book the\r\nlab"),
+    lag=-110,
+    description="Overlap\nby design",
+)
+
+
+def _created(relation: Relation, rescheduled: Rescheduling | None) -> CreatedRelation:
+    return CreatedRelation(**relation.model_dump(), rescheduled=rescheduled)
+
+
+def _updated(relation: Relation, rescheduled: Rescheduling | None) -> UpdatedRelation:
+    return UpdatedRelation(**relation.model_dump(), rescheduled=rescheduled)
+
+
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
     Ref(id=None, name=None),  # one the API key can't see
@@ -2153,6 +2235,57 @@ SAMPLES: list[ResultModel] = [
     BacklogWorkPackageList(
         project_id=8825, items=[], page=_work_package_page(0, 0), notices=[]
     ),
+    # relations (#277 area 9): a relation in full, bare, and with a negative
+    # lag and line breaks; a list of them, one cut at the safety limit, and
+    # an empty one; each write with every rescheduling report: work packages
+    # moved, with the check cut at its limit or not, nothing moved, the check
+    # failed, and no check; "none depend on it" stands alone, its 0 not
+    # distinctive enough for a tool's sample
+    RELATION,
+    BARE_RELATION,
+    SPACED_RELATION,
+    RelationList(
+        work_package_id=8912,
+        items=[RELATION, BARE_RELATION, SPACED_RELATION],
+        page=page_of_list([RELATION, BARE_RELATION, SPACED_RELATION]),
+        notices=[],
+    ),
+    RelationList(
+        work_package_id=8912,
+        items=[RELATION, BARE_RELATION],
+        page=Page(
+            offset=0,
+            count=2,
+            total=160,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[],
+    ),
+    RelationList(work_package_id=8915, items=[], page=page_of_list([]), notices=[]),
+    MOVED,
+    ScheduleChange(field="due_date", before=date(2027, 3, 5), after=None),
+    RESCHEDULED,
+    NONE_DEPEND,
+    *(
+        write
+        for relation_id, rescheduled in (
+            (8904, RESCHEDULED),
+            (8905, RESCHEDULED_CUT),
+            (8906, NONE_RESCHEDULED),
+            (8907, NONE_RESCHEDULED_CUT),
+            (8908, UNCHECKED),
+            (8909, None),
+        )
+        for write in (
+            _created(RELATION, rescheduled),
+            _updated(SPACED_RELATION, rescheduled),
+            DeletedRelation(id=relation_id, rescheduled=rescheduled),
+        )
+    ),
+    _created(BARE_RELATION, None),
+    _updated(BARE_RELATION, None),
 ]
 
 

@@ -42,16 +42,7 @@ from openproject_mcp.version import __version__
 
 # The tools that still return str, by area (#277): each area's migration
 # removes its tools, and the closing pull request empties the set.
-PENDING = frozenset(
-    {
-        # relations
-        "create_work_package_relation",
-        "list_work_package_relations",
-        "get_work_package_relation",
-        "update_work_package_relation",
-        "delete_work_package_relation",
-    }
-)
+PENDING: frozenset[str] = frozenset()
 
 
 async def _listed(mode: str = "auto") -> dict:

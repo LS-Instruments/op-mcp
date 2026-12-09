@@ -33,13 +33,14 @@ import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.tools import AREAS
+from openproject_mcp.tools.relations import RelationType
 
 Bodies = Mapping[str, Any]
 
@@ -103,6 +104,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_users": _all_pages,
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
+    "list_work_package_relations": _all_pages,
 }
 
 
@@ -712,6 +714,85 @@ def _comment_of(bodies: Bodies) -> dict[str, Any]:
         "comment": posted["comment"]["raw"],
         "internal": False,
     }
+
+
+# --- relations (#277 area 9) -------------------------------------------------------
+#
+# Recorded on 15-18 (tests/contract/record_fixtures.py): a follows relation
+# with a lag and a description, read and created; one created as precedes,
+# which OpenProject stores as follows with the two work packages swapped
+# (#172); a relates one; the first after an update of its lag and
+# description; and the relations of their common work package.
+
+# A relation's type is one of a fixed set: the check changes it only to the
+# others (ADR 0006, Q6).
+RELATION_TYPES = get_args(RelationType)
+# What the rescheduling check of a write reads (#176), the same before and
+# after it: no work package the API key can see depends on the successor,
+# so the write's answer says none depend on it. Its text and JSON for work
+# packages that moved are the samples' (tests/result_samples.py).
+NO_SUCCESSORS = {
+    "get_work_packages": {
+        "_type": "Collection",
+        "total": 0,
+        "count": 0,
+        "_embedded": {"elements": []},
+    }
+}
+
+
+def _end(relation: Bodies, side: str) -> int | None:
+    return id_of_href(relation["_links"][side]["href"])
+
+
+def _relation_id(method: str) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {"relation_id": bodies[method]["id"]}
+
+
+def _created_relation(
+    *, asked: str | None = None
+) -> Callable[[Bodies], dict[str, Any]]:
+    """The call that created the recorded relation: its ends, type, lag and
+    description as stored, or, for one asked for as ``asked`` ("precedes"),
+    the ends the other way round, as the call gave them (#172)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        relation = bodies["create_work_package_relation"]
+        ends = (_end(relation, "from"), _end(relation, "to"))
+        if asked is not None:
+            ends = ends[::-1]
+        given: dict[str, Any] = {
+            "from_id": ends[0],
+            "to_id": ends[1],
+            "type": asked or relation["type"],
+        }
+        if relation.get("lag") is not None:
+            given["lag"] = relation["lag"]
+        if relation.get("description"):
+            given["description"] = relation["description"]
+        return given
+
+    return arguments
+
+
+def _updated_relation(bodies: Bodies) -> dict[str, Any]:
+    """The update that gave the recorded relation its lag and description."""
+    relation = bodies["update_work_package_relation"]
+    return {
+        "relation_id": relation["id"],
+        "lag": relation["lag"],
+        "description": relation["description"],
+    }
+
+
+def _listed_relations(bodies: Bodies) -> dict[str, Any]:
+    """The relations of the work package every recorded one involves."""
+    elements = bodies["list_work_package_relations"]["_embedded"]["elements"]
+    common = set.intersection(
+        *({_end(rel, "from"), _end(rel, "to")} for rel in elements)
+    )
+    (work_package_id,) = common
+    return {"work_package_id": work_package_id}
 
 
 # --- projects ---------------------------------------------------------------------
@@ -1452,5 +1533,53 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "list_backlog_work_packages",
         {"get_work_packages": "backlog_work_packages_collection"},
         _backlog_of,
+    ),
+    # relations (#277 area 9): read, listed, created as follows, as precedes
+    # (stored as follows the other way round) and as relates, updated, and
+    # deleted, each write with its rescheduling check where its type
+    # schedules
+    ResultCase(
+        "get_work_package_relation",
+        {"get_work_package_relation": "relation"},
+        _relation_id("get_work_package_relation"),
+        values={"type": RELATION_TYPES},
+    ),
+    ResultCase(
+        "list_work_package_relations",
+        {"list_work_package_relations": "relations_collection"},
+        _listed_relations,
+        values={"_embedded.elements[].type": RELATION_TYPES},
+    ),
+    *(
+        ResultCase(
+            "create_work_package_relation",
+            {"create_work_package_relation": fixture},
+            _created_relation(asked=asked),
+            fixed=NO_SUCCESSORS,
+            label=label,
+            values={"type": RELATION_TYPES},
+        )
+        for label, fixture, asked in (
+            ("follows", "relation_created", None),
+            ("precedes", "relation_created_precedes", "precedes"),
+            ("relates", "relation_created_relates", None),
+        )
+    ),
+    ResultCase(
+        "update_work_package_relation",
+        {
+            "update_work_package_relation": "relation_updated",
+            "get_work_package_relation": "relation",
+        },
+        _updated_relation,
+        fixed=NO_SUCCESSORS,
+        values={"type": RELATION_TYPES},
+    ),
+    ResultCase(
+        "delete_work_package_relation",
+        {"get_work_package_relation": "relation"},
+        _relation_id("get_work_package_relation"),
+        fixed={"delete_work_package_relation": True, **NO_SUCCESSORS},
+        values={"type": RELATION_TYPES},
     ),
 )

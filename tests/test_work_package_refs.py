@@ -147,7 +147,8 @@ class FakeClient:
         if name == "create_time_entry":
             return hal.time_entry(9, embedded=True)
         if name == "create_work_package_relation":
-            return {"id": 9}
+            data = args[0]
+            return hal.relation(9, (data["from_id"], "A"), (data["to_id"], "B"))
         if name == "upload_attachment":
             return {
                 "id": 11,

@@ -1,10 +1,12 @@
 """The Markdown of what OpenProject rescheduled after a write
-(results/rescheduling.py), which a write's text ends with.
+(results/rescheduling.py), which the text of the relation writes and the
+work-package writes ends with.
 
-Byte for byte the section ``services.rescheduling.report`` writes for the
-tools that don't return result models yet (the work-package writes, #277
-area 8): the byte-identity tests compare the two (ADR 0002, part 6). The
-limits it names are the service's, ``MAX_WORK_PACKAGES`` and ``MAX_ROUNDS``.
+Byte for byte the section ``services.rescheduling.report`` wrote for those
+writes before they returned result models (#277 areas 8 and 9): the
+byte-identity tests compare the two (ADR 0002, part 6) until the areas'
+parity text pull requests change the wording. The limits it names are the
+service's, ``MAX_WORK_PACKAGES`` and ``MAX_ROUNDS``.
 """
 
 from datetime import date

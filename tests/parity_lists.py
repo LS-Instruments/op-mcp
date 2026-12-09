@@ -63,6 +63,52 @@ RELATIONS_TEXT = (
     "by ADR 0008), before 2.0.0rc1"
 )
 
+# What the rescheduling report of a write (presentation/rescheduling.py)
+# leaves out of rescheduled, by path: one renderer for every write that
+# reports it, so the same gaps for each (#277 areas 8 and 9).
+_RESCHEDULED_LEFT_OUT = (
+    (
+        "rescheduled.checked",
+        "the report counts the work packages checked only when none moved, "
+        "not next to the ones that did",
+    ),
+    (
+        "rescheduled.complete",
+        "a failed check says only that op-mcp couldn't check, not that the "
+        "check is incomplete",
+    ),
+    (
+        "rescheduled.work_packages[].changes[].field",
+        "the report names a field as OpenProject does (startDate, dueDate, "
+        "date) and the scheduling mode as 'scheduling', not by the published "
+        "names (start_date, due_date, date, schedule_manually)",
+    ),
+    (
+        "rescheduled.work_packages[].work_package.name",
+        "the report prints each subject on one line (#423), though a write's "
+        "confirmation isn't a list (#419)",
+    ),
+)
+
+
+def _rescheduled_gaps(closed_by: str, tests: str, *tools: str) -> dict[Key, Gap]:
+    """The rescheduling report's gaps for ``tools``, closed by ``closed_by``.
+    An entry hides every value of its path the text leaves out, not only the
+    one it names: until the text pull request closes it, ``tests`` and the
+    contract tests, which compare the text byte for byte, guard the rest."""
+    return {
+        (tool, where, NOT_IN_TEXT): Gap(
+            closed_by,
+            f"{why}. Until the text pull request closes it, the entry also "
+            "hides any other value of this path left out of the text: the "
+            "byte-for-byte tests of the text guard those "
+            f"({tests}, the contract tests)",
+        )
+        for tool in tools
+        for where, why in _RESCHEDULED_LEFT_OUT
+    }
+
+
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -297,41 +343,15 @@ GAPS: dict[Key, Gap] = {
         "a custom field's text is shown as its first 200 characters on one "
         "line, and get_work_package doesn't give it whole (#486)",
     ),
-    # The rescheduling report of a write (presentation/rescheduling.py, as
-    # services.rescheduling.report writes it), as the relations area lists
-    # it for its writes: one renderer, so the same gaps for each write.
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(WRITES_TEXT, why)
-        for tool in (
-            "create_work_package",
-            "update_work_package",
-            "delete_work_package",
-        )
-        for where, why in (
-            (
-                "rescheduled.checked",
-                "the report counts the work packages checked only when none "
-                "moved, not next to the ones that did",
-            ),
-            (
-                "rescheduled.complete",
-                "a failed check says only that op-mcp couldn't check, not "
-                "that the check is incomplete",
-            ),
-            (
-                "rescheduled.work_packages[].changes[].field",
-                "the report names a field as OpenProject does (startDate, "
-                "dueDate, date) and the scheduling mode as 'scheduling', not "
-                "by the published names (start_date, due_date, date, "
-                "schedule_manually)",
-            ),
-            (
-                "rescheduled.work_packages[].work_package.name",
-                "the report prints each subject on one line (#423), though "
-                "a write's confirmation isn't a list (#419)",
-            ),
-        )
-    },
+    # The rescheduling report of a write (presentation/rescheduling.py), the
+    # same renderer as the relation writes': the same gaps.
+    **_rescheduled_gaps(
+        WRITES_TEXT,
+        "test_work_package_writes",
+        "create_work_package",
+        "update_work_package",
+        "delete_work_package",
+    ),
     # delete_work_package's report lists at most 25 lines a section and
     # counts the rest (services/deletion.py, MAX_LISTED), each on one line.
     ("delete_work_package", "deleted.descendants[].id", NOT_IN_TEXT): Gap(
@@ -414,45 +434,14 @@ GAPS: dict[Key, Gap] = {
         for leaf in ("id", "name")
     },
     # The rescheduling report of a write (presentation/rescheduling.py, as
-    # services.rescheduling.report writes it for the work-package writes).
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            RELATIONS_TEXT,
-            f"{why}. Until the text pull request closes it, the entry also "
-            "hides any other value of this path left out of the text: the "
-            "byte-for-byte tests of the text guard those "
-            "(test_relation_results, the contract tests)",
-        )
-        for tool in (
-            "create_work_package_relation",
-            "update_work_package_relation",
-            "delete_work_package_relation",
-        )
-        for where, why in (
-            (
-                "rescheduled.checked",
-                "the report counts the work packages checked only when none "
-                "moved, not next to the ones that did",
-            ),
-            (
-                "rescheduled.complete",
-                "a failed check says only that op-mcp couldn't check, not "
-                "that the check is incomplete",
-            ),
-            (
-                "rescheduled.work_packages[].changes[].field",
-                "the report names a field as OpenProject does (startDate, "
-                "dueDate, date) and the scheduling mode as 'scheduling', not "
-                "by the published names (start_date, due_date, date, "
-                "schedule_manually)",
-            ),
-            (
-                "rescheduled.work_packages[].work_package.name",
-                "the report prints each subject on one line (#423), though "
-                "a write's confirmation isn't a list (#419)",
-            ),
-        )
-    },
+    # services.rescheduling.report wrote it).
+    **_rescheduled_gaps(
+        RELATIONS_TEXT,
+        "test_relation_results",
+        "create_work_package_relation",
+        "update_work_package_relation",
+        "delete_work_package_relation",
+    ),
 }
 
 

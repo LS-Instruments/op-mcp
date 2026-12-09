@@ -115,7 +115,7 @@ def _warnings(page: Page, notices: Sequence[Notice]) -> str:
 @render.register
 def _(result: SprintList) -> str:
     warnings = _warnings(result.page, result.notices)
-    footer = pagination_footer(result.page, SPRINTS, say_complete=True, singular=SPRINT)
+    footer = pagination_footer(result.page, SPRINTS, singular=SPRINT)
     project_id, status = result.project_id, result.status
     if not result.items:
         scope = f"project #{project_id}" if project_id else "all projects"
@@ -182,9 +182,7 @@ def _first_page(
         text = empty
     else:
         text = work_package_list(items, page, heading)
-    text += pagination_footer(
-        page, WORK_PACKAGES, say_complete=True, singular=WORK_PACKAGE
-    )
+    text += pagination_footer(page, WORK_PACKAGES, singular=WORK_PACKAGE)
     warning = first_page_warning(page, WORK_PACKAGES)
     if warning:
         text += f"\n{warning.rstrip()}\n"

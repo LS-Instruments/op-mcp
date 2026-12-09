@@ -98,7 +98,7 @@ def _listed(relation: Relation) -> str:
 
 @render.register
 def _(result: RelationList) -> str:
-    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
+    footer = pagination_footer(result.page, NOUN, singular=SINGULAR)
     if not result.items:
         # An empty list, or an empty page of a longer one: the footer says
         # where the page is and how many relations the list holds in all.

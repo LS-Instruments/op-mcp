@@ -59,37 +59,28 @@ def sent_time(value: datetime) -> str:
     return utc.removesuffix("+00:00") + "Z"
 
 
-def pagination_footer(
-    page: Page, noun: str = "", *, say_complete: bool = False, singular: str = ""
-) -> str:
+def pagination_footer(page: Page, noun: str = "", *, singular: str = "") -> str:
     """The footer of a paged list: where this window sits in the whole list
     and the offset of the next page.
 
-    When the first page holds the whole list, the footer is empty, unless
-    ``say_complete``: then it says that this is the whole list, so a client
-    that reads only the text can tell "complete" from "may be more" (#368;
-    ADR 0006, Q2: whether the list is complete is a fact). It says so only
-    for an exact total and a page with items: an empty list read from offset
-    0 is the renderer's to state ("No news entries found."), and a list
-    without a total, or with a lower bound, prints nothing, as before. A page
-    past the end always gets a footer, with the total when there is one.
+    When the first page holds the whole list, the footer says so, so a
+    client that reads only the text can tell "complete" from "may be more"
+    (#368; ADR 0006, Q2: whether the list is complete is a fact). It says so
+    only for an exact total and a page with items: an empty list read from
+    offset 0 is the renderer's to state ("No news entries found."), and a
+    list without a total, or with a lower bound, prints nothing. A page past
+    the end always gets a footer, with the total when there is one.
 
-    ``noun`` names the items ("news entries"). With ``say_complete``,
-    ``singular`` names one ("news entry"), and the footer uses it wherever it
-    gives a total of 1: "of 1 news entry total", "(1 news entry total)"
-    (#418). Without ``say_complete`` it is ignored, and the text is the 1.x
-    one ``utils.paging.pagination_footer`` writes for the same window
-    (``tests/test_presentation.py``). Every list passes ``say_complete``
-    since its area's parity text pull request (#395, #277).
+    ``noun`` names the items ("news entries"), ``singular`` one of them
+    ("news entry"): the footer uses it wherever it gives a total of 1, "of 1
+    news entry total", "(1 news entry total)" (#418).
     """
     total = page.total
-    if say_complete and singular and total == 1:
+    if singular and total == 1:
         noun = singular
     whole = total is None or total <= page.count
     if page.offset == 0 and page.next_offset is None and whole:
-        if not say_complete or total is None or not page.total_exact:
-            return ""
-        if page.count == 0:
+        if total is None or not page.total_exact or page.count == 0:
             return ""
         label = f" {noun}" if noun else ""
         return (

@@ -997,13 +997,15 @@ def list_piece_findings(
     list that can have one (``LOWER_BOUND_LISTS``), alone and with the notice
     that says why, as a page past the first with a next page, so the footer
     must give both offsets, as a first page that holds the whole list, which
-    the footer must say (#368: ``say_complete``, "complete list"), and as an
+    the footer must say (#368, "complete list"), and as an
     empty page past the end, which must still give the total ("past the end");
     the text must hold what ``notices_block``, ``truncation_warning`` and
     ``pagination_footer`` write for them (apart from the list's noun). The
     same two footers are asked of a list of one, as the same facts, and a list
     that says it is complete must name a total of 1 with its singular noun,
-    not with the noun it gives a longer list (#418: ``singular``)."""
+    not with the noun it gives a longer list (#418: ``singular``): a renderer
+    that leaves out the footer, or prints it only for some pages, or passes
+    no ``singular``, is found."""
     samples = list(samples)
     for model in models:
         if not is_list(model):
@@ -1108,7 +1110,7 @@ def list_piece_findings(
             (
                 "complete list",
                 {"page": complete, "notices": []},
-                _parts(pagination_footer(complete, _NOUN, say_complete=True)),
+                _parts(pagination_footer(complete, _NOUN)),
             ),
             (
                 "past the end",
@@ -1118,18 +1120,12 @@ def list_piece_findings(
             (
                 "complete list of one",
                 {"items": first, "page": one, "notices": []},
-                _parts(
-                    pagination_footer(one, _NOUN, say_complete=True, singular=_NOUN)
-                ),
+                _parts(pagination_footer(one, _NOUN, singular=_NOUN)),
             ),
             (
                 "past the end of one",
                 {"items": [], "page": past_one, "notices": []},
-                _parts(
-                    pagination_footer(
-                        past_one, _NOUN, say_complete=True, singular=_NOUN
-                    )
-                ),
+                _parts(pagination_footer(past_one, _NOUN, singular=_NOUN)),
             ),
         ]
         scopes = tools.get(model) or [model.__name__]
@@ -1148,8 +1144,8 @@ def list_piece_findings(
                         (scope, _OF_ONE.get(where, where), NOT_IN_TEXT),
                         f"{model.__name__}'s renderer lacks {missing!r} ({where})",
                     )
-        # A list that says it is complete (say_complete) gives its singular:
-        # not the noun of a total of 41 or more.
+        # A list that says it is complete gives its singular for a total of
+        # 1: not the noun of a total of 41 or more.
         plural = nouns["page.next_offset"]
         for where in ("complete list of one", "past the end of one"):
             if "complete list" in said and plural and nouns[where] == plural:

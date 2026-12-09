@@ -312,9 +312,7 @@ def list_end(page: Page, notices: Sequence[Notice]) -> str:
     line, marked as list_work_packages marked them. The safety limit's
     warning goes right before the notice that says why the list was cut
     (list_work_packages' scan_capped), else after the notices."""
-    text = pagination_footer(
-        page, WORK_PACKAGES, say_complete=True, singular=WORK_PACKAGE
-    )
+    text = pagination_footer(page, WORK_PACKAGES, singular=WORK_PACKAGE)
     warning = truncation_warning(page, WORK_PACKAGES)
     cut = f"\n{warning.rstrip()}\n" if warning else ""
     for notice in notices:
@@ -468,9 +466,7 @@ def _listed(
     safety limit's warning, its rows, the footer and the notices; "No ...
     found." for none."""
     plural, singular = nouns
-    footer = pagination_footer(
-        result.page, plural, say_complete=True, singular=singular
-    )
+    footer = pagination_footer(result.page, plural, singular=singular)
     if not rows:
         head = f"✅ No {plural} on this page.\n" if footer else f"No {plural} found."
         return head + footer + notices_block(result.notices)
@@ -568,9 +564,7 @@ def _activity(activity: WorkPackageActivity) -> str:
 
 @render.register
 def _(result: WorkPackageActivityList) -> str:
-    footer = pagination_footer(
-        result.page, ACTIVITIES, say_complete=True, singular=ACTIVITY
-    )
+    footer = pagination_footer(result.page, ACTIVITIES, singular=ACTIVITY)
     wp_id = result.work_package_id
     if not result.items:
         if footer:

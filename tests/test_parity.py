@@ -290,9 +290,13 @@ def _(result: _Probe) -> str:
 @render.register
 def _(result: _ProbeList) -> str:
     # Prints the IDs as positions, and forgets the kinds, the owners, the
-    # notices and the truncation warning.
+    # notices, the truncation warning and, as 1.x did, the footer of a first
+    # page that holds the whole list.
     text = "".join(f"- {item.id}. {item.name}\n" for item in result.items)
-    return text + pagination_footer(result.page, "probes")
+    page = result.page
+    if page.offset == 0 and page.next_offset is None:
+        return text
+    return text + pagination_footer(page, "probes")
 
 
 _PROBE_AREA = Area("probe", "Probe")
@@ -657,7 +661,7 @@ def test_the_sample_checks_find_what_the_text_leaves_out():
         ("list_probes", "items[].kind", NOT_IN_TEXT),
         ("list_probes", "notices[].message", NOT_IN_TEXT),
         ("list_probes", "page.truncated", NOT_IN_TEXT),
-        # its footer doesn't say_complete
+        # it prints no footer for a list complete on its first page
         ("list_probes", "complete list", NOT_IN_TEXT),
     }
 
@@ -678,7 +682,7 @@ def _(result: _QuietList) -> str:
     return (
         truncation_warning(result.page, "probes")
         + text
-        + pagination_footer(result.page, "probes", say_complete=True, singular="probe")
+        + pagination_footer(result.page, "probes", singular="probe")
         + notices_block(result.notices)
     )
 
@@ -717,7 +721,7 @@ class _PluralList(ResultModel):
 
 @render.register
 def _(result: _PluralList) -> str:
-    footer = pagination_footer(result.page, "probes", say_complete=True)
+    footer = pagination_footer(result.page, "probes")
     if not result.items:
         return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
     text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
@@ -730,8 +734,8 @@ def _(result: _PluralList) -> str:
 
 
 def test_a_list_that_says_it_is_complete_names_one_in_the_singular():
-    """A list that turns on say_complete gives its singular too, or a list of
-    one ends with "of 1 probes total" (#418)."""
+    """A list gives the footer its singular, or a list of one ends with "of
+    1 probes total" (#418)."""
     probe = _Probe(
         id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
     )
@@ -927,7 +931,7 @@ def _(result: _SpacedList) -> str:
         f"- {layout(item.name) if result.joined else item.name}{result.style}"
         f" (ID: {item.id})\n"
         for item in result.items
-    ) + pagination_footer(result.page, "names", say_complete=True)
+    ) + pagination_footer(result.page, "names")
 
 
 def _spaced_list(name: str, *, joined: bool, style: str = "") -> _SpacedList:
@@ -1270,16 +1274,12 @@ COMPLETE = Page(
 )
 
 
-def test_the_footer_says_a_list_is_complete_when_asked():
-    """With say_complete, a first page that holds the whole list says so,
-    with its total (#368); every other page reads as without it."""
-    assert pagination_footer(COMPLETE, "entries", say_complete=True) == (
+def test_the_footer_says_a_list_is_complete():
+    """A first page that holds the whole list says so, with its total
+    (#368)."""
+    assert pagination_footer(COMPLETE, "entries") == (
         "\n📄 **Pagination**: Showing 1-3 of 3 entries total: the whole list\n"
     )
-    for name, page in PAGES.items():
-        assert pagination_footer(page, "entries", say_complete=True) == (
-            pagination_footer(page, "entries")
-        ), name
 
 
 ONE = {
@@ -1307,26 +1307,20 @@ ONE = {
     ],
 )
 def test_the_footer_names_a_total_of_1_in_the_singular(name, expected):
-    """With say_complete, the singular names a total of 1, in every footer
-    line that gives it (#418)."""
-    footer = pagination_footer(
-        ONE[name], "entries", say_complete=True, singular="entry"
-    )
+    """The singular names a total of 1, in every footer line that gives it
+    (#418)."""
+    footer = pagination_footer(ONE[name], "entries", singular="entry")
     assert footer == f"\n📄 **Pagination**: {expected}"
 
 
 def test_the_singular_changes_nothing_else():
-    """Without say_complete it is ignored, so the footer stays the 1.x one;
-    and it names only a total of 1."""
-    for page in (*ONE.values(), *PAGES.values(), COMPLETE):
+    """The singular names only a total of 1; without it, a total of 1 takes
+    the noun."""
+    for name, page in (*PAGES.items(), ("complete", COMPLETE)):
         assert pagination_footer(page, "entries", singular="entry") == (
             pagination_footer(page, "entries")
-        )
-    for name, page in (*PAGES.items(), ("complete", COMPLETE)):
-        assert pagination_footer(
-            page, "entries", say_complete=True, singular="entry"
-        ) == pagination_footer(page, "entries", say_complete=True), name
-    assert "1 entries" in pagination_footer(ONE["past the end"], "entries")
+        ), name
+    assert "(1 entries total)" in pagination_footer(ONE["past the end"], "entries")
 
 
 @pytest.mark.parametrize(
@@ -1363,7 +1357,7 @@ def test_the_singular_changes_nothing_else():
     ids=["empty", "no total", "lower bound"],
 )
 def test_the_footer_claims_no_complete_list_it_cant_vouch_for(page):
-    assert pagination_footer(page, "entries", say_complete=True) == ""
+    assert pagination_footer(page, "entries") == ""
 
 
 def test_the_warning_states_the_cut():

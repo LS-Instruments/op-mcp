@@ -2147,14 +2147,14 @@ async def test_the_relation_text_of_real_responses_states_every_fact(version, ca
         assert "schedule changed" not in text and "🔁" not in text, text
         return
     assert rescheduled["error"] is None, rescheduled
+    # The check reads the successor, which the key sees as it sees the
+    # relation: it counts it.
     checked = rescheduled["checked"]
+    assert checked, rescheduled
     noun = "work package" if checked == 1 else "work packages"
-    if checked:
-        assert f"({checked} related {noun} checked)" in text or (
-            f"(of {checked} related {noun} checked):" in text
-        ), text
-    else:
-        assert "none depend on it" in text, text
+    assert f"({checked} related {noun} checked)" in text or (
+        f"(of {checked} related {noun} checked):" in text
+    ), text
     for moved in rescheduled["work_packages"]:
         ref = moved["work_package"]
         changes = ", ".join(

@@ -39,6 +39,7 @@ from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.registry import ToolFunction
+from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.tools import AREAS
 from openproject_mcp.tools.relations import RelationType
 
@@ -124,7 +125,10 @@ class FakeClient:
 
         async def method(*args: Any, **kwargs: Any) -> Any:
             if name in self._fixed:
-                return copy.deepcopy(self._fixed[name])
+                value = self._fixed[name]
+                if callable(value):
+                    value = value(self._bodies, *args, **kwargs)
+                return copy.deepcopy(value)
             body = copy.deepcopy(self._bodies[name])
             if name in VIEWS:
                 return await VIEWS[name](body)
@@ -174,7 +178,9 @@ class ResultCase:
       fixture is skipped for this case.
     - ``fixed``: client method -> what it returns, unchanged by the parity
       check, for a method whose result isn't a recorded body
-      (``delete_news`` returns True).
+      (``delete_news`` returns True). A callable is called with the bodies
+      and the call's arguments and returns the answer, for one that depends
+      on them (``successor_answers``).
     - ``arguments``: the call's arguments, from the recorded bodies (keyed
       by method), so they are the ones the recorded call used. The parity
       check holds them while it changes a response, then changes each alone.
@@ -629,18 +635,44 @@ def _backlog_of(bodies: Bodies) -> dict[str, Any]:
 # A relation's type is one of a fixed set: the check changes it only to the
 # others (ADR 0006, Q6).
 RELATION_TYPES = get_args(RelationType)
+
+
 # What the rescheduling check of a write reads (#176), the same before and
-# after it: no work package the API key can see depends on the successor,
-# so the write's answer says none depend on it. Its text and JSON for work
-# packages that moved are the samples' (tests/result_samples.py).
-NO_SUCCESSORS = {
-    "get_work_packages": {
-        "_type": "Collection",
-        "total": 0,
-        "count": 0,
-        "_embedded": {"elements": []},
+# after it, as on a live instance: the relation's successor, which the
+# recorded relation embeds, and no work package that depends on it. So the
+# write's answer says "(1 related work package checked)". Its text and JSON
+# for work packages that moved are the samples' (tests/result_samples.py).
+def successor_answers(method: str) -> dict[str, Any]:
+    """The ``fixed`` answers of the check of a write whose relation is the
+    recorded body of ``method``."""
+
+    def get_work_packages(
+        bodies: Bodies, *args: Any, filters: str | None = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        relation = bodies[method]
+        follower = relation_queries.successor(relation)
+        asked = {
+            int(value)
+            for query in json.loads(filters or "[]")
+            for value in query.get("id", {}).get("values", [])
+        }
+        found = [
+            work_package
+            for work_package in relation.get("_embedded", {}).values()
+            if work_package.get("id") == follower and follower in asked
+        ]
+        # The successor by its ID; it has no children.
+        return {
+            "_type": "Collection",
+            "total": len(found),
+            "count": len(found),
+            "_embedded": {"elements": found},
+        }
+
+    return {
+        "get_work_packages": get_work_packages,
+        "list_work_package_relations": EMPTY_COLLECTION,
     }
-}
 
 
 def _end(relation: Bodies, side: str) -> int | None:
@@ -1368,7 +1400,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "create_work_package_relation",
             {"create_work_package_relation": fixture},
             _created_relation(asked=asked),
-            fixed=NO_SUCCESSORS,
+            fixed=successor_answers("create_work_package_relation"),
             label=label,
             values={"type": RELATION_TYPES},
         )
@@ -1385,14 +1417,17 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "get_work_package_relation": "relation",
         },
         _updated_relation,
-        fixed=NO_SUCCESSORS,
+        fixed=successor_answers("get_work_package_relation"),
         values={"type": RELATION_TYPES},
     ),
     ResultCase(
         "delete_work_package_relation",
         {"get_work_package_relation": "relation"},
         _relation_id("get_work_package_relation"),
-        fixed={"delete_work_package_relation": True, **NO_SUCCESSORS},
+        fixed={
+            "delete_work_package_relation": True,
+            **successor_answers("get_work_package_relation"),
+        },
         values={"type": RELATION_TYPES},
     ),
 )

@@ -329,7 +329,8 @@ async def test_update_shows_parent_and_description(new_wp, op_tool):
         work_package_id=wp_id,
         description="New text for the description",
     )
-    assert "**Description**: New text for the description\n" in text, text
+    # The description goes whole on the lines after its label (#277).
+    assert "**Description**:\nNew text for the description\n" in text, text
 
     text = await op_tool(
         "update_work_package", work_package_id=wp_id, clear=["description", "parent"]

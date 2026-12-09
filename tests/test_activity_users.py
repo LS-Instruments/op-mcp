@@ -5,7 +5,9 @@ version (the recorded work_package_activities and activity_comment_created
 responses below). list_work_package_activities and add_work_package_comment
 look each distinct user up once (services/users.py ``names``) and print the
 name; a user the API key can't see, or whose lookup fails, keeps the "Unknown"
-they printed before, and a lookup never fails the call.
+they printed before, and a lookup never fails the call. The activity list
+gives each user's ID too ("Ada Lovelace (ID: 3)", "Unknown (ID: 5)"; #277
+area 7).
 """
 
 import asyncio
@@ -104,7 +106,7 @@ async def test_one_lookup_per_user_however_many_activities(tool_text):
     fake = _Client([_activity(i, ADA) for i in range(1, 5)])
     text = await _activities(tool_text, fake)
     assert fake.user_reads == [ADA]
-    assert _by_lines(text) == ["  By: Ada Lovelace"] * 4
+    assert _by_lines(text) == ["  By: Ada Lovelace (ID: 3)"] * 4
 
 
 async def test_each_user_is_named(tool_text):
@@ -112,21 +114,22 @@ async def test_each_user_is_named(tool_text):
     text = await _activities(tool_text, fake)
     assert sorted(fake.user_reads) == [ADA, ALAN]
     assert _by_lines(text) == [
-        "  By: Ada Lovelace",
-        "  By: Alan Turing",
-        "  By: Ada Lovelace",
+        "  By: Ada Lovelace (ID: 3)",
+        "  By: Alan Turing (ID: 4)",
+        "  By: Ada Lovelace (ID: 3)",
     ]
 
 
-async def test_the_full_line_format_is_kept(tool_text):
+async def test_the_full_line_format(tool_text):
     fake = _Client([_activity(7, ADA)])
     assert await _activities(tool_text, fake) == (
-        "✅ Work Package #42 Activities (1):\n\n"
-        "**Activity #7** - Activity::Comment\n"
-        "  By: Ada Lovelace\n"
+        "✅ Work Package #42 Activity (1):\n\n"
+        "**Activity #7** - comment\n"
+        "  By: Ada Lovelace (ID: 3)\n"
         "  Date: 2026-12-05T21:08:11.501Z\n"
         "  Comment: note 7\n"
         "\n"
+        "\n📄 **Pagination**: Showing 1-1 of 1 activity total: the whole list\n"
     )
 
 
@@ -136,9 +139,9 @@ async def test_a_user_the_key_cant_see_stays_unknown(tool_text, hidden):
     text = await _activities(tool_text, fake)
     assert sorted(fake.user_reads) == sorted([hidden, ADA])
     assert _by_lines(text) == [
-        "  By: Unknown",
-        "  By: Ada Lovelace",
-        "  By: Unknown",
+        f"  By: Unknown (ID: {hidden})",
+        "  By: Ada Lovelace (ID: 3)",
+        f"  By: Unknown (ID: {hidden})",
     ]
 
 
@@ -146,14 +149,14 @@ async def test_the_system_user_is_named_as_openproject_names_it(tool_text):
     # A key that can see every user reads the System user ("System"); a key
     # that can't gets 404 from 16.6.2 on, and "Unknown" (the 404 case above).
     fake = _Client([_activity(1, SYSTEM)])
-    assert _by_lines(await _activities(tool_text, fake)) == ["  By: System"]
+    assert _by_lines(await _activities(tool_text, fake)) == ["  By: System (ID: 1)"]
 
 
 async def test_an_activity_without_a_user_link_costs_no_lookup(tool_text):
     fake = _Client([_activity(1), _activity(2, ADA)])
     text = await _activities(tool_text, fake)
     assert fake.user_reads == [ADA]
-    assert _by_lines(text) == ["  By: Unknown", "  By: Ada Lovelace"]
+    assert _by_lines(text) == ["  By: Unknown", "  By: Ada Lovelace (ID: 3)"]
 
 
 async def test_a_titled_link_is_used_without_a_lookup(tool_text):
@@ -161,7 +164,7 @@ async def test_a_titled_link_is_used_without_a_lookup(tool_text):
     activity = _activity(1, ADA)
     activity["_links"]["user"]["title"] = "Ada L."
     fake = _Client([activity])
-    assert _by_lines(await _activities(tool_text, fake)) == ["  By: Ada L."]
+    assert _by_lines(await _activities(tool_text, fake)) == ["  By: Ada L. (ID: 3)"]
     assert fake.user_reads == []
 
 
@@ -185,9 +188,9 @@ async def test_a_failed_lookup_leaves_its_user_unknown_and_lists_the_rest(
     assert text.startswith("✅ Work Package #42 Activities (3):")
     assert sorted(fake.user_reads) == sorted([ADA, ALAN, HIDDEN])
     assert _by_lines(text) == [
-        "  By: Unknown",
-        "  By: Grace Hopper",
-        "  By: Unknown",
+        "  By: Unknown (ID: 3)",
+        "  By: Grace Hopper (ID: 5)",
+        "  By: Unknown (ID: 4)",
     ]
 
 
@@ -201,7 +204,8 @@ async def test_recorded_activities_name_their_user(tool_text, version):
     fake = _Client(activities, users={me["id"]: me})
     text = await _activities(tool_text, fake)
     assert fake.user_reads == [me["id"]]
-    assert _by_lines(text) == [f"  By: {me['name']}"] * len(activities)
+    by = f"  By: {me['name']} (ID: {me['id']})"
+    assert _by_lines(text) == [by] * len(activities)
 
 
 # --- add_work_package_comment -----------------------------------------------------------

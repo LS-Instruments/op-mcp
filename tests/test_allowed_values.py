@@ -133,11 +133,11 @@ async def test_preview_type_change_shows_status_reset_and_transitions(tool_text)
     assert "dry run" in result
     assert "Bug (ID: 7) → **Task (ID: 1)** after the change" in result
     assert "In development (ID: 3) → **New (ID: 1)** after the change" in result
-    assert "Allowed (2): 1: New, 2: In specification" in result
-    assert "Allowed (2): 1: Task, 7: Bug" in result
+    assert "Allowed (2): New (ID: 1), In specification (ID: 2)" in result
+    assert "Allowed (2): Task (ID: 1), Bug (ID: 7)" in result
     # Linked collection followed with a page size, and the total reported.
     assert fake.hrefs == ["/api/v3/projects/98/available_assignees?pageSize=50"]
-    assert "Allowed (2 of 75): 5: Ada, 6: Grace" in result
+    assert "Allowed (2 of 75): Ada (ID: 5), Grace (ID: 6)" in result
     assert "**Priority** (`priority`): Normal (ID: 8)\n  Allowed: any value" in result
     assert "**Version** (`version`): none\n  Allowed: none" in result
     assert "Validation errors" in result

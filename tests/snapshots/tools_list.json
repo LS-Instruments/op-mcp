@@ -2415,7 +2415,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value now; null when it is not set, and for a new work package; [] for a field that takes several values and has none. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set). The form follows the proposed type: a milestone's has date and no startDate, dueDate, derivedStartDate, derivedDueDate or duration (asking for them gives unknown_field), any other type's the reverse; when type_id changes a milestone to another type or back, current is null for a field the old type lacks."
+                "description": "Its value now; null when it is not set, for a link that names no resource by ID (costsByType, a collection, on OpenProject 15-16), and for a new work package; [] for a field that takes several values and has none. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set). The form follows the proposed type: a milestone's has date and no startDate, dueDate, derivedStartDate, derivedDueDate or duration (asking for them gives unknown_field), any other type's the reverse; when type_id changes a milestone to another type or back, current is null for a field the old type lacks."
               },
               "field": {
                 "description": "Its API name, as the fields parameter takes it ('status', 'customField3'). version is reported as targetVersions where the form has no version (OpenProject 17.8+, by default).",
@@ -2514,7 +2514,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set, [] for a field that takes several values and has none. Typed as current."
+                "description": "Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set and for a link that names no resource by ID, [] for a field that takes several values and has none. Typed as current."
               },
               "writable": {
                 "description": "false when it is read-only in this state: OpenProject sets it itself, so an update can't change it.",
@@ -2580,6 +2580,39 @@
           ],
           "description": "The project a new work package would be created in; null for an existing work package."
         },
+        "proposed_project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project the call proposed to move the work package to (project_id); null for none, and for a new work package, whose project is project_id."
+        },
+        "proposed_status_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The status the call proposed (status_id); null for none."
+        },
+        "proposed_type_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The type the call proposed (type_id): for a new work package, the type it would have; null for none."
+        },
         "validation_errors": {
           "description": "What an update with the proposed changes would be refused for; [] when OpenProject would accept them. A new work package's missing subject is left out.",
           "items": {
@@ -2636,6 +2669,9 @@
       "required": [
         "work_package_id",
         "project_id",
+        "proposed_type_id",
+        "proposed_status_id",
+        "proposed_project_id",
         "fields",
         "validation_errors",
         "notices"
@@ -3303,7 +3339,7 @@
                 "type": "boolean"
               },
               "kind": {
-                "description": "What it is, as OpenProject names it: Activity::Comment for one with a comment, or for changes that were made and then undone (see comment); Activity for changes alone. New kinds may be added.",
+                "description": "What it is: comment for one with a comment (it may also have changes), or for changes that were made and then undone (see comment); changes for changes alone. New kinds may be added.",
                 "type": "string"
               },
               "user": {

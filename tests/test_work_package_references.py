@@ -3,17 +3,15 @@ models (#277, area 7): list_types, list_statuses, list_priorities,
 list_work_package_activities and get_work_package_allowed_values.
 Network-free.
 
-- Byte-identity: each tool's text is the one it wrote before it returned a
-  result model (utils/formatting.py's builders, which the area's parity text
-  pull request moves these tests off: ADR 0006, Q8), for the answer shapes
-  the unit tests use: names with line breaks, every flag, activities with
-  long, internal and empty comments, changes past the third, plain-string
-  changes, users named by their link, looked up, hidden or not linked;
-  forms with every kind of value, allowed values embedded, linked, read from
-  a collection or plain, a cut list, read-only fields, unknown fields,
-  validation errors and proposed changes.
-- The structured content: what each tool publishes, the hidden echo of the
-  proposed changes, and the strict reads (#277, Q6 (a)).
+- The text, line by line, where the parity check (tests/parity.py) can't
+  guard it (ADR 0006, Q8; #277 area 7): the lines a flag adds, the headings
+  and footers in the singular for one, an activity's kind, its user (named,
+  unnamed, hidden or none), its whole comment and every change, and the
+  report's values whole and as sent, a hidden one as hidden, a link that
+  names no resource as none, and the schema's own _links as an unknown
+  field.
+- The structured content: what each tool publishes, the proposed changes
+  among it, and the strict reads (#277, Q6 (a)).
 """
 
 import copy
@@ -23,7 +21,6 @@ from fastmcp.exceptions import ToolError
 from fixtures import hal
 
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils import formatting
 
 BROKEN = "Line\nbreak\r\nname"
 
@@ -95,23 +92,86 @@ PRIORITIES = [
 ]
 
 
+async def test_the_reference_lists_state_each_item_and_that_they_are_whole(tool_text):
+    """Each item with its ID and a line for each flag that is set, then the
+    footer, which says the list is whole (#368). A type's isDefault is what
+    OpenProject enables in new projects (#277 area 7, decision 5)."""
+    client = _Client(
+        types=_collection(TYPES),
+        statuses=_collection(STATUSES),
+        priorities=_collection(PRIORITIES),
+    )
+    assert await tool_text("list_types", client) == (
+        "✅ **Available Work Package Types:**\n\n"
+        "- **Task** (ID: 1)\n"
+        "  ✓ Enabled in new projects\n"
+        "- **Milestone** (ID: 2)\n"
+        "  ✓ Milestone\n"
+        "- **Line break name** (ID: 3)\n"
+        "- **Gate** (ID: 4)\n"
+        "  ✓ Enabled in new projects\n"
+        "  ✓ Milestone\n"
+        "\n📄 **Pagination**: Showing 1-4 of 4 work package types total: the "
+        "whole list\n"
+    )
+    assert await tool_text("list_statuses", client) == (
+        "✅ **Available Work Package Statuses:**\n\n"
+        "- **New** (ID: 1)\n"
+        "  Position: 1\n"
+        "  ✓ Default status\n"
+        "- **In progress** (ID: 7)\n"
+        "  Position: 7\n"
+        "- **Closed** (ID: 13)\n"
+        "  Position: 13\n"
+        "  ✓ Closed status\n"
+        "- **Line break name** (ID: 14)\n"
+        "  Position: 14\n"
+        "  ✓ Closed status\n"
+        "\n📄 **Pagination**: Showing 1-4 of 4 statuses total: the whole list\n"
+    )
+    assert await tool_text("list_priorities", client) == (
+        "✅ **Available Work Package Priorities:**\n\n"
+        "- **Low** (ID: 7)\n"
+        "  Position: 1\n"
+        "  ✓ Active\n"
+        "- **Normal** (ID: 8)\n"
+        "  Position: 2\n"
+        "  ✓ Default priority\n"
+        "  ✓ Active\n"
+        "- **Line break name** (ID: 9)\n"
+        "  Position: 3\n"
+        "\n📄 **Pagination**: Showing 1-3 of 3 priorities total: the whole list\n"
+    )
+
+
 @pytest.mark.parametrize(
-    ("tool", "key", "elements", "before"),
+    ("tool", "key", "elements", "heading", "noun"),
     [
-        ("list_types", "types", TYPES, formatting.format_type_list),
-        ("list_statuses", "statuses", STATUSES, formatting.format_status_list),
-        ("list_priorities", "priorities", PRIORITIES, formatting.format_priority_list),
-        ("list_types", "types", [], formatting.format_type_list),
-        ("list_statuses", "statuses", [], formatting.format_status_list),
-        ("list_priorities", "priorities", [], formatting.format_priority_list),
+        ("list_types", "types", TYPES[:1], "Type", "work package type"),
+        ("list_statuses", "statuses", STATUSES[:1], "Status", "status"),
+        ("list_priorities", "priorities", PRIORITIES[:1], "Priority", "priority"),
     ],
-    ids=["types", "statuses", "priorities", "no type", "no status", "no priority"],
+    ids=["type", "status", "priority"],
 )
-async def test_a_reference_list_writes_the_text_it_wrote(
-    tool, key, elements, before, tool_text
+async def test_a_reference_list_of_one_says_so_in_the_singular(
+    tool, key, elements, heading, noun, tool_text
 ):
     text = await tool_text(tool, _Client(**{key: _collection(elements)}))
-    assert text == before(elements)
+    assert text.startswith(f"✅ **Available Work Package {heading}:**\n\n"), text
+    assert text.endswith(f"Showing 1-1 of 1 {noun} total: the whole list\n"), text
+
+
+@pytest.mark.parametrize(
+    ("tool", "key", "empty"),
+    [
+        ("list_types", "types", "No work package types found."),
+        ("list_statuses", "statuses", "No statuses found."),
+        ("list_priorities", "priorities", "No priorities found."),
+    ],
+    ids=["types", "statuses", "priorities"],
+)
+async def test_an_empty_reference_list_says_so(tool, key, empty, tool_text):
+    assert await tool_text(tool, _Client(**{key: _collection([])})) == empty
 
 
 async def test_the_reference_lists_publish_each_item(call_tool):
@@ -225,12 +285,83 @@ ACTIVITIES = [
 ]
 
 
-@pytest.mark.parametrize("activities", [ACTIVITIES, []], ids=["activities", "none"])
-async def test_the_activities_write_the_text_they_wrote(activities, tool_text):
-    client = _Client(activities=_collection(activities), users={3: "Ada Lovelace"})
+async def test_the_activities_state_each_one_whole(tool_text):
+    """Each activity's kind in op-mcp's words, who made it with the user's ID
+    ("Unknown" for a name the API key can't see or no user named), its time,
+    its whole comment and every change, each on one line (#423), then the
+    footer, which says the list is whole (#368). A blank change has no
+    text to give."""
+    client = _Client(activities=_collection(ACTIVITIES), users={3: "Ada Lovelace"})
     text = await tool_text("list_work_package_activities", client, work_package_id=42)
-    names = {3: "Ada Lovelace"} if activities else {}
-    assert text == formatting.format_activities(activities, 42, names)
+    assert text == (
+        "✅ Work Package #42 Activities (4):\n\n"
+        "**Activity #1** - comment\n"
+        "  By: Ada Lovelace (ID: 3)\n"
+        "  Date: 2026-12-05T21:08:11.501Z\n"
+        "  Comment: note 1\n\n"
+        "**Activity #2** - comment\n"
+        "  By: Unknown (ID: 5)\n"
+        "  Date: 2026-12-05T21:08:11.501Z\n"
+        f"  Comment: {'Long note ' * 39}Long note\n"
+        "  🔒 Internal comment\n\n"
+        "**Activity #3** - changes\n"
+        "  By: Line break name (ID: 4)\n"
+        "  Date: 2026-12-05T21:08:11.501Z\n"
+        "  Changes:\n"
+        "    - Status changed from New to In progress\n"
+        "    - Subject changed\n"
+        "    - Priority set to High\n"
+        "    - Assignee set to Ada\n\n"
+        "**Activity #4** - changes\n"
+        "  By: Unknown\n"
+        "  Date: 2026-12-06T08:00:00.000Z\n"
+        "  Changes:\n"
+        "    - Due date set to 2026-12-24\n\n"
+        "\n📄 **Pagination**: Showing 1-4 of 4 activities total: the whole list\n"
+    )
+
+
+async def test_one_activity_and_none_are_said_so(tool_text):
+    one = _Client(activities=_collection(ACTIVITIES[:1]), users={3: "Ada Lovelace"})
+    text = await tool_text("list_work_package_activities", one, work_package_id=42)
+    assert text.startswith("✅ Work Package #42 Activity (1):\n\n"), text
+    assert text.endswith("Showing 1-1 of 1 activity total: the whole list\n"), text
+    none = _Client(activities=_collection([]))
+    text = await tool_text("list_work_package_activities", none, work_package_id=42)
+    assert text == "No activities found for work package #42."
+
+
+async def test_a_user_the_api_key_cant_see_is_hidden(tool_text):
+    """Where OpenProject says the API key can't see the user (the undisclosed
+    link), the activity reads so, as time entries word it."""
+    hidden = _activity(
+        1, _links={"user": {"href": "urn:openproject-org:api:v3:undisclosed"}}
+    )
+    client = _Client(activities=_collection([hidden]))
+    text = await tool_text("list_work_package_activities", client, work_package_id=42)
+    assert "  By: hidden (a user you can't see)\n" in text, text
+
+
+@pytest.mark.parametrize(
+    ("sent", "kind"),
+    [
+        ("Activity::Comment", "comment"),
+        ("Activity", "changes"),
+        ("Activity::WorkflowEvent", "workflow_event"),
+    ],
+)
+async def test_an_activitys_kind_is_op_mcps_word_for_its_type(sent, kind, call_tool):
+    """OpenProject's _type in op-mcp's words, snake_case like every other kind
+    (#277 area 7, decision 1); a _type OpenProject may add, by its last
+    segment."""
+    client = _Client(
+        activities=_collection([_activity(1, _type=sent)]), users={3: "Ada"}
+    )
+    result = await call_tool(
+        "list_work_package_activities", {"work_package_id": 42}, client
+    )
+    assert result.structured_content["items"][0]["kind"] == kind
+    assert f"**Activity #1** - {kind}\n" in result.content[0].text
 
 
 async def test_the_activities_publish_each_one(call_tool):
@@ -242,7 +373,7 @@ async def test_the_activities_publish_each_one(call_tool):
     first, hidden, changes, anonymous = data["items"]
     assert first == {
         "id": 1,
-        "kind": "Activity::Comment",
+        "kind": "comment",
         "user": {"id": 3, "name": "Ada Lovelace"},
         "created_at": "2026-12-05T21:08:11.501000Z",
         "comment": "note 1",
@@ -281,7 +412,7 @@ async def test_a_retracted_change_keeps_openprojects_note(call_tool):
     ).structured_content
     (item,) = data["items"]
     assert (item["kind"], item["comment"], item["details"]) == (
-        "Activity::Comment",
+        "comment",
         "_The changes were retracted._",
         [],
     )
@@ -457,82 +588,14 @@ def _form_client(form=FORM):
     return _Client(current=CURRENT, form=form, linked=LINKED)
 
 
-def _old(form, arguments):
-    """What get_work_package_allowed_values wrote before it returned a result
-    model, for these arguments."""
-    schema = form["_embedded"]["schema"]
-    fields = arguments.get("fields")
-    requested = (
-        [f.strip() for f in fields if f.strip()]
-        if fields
-        else wp.DEFAULT_ALLOWED_VALUE_FIELDS
-    )
-    linked = {
-        formatting.allowed_field(f, schema): copy.deepcopy(LINKED)
-        for f in requested
-        if isinstance(schema.get(formatting.allowed_field(f, schema)), dict)
-        and wp._linked_href(schema[formatting.allowed_field(f, schema)])
-    }
-    work_package_id = arguments.get("work_package_id")
-    changes = {
-        name: arguments[name]
-        for name in ("type_id", "status_id")
-        if arguments.get(name) is not None
-    }
-    if work_package_id is not None and arguments.get("project_id") is not None:
-        changes["project_id"] = arguments["project_id"]
-    return formatting.format_allowed_values(
-        form=form,
-        current=CURRENT if work_package_id is not None else None,
-        requested=requested,
-        linked=linked,
-        work_package_id=work_package_id,
-        project_id=arguments.get("project_id"),
-        changes=changes,
-    )
-
-
 WITHOUT_ERRORS = copy.deepcopy(FORM)
 del WITHOUT_ERRORS["_embedded"]["validationErrors"]
-
-
-@pytest.mark.parametrize(
-    ("form", "arguments"),
-    [
-        (FORM, {"work_package_id": 5253}),
-        (FORM, {"work_package_id": 5253, "fields": EVERY_FIELD}),
-        (
-            FORM,
-            {
-                "work_package_id": 5253,
-                "type_id": 1,
-                "status_id": 1,
-                "project_id": 12,
-                "fields": EVERY_FIELD,
-            },
-        ),
-        (WITHOUT_ERRORS, {"work_package_id": 5253, "status_id": 1}),
-        (WITHOUT_ERRORS, {"work_package_id": 5253}),
-        (FORM, {"project_id": 98, "type_id": 1, "fields": EVERY_FIELD}),
-        (WITHOUT_ERRORS, {"project_id": 98}),
-        ({"_embedded": {"payload": {}, "schema": {}}}, {"project_id": 98}),
-    ],
-    ids=[
-        "default fields",
-        "every field",
-        "proposed changes",
-        "status, accepted",
-        "nothing proposed",
-        "new",
-        "new, accepted",
-        "empty form",
-    ],
-)
-async def test_the_allowed_values_write_the_text_they_wrote(form, arguments, tool_text):
-    text = await tool_text(
-        "get_work_package_allowed_values", _form_client(form), **arguments
-    )
-    assert text == _old(form, arguments)
+# A create form's preview, which has no subject yet.
+NO_SUBJECT = copy.deepcopy(FORM)
+NO_SUBJECT["_embedded"]["validationErrors"]["subject"] = {
+    "_type": "Error",
+    "message": "Subject can't be blank.",
+}
 
 
 async def test_the_allowed_values_publish_each_field(call_tool):
@@ -549,15 +612,24 @@ async def test_the_allowed_values_publish_each_field(call_tool):
         client,
     )
     data = result.structured_content
-    # The proposed changes are echoed from hidden values (#277, Q1 (a)).
+    # The proposed changes, which the text echoes, are published (#277 area 7,
+    # decision 2).
     assert set(data) == {
         "work_package_id",
         "project_id",
+        "proposed_type_id",
+        "proposed_status_id",
+        "proposed_project_id",
         "fields",
         "validation_errors",
         "notices",
     }
     assert (data["work_package_id"], data["project_id"]) == (5253, None)
+    assert (
+        data["proposed_type_id"],
+        data["proposed_status_id"],
+        data["proposed_project_id"],
+    ) == (1, 1, 12)
     fields = {field["field"]: field for field in data["fields"]}
     assert list(fields) == [
         "status",
@@ -649,6 +721,12 @@ async def test_a_new_work_package_publishes_its_project(call_tool):
         )
     ).structured_content
     assert (data["work_package_id"], data["project_id"]) == (None, 98)
+    # The type proposed; a new work package's project is project_id.
+    assert (
+        data["proposed_type_id"],
+        data["proposed_status_id"],
+        data["proposed_project_id"],
+    ) == (1, None, None)
     status, subject = data["fields"]
     assert status["current"] is None and status["changed"] is False
     assert status["proposed"] == {"id": 1, "name": "New"}
@@ -681,9 +759,10 @@ UNDISCLOSED_LINK = {
     "title": "Undisclosed - The selected version is invisible because of lacking "
     "permissions.",
 }
-# Links that name no resource by ID: costsByType's (a collection, on
-# OpenProject 15-16) and the undisclosed URN's, alone and in a list; and the
-# schema's own _links, which is no field.
+# Links without an ID: costsByType's, which names no resource (a collection,
+# on OpenProject 15-16), and the undisclosed URN's, which names one the API
+# key can't see, alone and in a list; and the schema's own _links, which is
+# no field.
 LINKS_CURRENT = {
     "id": 5253,
     "_links": {
@@ -716,41 +795,22 @@ LINKS_FORM = {
 LINK_FIELDS = ["costsByType", "version", "targetVersions", "_links"]
 
 
-async def test_links_without_an_id_write_the_text_they_wrote(tool_text):
-    """A link whose href ends in no ID prints its last segment, as 1.x did
-    (ADR 0002, part 6), and asking for the schema's own _links lists it as
-    1.x did instead of failing."""
+async def test_links_without_an_id_read_as_none_or_hidden(call_tool):
+    """A link that names no resource is null, and reads "none"; one the API
+    key can't see is the hidden reference, and reads "hidden" (#277 area 7,
+    decision 3). The schema's own _links is no field: asking for it gives
+    the unknown_field notice, as any other name does (decision 4)."""
     client = _Client(current=LINKS_CURRENT, form=LINKS_FORM, linked=LINKED)
-    text = await tool_text(
+    result = await call_tool(
         "get_work_package_allowed_values",
+        {"work_package_id": 5253, "fields": LINK_FIELDS},
         client,
-        work_package_id=5253,
-        fields=LINK_FIELDS,
     )
-    assert "? (ID: summarized_costs_by_type) (read-only)" in text
-    assert text == formatting.format_allowed_values(
-        form=LINKS_FORM,
-        current=LINKS_CURRENT,
-        requested=LINK_FIELDS,
-        linked={},
-        work_package_id=5253,
-        project_id=None,
-        changes={},
-    )
-
-
-async def test_links_without_an_id_publish_references(call_tool):
-    client = _Client(current=LINKS_CURRENT, form=LINKS_FORM, linked=LINKED)
-    data = (
-        await call_tool(
-            "get_work_package_allowed_values",
-            {"work_package_id": 5253, "fields": LINK_FIELDS},
-            client,
-        )
-    ).structured_content
+    data = result.structured_content
     fields = {field["field"]: field for field in data["fields"]}
     hidden = {"id": None, "name": None}
-    assert fields["costsByType"]["current"] == hidden
+    assert fields["costsByType"]["current"] is None
+    assert fields["costsByType"]["proposed"] is None
     assert fields["version"]["current"] == hidden
     assert fields["version"]["proposed"] == {"id": 4, "name": "Sprint 4"}
     assert fields["targetVersions"]["current"] == [
@@ -758,14 +818,144 @@ async def test_links_without_an_id_publish_references(call_tool):
         {"id": 2, "name": "Sprint 2"},
     ]
     assert fields["targetVersions"]["proposed"] == [hidden]
-    links = fields["_links"]
-    assert (links["name"], links["writable"], links["current"]) == (
-        "_links",
-        True,
-        None,
+    assert list(fields) == ["costsByType", "version", "targetVersions"]
+    assert data["notices"] == [
+        {
+            "code": "unknown_field",
+            "field": "fields",
+            "message": "Unknown field(s): _links. Available: costsByType, "
+            "targetVersions, version",
+        }
+    ]
+    assert result.content[0].text == (
+        "✅ Allowed values for work package #5253\n"
+        "(dry run, nothing was saved)\n\n"
+        "**Spent units** (`costsByType`): none (read-only)\n"
+        "  Allowed: any value\n"
+        "**Version** (`version`): hidden (a value you can't see) → **Sprint 4 "
+        "(ID: 4)** after the change\n"
+        "  Allowed: any value\n"
+        "**Target versions** (`targetVersions`): hidden (a value you can't "
+        "see), Sprint 2 (ID: 2) → **hidden (a value you can't see)** after the "
+        "change\n"
+        "  Allowed: any value\n"
+        "\n⚠️ Unknown field(s): _links. Available: costsByType, targetVersions, "
+        "version\n"
     )
-    assert data["notices"] == []
-    assert not {"current_link", "proposed_link"} & set(fields["version"])
+
+
+async def test_the_allowed_values_state_each_value_whole(tool_text):
+    """The report states each field's value whole and as sent (a detail, not
+    a list: #419), a reference with its ID, an allowed value's ID labelled
+    ("New (ID: 1)"), the proposed changes it publishes, the notices and the
+    validation errors."""
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        _form_client(),
+        work_package_id=5253,
+        type_id=1,
+        status_id=1,
+        project_id=12,
+        fields=EVERY_FIELD,
+    )
+    users = ", ".join(f"User {n} (ID: {n})" for n in range(1, 51))
+    assert text == (
+        "✅ Allowed values for work package #5253 with proposed changes: "
+        "type_id=1, status_id=1, project_id=12\n"
+        "(dry run, nothing was saved)\n\n"
+        "**Status** (`status`): In development (ID: 3) → **New (ID: 1)** after "
+        "the change (allowed statuses below are the transitions from the saved "
+        "status; re-check after the update)\n"
+        f"  Allowed (2): New (ID: 1), {BROKEN} (ID: 2)\n"
+        "**Type** (`type`): Bug (ID: 7) → **Task (ID: 1)** after the change\n"
+        "  Allowed (2): Task (ID: 1), Bug (ID: 7)\n"
+        "**Priority** (`priority`): Normal (ID: 8)\n"
+        "  Allowed: any value\n"
+        f"**Assignee** (`assignee`): {BROKEN} (ID: 5)\n"
+        f"  Allowed (50 of 75): {users}\n"
+        "**Target versions** (`targetVersions`): Sprint 2 (ID: 2), Unknown (ID: "
+        "3)\n"
+        "  Allowed: none\n"
+        "**Subject** (`subject`): Calibrate\n"
+        "  Allowed: any value\n"
+        "**Description** (`description`): Line one\nline two → "
+        f"**{'x' * 250}** after the change\n"
+        "  Allowed: any value\n"
+        "**Start date** (`startDate`): 2026-11-02 → **2026-11-09** after the "
+        "change\n"
+        "  Allowed: any value\n"
+        "**Work** (`estimatedTime`): P1DT6H\n"
+        "  Allowed: any value\n"
+        "**Duration** (`duration`): P3D\n"
+        "  Allowed: any value\n"
+        "**% Complete** (`percentageDone`): 50 (read-only)\n"
+        "  Allowed: any value\n"
+        "**Manual scheduling** (`scheduleManually`): Yes → **No** after the "
+        "change\n"
+        "  Allowed (2): Yes, No\n"
+        "**Unit cost** (`customField3`): 1.5\n"
+        "  Allowed: any value\n"
+        "**Severity** (`customField7`): none\n"
+        "  Allowed (2): Low (ID: 11), Unknown (ID: 12)\n"
+        "\n⚠️ Unknown field(s): bogus. Available: assignee, customField3, "
+        "customField7, description, duration, estimatedTime, percentageDone, "
+        "priority, scheduleManually, startDate, status, subject, targetVersions, "
+        "type\n"
+        "\n⚠️ Validation errors (an update with these changes would be "
+        "rejected):\n"
+        "  - status: Status is invalid because no valid transition exists. "
+        "(attribute: status)\n"
+        "  - base: Type is invalid.\n"
+        "  - base: Start date is invalid.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("form", "arguments", "heading", "end"),
+    [
+        (
+            WITHOUT_ERRORS,
+            {"work_package_id": 5253, "status_id": 1, "fields": ["status"]},
+            "✅ Allowed values for work package #5253 with proposed changes: "
+            "status_id=1\n",
+            "\nNo validation errors: OpenProject would accept these changes.\n",
+        ),
+        (
+            WITHOUT_ERRORS,
+            {"work_package_id": 5253, "fields": ["status"]},
+            "✅ Allowed values for work package #5253\n",
+            "  Allowed (2): New (ID: 1), Line\nbreak\r\nname (ID: 2)\n",
+        ),
+        (
+            WITHOUT_ERRORS,
+            {"project_id": 98, "fields": ["status"]},
+            "✅ Allowed values for a new work package in project 98\n",
+            "  Allowed (2): New (ID: 1), Line\nbreak\r\nname (ID: 2)\n",
+        ),
+        (
+            NO_SUBJECT,
+            {"project_id": 98, "type_id": 1, "fields": ["subject", "type"]},
+            "✅ Allowed values for a new work package in project 98 with proposed "
+            "changes: type_id=1\n",
+            "  - base: Start date is invalid.\n",
+        ),
+    ],
+    ids=["status, accepted", "nothing proposed", "new", "new, with errors"],
+)
+async def test_the_allowed_values_heading_states_the_proposed_changes(
+    form, arguments, heading, end, tool_text
+):
+    """The heading states the proposed changes, which the result publishes;
+    "No validation errors" follows only proposed changes. A new work
+    package's field gives the value it would be created with, and its
+    missing subject is no error."""
+    text = await tool_text(
+        "get_work_package_allowed_values", _form_client(form), **arguments
+    )
+    assert text.startswith(heading + "(dry run, nothing was saved)\n\n"), text
+    assert text.endswith(end), text
+    if "work_package_id" not in arguments:
+        assert "  - subject: " not in text, text
 
 
 async def test_a_date_field_with_another_value_is_an_internal_error(tool_text):

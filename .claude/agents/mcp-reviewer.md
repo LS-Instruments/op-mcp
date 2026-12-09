@@ -146,9 +146,10 @@ breaking change). Read the sections that apply to the change.
      from the `Page` (`pagination_footer(..., say_complete=True,
      singular=...)`, `truncation_warning`), so a first page that holds the
      whole list says so (#368), an empty page past the end gives the total,
-     and a total of 1 takes the singular noun (#418); a migrated
-     tool that keeps the default lists the "complete list" finding in
-     `GAPS`. The tool's `offset` is a 0-based item index that
+     and a total of 1 takes the singular noun (#418). Flag a list renderer
+     that leaves out `say_complete=True`: the per-list check
+     (`list_piece_findings`) asks every list for it, and the "complete
+     list" entry in `GAPS` covers only the shared default. The tool's `offset` is a 0-based item index that
      `fetch_window` turns into the API's 1-based page.
    - The import rules (`tests/test_layers.py`): `results/` imports nothing
      else from op-mcp, `presentation/` only `results`, `mapping/` only
@@ -297,7 +298,7 @@ breaking change). Read the sections that apply to the change.
    - A new tool or a new optional parameter is `feat:`. Tools tagged
      `experimental` are outside the contract.
    - Output schemas: publishing one on a tool that had none is additive
-     (`feat(<area>):` for an area's migration, ADR 0002 D7). A change to a
+     (`feat(<area>):`, ADR 0002 D7). A change to a
      published output schema, including the shared `Ref`, `Page` and
      `Notice` and a change through a fastmcp or pydantic upgrade that the
      snapshot shows, is judged by `docs/versioning.md`; flag one hidden in a

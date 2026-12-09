@@ -9,7 +9,8 @@ validates every result against the tool's listed output schema.
 The renderers' text carries every fact of the JSON (ADR 0006; #395, #367,
 #368): ``test_*_states_every_fact`` check each one for the corner cases the
 1.x formatters handled. News's parity text pull request moved these tests
-off ``utils.formatting`` (ADR 0006, Q8): they state the text they expect.
+off the 1.x formatters (ADR 0006, Q8; ``utils/formatting.py`` is gone since
+#277's closing pull request): they state the text they expect.
 The models still hide the link titles and the time some lines print
 (``Field(exclude=True)``, ADR 0004; ``test_the_text_prints_what_openproject_sent``).
 No text links to OpenProject (maintainers' decision of 2026-12-06 on #367).

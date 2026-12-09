@@ -9,6 +9,7 @@ leaf: ``uv run pytest tests/test_parity.py --parity-leaves every``.
 """
 
 import re
+from datetime import date
 from typing import Annotated, Any, Literal
 
 import pytest
@@ -39,6 +40,7 @@ from parity import (
     hidden_findings,
     layout,
     list_piece_findings,
+    listed_at,
     pattern,
     published_fields,
     result_model_of,
@@ -73,10 +75,16 @@ from openproject_mcp.presentation import (
     truncation_warning,
     yes_no,
 )
+from openproject_mcp.presentation.rescheduling import rescheduled
 from openproject_mcp.registry import Area
 from openproject_mcp.results import Notice, Page, Ref, ResultModel
 from openproject_mcp.results.connection import Connection
 from openproject_mcp.results.news import NewsEntry
+from openproject_mcp.results.rescheduling import (
+    RescheduledWorkPackage,
+    Rescheduling,
+    ScheduleChange,
+)
 from openproject_mcp.server import mcp
 from openproject_mcp.version import __version__
 
@@ -955,6 +963,52 @@ def test_a_detail_that_joins_a_value_s_lines_leaves_the_value_out():
     findings = Findings()
     sample_findings(findings, [_Joined(name=SPACED)], {_Joined: ["get_joined"]})
     assert findings.keys() == {("get_joined", "name", NOT_IN_TEXT)}
+
+
+class _Confirmed(ResultModel):
+    """A confirmation with a rescheduling report; its text joins the lines of
+    every value, its own name's too."""
+
+    name: str = Field(description="Name.")
+    rescheduled: Rescheduling = Field(description="What moved.")
+
+
+@render.register
+def _(result: _Confirmed) -> str:
+    return f"Name: {layout(result.name)}\n" + rescheduled(
+        result.rescheduled, in_full=True
+    )
+
+
+def _confirmed() -> _Confirmed:
+    moved = RescheduledWorkPackage(
+        work_package=Ref(id=7341, name=SPACED),
+        changes=[
+            ScheduleChange(
+                field="start_date", before=date(2027, 3, 1), after=date(2027, 3, 8)
+            )
+        ],
+    )
+    return _Confirmed(
+        name=SPACED,
+        rescheduled=Rescheduling(
+            work_packages=[moved], checked=120, complete=True, error=None
+        ),
+    )
+
+
+def test_in_a_confirmation_s_bullet_list_whitespace_is_layout():
+    """The rescheduling report is a bullet list (#423, point 3): a moved work
+    package's subject may join its lines, as in a list; the confirmation's
+    own name may not (#419)."""
+    sample = _confirmed()
+    assert listed_at(sample, ("rescheduled", "work_packages", 0, "work_package"))
+    assert not listed_at(sample, ("rescheduled", "checked"))
+    assert not listed_at(sample, ("name",))
+    findings = Findings()
+    sample_findings(findings, [sample], {_Confirmed: ["confirm"]})
+    ellipsis_findings(findings, [sample], {_Confirmed: ["confirm"]})
+    assert findings.keys() == {("confirm", "name", NOT_IN_TEXT)}
 
 
 class _JoinedNews(NewsEntry):

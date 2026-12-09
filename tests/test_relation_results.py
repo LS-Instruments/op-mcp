@@ -192,23 +192,26 @@ async def test_in_full_the_report_counts_the_checked_next_to_the_moved():
     )
 
 
-async def test_in_full_a_lost_value_reads_none_or_unknown_and_a_subject_as_sent():
+async def test_in_full_a_lost_value_reads_none_or_unknown_and_a_subject_one_line():
     """A date no longer set reads "none", a scheduling mode OpenProject
-    didn't send "unknown"; the subject keeps its line break, since a write's
-    confirmation isn't a list (#419)."""
+    didn't send "unknown"; the subject's line break joins its lines, since
+    the report is a bullet list (#423, point 3)."""
     op = chain()
     watched = await rescheduling.watch(op, [1])
     _lose_dates_and_mode(op)
     text = await _in_full(op, watched)
     assert (
-        "  - #2 B\nrenamed: start_date 2027-01-11 → none, "
+        "  - #2 B renamed: start_date 2027-01-11 → none, "
         "schedule_manually false → unknown\n"
     ) in text, text
+    assert "\nrenamed" not in text, text
 
 
-def test_in_full_a_moved_work_package_without_a_subject_has_its_id_alone():
+@pytest.mark.parametrize("name", [None, "", " \n\t "], ids=repr)
+def test_in_full_a_moved_work_package_without_a_subject_has_its_id_alone(name):
+    """No subject, or one of whitespace only, which one_line makes empty."""
     moved = RescheduledWorkPackage(
-        work_package=Ref(id=9, name=None),
+        work_package=Ref(id=9, name=name),
         changes=[ScheduleChange(field="due_date", before=None, after=None)],
     )
     result = Rescheduling(work_packages=[moved], checked=1, complete=True, error=None)

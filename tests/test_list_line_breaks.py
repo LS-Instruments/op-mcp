@@ -3,9 +3,11 @@
 A list prints each name, title and description that OpenProject 15-18 let
 hold a line break with its lines joined by single spaces
 (``presentation.common.one_line``, as list_news's summaries since #419), so
-its next line can't start at the margin and read as another entry. Detail
-texts and confirmations, the allowed-values report and the relation writes'
-rescheduling report among them, print the value as OpenProject sent it.
+its next line can't start at the margin and read as another entry. So does
+the bullet list inside a write's confirmation, the rescheduling report's
+moved work packages (#423, point 3). Detail texts and the rest of a
+confirmation, the allowed-values report among them, print the value as
+OpenProject sent it.
 
 Which fields can hold one was read from OpenProject's source at v15.5.1,
 v16.6.10, v17.9.10 and v18.0.1: work package subjects, version names and
@@ -743,8 +745,9 @@ def test_the_deletion_report_lists_each_subject_on_one_line():
 
 # --- the rescheduling report (services/rescheduling.py) ---------------------------
 #
-# The work-package writes' report (services.rescheduling.report) joins a
-# subject's lines until their parity text pull request (#277 area 8).
+# The report is a bullet list in both its texts (#423, point 3): the
+# work-package writes' (services.rescheduling.report, until their parity text
+# pull request, #277 area 8) and the relation writes' in full (#277 area 9).
 
 
 def test_the_rescheduling_report_lists_each_subject_on_one_line():
@@ -754,10 +757,10 @@ def test_the_rescheduling_report_lists_each_subject_on_one_line():
     assert_joined(text, f"  - #7 {FLAT}: startDate 2026-01-01 → 2026-01-05, ")
 
 
-async def test_a_relation_write_reports_a_moved_subject_as_sent(tool_text):
-    """A write's confirmation isn't a list (#419): the relation tools' report
-    prints a moved work package's subject as OpenProject sent it (#277 area
-    9), as the relation's own From and To lines do."""
+async def test_a_relation_write_reports_a_moved_subject_on_one_line(tool_text):
+    """The relation tools' report in full (#277 area 9) is a bullet list: a
+    moved work package's subject reads as one bullet, its lines joined, as
+    in the work-package writes' report (#423, point 3)."""
 
     def move_and_rename(op):
         op.move(7, startDate="2027-01-11", subject=BROKEN)
@@ -769,7 +772,7 @@ async def test_a_relation_write_reports_a_moved_subject_as_sent(tool_text):
         to_id=1,
         type="follows",
     )
-    assert f"  - #7 {BROKEN}: start_date 2026-12-01 → 2027-01-11\n" in text, text
+    assert_joined(text, f"  - #7 {FLAT}: start_date 2026-12-01 → 2027-01-11\n")
 
 
 def test_one_line_is_shared_with_the_tools():

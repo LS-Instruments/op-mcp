@@ -13,9 +13,11 @@ Two texts of the same result:
   that moved; that the check stopped at its limit, or that nothing was
   checked when it failed; each change by its published field name
   (start_date, due_date, date, schedule_manually), the scheduling mode as
-  true or false; and each moved work package's subject as sent, since a
-  write's confirmation isn't a list (#419). The work-package writes opt in with their own parity text pull
-  request.
+  true or false. Each moved work package's subject is on one line
+  (``one_line``), as in the default text: the report is a bullet list
+  (#423), so a line break in a subject can't start a line that reads as
+  another work package. The work-package writes opt in with their own
+  parity text pull request.
 
 The limits it names are the service's, ``MAX_WORK_PACKAGES`` and
 ``MAX_ROUNDS``.
@@ -126,8 +128,11 @@ def _published_change(change: ScheduleChange) -> str:
 
 
 def _moved_in_full(moved: RescheduledWorkPackage) -> str:
-    # The subject as sent: a confirmation isn't a list (#419).
-    subject = f" {moved.work_package.name}" if moved.work_package.name else ""
+    # The subject on one line, as _work_package prints it: the report is a
+    # bullet list (#423), whose items' whitespace is layout (#419); no
+    # subject, or one of whitespace only, leaves the ID alone.
+    subject = one_line(moved.work_package.name or "")
+    subject = f" {subject}" if subject else ""
     changes = ", ".join(_published_change(change) for change in moved.changes)
     return f"  - #{moved.work_package.id}{subject}: {changes}\n"
 

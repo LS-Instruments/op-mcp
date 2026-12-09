@@ -20,8 +20,9 @@ area 9):
 - a write's rescheduling report gives every fact of ``rescheduled``
   (presentation/rescheduling.py, ``in_full``): how many work packages were
   checked, that a check stopped at its limit, or that nothing was checked
-  when it failed, each change by its published field name, and each moved
-  work package's subject as sent.
+  when it failed, and each change by its published field name; each moved
+  work package's subject is on one line, as the report is a bullet list
+  (#423).
 """
 
 from openproject_mcp.presentation.base import render

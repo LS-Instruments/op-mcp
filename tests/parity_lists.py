@@ -142,8 +142,11 @@ GAPS: dict[Key, Gap] = {
     # (#277 area 9: the list's shared pieces, its heading in the singular
     # for one, the update's two work packages, and the writes' rescheduling
     # report in full: the work packages checked, a cut check as incomplete
-    # and a failed one as checking nothing, each change by its published
-    # field name, and a moved work package's subject as sent).
+    # and a failed one as checking nothing, and each change by its published
+    # field name). The report joins a moved work package's subject onto one
+    # line (#423, point 3), which needs no entry: it is a bullet list, and
+    # the check compares its items with whitespace collapsed (parity.py,
+    # LISTED_PARTS).
 }
 
 

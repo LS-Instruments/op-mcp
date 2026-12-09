@@ -1102,7 +1102,7 @@ async def test_activities_listing(tool_text):
         {
             "id": 1,
             "_type": "Activity::Comment",
-            "createdAt": "2026-11-29T09:00:00Z",
+            "createdAt": "2026-11-29T09:00:00.000Z",
             "comment": {"raw": "y" * 160},
             "internal": True,
             "_links": {"user": {"href": "/api/v3/users/3"}},
@@ -1110,7 +1110,7 @@ async def test_activities_listing(tool_text):
         {
             "id": 2,
             "_type": "Activity",
-            "createdAt": "2026-11-30T09:00:00Z",
+            "createdAt": "2026-11-30T09:00:00.000Z",
             "comment": {"raw": ""},
             "details": ["a", "b", "c", "d"],
         },
@@ -1124,13 +1124,13 @@ async def test_activities_listing(tool_text):
         "✅ Work Package #5 Activities (2):\n\n"
         "**Activity #1** - Activity::Comment\n"
         "  By: Ada Lovelace\n"
-        "  Date: 2026-11-29T09:00:00Z\n"
+        "  Date: 2026-11-29T09:00:00.000Z\n"
         f"  Comment: {'y' * 150}...\n"
         "  🔒 Internal comment\n"
         "\n"
         "**Activity #2** - Activity\n"
         "  By: Unknown\n"
-        "  Date: 2026-11-30T09:00:00Z\n"
+        "  Date: 2026-11-30T09:00:00.000Z\n"
         "  Changes:\n"
         "    - a\n"
         "    - b\n"
@@ -1145,7 +1145,7 @@ async def test_activity_details_show_their_text(tool_text):
     activity = {
         "id": 3,
         "_type": "Activity",
-        "createdAt": "2026-11-30T09:00:00Z",
+        "createdAt": "2026-11-30T09:00:00.000Z",
         "details": [
             {
                 "format": "custom",
@@ -1171,7 +1171,7 @@ async def test_activity_details_beyond_three_are_counted(tool_text):
     activity = {
         "id": 4,
         "_type": "Activity",
-        "createdAt": "2026-11-30T09:00:00Z",
+        "createdAt": "2026-11-30T09:00:00.000Z",
         "details": [_formattable(f"Change {i}") for i in range(1, 6)]
         + [_formattable("")],
     }
@@ -1189,7 +1189,12 @@ async def test_activity_details_beyond_three_are_counted(tool_text):
 
 
 async def test_plain_string_details_are_still_shown(tool_text):
-    activity = {"id": 5, "_type": "Activity", "details": ["Subject changed"]}
+    activity = {
+        "id": 5,
+        "_type": "Activity",
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "details": ["Subject changed"],
+    }
     result = await tool_text(
         "list_work_package_activities",
         _Client(result={"_embedded": {"elements": [activity]}}),
@@ -1290,6 +1295,7 @@ async def test_allowed_values_status_preview_plain_values_and_bare_errors(tool_t
                 "scheduleMode": {
                     "type": "String",
                     "name": "Schedule mode",
+                    "writable": True,
                     "allowedValues": ["manual", "automatic"],
                 },
             },

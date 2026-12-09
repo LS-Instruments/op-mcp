@@ -7,7 +7,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, ProjectScope, WorkPackage
+from openproject_mcp.api.types import Activity, Collection, ProjectScope, WorkPackage
 
 logger = logging.getLogger(__name__)
 
@@ -360,7 +360,9 @@ class WorkPackagesGateway(Transport):
             "POST", f"/work_packages/{work_package_id}/activities", payload
         )
 
-    async def get_work_package_activities(self, work_package_id: int) -> dict[str, Any]:
+    async def get_work_package_activities(
+        self, work_package_id: int
+    ) -> Collection[Activity]:
         """
         Retrieve activities (comments, changes) for a work package.
 
@@ -374,7 +376,7 @@ class WorkPackagesGateway(Transport):
             "GET", f"/work_packages/{work_package_id}/activities"
         )
 
-        return normalize_collection(result)
+        return cast(Collection[Activity], normalize_collection(result))
 
     async def set_work_package_parent(
         self, work_package_id: int, parent_id: int

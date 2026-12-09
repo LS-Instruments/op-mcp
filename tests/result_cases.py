@@ -442,6 +442,103 @@ def _updated_membership(bodies: Bodies) -> dict[str, Any]:
     return {"membership_id": membership["id"], "role_ids": _role_ids(membership)}
 
 
+# --- work-package reference lists, activities and allowed values (#277 area 7) ----
+#
+# The recorded types are every type, and one project's (under /projects on
+# every major, under /workspaces on 17+); the activities are a commented and
+# edited work package's; the forms are a work package's edit form as it is,
+# with a type, a status or a blank subject proposed, and with a version, and
+# a project's create form (tests/contract/record_fixtures.py). The edit form
+# as it is also proposes its own project, so the project the heading echoes is
+# checked.
+
+
+def _typed_project(bodies: Bodies) -> dict[str, Any]:
+    """The project of the recorded types, whose ID is in the collection's
+    self href (".../projects/3/types", ".../workspaces/3/types")."""
+    href = bodies["get_types"]["_links"]["self"]["href"]
+    return {"project_id": int(href.rstrip("/").split("/")[-2])}
+
+
+def _activities_of(bodies: Bodies) -> dict[str, Any]:
+    """The recorded activities' work package."""
+    first = bodies["get_work_package_activities"]["_embedded"]["elements"][0]
+    return {"work_package_id": id_of_href(first["_links"]["workPackage"]["href"])}
+
+
+EMPTY_COLLECTION = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "_embedded": {"elements": []},
+}
+
+# The fields the allowed-values cases ask for beyond the default ones: a link
+# whose values a collection gives (assignee), a field without allowed values
+# of each kind (text, formatted text, dates, a duration in hours and one in
+# days, a number, a boolean), a read-only one, a link to a collection rather
+# than a resource (costsByType, on 15-16), and one the form doesn't have.
+EVERY_KIND = [
+    "assignee",
+    "subject",
+    "description",
+    "startDate",
+    "dueDate",
+    "estimatedTime",
+    "duration",
+    "percentageDone",
+    "scheduleManually",
+    "spentTime",
+    "costsByType",
+    "bogus",
+]
+
+
+def _form_of(bodies: Bodies) -> int:
+    """The work package whose edit form was recorded: its ID is in the form's
+    self href (".../work_packages/43/form")."""
+    href = bodies["get_work_package_form"]["_links"]["self"]["href"]
+    return int(href.rstrip("/").split("/")[-2])
+
+
+def _allowed_edit(
+    *, propose: str = "", fields: list[str] | None = None
+) -> Callable[[Bodies], dict[str, Any]]:
+    """An edit form's arguments: its work package, the fields asked for (the
+    default ones unless ``fields``), and the type or status the recorded call
+    proposed (``propose``), read from the form's payload; or its project,
+    proposed as the project to move to (moving a work package to its own
+    project is no change, so the recorded form is OpenProject's answer)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        given: dict[str, Any] = {
+            "work_package_id": _form_of(bodies),
+            "project_id": None,
+            "type_id": None,
+            "status_id": None,
+            "fields": fields,
+        }
+        if propose:
+            links = bodies["get_work_package_form"]["_embedded"]["payload"]["_links"]
+            given[f"{propose}_id"] = id_of_href(links[propose]["href"])
+        return given
+
+    return arguments
+
+
+def _allowed_new(bodies: Bodies) -> dict[str, Any]:
+    """A create form's arguments: its project, and the type and status it
+    was recorded with (its default status), from its payload."""
+    links = bodies["get_create_form"]["_embedded"]["payload"]["_links"]
+    return {
+        "work_package_id": None,
+        "project_id": id_of_href(links["project"]["href"]),
+        "type_id": id_of_href(links["type"]["href"]),
+        "status_id": id_of_href(links["status"]["href"]),
+        "fields": None,
+    }
+
+
 # --- work packages and their children (#277 area 5) ---------------------------------
 #
 # The recorded lists are a project's work packages, its overdue ones by due
@@ -931,6 +1028,105 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=_no_children,
         fixed={"list_work_package_children": EMPTY_WORK_PACKAGES},
         label="no children",
+    ),
+    # work-package reference lists, activities and allowed values (#277 area
+    # 7): every type and one project's (17+: also under /workspaces), the
+    # statuses, the priorities; a work package's activities, and none; an
+    # edit form as it is (the default fields, and every kind of field), with
+    # a type, a status, its own project or a blank subject proposed, with a
+    # version, and a project's create form with its type and status (17+:
+    # also under /workspaces)
+    ResultCase(
+        "list_types",
+        {"get_types": "types_collection"},
+        lambda bodies: {"project_id": None},
+        label="every type",
+    ),
+    *(
+        ResultCase("list_types", {"get_types": fixture}, _typed_project, label=label)
+        for label, fixture in (
+            ("project", "types_project_collection"),
+            ("workspace", "types_workspace_collection"),
+        )
+    ),
+    ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
+    ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),
+    ResultCase(
+        "list_work_package_activities",
+        {
+            "get_work_package_activities": "work_package_activities",
+            "get_user": "users_me",
+        },
+        _activities_of,
+    ),
+    ResultCase(
+        "list_work_package_activities",
+        arguments=lambda bodies: {"work_package_id": 37},
+        fixed={"get_work_package_activities": EMPTY_COLLECTION},
+        label="none",
+    ),
+    *(
+        ResultCase(
+            "get_work_package_allowed_values",
+            {
+                "get_work_package": current,
+                "get_work_package_form": form,
+                "get_by_href": "allowed_assignees",
+            },
+            arguments,
+            label=label,
+        )
+        for label, current, form, arguments in (
+            ("edit form", "work_package", "work_package_form", _allowed_edit()),
+            (
+                "every kind",
+                "work_package",
+                "work_package_form",
+                _allowed_edit(fields=EVERY_KIND),
+            ),
+            (
+                "type change",
+                "work_package_child",
+                "work_package_form_type_change",
+                _allowed_edit(propose="type"),
+            ),
+            (
+                "status change",
+                "work_package_child",
+                "work_package_form_status_change",
+                _allowed_edit(propose="status"),
+            ),
+            (
+                "project proposed",
+                "work_package",
+                "work_package_form",
+                _allowed_edit(propose="project"),
+            ),
+            (
+                "invalid",
+                "work_package_child",
+                "work_package_form_invalid",
+                _allowed_edit(),
+            ),
+            (
+                "with version",
+                "work_package_full",
+                "work_package_form_with_version",
+                _allowed_edit(),
+            ),
+        )
+    ),
+    *(
+        ResultCase(
+            "get_work_package_allowed_values",
+            {"get_create_form": form, "get_by_href": "allowed_assignees"},
+            _allowed_new,
+            label=label,
+        )
+        for label, form in (
+            ("create form", "work_package_create_form"),
+            ("create form, workspace", "work_package_create_form_workspace"),
+        )
     ),
     # projects: an admin's list (recorded without filters), flat and as a
     # tree; a member's list with a hidden parent, flat and as a tree; a

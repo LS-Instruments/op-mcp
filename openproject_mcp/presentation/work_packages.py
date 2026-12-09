@@ -1,7 +1,11 @@
 """The Markdown of the work-package read results (tools/work_packages.py),
 and the work-package list the lists of work packages print
 (``work_package_list``: list_work_packages, search_work_packages and
-hierarchy's list_work_package_children).
+hierarchy's list_work_package_children); and of the reference lists, the
+activities and the allowed-values report (#277 area 7), whose text is still
+the one their tools wrote before they returned result models, byte for byte
+(ADR 0002, part 6), until the area's parity text pull request: its gaps are
+in tests/parity_lists.py.
 
 The text carries every fact the structured content carries (ADR 0006, #277
 area 5):
@@ -39,18 +43,31 @@ from collections.abc import Sequence
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    display_value,
+    excerpt,
+    notices_block,
     one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
 )
-from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.work_packages import (
+    AllowedField,
+    AllowedValue,
+    AllowedValuesReport,
+    FieldError,
+    FieldValue,
     WorkPackage,
+    WorkPackageActivity,
+    WorkPackageActivityList,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
+    WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatusList,
+    WorkPackageTypeList,
 )
 
 # How a notice of a list is marked: list_work_packages' note on unset progress
@@ -341,3 +358,251 @@ def _scheduling_mode(manual: bool) -> str:
             "automatic when it gets a predecessor)"
         )
     return "automatic (its dates follow its predecessors and children)"
+
+
+# --- reference lists, activities and allowed values (#277 area 7) -------------
+#
+# Each list prints its items, then the pieces every list shares: the safety
+# limit's warning, the footer and the notices; an empty one says so, then
+# the footer and the notices. OpenProject doesn't page these lists and op-mcp
+# reads each whole, so the first two print nothing today (a footer only for
+# a page past the end), and no notice is sent: the text is the one the tools
+# wrote before they returned result models.
+
+# What the shared pieces call the items (#418).
+TYPES = "work package types"
+STATUSES = "statuses"
+PRIORITIES = "priorities"
+ACTIVITIES = "activities"
+# A comment's first characters in the activity list, then "...".
+COMMENT_PREVIEW = 150
+# The changes an activity shows, then "... and N more".
+SHOWN_DETAILS = 3
+# What the allowed-values report says after a proposed status: the allowed
+# statuses are the transitions from the saved one (observed on 17).
+STATUS_NOTE = (
+    " (allowed statuses below are the transitions from the saved status; "
+    "re-check after the update)"
+)
+
+
+def _listed(heading: str, page: Page, noun: str, rows: Sequence[str]) -> str:
+    return f"{heading}\n\n" + truncation_warning(page, noun) + "".join(rows)
+
+
+def _shared(page: Page, noun: str, notices: Sequence[Notice]) -> str:
+    return pagination_footer(page, noun) + notices_block(notices)
+
+
+@render.register
+def _(result: WorkPackageTypeList) -> str:
+    if not result.items:
+        return "No work package types found." + _shared(
+            result.page, TYPES, result.notices
+        )
+    rows = []
+    for item in result.items:
+        # A name on one line: it can hold a line break (#423).
+        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
+        if item.is_default:
+            row += "  ✓ Default type\n"
+        if item.is_milestone:
+            row += "  ✓ Milestone\n"
+        rows.append(row)
+    heading = "✅ **Available Work Package Types:**"
+    return _listed(heading, result.page, TYPES, rows) + _shared(
+        result.page, TYPES, result.notices
+    )
+
+
+@render.register
+def _(result: WorkPackageStatusList) -> str:
+    if not result.items:
+        return "No statuses found." + _shared(result.page, STATUSES, result.notices)
+    rows = []
+    for item in result.items:
+        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
+        row += f"  Position: {item.position}\n"
+        if item.is_default:
+            row += "  ✓ Default status\n"
+        if item.is_closed:
+            row += "  ✓ Closed status\n"
+        rows.append(row)
+    heading = "✅ **Available Work Package Statuses:**"
+    return _listed(heading, result.page, STATUSES, rows) + _shared(
+        result.page, STATUSES, result.notices
+    )
+
+
+@render.register
+def _(result: WorkPackagePriorityList) -> str:
+    if not result.items:
+        return "No priorities found." + _shared(result.page, PRIORITIES, result.notices)
+    rows = []
+    for item in result.items:
+        row = f"- **{one_line(item.name)}** (ID: {item.id})\n"
+        row += f"  Position: {item.position}\n"
+        if item.is_default:
+            row += "  ✓ Default priority\n"
+        if item.is_active:
+            row += "  ✓ Active\n"
+        rows.append(row)
+    heading = "✅ **Available Work Package Priorities:**"
+    return _listed(heading, result.page, PRIORITIES, rows) + _shared(
+        result.page, PRIORITIES, result.notices
+    )
+
+
+def _activity(activity: WorkPackageActivity) -> str:
+    """An activity. A user's name, a comment and a change's text (which
+    quotes the values, a subject included) can hold line breaks (OpenProject
+    15-18): each is printed on one line, so its next line can't read as
+    another activity (#423)."""
+    user = activity.user.name if activity.user is not None else None
+    text = f"**Activity #{activity.id}** - {activity.kind}\n"
+    text += f"  By: {one_line(user or 'Unknown')}\n"
+    text += f"  Date: {sent_time(activity.created_at)}\n"
+    comment = one_line(activity.comment or "")
+    if comment:
+        cut = "..." if len(comment) > COMMENT_PREVIEW else ""
+        text += f"  Comment: {comment[:COMMENT_PREVIEW]}{cut}\n"
+    if activity.internal:
+        text += "  🔒 Internal comment\n"
+    if activity.details:
+        text += "  Changes:\n"
+        for detail in activity.details[:SHOWN_DETAILS]:
+            line = one_line(detail)
+            if line:
+                text += f"    - {line}\n"
+        if len(activity.details) > SHOWN_DETAILS:
+            text += f"    - ... and {len(activity.details) - SHOWN_DETAILS} more\n"
+    return text + "\n"
+
+
+@render.register
+def _(result: WorkPackageActivityList) -> str:
+    if not result.items:
+        empty = f"No activities found for work package #{result.work_package_id}."
+        return empty + _shared(result.page, ACTIVITIES, result.notices)
+    heading = (
+        f"✅ Work Package #{result.work_package_id} Activities ({result.page.count}):"
+    )
+    rows = [_activity(activity) for activity in result.items]
+    return _listed(heading, result.page, ACTIVITIES, rows) + _shared(
+        result.page, ACTIVITIES, result.notices
+    )
+
+
+def _reference(ref: Ref) -> str:
+    """A linked value: "Ada (ID: 5)", "?" for no name, the name alone
+    without an ID (a resource the API key can't see)."""
+    name = ref.name or "?"
+    return name if ref.id is None else f"{name} (ID: {ref.id})"
+
+
+def _sent(link: SentLink) -> str:
+    """A link as 1.x printed it: "title (ID: n)", n the last segment of the
+    href, which needn't be an ID (costsByType's, the undisclosed URN); ""
+    without an href."""
+    if not link.href:
+        return ""
+    return f"{link.title or '?'} (ID: {link.href.rstrip('/').split('/')[-1]})"
+
+
+def _value(value: FieldValue, link: SentLink | list[SentLink] | None) -> str:
+    """A field's value on one line, text cut to its excerpt; "none" when it
+    is not set. A link prints as OpenProject sent it (``link``). A name or a
+    subject can hold a line break (OpenProject 15-18), which would start a
+    line that reads as another field (#423)."""
+    if isinstance(link, SentLink):
+        shown = _sent(link)
+    elif isinstance(link, list):
+        shown = ", ".join(filter(None, (_sent(item) for item in link)))
+    elif isinstance(value, Ref):
+        shown = _reference(value)
+    elif isinstance(value, list):
+        shown = ", ".join(_reference(ref) for ref in value)
+    elif isinstance(value, str):
+        shown = excerpt(value)
+    elif value is None:
+        shown = ""
+    else:
+        shown = display_value(value)
+    return one_line(shown) or "none"
+
+
+def _allowed_value(value: AllowedValue) -> str:
+    """An allowed value: "ID: name", the name alone without an ID, a plain
+    value as it reads."""
+    if isinstance(value, Ref):
+        name = one_line(value.name or "?")
+        return name if value.id is None else f"{value.id}: {name}"
+    return one_line(display_value(value))
+
+
+def _allowed_field(field: AllowedField, *, new: bool) -> str:
+    line = f"**{field.name or field.field}** (`{field.field}`)"
+    if field.changed:
+        current = _value(field.current, field.current_link)
+        line += f": {current} → **{_value(field.proposed, field.proposed_link)}**"
+        line += " after the change"
+        if field.field == "status":
+            line += STATUS_NOTE
+    else:
+        # A new work package has no current value: the value it would get.
+        if new:
+            line += f": {_value(field.proposed, field.proposed_link)}"
+        else:
+            line += f": {_value(field.current, field.current_link)}"
+    if not field.writable:
+        line += " (read-only)"
+    text = line + "\n"
+    total = field.allowed_total
+    if total is None:
+        return text + "  Allowed: any value\n"
+    if not field.allowed_values:
+        return text + "  Allowed: none\n"
+    shown = len(field.allowed_values)
+    count = f"{shown} of {total}" if total > shown else shown
+    listed = ", ".join(_allowed_value(value) for value in field.allowed_values)
+    return text + f"  Allowed ({count}): {listed}\n"
+
+
+def _error(error: FieldError) -> str:
+    message = error.message or "Invalid value"
+    if error.attribute:
+        message += f" (attribute: {error.attribute})"
+    return f"  - {error.field}: {message}\n"
+
+
+@render.register
+def _(result: AllowedValuesReport) -> str:
+    new = result.work_package_id is None
+    if new:
+        text = (
+            f"✅ Allowed values for a new work package in project {result.project_id}"
+        )
+    else:
+        text = f"✅ Allowed values for work package #{result.work_package_id}"
+    changes = [
+        f"{name}={value}"
+        for name, value in (
+            ("type_id", result.type_id_given),
+            ("status_id", result.status_id_given),
+            ("project_id", result.project_id_given),
+        )
+        if value is not None
+    ]
+    if changes:
+        text += " with proposed changes: " + ", ".join(changes)
+    text += "\n(dry run, nothing was saved)\n\n"
+    text += "".join(_allowed_field(field, new=new) for field in result.fields)
+    text += notices_block(result.notices)
+    if result.validation_errors:
+        text += (
+            "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
+        )
+        text += "".join(_error(error) for error in result.validation_errors)
+    elif changes:
+        text += "\nNo validation errors: OpenProject would accept these changes.\n"
+    return text

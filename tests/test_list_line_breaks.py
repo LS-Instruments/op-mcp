@@ -581,18 +581,28 @@ async def test_work_package_lists_read_a_joined_status_name(
 # --- statuses, types, priorities, roles, time entry activities ----------------------
 
 
+# Each as OpenProject 15-18 send it, with its flags (and a status's and a
+# priority's position): the recorded statuses, types and priorities.
 @pytest.mark.parametrize(
-    ("tool", "answer"),
+    ("tool", "answer", "flags"),
     [
-        ("list_statuses", "get_statuses"),
-        ("list_types", "get_types"),
-        ("list_priorities", "get_priorities"),
+        (
+            "list_statuses",
+            "get_statuses",
+            {"position": 4, "isDefault": False, "isClosed": False},
+        ),
+        ("list_types", "get_types", {"isDefault": False, "isMilestone": False}),
+        (
+            "list_priorities",
+            "get_priorities",
+            {"position": 4, "isDefault": False, "isActive": True},
+        ),
     ],
 )
 async def test_work_package_attribute_lists_print_a_name_on_one_line(
-    tool, answer, tool_text
+    tool, answer, flags, tool_text
 ):
-    fake = Fake(**{answer: collection([{"id": 4, "name": BROKEN}])})
+    fake = Fake(**{answer: collection([{"id": 4, "name": BROKEN, **flags}])})
     assert_joined(await tool_text(tool, fake), f"- **{FLAT}** (ID: 4)\n")
 
 

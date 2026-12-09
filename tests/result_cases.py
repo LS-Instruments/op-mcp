@@ -658,10 +658,13 @@ def _created_work_package(*, parent: bool = False, dates: bool = False):
     return arguments
 
 
-def _updated_work_package(*fields: str) -> Callable[[Bodies], dict[str, Any]]:
+def _updated_work_package(
+    *fields: str, clear: tuple[str, ...] = ()
+) -> Callable[[Bodies], dict[str, Any]]:
     """The update that gave the recorded work package ``fields`` as stored:
     "assignee", "version", "dates", "schedule_manually" (to false) or
-    "percentage_done"."""
+    "percentage_done"; and emptied ``clear``, fields the recorded answer
+    holds empty."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         updated = bodies["update_work_package"]
@@ -682,6 +685,8 @@ def _updated_work_package(*fields: str) -> Callable[[Bodies], dict[str, Any]]:
             given["schedule_manually"] = False
         if "percentage_done" in fields:
             given["percentage_done"] = updated["percentageDone"]
+        if clear:
+            given["clear"] = list(clear)
         return given
 
     return arguments
@@ -1224,8 +1229,9 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     # work-package writes (#277 area 8): created bare, as a child that takes
     # its parent's dates, and as a milestone given two dates; updated with
     # links, with dates, with a scheduling mode OpenProject keeps and with a
-    # percentage done; a comment; a delete that takes relations and logged
-    # time with it
+    # percentage done that also clears the description (which the text
+    # echoes as "(cleared)"); a comment; a delete that takes relations and
+    # logged time with it
     *(
         ResultCase(
             "create_work_package",
@@ -1252,34 +1258,39 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         ResultCase(
             "update_work_package",
             {"get_work_package": before, "update_work_package": after},
-            _updated_work_package(*fields),
+            _updated_work_package(*fields, clear=clear),
             fixed=NOTHING_MOVES,
             label=label,
         )
-        for label, before, after, fields in (
+        for label, before, after, fields, clear in (
             (
                 "links",
                 "work_package_child_created",
                 "work_package_updated_links",
                 ("assignee", "version"),
+                (),
             ),
             (
                 "dates",
                 "work_package_updated_links",
                 "work_package_updated_dates",
                 ("dates",),
+                (),
             ),
             (
                 "scheduling kept",
                 "work_package_milestone_created",
                 "work_package_schedule_mode_kept",
                 ("schedule_manually",),
+                (),
             ),
             (
                 "percentage done",
                 "work_package",
                 "percentage_done_update_work_based",
                 ("percentage_done",),
+                # the recorded work package has no description
+                ("description",),
             ),
         )
     ),

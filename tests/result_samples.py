@@ -1047,7 +1047,7 @@ CREATED_WORK_PACKAGE = CreatedWorkPackage(
         CustomFieldValue(key="customField9", name=None, value="Polished twice"),
     ],
     changes=[
-        FieldChange(field="startDate", before=None, after=date(2026, 11, 2)),
+        FieldChange(field="startDate", before=None, after=date(2026, 11, 9)),
         FieldChange(field="responsible", before=None, after=Ref(id=8112, name="Ada")),
         FieldChange(field="category", before=None, after=Ref(id=8113, name=None)),
         FieldChange(
@@ -1129,9 +1129,8 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
         ),
         FieldChange(field="parent", before=Ref(id=8138, name="Old bench"), after=None),
         FieldChange(
-            field="dueDate", before=date(2026, 11, 20), after=date(2026, 11, 27)
+            field="dueDate", before=date(2026, 11, 6), after=date(2026, 11, 27)
         ),
-        FieldChange(field="percentageDone", before=None, after=100),
         FieldChange(field="scheduleManually", before=True, after=False),
     ],
     rescheduled=WRITE_RESCHEDULED_CUT,
@@ -1175,7 +1174,9 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
     },
 )
 # What the API key can't see: an assignee, a parent, and a value OpenProject
-# changed on its own (the undisclosed link).
+# changed on its own (the undisclosed link); and a percentage done
+# OpenProject set on its own, which the work package doesn't give (its own
+# 100 would hide the change's from the check).
 HIDDEN_WRITTEN = UpdatedWorkPackage(
     **{
         **CLEARED_WORK_PACKAGE.model_dump(
@@ -1192,7 +1193,8 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
             field="responsible",
             before=Ref(id=None, name=None),
             after=Ref(id=8159, name="Ada"),
-        )
+        ),
+        FieldChange(field="percentageDone", before=None, after=100),
     ],
     rescheduled=None,
     notices=[],
@@ -1201,7 +1203,12 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
 # A delete: descendants deleted, relations to work packages outside (a
 # successor and a predecessor lost, a relates relation), relations between
 # them and logged time counted, descendants kept (one detached), and some
-# that couldn't be checked.
+# that couldn't be checked. The relations end at the deleted work package
+# itself, so a descendant's ID is found only where the descendants are
+# listed; subjects with line breaks at both ends of a relation and in the
+# kept list. A descendant that couldn't be checked (kept_unchecked) is
+# always among the descendants, so its ID is printed there, which hides a
+# gap from the check (tests/parity_lists.py, the delete's entries).
 DELETION = Deletion(
     descendants=[
         Ref(id=8162, name="Grind the lenses"),
@@ -1214,18 +1221,18 @@ DELETION = Deletion(
             id=8165,
             type="follows",
             from_work_package=Ref(id=8166, name="Mount the lenses"),
-            to_work_package=Ref(id=8161, name="Lens bench"),
+            to_work_package=Ref(id=8161, name="Lens\nbench"),
         ),
         RemovedRelation(
             id=8167,
             type="follows",
-            from_work_package=Ref(id=8162, name="Grind the lenses"),
+            from_work_package=Ref(id=8161, name="Lens\nbench"),
             to_work_package=Ref(id=8168, name="Order glass"),
         ),
         RemovedRelation(
             id=8169,
             type="relates",
-            from_work_package=Ref(id=8164, name="Coat\nthe lenses"),
+            from_work_package=Ref(id=8161, name="Lens\nbench"),
             to_work_package=Ref(id=8170, name=None),
         ),
     ],
@@ -1233,7 +1240,10 @@ DELETION = Deletion(
     time_entries=172,
     logged_hours=173.25,
     kept=[
-        KeptWorkPackage(work_package=Ref(id=8174, name="Inspect"), parent_removed=True),
+        KeptWorkPackage(
+            work_package=Ref(id=8174, name="Inspect\nthe coating"),
+            parent_removed=True,
+        ),
         KeptWorkPackage(work_package=Ref(id=8175, name=None), parent_removed=False),
     ],
     kept_unchecked=[Ref(id=8163, name=None)],
@@ -1930,6 +1940,34 @@ SAMPLES: list[ResultModel] = [
     UpdatedWorkPackage(
         **{**UPDATED_WORK_PACKAGE.model_dump(), "id": 8190, "lock_version": 8191},
         fields_given=WRITE_SENT,
+    ),
+    # the rescheduling report of each write, moved and failed
+    UpdatedWorkPackage(
+        **{
+            **UPDATED_WORK_PACKAGE.model_dump(),
+            "id": 8195,
+            "lock_version": 8196,
+            "rescheduled": WRITE_RESCHEDULED,
+        },
+        fields_given=WRITE_SENT,
+    ),
+    CreatedWorkPackage(
+        **{
+            **CREATED_MILESTONE.model_dump(),
+            "id": 8197,
+            "lock_version": 8198,
+            "rescheduled": WRITE_UNCHECKED,
+        },
+        fields_given=CREATED_MILESTONE.fields_given,
+    ),
+    UpdatedWorkPackage(
+        **{
+            **CLEARED_WORK_PACKAGE.model_dump(),
+            "id": 8199,
+            "lock_version": 8176,
+            "rescheduled": WRITE_UNCHECKED,
+        },
+        fields_given=CLEARED_WORK_PACKAGE.fields_given,
     ),
     DeletedWorkPackage(id=8161, deleted=DELETION, rescheduled=WRITE_RESCHEDULED),
     DeletedWorkPackage(id=8192, deleted=DELETION_CUT, rescheduled=WRITE_UNCHECKED),

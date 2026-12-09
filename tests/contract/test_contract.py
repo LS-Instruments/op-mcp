@@ -1367,6 +1367,15 @@ _WRITE_KEYS = {
     "start_date": "startDate",
     "due_date": "dueDate",
 }
+# The update data key each clear value empties (set to null).
+_CLEAR_KEYS = {
+    "assignee": "assignee_id",
+    "parent": "parent_id",
+    "version": "version_id",
+    "start_date": "startDate",
+    "due_date": "dueDate",
+    "description": "description",
+}
 
 
 def _write_client(bodies: dict[str, Any], fixed: dict[str, Any]):
@@ -1405,6 +1414,7 @@ async def _updated_work_package_before(
         for name, value in arguments.items()
         if name in _WRITE_KEYS and value is not None
     }
+    data |= {_CLEAR_KEYS[name]: None for name in arguments.get("clear") or []}
     wp_id = arguments["work_package_id"]
     client = _write_client(bodies, result_cases.NOTHING_MOVES)
     watched = await rescheduling.watch_update(client, wp_id, data, before)

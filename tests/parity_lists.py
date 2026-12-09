@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
+    NOT_IN_JSON,
     NOT_IN_TEXT,
     Exempt,
     Gap,
@@ -214,7 +215,12 @@ GAPS: dict[Key, Gap] = {
         for tool, where in (
             ("create_work_package", "description"),
             ("update_work_package", "description"),
-            *(("update_work_package", f"{u}: description") for u in _UPDATED),
+            *(
+                ("update_work_package", f"{u}: description")
+                for u in _UPDATED
+                # cleared there: the text prints it as "(cleared)"
+                if u != "percentage done"
+            ),
         )
     },
     **{
@@ -245,9 +251,28 @@ GAPS: dict[Key, Gap] = {
     },
     ("create_work_package", "changes[].after", NOT_IN_TEXT): Gap(
         WRITES_TEXT,
-        "a description OpenProject filled in is shown as its first 80 "
-        "characters on one line, ending in '…', which the check doesn't read "
-        "as a cut",
+        "a description OpenProject filled in is shown on one line, its line "
+        "breaks and runs of whitespace joined into single spaces (and cut at "
+        "80 characters, ending in '…', which alone the check reads as "
+        "abridged)",
+    ),
+    # The writes' text echoes what the call gave, from the hidden echoed
+    # fields_given (tests/test_results.py, HIDDEN): a field the call cleared
+    # reads "(cleared)", and one it set that OpenProject didn't store reads
+    # "none (OpenProject didn't store it)", in both create_work_package's and
+    # update_work_package's confirmation. The payload has only null for
+    # either, the same null as a field the call didn't touch. An echoed value
+    # is a gap (ADR 0006 Q4). The check finds the "(cleared)" line through
+    # the recorded update case that clears a field; no recording has
+    # OpenProject drop a value the call sent, and the check never removes
+    # an argument, so this entry stands for the "didn't store it" line too.
+    ("update_work_package", "percentage done: argument clear[]", NOT_IN_JSON): Gap(
+        WRITES_TEXT,
+        "the confirmation shows a field the call cleared as '(cleared)', and "
+        "one the call set that OpenProject didn't store as 'none (OpenProject "
+        "didn't store it)', from the hidden echoed fields_given; the payload "
+        "gives only null, which reads the same as a field the call didn't "
+        "touch",
     ),
     ("update_work_package", "custom_fields[].value", ABRIDGED): Gap(
         WRITES_TEXT,
@@ -256,29 +281,26 @@ GAPS: dict[Key, Gap] = {
     ),
     # The rescheduling report of a write (presentation/rescheduling.py, as
     # services.rescheduling.report writes it), as the relations area lists
-    # it for its writes.
+    # it for its writes: one renderer, so the same gaps for each write.
     **{
         (tool, where, NOT_IN_TEXT): Gap(WRITES_TEXT, why)
-        for tool, report in (
-            ("create_work_package", ("checked", "changes", "name")),
-            ("update_work_package", ("checked", "changes")),
-            ("delete_work_package", ("checked", "complete", "changes", "name")),
+        for tool in (
+            "create_work_package",
+            "update_work_package",
+            "delete_work_package",
         )
-        for name, where, why in (
+        for where, why in (
             (
-                "checked",
                 "rescheduled.checked",
                 "the report counts the work packages checked only when none "
                 "moved, not next to the ones that did",
             ),
             (
-                "complete",
                 "rescheduled.complete",
                 "a failed check says only that op-mcp couldn't check, not "
                 "that the check is incomplete",
             ),
             (
-                "changes",
                 "rescheduled.work_packages[].changes[].field",
                 "the report names a field as OpenProject does (startDate, "
                 "dueDate, date) and the scheduling mode as 'scheduling', not "
@@ -286,13 +308,11 @@ GAPS: dict[Key, Gap] = {
                 "schedule_manually)",
             ),
             (
-                "name",
                 "rescheduled.work_packages[].work_package.name",
                 "the report prints each subject on one line (#423), though "
                 "a write's confirmation isn't a list (#419)",
             ),
         )
-        if name in report
     },
     # delete_work_package's report lists at most 25 lines a section and
     # counts the rest (services/deletion.py, MAX_LISTED), each on one line.
@@ -307,15 +327,27 @@ GAPS: dict[Key, Gap] = {
         "rest, and prints each subject on one line (#423), though a write's "
         "confirmation isn't a list (#419)",
     ),
-    (
-        "delete_work_package",
-        "deleted.relations[].from_work_package.name",
-        NOT_IN_TEXT,
-    ): Gap(
+    **{
+        ("delete_work_package", f"deleted.relations[].{end}.name", NOT_IN_TEXT): Gap(
+            WRITES_TEXT,
+            "the report prints each relation on one line, a subject's line "
+            "breaks joined (#423), though a write's confirmation isn't a list "
+            "(#419)",
+        )
+        for end in ("from_work_package", "to_work_package")
+    },
+    ("delete_work_package", "deleted.kept[].work_package.name", NOT_IN_TEXT): Gap(
         WRITES_TEXT,
-        "the report prints each relation on one line, a subject's line breaks "
-        "joined (#423), though a write's confirmation isn't a list (#419)",
+        "the report lists the first 25 descendants kept and counts the rest, "
+        "and prints each subject on one line (#423), though a write's "
+        "confirmation isn't a list (#419)",
     ),
+    # Not listed, as no value check can see it: the report gives only how
+    # many descendants op-mcp couldn't check after the delete, not which
+    # (presentation/work_packages.py, _kept), though deleted.kept_unchecked
+    # publishes them; their IDs are printed among the descendants deleted,
+    # which always hold them. Still a gap: the writes' parity text pull
+    # request closes it before 2.0.0rc1, with a test of its own.
     # add_work_package_comment's confirmation, as 1.x wrote it.
     ("add_work_package_comment", "comment", ABRIDGED): Gap(
         WRITES_TEXT,

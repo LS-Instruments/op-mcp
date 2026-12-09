@@ -90,7 +90,9 @@ HIDDEN = {
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
     # The fields the call set, which the writes' text shows even when empty
-    # (#277 area 8); its parity text pull request publishes them.
+    # (#277 area 8): a gap in tests/parity_lists.py GAPS ("update_work_package",
+    # "percentage done: argument clear[]"), which its parity text pull request
+    # closes before 2.0.0rc1.
     "work_packages.CreatedWorkPackage.fields_given": "echoed",
     "work_packages.UpdatedWorkPackage.fields_given": "echoed",
 }

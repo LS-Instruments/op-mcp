@@ -6,6 +6,8 @@ pin milestone dates onto committed targets). These tests mock the client / reque
 layer, so they are network-free.
 """
 
+from fixtures import hal
+
 from openproject_mcp.client import OpenProjectClient
 
 
@@ -13,12 +15,13 @@ class _CaptureClient:
     def __init__(self):
         self.calls = []
 
+    # Read and written as OpenProject 15-18 answer (hal.answered).
     async def get_work_package(self, wp_id):
-        return {"id": wp_id, "lockVersion": 1}
+        return hal.answered({"id": wp_id, "lockVersion": 1})
 
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))
-        return {"id": wp_id, "subject": "S", "_embedded": {}}
+        return hal.answered({"id": wp_id, "subject": "S", "_embedded": {}})
 
 
 async def test_tool_passes_schedule_manually(tool_text):

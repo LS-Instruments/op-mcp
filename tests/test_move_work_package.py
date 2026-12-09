@@ -3,6 +3,8 @@ the readable OpenProject error messages it relies on. Network-free."""
 
 import json
 
+from fixtures import hal
+
 from openproject_mcp.client import OpenProjectClient
 
 
@@ -15,13 +17,16 @@ class _RecordingClient(OpenProjectClient):
 
     async def _request(self, method, endpoint, data=None):
         self.requests.append((method, endpoint, data))
+        # Read and written as OpenProject 15-18 answer (hal.answered).
         if method == "GET":
-            return {"id": 7, "lockVersion": 3}
-        return {
-            "id": 7,
-            "subject": "Moved",
-            "_embedded": {"project": {"id": 98, "name": "CS Tasks"}},
-        }
+            return hal.answered({"id": 7, "lockVersion": 3})
+        return hal.answered(
+            {
+                "id": 7,
+                "subject": "Moved",
+                "_embedded": {"project": {"id": 98, "name": "CS Tasks"}},
+            }
+        )
 
 
 async def test_project_id_is_sent_as_project_link(tool_text):
@@ -124,13 +129,13 @@ async def test_read_only_retry_still_works_with_real_error_text(tool_text):
 
     class _Client:
         async def get_work_package(self, wp_id):
-            return {"id": wp_id, "lockVersion": 1}
+            return hal.answered({"id": wp_id, "lockVersion": 1})
 
         async def update_work_package(self, wp_id, data, current=None):
             calls.append(dict(data))
             if "percentage_done" in data:
                 raise CLIENT._api_error(422, json.dumps(READ_ONLY))
-            return {"id": wp_id, "subject": "S", "_embedded": {}}
+            return hal.answered({"id": wp_id, "subject": "S", "_embedded": {}})
 
     result = await tool_text(
         "update_work_package",

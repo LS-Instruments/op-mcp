@@ -1346,7 +1346,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Create a work package (task, bug, feature, ...) in a project.\n\nOnly project_id, subject and type_id are required; the other fields are\nleft empty or at OpenProject's defaults when omitted. The answer lists\nthe fields OpenProject filled in on its own (e.g. a child created without\ndates gets its parent's dates) and, with parent_id, the other work\npackages whose dates or scheduling mode OpenProject changed as a\nconsequence (e.g. a parent scheduled automatically takes its dates from\nits children). A milestone has a single date: give it as start_date or\ndue_date (if both are given, OpenProject keeps due_date).\n\nArgs:\n    project_id: Project to create it in.\n    subject: Title.\n    type_id: Type ID (see list_types).\n    description: Description (markdown).\n    start_date: Start date (YYYY-MM-DD).\n    due_date: Due date (YYYY-MM-DD).\n    assignee_id: Assignee user ID.\n    status_id: Status to set right after creating it (see the parameter).\n    priority_id: Priority ID.\n    version_id: Version ID.\n    parent_id: Parent work package ID.\n    custom_fields: Custom field values (see the parameter).\n\nReturns:\n    Success message with created work package ID and details",
+    "description": "Create a work package (task, bug, feature, ...) in a project.\n\nOnly project_id, subject and type_id are required; the other fields are\nleft empty or at OpenProject's defaults when omitted. The answer lists\nthe fields OpenProject filled in on its own (e.g. a child created without\ndates gets its parent's dates) and, with parent_id, the other work\npackages whose dates or scheduling mode OpenProject changed as a\nconsequence (e.g. a parent scheduled automatically takes its dates from\nits children). A milestone has a single date: give it as start_date or\ndue_date (if both are given, OpenProject keeps due_date).\n\nArgs:\n    project_id: Project to create it in.\n    subject: Title.\n    type_id: Type ID (see list_types).\n    description: Description (markdown).\n    start_date: Start date (YYYY-MM-DD).\n    due_date: Due date (YYYY-MM-DD).\n    assignee_id: Assignee user ID.\n    status_id: Status to set right after creating it (see the parameter).\n    priority_id: Priority ID.\n    version_id: Version ID.\n    parent_id: Parent work package ID.\n    custom_fields: Custom field values (see the parameter).\n\nReturns:\n    The work package as created, with the fields OpenProject set on its\n    own and the other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1496,7 +1496,797 @@
       "type": "object"
     },
     "name": "create_work_package",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package create_work_package created, as OpenProject stored\nit, with what OpenProject did that the call didn't ask for.",
+      "properties": {
+        "assignee": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+        },
+        "changes": {
+          "description": "The fields OpenProject filled in on its own (before is null): a child created without dates gets its parent's dates, a type can come with a description template; [] for none.",
+          "items": {
+            "description": "A field of the work package that OpenProject set or changed on its\nown: the call didn't ask for it.",
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value after the call, in the same form as before; null when it is not set now."
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference; versions and observed_in_versions are always a list of references, [] for none; a date is a date; percentage_done a number, schedule_manually a boolean (true: manual), description its raw Markdown."
+              },
+              "field": {
+                "description": "The field, by op-mcp's snake_case name, as this answer names the work package's own fields and rescheduled its changes: status, type, priority, assignee, responsible, category, versions, observed_in_versions, project, parent, start_date, due_date, date (a milestone's one date), percentage_done, schedule_manually or description. versions on every OpenProject version: one version at most, or several from 17.7 on. New values may be added. get_work_package_allowed_values' fields parameter takes OpenProject's API names instead: startDate, dueDate, percentageDone, scheduleManually, observedInVersions, and version for versions; the other names are the same.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "before",
+              "after"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "custom_fields_set": {
+          "description": "The custom fields the call set, by key, as OpenProject stored them; [] for none.",
+          "items": {
+            "description": "A custom field the call set, as OpenProject stored it.",
+            "properties": {
+              "key": {
+                "description": "The custom field, as the custom_fields parameter names it ('customField3').",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name; null: OpenProject's answer to a write doesn't name it (get_work_package_allowed_values with fields=[key] does)."
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value now: text as its raw text; a linked value (a list option, a user, a version) as its name and ID, 'Ada Lovelace (ID: 5)', several joined with ', '; a number as written, a boolean as Yes or No. null when it is empty: the call cleared it, or OpenProject didn't store the value."
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as raw Markdown; null when it has none."
+        },
+        "display_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4)."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it is due; a milestone's one date; null when not set."
+        },
+        "id": {
+          "description": "Work package ID: what work_package_id and the other work package parameters take.",
+          "type": "integer"
+        },
+        "is_milestone": {
+          "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
+          "type": "boolean"
+        },
+        "lock_version": {
+          "description": "Its lock version, which OpenProject raises with each change.",
+          "type": "integer"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: milestone_date (a milestone has one date: which of the dates given OpenProject kept), dates_from_parent (a new child took its parent's dates), status_not_set (the work package was created, but not in the status asked for), schedule_mode_not_applied (OpenProject kept the other scheduling mode), percentage_done_read_only (percentage_done was skipped; the other fields were updated).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way."
+        },
+        "percentage_done": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "% complete (0-100); null when its progress is not set."
+        },
+        "priority": {
+          "description": "Its priority (see list_priorities).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "project": {
+          "description": "The project it belongs to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "identifier": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its identifier, the short name in its URL and in project-based work package IDs such as 'PROJ-42'; null when OpenProject doesn't send it."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "identifier"
+          ],
+          "type": "object"
+        },
+        "rescheduled": {
+          "anyOf": [
+            {
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
+              "properties": {
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+                },
+                "complete": {
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+                  "type": "boolean"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                },
+                "work_packages": {
+                  "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+                  "items": {
+                    "description": "A work package whose schedule OpenProject changed on its own.",
+                    "properties": {
+                      "changes": {
+                        "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                        "items": {
+                          "description": "One value of a work package's schedule that OpenProject changed.",
+                          "properties": {
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value after the write, in the same form as before."
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                            },
+                            "field": {
+                              "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "work_package": {
+                        "description": "The work package, named by its subject after the write.",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "work_package",
+                      "changes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "work_packages",
+                "checked",
+                "complete",
+                "error"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The other work packages OpenProject rescheduled on its own: a parent scheduled automatically takes its dates from its children. null without parent_id: a new work package without a parent moves no other, and op-mcp doesn't check."
+        },
+        "schedule_manually": {
+          "description": "true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children.",
+          "type": "boolean"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it starts; a milestone's one date; null when not set."
+        },
+        "status": {
+          "description": "Its status (see list_statuses).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "subject": {
+          "description": "Its subject.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its type (see list_types).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "versions": {
+          "description": "The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none.",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "display_id",
+        "subject",
+        "description",
+        "type",
+        "status",
+        "priority",
+        "project",
+        "assignee",
+        "parent",
+        "versions",
+        "start_date",
+        "due_date",
+        "is_milestone",
+        "schedule_manually",
+        "percentage_done",
+        "lock_version",
+        "created_at",
+        "updated_at",
+        "custom_fields_set",
+        "changes",
+        "rescheduled",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Create Work Package"
   },
   {
@@ -1506,7 +2296,7 @@
       }
     },
     "annotations": null,
-    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field set or cleared; fields OpenProject\nchanges on its own as a consequence (e.g. a type change resetting the\nstatus) are listed separately. A milestone has a single date: change it\nby passing start_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, schedule_manually,\n    parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    Success message with updated work package details",
+    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field set or cleared; fields OpenProject\nchanges on its own as a consequence (e.g. a type change resetting the\nstatus) are listed separately. A milestone has a single date: change it\nby passing start_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, schedule_manually,\n    parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    The work package as updated, with the fields OpenProject changed on\n    its own and the other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1741,7 +2531,797 @@
       "type": "object"
     },
     "name": "update_work_package",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package update_work_package changed, as it is now, with what\nOpenProject did that the call didn't ask for.",
+      "properties": {
+        "assignee": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+        },
+        "changes": {
+          "description": "The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, versions, observed_in_versions, project, parent, start_date, due_date, date, percentage_done and schedule_manually. A type change can reset the status, a status change can recompute percentage_done, a move to another project can drop the versions it can't use; [] for none. Other fields, such as category, Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed; its fields parameter takes OpenProject's API names (startDate, percentageDone, ...; see field).",
+          "items": {
+            "description": "A field of the work package that OpenProject set or changed on its\nown: the call didn't ask for it.",
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value after the call, in the same form as before; null when it is not set now."
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value before the call; null when it was not set, and for a new work package. A link is a reference; versions and observed_in_versions are always a list of references, [] for none; a date is a date; percentage_done a number, schedule_manually a boolean (true: manual), description its raw Markdown."
+              },
+              "field": {
+                "description": "The field, by op-mcp's snake_case name, as this answer names the work package's own fields and rescheduled its changes: status, type, priority, assignee, responsible, category, versions, observed_in_versions, project, parent, start_date, due_date, date (a milestone's one date), percentage_done, schedule_manually or description. versions on every OpenProject version: one version at most, or several from 17.7 on. New values may be added. get_work_package_allowed_values' fields parameter takes OpenProject's API names instead: startDate, dueDate, percentageDone, scheduleManually, observedInVersions, and version for versions; the other names are the same.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "before",
+              "after"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "custom_fields_set": {
+          "description": "The custom fields the call set or cleared, by key, as OpenProject stored them; [] for none.",
+          "items": {
+            "description": "A custom field the call set, as OpenProject stored it.",
+            "properties": {
+              "key": {
+                "description": "The custom field, as the custom_fields parameter names it ('customField3').",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name; null: OpenProject's answer to a write doesn't name it (get_work_package_allowed_values with fields=[key] does)."
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value now: text as its raw text; a linked value (a list option, a user, a version) as its name and ID, 'Ada Lovelace (ID: 5)', several joined with ', '; a number as written, a boolean as Yes or No. null when it is empty: the call cleared it, or OpenProject didn't store the value."
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as raw Markdown; null when it has none."
+        },
+        "display_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4)."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it is due; a milestone's one date; null when not set."
+        },
+        "id": {
+          "description": "Work package ID: what work_package_id and the other work package parameters take.",
+          "type": "integer"
+        },
+        "is_milestone": {
+          "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
+          "type": "boolean"
+        },
+        "lock_version": {
+          "description": "Its lock version, which OpenProject raises with each change.",
+          "type": "integer"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: milestone_date (a milestone has one date: which of the dates given OpenProject kept), dates_from_parent (a new child took its parent's dates), status_not_set (the work package was created, but not in the status asked for), schedule_mode_not_applied (OpenProject kept the other scheduling mode), percentage_done_read_only (percentage_done was skipped; the other fields were updated).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way."
+        },
+        "percentage_done": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "% complete (0-100); null when its progress is not set."
+        },
+        "priority": {
+          "description": "Its priority (see list_priorities).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "project": {
+          "description": "The project it belongs to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "identifier": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its identifier, the short name in its URL and in project-based work package IDs such as 'PROJ-42'; null when OpenProject doesn't send it."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "identifier"
+          ],
+          "type": "object"
+        },
+        "rescheduled": {
+          "anyOf": [
+            {
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
+              "properties": {
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+                },
+                "complete": {
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+                  "type": "boolean"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                },
+                "work_packages": {
+                  "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+                  "items": {
+                    "description": "A work package whose schedule OpenProject changed on its own.",
+                    "properties": {
+                      "changes": {
+                        "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                        "items": {
+                          "description": "One value of a work package's schedule that OpenProject changed.",
+                          "properties": {
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value after the write, in the same form as before."
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                            },
+                            "field": {
+                              "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "work_package": {
+                        "description": "The work package, named by its subject after the write.",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "work_package",
+                      "changes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "work_packages",
+                "checked",
+                "complete",
+                "error"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The other work packages OpenProject rescheduled on its own; null when the call changed nothing that schedules (dates, scheduling mode, parent, type), for which op-mcp doesn't check."
+        },
+        "schedule_manually": {
+          "description": "true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children.",
+          "type": "boolean"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it starts; a milestone's one date; null when not set."
+        },
+        "status": {
+          "description": "Its status (see list_statuses).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "subject": {
+          "description": "Its subject.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its type (see list_types).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "versions": {
+          "description": "The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none.",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "display_id",
+        "subject",
+        "description",
+        "type",
+        "status",
+        "priority",
+        "project",
+        "assignee",
+        "parent",
+        "versions",
+        "start_date",
+        "due_date",
+        "is_milestone",
+        "schedule_manually",
+        "percentage_done",
+        "lock_version",
+        "created_at",
+        "updated_at",
+        "custom_fields_set",
+        "changes",
+        "rescheduled",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Update Work Package"
   },
   {
@@ -2188,7 +3768,7 @@
             }
           ],
           "default": null,
-          "description": "API field names to report, e.g. ['status', 'type', 'assignee', 'responsible', 'version', 'priority', 'category']. Default: status, type, priority, assignee, version."
+          "description": "API field names to report, e.g. ['status', 'type', 'assignee', 'responsible', 'version', 'priority', 'category']: OpenProject's camelCase names (startDate, percentageDone), not the snake_case names of a write's changes. Default: status, type, priority, assignee, version."
         },
         "project_id": {
           "anyOf": [
@@ -2693,7 +4273,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Delete a work package permanently.\n\nThis cannot be undone, and OpenProject also deletes its child work\npackages (and theirs, and so on) and the time logged on them. From\nOpenProject 17.7 on it keeps the descendants you may not delete (in a\nproject where you lack that permission), and only removes their parent;\nbefore 17.7 it deletes them all, also those this API key can't see.\nCheck first with list_work_package_children and list_time_entries. The\nanswer lists what was deleted with it (the descendants you can see,\nrelations to other work packages, logged time), the descendants kept, the\nwork packages that lost a predecessor or successor, and those OpenProject\nrescheduled as a consequence.\n\nArgs:\n    work_package_id: ID of the work package to delete\n\nReturns:\n    Success or error message",
+    "description": "Delete a work package permanently.\n\nThis cannot be undone, and OpenProject also deletes its child work\npackages (and theirs, and so on) and the time logged on them. From\nOpenProject 17.7 on it keeps the descendants you may not delete (in a\nproject where you lack that permission), and only removes their parent;\nbefore 17.7 it deletes them all, also those this API key can't see.\nCheck first with list_work_package_children and list_time_entries. The\nanswer lists what was deleted with it (the descendants you can see,\nrelations to other work packages, logged time), the descendants kept, the\nwork packages that lost a predecessor or successor, and those OpenProject\nrescheduled as a consequence.\n\nArgs:\n    work_package_id: ID of the work package to delete\n\nReturns:\n    What OpenProject deleted with it, the descendants it kept, and the\n    other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2720,7 +4300,420 @@
       "type": "object"
     },
     "name": "delete_work_package",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package delete_work_package deleted, with what OpenProject\ndeleted with it and what it rescheduled.",
+      "properties": {
+        "deleted": {
+          "description": "What OpenProject deleted with it, and the descendants it kept.",
+          "properties": {
+            "descendants": {
+              "description": "Its descendants deleted with it (its children, theirs, and so on), those the API key can see, named by their subjects; [] for none.",
+              "items": {
+                "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "descendants_complete": {
+              "description": "false when op-mcp stopped listing the descendants at 200: there were more, and the relations and logged time are those of the work packages listed; also false when op-mcp couldn't list what was deleted (error).",
+              "type": "boolean"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why op-mcp couldn't list what was deleted with it before the delete: then the lists are empty and the counts 0, and the descendants, their relations and their logged time may still have been deleted. null when it listed them."
+            },
+            "kept": {
+              "description": "The descendants OpenProject kept, because the API key may not delete work packages in their project (OpenProject 17.7+); [] for none.",
+              "items": {
+                "description": "A descendant OpenProject kept: the API key may not delete it.",
+                "properties": {
+                  "parent_removed": {
+                    "description": "true when OpenProject removed its parent; false when it stays under another kept work package.",
+                    "type": "boolean"
+                  },
+                  "work_package": {
+                    "description": "The work package, named by its subject.",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "work_package",
+                  "parent_removed"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "kept_error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why op-mcp couldn't check which descendants OpenProject kept; null when it checked."
+            },
+            "kept_unchecked": {
+              "description": "Descendants in other projects that op-mcp couldn't check after the delete (kept_error): listed in descendants, though OpenProject may have kept them (17.7+). [] for none.",
+              "items": {
+                "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "logged_hours": {
+              "description": "The hours of those time entries, of those op-mcp could read.",
+              "type": "number"
+            },
+            "relations": {
+              "description": "The relations deleted with it to work packages outside what was deleted; the work packages at their other end are kept, and one that was a successor or predecessor lost it. [] for none.",
+              "items": {
+                "description": "A relation deleted with the work package, to a work package outside\nwhat was deleted.",
+                "properties": {
+                  "from_work_package": {
+                    "description": "The work package the relation started from (A in \"A <type> B\"), named by its subject.",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "id": {
+                    "description": "Relation ID.",
+                    "type": "integer"
+                  },
+                  "to_work_package": {
+                    "description": "The work package the relation pointed to (B in \"A <type> B\"), named by its subject.",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": {
+                    "description": "How from_work_package related to to_work_package, read as \"from <type> to\", as OpenProject stored it (a precedes relation is stored as follows, the two work packages swapped): relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. New values may be added.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "from_work_package",
+                  "to_work_package"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "relations_within": {
+              "description": "How many relations between the deleted work packages were deleted with them.",
+              "type": "integer"
+            },
+            "time_entries": {
+              "description": "How many time entries logged on the deleted work packages were deleted with them.",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "descendants",
+            "descendants_complete",
+            "relations",
+            "relations_within",
+            "time_entries",
+            "logged_hours",
+            "kept",
+            "kept_unchecked",
+            "kept_error",
+            "error"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "ID of the deleted work package.",
+          "type": "integer"
+        },
+        "rescheduled": {
+          "description": "The other work packages OpenProject rescheduled on its own: a parent takes its dates from the children left, and a successor that lost its last predecessor can go back to manual scheduling.",
+          "properties": {
+            "checked": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+            },
+            "complete": {
+              "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+              "type": "boolean"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+            },
+            "work_packages": {
+              "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+              "items": {
+                "description": "A work package whose schedule OpenProject changed on its own.",
+                "properties": {
+                  "changes": {
+                    "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                    "items": {
+                      "description": "One value of a work package's schedule that OpenProject changed.",
+                      "properties": {
+                        "after": {
+                          "anyOf": [
+                            {
+                              "format": "date",
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its value after the write, in the same form as before."
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "format": "date",
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                        },
+                        "field": {
+                          "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "before",
+                        "after"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "work_package": {
+                    "description": "The work package, named by its subject after the write.",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "work_package",
+                  "changes"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "work_packages",
+            "checked",
+            "complete",
+            "error"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "deleted",
+        "rescheduled"
+      ],
+      "type": "object"
+    },
     "title": "Delete Work Package"
   },
   {
@@ -3219,7 +5212,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False); fails\n        where OpenProject can't store one, or reports that it was posted\n        publicly\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
+    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False); fails\n        where OpenProject can't store one, or reports that it was posted\n        publicly\n\nReturns:\n    The comment as posted, with its activity ID\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -3256,7 +5249,136 @@
       "type": "object"
     },
     "name": "add_work_package_comment",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The comment add_work_package_comment posted, as OpenProject stored\nit: an entry of the work package's activity. OpenProject merges a\ncomment into the same user's recent journal, so the entry can hold\nchanges made before the comment (#277 area 8, decision 4).",
+      "properties": {
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it."
+        },
+        "created_at": {
+          "description": "When the activity was made. OpenProject merges a comment into the same user's journal of the last few minutes (the instance's aggregation time), so this can be when that journal began, before the comment was posted.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "details": {
+          "description": "The changes of the activity, each as OpenProject words it ('Status changed from New to In progress'); [] for none. They belong to the journal OpenProject merged the comment into: changes the same user made shortly before, not changes the comment made.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Activity ID.",
+          "type": "integer"
+        },
+        "internal": {
+          "description": "true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "What it is: comment for one with a comment (it may also have changes), or for changes that were made and then undone (see comment); changes for changes alone. New kinds may be added.",
+          "type": "string"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: internal_ignored (internal=true was asked for, and OpenProject stored the comment publicly: everyone who can see the work package can read it).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who made it. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user."
+        },
+        "work_package_id": {
+          "description": "The work package commented on (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "user",
+        "created_at",
+        "comment",
+        "internal",
+        "details",
+        "work_package_id",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Add Work Package Comment"
   },
   {

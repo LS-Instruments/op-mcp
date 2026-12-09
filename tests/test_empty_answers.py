@@ -26,6 +26,7 @@ import re
 import pytest
 from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.client import OpenProjectClient, UnreadableAnswer
 from openproject_mcp.tool_errors import (
@@ -380,12 +381,15 @@ async def test_an_empty_answer_to_the_status_update_keeps_the_created_one(
     http.post(
         f"{API}/work_packages",
         status=201,
-        payload={
-            "id": 77,
-            "subject": "S",
-            "lockVersion": 0,
-            "_links": {"status": {"href": "/api/v3/statuses/1"}},
-        },
+        # As OpenProject 15-18 answer a create (hal.answered).
+        payload=hal.answered(
+            {
+                "id": 77,
+                "subject": "S",
+                "lockVersion": 0,
+                "_links": {"status": {"href": "/api/v3/statuses/1"}},
+            }
+        ),
     )
     http.patch(f"{API}/work_packages/77", status=200, body="")
     text = await tool_text(
@@ -415,12 +419,15 @@ async def test_a_status_update_answered_without_an_id_keeps_the_created_one(
     http.post(
         f"{API}/work_packages",
         status=201,
-        payload={
-            "id": 77,
-            "subject": "S",
-            "lockVersion": 0,
-            "_links": {"status": {"href": "/api/v3/statuses/1"}},
-        },
+        # As OpenProject 15-18 answer a create (hal.answered).
+        payload=hal.answered(
+            {
+                "id": 77,
+                "subject": "S",
+                "lockVersion": 0,
+                "_links": {"status": {"href": "/api/v3/statuses/1"}},
+            }
+        ),
     )
     http.patch(f"{API}/work_packages/77", status=200, payload=answer)
     text = await tool_text(

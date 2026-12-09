@@ -309,8 +309,9 @@ every field, as get_work_package does, and lists the fields OpenProject
 filled in on its own (e.g. a child created without dates gets its
 parent's dates) and, with parent_id, the other work packages whose dates
 or scheduling mode OpenProject changed as a consequence (e.g. a parent
-scheduled automatically takes its dates from its children). A milestone has a single date: give it as start_date or
-due_date (if both are given, OpenProject keeps due_date).
+scheduled automatically takes its dates from its children). A milestone
+has a single date: give it as start_date or due_date (if both are given,
+OpenProject keeps due_date).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -830,8 +831,8 @@ other fields. Only the fields you pass are changed; to empty a field, name
 it in clear. The answer shows every field as it is now, as
 get_work_package does; fields OpenProject changes on its own as a
 consequence (e.g. a type change resetting the status) are listed
-separately. A milestone has a single date: change it
-by passing start_date and due_date as the same day.
+separately. A milestone has a single date: change it by passing
+start_date and due_date as the same day.
 
 Note:
 Whether percentage_done can be written depends on the instance's

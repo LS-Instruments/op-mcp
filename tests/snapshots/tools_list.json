@@ -5250,7 +5250,7 @@
     },
     "name": "add_work_package_comment",
     "outputSchema": {
-      "description": "The comment add_work_package_comment posted, as OpenProject stored\nit: an entry of the work package's activity.",
+      "description": "The comment add_work_package_comment posted, as OpenProject stored\nit: an entry of the work package's activity. OpenProject merges a\ncomment into the same user's recent journal, so the entry can hold\nchanges made before the comment (#277 area 8, decision 4).",
       "properties": {
         "comment": {
           "anyOf": [
@@ -5264,12 +5264,12 @@
           "description": "Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it."
         },
         "created_at": {
-          "description": "When it was made.",
+          "description": "When the activity was made. OpenProject merges a comment into the same user's journal of the last few minutes (the instance's aggregation time), so this can be when that journal began, before the comment was posted.",
           "format": "date-time",
           "type": "string"
         },
         "details": {
-          "description": "The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none.",
+          "description": "The changes of the activity, each as OpenProject words it ('Status changed from New to In progress'); [] for none. They belong to the journal OpenProject merged the comment into: changes the same user made shortly before, not changes the comment made.",
           "items": {
             "type": "string"
           },

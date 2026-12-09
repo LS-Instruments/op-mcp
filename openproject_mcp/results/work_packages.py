@@ -711,7 +711,22 @@ class DeletedWorkPackage(ResultModel):
 
 class WorkPackageComment(WorkPackageActivity):
     """The comment add_work_package_comment posted, as OpenProject stored
-    it: an entry of the work package's activity."""
+    it: an entry of the work package's activity. OpenProject merges a
+    comment into the same user's recent journal, so the entry can hold
+    changes made before the comment (#277 area 8, decision 4)."""
+
+    created_at: datetime = Field(
+        description="When the activity was made. OpenProject merges a comment "
+        "into the same user's journal of the last few minutes (the instance's "
+        "aggregation time), so this can be when that journal began, before "
+        "the comment was posted."
+    )
+    details: list[str] = Field(
+        description="The changes of the activity, each as OpenProject words it "
+        "('Status changed from New to In progress'); [] for none. They belong "
+        "to the journal OpenProject merged the comment into: changes the same "
+        "user made shortly before, not changes the comment made."
+    )
 
     work_package_id: int = Field(
         description="The work package commented on (a project-based ID given "

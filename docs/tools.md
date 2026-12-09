@@ -289,10 +289,10 @@ a note for the team.
 | `user` | object or null | Who made it. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user. |
 | `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `created_at` | string (date-time) | When it was made. |
+| `created_at` | string (date-time) | When the activity was made. OpenProject merges a comment into the same user's journal of the last few minutes (the instance's aggregation time), so this can be when that journal began, before the comment was posted. |
 | `comment` | string or null | Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it. |
 | `internal` | boolean | true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments. |
-| `details` | array of string | The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none. |
+| `details` | array of string | The changes of the activity, each as OpenProject words it ('Status changed from New to In progress'); [] for none. They belong to the journal OpenProject merged the comment into: changes the same user made shortly before, not changes the comment made. |
 | `work_package_id` | integer | The work package commented on (a project-based ID given resolved to its numeric ID). |
 | `notices` | array of object | What to know about this answer. Codes: internal_ignored (internal=true was asked for, and OpenProject stored the comment publicly: everyone who can see the work package can read it). |
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |

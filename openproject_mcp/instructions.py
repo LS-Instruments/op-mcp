@@ -30,8 +30,9 @@ differ between instances.
 numeric ID first.
 
 Relations and scheduling
-- OpenProject stores a precedes relation as follows, with the two work \
-packages swapped: "A precedes B" is read back as "B follows A". \
+- OpenProject stores the reverse types (precedes, blocked, duplicated, \
+partof, required) as their counterpart, with the two work packages swapped: \
+"A precedes B" is read back as "B follows A", "A blocked B" as "B blocks A". \
 create_work_package_relation, get_work_package_relation and \
 list_work_package_relations give each relation's two work packages as \
 OpenProject stored them, from and to: take the direction from those.

@@ -140,7 +140,9 @@ clearly fits a role, ask the user. Never hard-code IDs.
       to_id=<earlier>, type="follows")`, for each task chain and for each
       milestone and its gating tasks. Use `follows`, not `precedes`: a
       `precedes` relation reads back the other way round, so it wouldn't match
-      your change set.
+      your change set (so do `blocked`, `duplicated`, `partof` and
+      `required`, read back as `blocks`, `duplicates`, `includes` and
+      `requires`).
    4. **Pins**: for each milestone or task whose date the plan fixes,
       `update_work_package(work_package_id, schedule_manually=true,
       start_date=D1, due_date=D2)` (a milestone: the same day twice). Do this

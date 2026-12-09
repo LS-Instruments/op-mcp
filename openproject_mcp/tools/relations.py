@@ -151,8 +151,9 @@ async def create_work_package_relation(
     Parent/child hierarchy is not a relation: set it with parent_id on
     create_work_package or update_work_package.
 
-    OpenProject stores precedes as follows with the two ends swapped: "A
-    precedes B" is read back as "B follows A".
+    OpenProject stores each reverse type (duplicated, blocked, precedes,
+    partof, required) as its counterpart with the two ends swapped: "A
+    precedes B" is read back as "B follows A", "A blocked B" as "B blocks A".
 
     A precedes/follows relation makes OpenProject move the successor and the
     work packages after it; the answer lists them. From OpenProject 15 on, a
@@ -208,8 +209,9 @@ async def create_work_package_relation(
     )
 
     # OpenProject keeps "follows" as given but stores the reverse types
-    # the other way round: "A precedes B" becomes "B follows A" (checked
-    # on 17.9, #172). The result is what it stored, with its own IDs.
+    # the other way round: "A precedes B" becomes "B follows A" (#172;
+    # relation.rb's reverse_if_needed, the same on 15.5.1, 16.6.10, 17.9.10
+    # and 18.0.1). The result is what it stored, with its own IDs.
     rescheduled = await rescheduling.outcome(client, knock_on)
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has created the relation by then.
@@ -270,8 +272,8 @@ async def update_work_package_relation(
     lag: Annotated[
         int | None,
         Field(
-            description="New lag in working days (precedes/follows only); 0 removes "
-            "the lag. Omitted: unchanged."
+            description="New lag in working days (precedes/follows only); 0: no "
+            "lag (read back as 0, not null). Omitted: unchanged."
         ),
     ] = None,
     description: Annotated[

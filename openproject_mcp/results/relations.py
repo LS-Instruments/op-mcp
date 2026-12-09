@@ -1,8 +1,11 @@
 """The results of the relation tools (tools/relations.py).
 
-A relation as OpenProject stored it: "A precedes B" is stored, and read
-back, as "B follows A" (#172), so ``type`` and the two ends are what
-OpenProject sent, not what the call asked for. The ends are work-package
+A relation as OpenProject stored it: the reverse types (duplicated, blocked,
+precedes, partof, required) are stored, and read back, as their counterpart
+with the two ends swapped, "A precedes B" as "B follows A" (#172;
+app/models/relation.rb's ``reverse:`` entries and ``reverse_if_needed``, the
+same on 15.5.1, 16.6.10, 17.9.10 and 18.0.1), so ``type`` and the two ends
+are what OpenProject sent, not what the call asked for. The ends are work-package
 references named by their subjects (ADR 0002, Names: ``from_id`` and
 ``to_id`` give ``from_work_package`` and ``to_work_package``, #277 Q4 (a)).
 The lag is in working days, as the ``lag`` parameter takes it (ADR 0005,
@@ -29,9 +32,11 @@ class Relation(ResultModel):
     type: str = Field(
         description="How from_work_package relates to to_work_package, read "
         'as "from <type> to", as OpenProject stored it: relates, duplicates, '
-        "duplicated, blocks, blocked, precedes, follows, includes, partof, "
-        "requires or required. OpenProject stores a precedes relation as "
-        "follows, with the two work packages swapped. New values may be added."
+        "blocks, follows, includes or requires. OpenProject stores each "
+        "reverse type as its counterpart, with the two work packages swapped: "
+        "duplicated as duplicates, blocked as blocks, precedes as follows, "
+        'partof as includes, required as requires ("A blocked B" is read back '
+        'as "B blocks A"). New values may be added.'
     )
     from_work_package: Ref = Field(
         description='The work package the relation starts from (A in "A '
@@ -44,9 +49,10 @@ class Relation(ResultModel):
     lag: int | None = Field(
         description="Working days between the predecessor's finish and the "
         "successor's start, as the lag parameter takes them; follows and "
-        "precedes only. Negative from OpenProject 16.1 on. null when the "
-        "relation has none: another type, or a follows or precedes relation "
-        "created without one."
+        "precedes only. Negative from OpenProject 16.1 on. On a follows or "
+        "precedes relation, null and 0 both mean no lag: null when none was "
+        "ever set (a relation created without one), 0 once it was set to 0 "
+        "(update_work_package_relation with lag 0). null on the other types."
     )
     description: str | None = Field(
         description="Its free-text note; null when it has none."
@@ -70,9 +76,12 @@ class CreatedRelation(Relation):
     stored it."""
 
     rescheduled: Rescheduling | None = Field(
-        description="The other work packages OpenProject rescheduled on its "
-        "own; null for a type that doesn't schedule (all but follows and "
-        "precedes), for which op-mcp doesn't check."
+        description="The work packages OpenProject rescheduled on its own: "
+        "the relation's successor itself (from OpenProject 15 on, it can also "
+        "switch to automatic scheduling) and the work packages that depend on "
+        "it; checked counts the successor too. null for a type that doesn't "
+        "schedule (all but follows and precedes), for which op-mcp doesn't "
+        "check."
     )
 
 
@@ -80,9 +89,11 @@ class UpdatedRelation(Relation):
     """The relation update_work_package_relation changed, as it is now."""
 
     rescheduled: Rescheduling | None = Field(
-        description="The other work packages OpenProject rescheduled on its "
-        "own after a new lag; null when the call didn't change the lag, or the "
-        "relation doesn't schedule, for which op-mcp doesn't check."
+        description="The work packages OpenProject rescheduled on its own "
+        "after the lag was set: the relation's successor itself and the work "
+        "packages that depend on it; checked counts the successor too. null "
+        "when the call didn't pass lag, or the relation doesn't schedule (all "
+        "but follows and precedes), for which op-mcp doesn't check."
     )
 
 
@@ -92,8 +103,9 @@ class DeletedRelation(ResultModel):
 
     id: int = Field(description="ID of the deleted relation.")
     rescheduled: Rescheduling | None = Field(
-        description="The other work packages OpenProject rescheduled on its "
-        "own (a successor that lost its last predecessor can go back to manual "
-        "scheduling); null when the relation didn't schedule, for which op-mcp "
-        "doesn't check."
+        description="The work packages OpenProject rescheduled on its own: "
+        "the relation's successor itself (one that lost its last predecessor "
+        "can go back to manual scheduling) and the work packages that depend "
+        "on it; checked counts the successor too. null when the relation "
+        "didn't schedule, for which op-mcp doesn't check."
     )

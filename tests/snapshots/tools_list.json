@@ -6273,7 +6273,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores precedes as follows with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
+    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores each reverse type (duplicated, blocked, precedes,\npartof, required) as its counterpart with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\", \"A blocked B\" as \"B blocks A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -6416,12 +6416,12 @@
               "type": "null"
             }
           ],
-          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one."
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
         },
         "rescheduled": {
           "anyOf": [
             {
-              "description": "The other work packages whose dates or scheduling mode OpenProject\nchanged on its own after the write.",
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
               "properties": {
                 "checked": {
                   "anyOf": [
@@ -6432,10 +6432,10 @@
                       "type": "null"
                     }
                   ],
-                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
                 },
                 "complete": {
-                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
                   "type": "boolean"
                 },
                 "error": {
@@ -6447,7 +6447,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
                 },
                 "work_packages": {
                   "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
@@ -6557,7 +6557,7 @@
               "type": "null"
             }
           ],
-          "description": "The other work packages OpenProject rescheduled on its own; null for a type that doesn't schedule (all but follows and precedes), for which op-mcp doesn't check."
+          "description": "The work packages OpenProject rescheduled on its own: the relation's successor itself (from OpenProject 15 on, it can also switch to automatic scheduling) and the work packages that depend on it; checked counts the successor too. null for a type that doesn't schedule (all but follows and precedes), for which op-mcp doesn't check."
         },
         "to_work_package": {
           "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
@@ -6592,7 +6592,7 @@
           "type": "object"
         },
         "type": {
-          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added.",
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
           "type": "string"
         }
       },
@@ -6713,7 +6713,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one."
+                "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
               },
               "to_work_package": {
                 "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
@@ -6748,7 +6748,7 @@
                 "type": "object"
               },
               "type": {
-                "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added.",
+                "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
                 "type": "string"
               }
             },
@@ -6955,7 +6955,7 @@
               "type": "null"
             }
           ],
-          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one."
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
         },
         "to_work_package": {
           "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
@@ -6990,7 +6990,7 @@
           "type": "object"
         },
         "type": {
-          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added.",
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
           "type": "string"
         }
       },
@@ -7041,7 +7041,7 @@
             }
           ],
           "default": null,
-          "description": "New lag in working days (precedes/follows only); 0 removes the lag. Omitted: unchanged."
+          "description": "New lag in working days (precedes/follows only); 0: no lag (read back as 0, not null). Omitted: unchanged."
         },
         "relation_id": {
           "description": "Relation ID (see list_work_package_relations)",
@@ -7114,12 +7114,12 @@
               "type": "null"
             }
           ],
-          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. null when the relation has none: another type, or a follows or precedes relation created without one."
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
         },
         "rescheduled": {
           "anyOf": [
             {
-              "description": "The other work packages whose dates or scheduling mode OpenProject\nchanged on its own after the write.",
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
               "properties": {
                 "checked": {
                   "anyOf": [
@@ -7130,10 +7130,10 @@
                       "type": "null"
                     }
                   ],
-                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
                 },
                 "complete": {
-                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
                   "type": "boolean"
                 },
                 "error": {
@@ -7145,7 +7145,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
                 },
                 "work_packages": {
                   "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
@@ -7255,7 +7255,7 @@
               "type": "null"
             }
           ],
-          "description": "The other work packages OpenProject rescheduled on its own after a new lag; null when the call didn't change the lag, or the relation doesn't schedule, for which op-mcp doesn't check."
+          "description": "The work packages OpenProject rescheduled on its own after the lag was set: the relation's successor itself and the work packages that depend on it; checked counts the successor too. null when the call didn't pass lag, or the relation doesn't schedule (all but follows and precedes), for which op-mcp doesn't check."
         },
         "to_work_package": {
           "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
@@ -7290,7 +7290,7 @@
           "type": "object"
         },
         "type": {
-          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required. OpenProject stores a precedes relation as follows, with the two work packages swapped. New values may be added.",
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
           "type": "string"
         }
       },
@@ -7348,7 +7348,7 @@
         "rescheduled": {
           "anyOf": [
             {
-              "description": "The other work packages whose dates or scheduling mode OpenProject\nchanged on its own after the write.",
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
               "properties": {
                 "checked": {
                   "anyOf": [
@@ -7359,10 +7359,10 @@
                       "type": "null"
                     }
                   ],
-                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write; 0 when none depend on the one written; null when it couldn't check (error)."
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
                 },
                 "complete": {
-                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error).",
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
                   "type": "boolean"
                 },
                 "error": {
@@ -7374,7 +7374,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why op-mcp couldn't check whether OpenProject changed other work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
                 },
                 "work_packages": {
                   "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
@@ -7484,7 +7484,7 @@
               "type": "null"
             }
           ],
-          "description": "The other work packages OpenProject rescheduled on its own (a successor that lost its last predecessor can go back to manual scheduling); null when the relation didn't schedule, for which op-mcp doesn't check."
+          "description": "The work packages OpenProject rescheduled on its own: the relation's successor itself (one that lost its last predecessor can go back to manual scheduling) and the work packages that depend on it; checked counts the successor too. null when the relation didn't schedule, for which op-mcp doesn't check."
         }
       },
       "required": [

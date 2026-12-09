@@ -30,6 +30,17 @@ def one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+# How much of a text a one-line value shows (#350).
+DESCRIPTION_EXCERPT = 200
+
+
+def excerpt(text: str, limit: int = DESCRIPTION_EXCERPT) -> str:
+    """The text on one line (``one_line``), cut to ``limit`` characters, the
+    last of them "…" when it was cut."""
+    flat = one_line(text)
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
 def sent_time(value: datetime) -> str:
     """A timestamp in the form OpenProject sends it: Ruby's ``utc.iso8601(3)``,
     in UTC with milliseconds and "Z" ("2026-11-30T21:08:11.501Z").

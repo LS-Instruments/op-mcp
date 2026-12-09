@@ -199,7 +199,9 @@ is missing, show the empty change set and say so.
 2. **Check allowed values first** when changing status, type, project,
    assignee or version: `get_work_package_allowed_values(work_package_id,
    status_id=..., type_id=..., project_id=...)` previews the change without
-   saving it. The workflow decides which statuses a work package can move to.
+   saving it. The workflow decides which statuses a work package can move to:
+   the allowed statuses are the transitions from the saved status, even with
+   another status proposed, so check them again after the update.
 3. Propose the change set; apply; verify; report.
 
 How to make common changes:

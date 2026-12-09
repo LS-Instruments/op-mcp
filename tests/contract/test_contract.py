@@ -41,6 +41,8 @@ from openproject_mcp.presentation.work_packages import work_package_list
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
+from openproject_mcp.tools import work_packages as work_package_tools
+from openproject_mcp.utils import formatting
 
 
 def load(version: str, name: str):
@@ -1234,6 +1236,67 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _elements_of(bodies: dict[str, Any], method: str) -> list[Any]:
+    """The elements of a recorded collection; none for a case whose answer
+    is fixed (an empty list)."""
+    if method not in bodies:
+        return []
+    return normalize_collection(bodies[method])["_embedded"]["elements"]
+
+
+def _activities_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_work_package_activities wrote before it returned a result
+    model: each user linked without a title named as the fake client's
+    get_user answers (every ID the same recorded user)."""
+    activities = _elements_of(bodies, "get_work_package_activities")
+    names = {}
+    if "get_user" in bodies:
+        names = {
+            user_id: bodies["get_user"]["name"]
+            for user_id in work_package_tools._untitled_user_ids(activities)
+        }
+    return formatting.format_activities(activities, arguments["work_package_id"], names)
+
+
+def _allowed_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What get_work_package_allowed_values wrote before it returned a result
+    model: the form, the work package as it was, and the collection the fake
+    client's get_by_href answers for every field whose values the form
+    links."""
+    wp_id = arguments.get("work_package_id")
+    form = bodies["get_work_package_form" if wp_id else "get_create_form"]
+    schema = (form.get("_embedded") or {}).get("schema") or {}
+    requested = [
+        field.strip() for field in arguments.get("fields") or [] if field.strip()
+    ] or work_package_tools.DEFAULT_ALLOWED_VALUE_FIELDS
+    linked = {}
+    for asked in requested:
+        field = formatting.allowed_field(asked, schema)
+        field_schema = schema.get(field)
+        if isinstance(field_schema, dict) and work_package_tools._linked_href(
+            field_schema
+        ):
+            linked[field] = normalize_collection(
+                json.loads(json.dumps(bodies["get_by_href"]))
+            )
+    changes = {
+        name: arguments[name]
+        for name in ("type_id", "status_id")
+        if arguments.get(name) is not None
+    }
+    if wp_id and arguments.get("project_id") is not None:
+        changes["project_id"] = arguments["project_id"]
+    return formatting.format_allowed_values(
+        form=form,
+        current=bodies.get("get_work_package") if wp_id else None,
+        requested=requested,
+        linked=linked,
+        work_package_id=wp_id,
+        project_id=arguments.get("project_id"),
+        changes=changes,
+    )
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
@@ -1241,7 +1304,20 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
 # entries, users and memberships, projects, the work-package reads and
 # hierarchy, and sprints have moved off it. An entry may be a coroutine
 # function: a list tool's old text needs the window it read.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {}
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
+    # work-package reference lists, activities and allowed values (#277 area 7)
+    "list_types": lambda bodies, arguments: formatting.format_type_list(
+        _elements_of(bodies, "get_types")
+    ),
+    "list_statuses": lambda bodies, arguments: formatting.format_status_list(
+        _elements_of(bodies, "get_statuses")
+    ),
+    "list_priorities": lambda bodies, arguments: formatting.format_priority_list(
+        _elements_of(bodies, "get_priorities")
+    ),
+    "list_work_package_activities": _activities_before,
+    "get_work_package_allowed_values": _allowed_before,
+}
 
 
 @pytest.mark.parametrize(

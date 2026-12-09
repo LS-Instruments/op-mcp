@@ -1,10 +1,16 @@
 """Reference data: work package types, statuses, priorities. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any
+from typing import cast
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import ProjectScope
+from openproject_mcp.api.types import (
+    Collection,
+    Priority,
+    ProjectScope,
+    Status,
+    WorkPackageType,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +20,7 @@ class ReferenceDataGateway(Transport):
 
     async def get_types(
         self, project_id: int | None = None, scope: ProjectScope = "projects"
-    ) -> dict[str, Any]:
+    ) -> Collection[WorkPackageType]:
         """
         Retrieve available work package types.
 
@@ -34,9 +40,9 @@ class ReferenceDataGateway(Transport):
 
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[WorkPackageType], normalize_collection(result))
 
-    async def get_statuses(self) -> dict[str, Any]:
+    async def get_statuses(self) -> Collection[Status]:
         """
         Retrieve available work package statuses.
 
@@ -45,9 +51,9 @@ class ReferenceDataGateway(Transport):
         """
         result = await self._request("GET", "/statuses")
 
-        return normalize_collection(result)
+        return cast(Collection[Status], normalize_collection(result))
 
-    async def get_priorities(self) -> dict[str, Any]:
+    async def get_priorities(self) -> Collection[Priority]:
         """
         Retrieve available work package priorities.
 
@@ -56,4 +62,4 @@ class ReferenceDataGateway(Transport):
         """
         result = await self._request("GET", "/priorities")
 
-        return normalize_collection(result)
+        return cast(Collection[Priority], normalize_collection(result))

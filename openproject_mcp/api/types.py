@@ -101,6 +101,58 @@ class WorkPackage(TypedDict, total=False):
     _links: Links
 
 
+class WorkPackageType(TypedDict, total=False):
+    """A work package type (GET /types, /projects/{id}/types)."""
+
+    _type: str
+    id: int
+    name: str
+    position: int
+    isDefault: bool
+    isMilestone: bool
+    _links: Links
+
+
+class Status(TypedDict, total=False):
+    """A work package status (GET /statuses)."""
+
+    _type: str
+    id: int
+    name: str
+    position: int
+    isDefault: bool
+    isClosed: bool
+    _links: Links
+
+
+class Priority(TypedDict, total=False):
+    """A work package priority (GET /priorities)."""
+
+    _type: str
+    id: int
+    name: str
+    position: int
+    isDefault: bool
+    isActive: bool
+    _links: Links
+
+
+class Activity(TypedDict, total=False):
+    """An entry of a work package's activity history (GET
+    /work_packages/{id}/activities). ``details`` are formattable on 15-18;
+    ``internal`` is sent from 16 on."""
+
+    _type: str
+    id: int
+    comment: Formattable
+    details: list[Any]
+    internal: bool
+    createdAt: str
+    updatedAt: str
+    version: int
+    _links: Links
+
+
 class Project(TypedDict, total=False):
     _type: str
     id: int

@@ -552,8 +552,12 @@ RETIRED_PRIORITY = WorkPackagePriority(
 )
 # A comment and more than three changes, all of which the text prints; an
 # internal comment of several lines, longer than 1.x's list showed, which
-# the text prints whole; changes alone, by a user the API key can't see; and
-# one by no user OpenProject names.
+# the text prints whole; changes alone, by a user whose name the API key
+# can't read; one by no user OpenProject names; and one by a user OpenProject
+# says the API key can't see (the undisclosed link), which reads "hidden",
+# unlike the one by no user. The kind "comment" is also in the internal
+# comment's "🔒 Internal comment" line, so a list of ACTIVITY alone shows
+# the kind can't be found there by chance.
 ACTIVITY = WorkPackageActivity(
     id=8711,
     kind="comment",
@@ -595,12 +599,24 @@ ANONYMOUS_ACTIVITY = WorkPackageActivity(
     internal=False,
     details=["Due date set to 2026-12-24"],
 )
+HIDDEN_USER_ACTIVITY = WorkPackageActivity(
+    id=8748,
+    kind="changes",
+    user=Ref(id=None, name=None),
+    created_at=datetime(2026, 11, 7, 14, 24, 34, 625000, tzinfo=UTC),
+    comment=None,
+    internal=False,
+    details=["Start date set to 2026-12-21"],
+)
 # The fields of an edit form: a link the proposed changes change (the
 # status), a list of links, a link the API key can't see (the undisclosed
 # link), a date, a duration, an integer, a decimal and a boolean (whose
 # allowed values are booleans), a long text of several lines, which the text
 # prints whole, a read-only one, one without a list of allowed values and one
 # that accepts none, and a list cut at its limit (the first values of many).
+# No current or proposed value is repeated among the allowed values, or as an
+# echoed ID labelled as one, so the sample check finds each where it is meant
+# to be printed, not through a copy.
 STATUS_FIELD = AllowedField(
     field="status",
     name="Status",
@@ -609,7 +625,7 @@ STATUS_FIELD = AllowedField(
     proposed=Ref(id=8719, name="Commissioning"),
     changed=True,
     allowed_values=[
-        Ref(id=8719, name="Commissioning"),
+        Ref(id=8746, name="Bench testing"),
         Ref(id=8720, name="Shelved"),
         Ref(id=None, name="Hidden status"),
     ],
@@ -622,7 +638,7 @@ VERSIONS_FIELD = AllowedField(
     current=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     proposed=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     changed=False,
-    allowed_values=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
+    allowed_values=[Ref(id=8744, name="Sprint 89"), Ref(id=8745, name=None)],
     allowed_total=8739,
 )
 HIDDEN_VERSION_FIELD = AllowedField(
@@ -756,7 +772,7 @@ NEW_REPORT = AllowedValuesReport(
             current=None,
             proposed=Ref(id=8701, name="Calibration"),
             changed=False,
-            allowed_values=[Ref(id=8701, name="Calibration")],
+            allowed_values=[Ref(id=8747, name="Inspection")],
             allowed_total=8740,
         )
     ],
@@ -1519,8 +1535,20 @@ SAMPLES: list[ResultModel] = [
     ACTIVITY,
     WorkPackageActivityList(
         work_package_id=8736,
-        items=[ACTIVITY, INTERNAL_ACTIVITY, CHANGES_ACTIVITY, ANONYMOUS_ACTIVITY],
-        page=_work_package_page(4, 4),
+        items=[
+            ACTIVITY,
+            INTERNAL_ACTIVITY,
+            CHANGES_ACTIVITY,
+            ANONYMOUS_ACTIVITY,
+            HIDDEN_USER_ACTIVITY,
+        ],
+        page=_work_package_page(5, 5),
+        notices=[],
+    ),
+    WorkPackageActivityList(
+        work_package_id=8749,
+        items=[ACTIVITY],
+        page=_work_package_page(1, 1),
         notices=[],
     ),
     WorkPackageActivityList(

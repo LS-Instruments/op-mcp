@@ -166,6 +166,21 @@ GAPS: dict[Key, Gap] = {
             "planned: project.id",
         )
     },
+    # A defining project the API key can't see (the undisclosed link): the
+    # Project line prints the link's title, as sent, not the hidden wording
+    # the other areas use (tests/parity.py, hidden_findings).
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(
+            SPRINTS_TEXT,
+            "a project the API key can't see is published as the hidden "
+            "reference, but the sprint's Project line prints the undisclosed "
+            "link's title, not \"hidden (a project you can't see)\"",
+        )
+        for tool, where in (
+            ("get_sprint", "project"),
+            ("list_sprints", "items[].project"),
+        )
+    },
     # list_sprints' heading and empty answer echo the project the call gave,
     # which the result keeps hidden (project_id_given; #277, Q1 (a)); the
     # status it gave is echoed too (status_given), which the check can't

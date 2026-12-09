@@ -848,6 +848,36 @@ async def test_links_without_an_id_read_as_none_or_hidden(call_tool):
     )
 
 
+async def test_an_allowed_value_the_api_key_cant_see_is_hidden(call_tool):
+    """An allowed value linked as the undisclosed URN is the hidden
+    reference in the JSON and reads "hidden" in the text, never the link's
+    explanatory title (#277 area 7, decision 3)."""
+    form = copy.deepcopy(LINKS_FORM)
+    form["_embedded"]["schema"]["version"]["_links"] = {
+        "allowedValues": [
+            UNDISCLOSED_LINK,
+            {"href": "/api/v3/versions/4", "title": "Sprint 4"},
+        ]
+    }
+    client = _Client(current=LINKS_CURRENT, form=form, linked=LINKED)
+    result = await call_tool(
+        "get_work_package_allowed_values",
+        {"work_package_id": 5253, "fields": ["version"]},
+        client,
+    )
+    (field,) = result.structured_content["fields"]
+    assert field["allowed_values"] == [
+        {"id": None, "name": None},
+        {"id": 4, "name": "Sprint 4"},
+    ]
+    assert field["allowed_total"] == 2
+    text = result.content[0].text
+    assert (
+        "  Allowed (2): hidden (a value you can't see), Sprint 4 (ID: 4)\n" in text
+    ), text
+    assert "Undisclosed" not in text, text
+
+
 # A parent sent with a null href: none, and how 17.9.8 sends a parent the API
 # key can't see (#277 area 5).
 NULL_PARENT_FORM = {

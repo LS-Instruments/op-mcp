@@ -240,7 +240,9 @@ def test_an_update_of_versions_on_17_7_reads_as_before():
         before, after, {"subject": "S"}, {"subject"}
     )
     # An empty list of links where there was none is no change.
-    assert [change.field for change in updated.changes] == ["targetVersions"]
+    assert [(c.field, c.api_name) for c in updated.changes] == [
+        ("versions", "targetVersions")
+    ]
 
 
 COMMENTS = {
@@ -331,8 +333,8 @@ async def test_a_create_publishes_what_openproject_set_on_its_own(call_tool):
     assert payload["project"] == {"id": 98, "name": "CS Tasks", "identifier": "tasks"}
     assert payload["custom_fields"] == []
     assert payload["changes"] == [
-        {"field": "startDate", "before": None, "after": "2026-11-02"},
-        {"field": "dueDate", "before": None, "after": "2026-11-20"},
+        {"field": "start_date", "before": None, "after": "2026-11-02"},
+        {"field": "due_date", "before": None, "after": "2026-11-20"},
         {
             "field": "assignee",
             "before": None,
@@ -345,7 +347,7 @@ async def test_a_create_publishes_what_openproject_set_on_its_own(call_tool):
         },
         {"field": "category", "before": None, "after": {"id": 2, "name": None}},
         {
-            "field": "version",
+            "field": "versions",
             "before": None,
             "after": [{"id": 181, "name": "Release 2"}, {"id": 182, "name": None}],
         },
@@ -400,14 +402,25 @@ def test_an_update_publishes_what_openproject_changed_typed():
     assert updated.changes == [
         FieldChange(
             field="status",
+            api_name="status",
             before=Ref(id=1, name="New"),
             after=Ref(id=12, name="Closed"),
         ),
         FieldChange(
-            field="startDate", before=date(2026, 1, 5), after=date(2026, 1, 12)
+            field="start_date",
+            api_name="startDate",
+            before=date(2026, 1, 5),
+            after=date(2026, 1, 12),
         ),
-        FieldChange(field="percentageDone", before=0, after=100),
-        FieldChange(field="scheduleManually", before=True, after=False),
+        FieldChange(
+            field="percentage_done", api_name="percentageDone", before=0, after=100
+        ),
+        FieldChange(
+            field="schedule_manually",
+            api_name="scheduleManually",
+            before=True,
+            after=False,
+        ),
     ]
     asked = wp_mapping.updated_work_package(
         before,
@@ -417,8 +430,8 @@ def test_an_update_publishes_what_openproject_changed_typed():
         rescheduled=None,
     )
     assert [change.field for change in asked.changes] == [
-        "percentageDone",
-        "scheduleManually",
+        "percentage_done",
+        "schedule_manually",
     ]
 
 

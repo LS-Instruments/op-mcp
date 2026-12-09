@@ -43,11 +43,15 @@ are the work package as ``WorkPackage`` publishes it, flat, with the custom
 fields the call set (ADR 0002, part 5, "Custom fields"), the fields
 OpenProject set or changed on its own (``FieldChange``, typed as
 ``FieldValue``, #277 Q3 (b)), the other work packages it rescheduled
-(results/rescheduling.py) and the notices beside it (#277, Q23 (a)).
-``DeletedWorkPackage`` publishes what went with a deleted work package and
-what OpenProject kept (``Deletion``), and ``WorkPackageComment`` the comment
-posted, as an activity. Their one hidden value, ``fields_given``, is what the
-call set (ADR 0004, "echoed"): the text shows such a field even when empty.
+(results/rescheduling.py) and the notices beside it (#277, Q23 (a)). A
+change names its field as the work package's own fields do, snake_case, with
+one name, ``versions``, on every major, as ``rescheduled`` names its fields
+(#277 area 8, decision 1). ``DeletedWorkPackage`` publishes what went with a
+deleted work package and what OpenProject kept (``Deletion``), and
+``WorkPackageComment`` the comment posted, as an activity. Their hidden
+values (ADR 0004, D1): ``fields_given``, what the call set ("echoed"), as
+the text shows such a field even when empty; and a change's ``api_name``,
+the field's name as OpenProject sent it ("sent"), which the text prints.
 """
 
 from datetime import date, datetime
@@ -492,26 +496,30 @@ class FieldChange(ResultModel):
     own: the call didn't ask for it."""
 
     field: str = Field(
-        description="The field, by its API name, as "
-        "get_work_package_allowed_values' fields parameter takes it: status, "
-        "type, priority, assignee, responsible, category, version, "
-        "targetVersions (several versions, OpenProject 17.7+), "
-        "observedInVersions, project, parent, startDate, dueDate, date (a "
-        "milestone's one date), percentageDone, scheduleManually or "
-        "description. New values may be added."
+        description="The field, by op-mcp's snake_case name, as this answer "
+        "names the work package's own fields and rescheduled its changes: "
+        "status, type, priority, assignee, responsible, category, versions, "
+        "observed_in_versions, project, parent, start_date, due_date, date (a "
+        "milestone's one date), percentage_done, schedule_manually or "
+        "description. versions on every OpenProject version: one version at "
+        "most, or several from 17.7 on. New values may be added."
     )
     before: FieldValue = Field(
         description="Its value before the call; null when it was not set, and "
-        "for a new work package. A link is a reference, several links a list "
-        "of them ([] for none); version, targetVersions and "
-        "observedInVersions are always a list of references, [] for none "
-        "(version too, though it holds one); a date is a date; "
-        "percentageDone a number, scheduleManually a boolean (true: manual), "
-        "description its raw Markdown."
+        "for a new work package. A link is a reference; versions and "
+        "observed_in_versions are always a list of references, [] for none; "
+        "a date is a date; percentage_done a number, schedule_manually a "
+        "boolean (true: manual), description its raw Markdown."
     )
     after: FieldValue = Field(
         description="Its value after the call, in the same form as before; "
         "null when it is not set now."
+    )
+    api_name: str = Field(
+        exclude=True,
+        description="The field's name in OpenProject's API, where OpenProject "
+        "sent it (startDate, version or targetVersions, ...), which the text "
+        "prints. Not sent.",
     )
 
 
@@ -573,10 +581,10 @@ class UpdatedWorkPackage(WorkPackage):
     changes: list[FieldChange] = Field(
         description="The fields OpenProject changed on its own, which the call "
         "didn't set, among those op-mcp compares: status, type, priority, "
-        "assignee, responsible, version, targetVersions, observedInVersions, "
-        "project, parent, startDate, dueDate, date, percentageDone and "
-        "scheduleManually. A type change can reset the status, a status "
-        "change can recompute percentageDone, a move to another project can "
+        "assignee, responsible, versions, observed_in_versions, project, "
+        "parent, start_date, due_date, date, percentage_done and "
+        "schedule_manually. A type change can reset the status, a status "
+        "change can recompute percentage_done, a move to another project can "
         "drop the versions it can't use; [] for none. Other fields, such as "
         "category, Work, Remaining work and duration, are not compared (a "
         "percentage_done change can adjust Remaining work). "

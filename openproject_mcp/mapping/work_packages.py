@@ -37,7 +37,9 @@ The writes (#277 area 8) map OpenProject's answer as get_work_package's
 work package, as strictly, and add what the call set and what OpenProject
 did on its own: the fields it filled in on a create (``created_changes``)
 or changed on an update (``updated_changes``), the custom fields set
-(``custom_fields``), and the notices of what it didn't apply. A comment is
+(``custom_fields``), and the notices of what it didn't apply. A change
+publishes its field under op-mcp's snake_case name and keeps OpenProject's
+for the text (``_field_change``; #277 area 8, decision 1). A comment is
 read as an activity (``work_package_comment``).
 """
 
@@ -893,6 +895,32 @@ def _plain_value(field: str, value: Any) -> FieldValue:
     raise ValueError(f"unreadable value of {field}: {type(value).__name__}")
 
 
+# The name a change publishes for each field OpenProject names otherwise:
+# the work package's own field names, snake_case, with one name for the
+# versions on every major (#277 area 8, decision 1). The others (status,
+# type, ..., date, description) are the same in both.
+_PUBLISHED_NAMES = {
+    "version": "versions",
+    "targetVersions": "versions",
+    "observedInVersions": "observed_in_versions",
+    "startDate": "start_date",
+    "dueDate": "due_date",
+    "percentageDone": "percentage_done",
+    "scheduleManually": "schedule_manually",
+}
+
+
+def _field_change(api_name: str, before: FieldValue, after: FieldValue) -> FieldChange:
+    """A change of the field OpenProject names ``api_name``, published under
+    op-mcp's name for it; the text prints ``api_name``."""
+    return FieldChange(
+        field=_PUBLISHED_NAMES.get(api_name, api_name),
+        before=before,
+        after=after,
+        api_name=api_name,
+    )
+
+
 # Links OpenProject may fill in on create without being asked, with the
 # create data key that would ask for each. Status and priority are always
 # the defaults when not given, and the work package shows them anyway.
@@ -915,22 +943,18 @@ def created_changes(
     changes = []
     for field, keys in _date_keys(wp).items():
         if wp.get(field) and not set(keys) & asked:
-            changes.append(
-                FieldChange(
-                    field=field, before=None, after=_plain_value(field, wp[field])
-                )
-            )
+            changes.append(_field_change(field, None, _plain_value(field, wp[field])))
     for field, key in _CREATE_DEFAULT_LINKS.items():
         value = _link_value(links, field)
         if value and key not in asked:
-            changes.append(FieldChange(field=field, before=None, after=value))
+            changes.append(_field_change(field, None, value))
     versions = version_refs(links)
     if "version_id" not in asked and versions:
-        changes.append(FieldChange(field="version", before=None, after=versions))
+        changes.append(_field_change("version", None, versions))
     description = wp.get("description")
     raw = description.get("raw") if isinstance(description, Mapping) else description
     if raw and "description" not in asked:
-        changes.append(FieldChange(field="description", before=None, after=str(raw)))
+        changes.append(_field_change("description", None, str(raw)))
     return changes
 
 
@@ -1009,16 +1033,16 @@ def updated_changes(
             old = _link_value(before_links, field)
             new = _link_value(after_links, field)
         if _hrefs(old_links) != _hrefs(new_links):
-            changes.append(FieldChange(field=field, before=old, after=new))
+            changes.append(_field_change(field, old, new))
     for field, keys in _TRACKED_PLAIN_FIELDS.items():
         if requested.intersection(keys) or field not in after:
             continue
         if before.get(field) != after.get(field):
             changes.append(
-                FieldChange(
-                    field=field,
-                    before=_plain_value(field, before.get(field)),
-                    after=_plain_value(field, after.get(field)),
+                _field_change(
+                    field,
+                    _plain_value(field, before.get(field)),
+                    _plain_value(field, after.get(field)),
                 )
             )
     return changes
@@ -1101,7 +1125,7 @@ def created_work_package(
     changes = created_changes(wp, data)
     notices = [milestone_notice(wp, data)]
     if "parent_id" in data and any(
-        change.field in ("startDate", "dueDate", "date") for change in changes
+        change.field in ("start_date", "due_date", "date") for change in changes
     ):
         notices.append(DATES_FROM_PARENT_NOTICE)
     notices.append(status_notice)

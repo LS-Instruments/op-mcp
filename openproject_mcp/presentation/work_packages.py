@@ -682,7 +682,9 @@ def _(result: AllowedValuesReport) -> str:
 # the work package's fields as OpenProject stored them, a field the call set
 # or cleared shown even when empty (``fields_given``, hidden), the notices
 # where each note stood, what OpenProject set or changed on its own, and what
-# it rescheduled. A list of changes prints each on one line (#423).
+# it rescheduled. A list of changes prints each on one line (#423), each
+# field by its API name (``api_name``, hidden), as 1.x did, where the result
+# publishes op-mcp's name.
 
 # How a notice of a write is printed where it stands: its mark, and what
 # follows it.
@@ -724,19 +726,20 @@ def _change_value(value: FieldValue) -> str | None:
 
 
 def _set_by_openproject(change: FieldChange) -> str:
-    """A field OpenProject filled in on create: "startDate: 2026-11-02"; a
-    description as its first 80 characters on one line."""
+    """A field OpenProject filled in on create, by its API name:
+    "startDate: 2026-11-02"; a description as its first 80 characters on one
+    line."""
     if change.field == "description" and isinstance(change.after, str):
-        return f"{change.field}: {excerpt(change.after, 80)}"
-    return f"{change.field}: {_change_value(change.after)}"
+        return f"{change.api_name}: {excerpt(change.after, 80)}"
+    return f"{change.api_name}: {_change_value(change.after)}"
 
 
 def _changed(change: FieldChange) -> str:
-    """A field OpenProject changed on update: "status: New (ID: 1) → Closed
-    (ID: 12)"."""
+    """A field OpenProject changed on update, by its API name: "status: New
+    (ID: 1) → Closed (ID: 12)"."""
     before = _change_value(change.before) or "none"
     after = _change_value(change.after) or "none"
-    return f"{change.field}: {before} → {after}"
+    return f"{change.api_name}: {before} → {after}"
 
 
 def _written_lines(result: CreatedWorkPackage | UpdatedWorkPackage) -> str:

@@ -1055,16 +1055,35 @@ CREATED_WORK_PACKAGE = CreatedWorkPackage(
         CustomFieldValue(key="customField9", name=None, value="Polished twice"),
     ],
     changes=[
-        FieldChange(field="startDate", before=None, after=date(2026, 11, 9)),
-        FieldChange(field="responsible", before=None, after=Ref(id=8112, name="Ada")),
-        FieldChange(field="category", before=None, after=Ref(id=8113, name=None)),
         FieldChange(
-            field="version",
+            field="start_date",
+            api_name="startDate",
+            before=None,
+            after=date(2026, 11, 9),
+        ),
+        FieldChange(
+            field="responsible",
+            api_name="responsible",
+            before=None,
+            after=Ref(id=8112, name="Ada"),
+        ),
+        FieldChange(
+            field="category",
+            api_name="category",
+            before=None,
+            after=Ref(id=8113, name=None),
+        ),
+        FieldChange(
+            field="versions",
+            api_name="version",
             before=None,
             after=[Ref(id=8114, name="Release 4"), Ref(id=8115, name="Patch 4.1")],
         ),
         FieldChange(
-            field="description", before=None, after="## Template\n\nFill in: scope"
+            field="description",
+            api_name="description",
+            before=None,
+            after="## Template\n\nFill in: scope",
         ),
     ],
     rescheduled=WRITE_RESCHEDULED,
@@ -1127,19 +1146,34 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
     changes=[
         FieldChange(
             field="status",
+            api_name="status",
             before=Ref(id=8135, name="New"),
             after=Ref(id=8136, name="Rejected"),
         ),
         FieldChange(
-            field="targetVersions",
+            field="versions",
+            api_name="targetVersions",
             before=[Ref(id=8137, name="Sprint 13")],
             after=[],
         ),
-        FieldChange(field="parent", before=Ref(id=8138, name="Old bench"), after=None),
         FieldChange(
-            field="dueDate", before=date(2026, 11, 6), after=date(2026, 11, 27)
+            field="parent",
+            api_name="parent",
+            before=Ref(id=8138, name="Old bench"),
+            after=None,
         ),
-        FieldChange(field="scheduleManually", before=True, after=False),
+        FieldChange(
+            field="due_date",
+            api_name="dueDate",
+            before=date(2026, 11, 6),
+            after=date(2026, 11, 27),
+        ),
+        FieldChange(
+            field="schedule_manually",
+            api_name="scheduleManually",
+            before=True,
+            after=False,
+        ),
     ],
     rescheduled=WRITE_RESCHEDULED_CUT,
     notices=[
@@ -1199,10 +1233,13 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
     changes=[
         FieldChange(
             field="responsible",
+            api_name="responsible",
             before=Ref(id=None, name=None),
             after=Ref(id=8159, name="Ada"),
         ),
-        FieldChange(field="percentageDone", before=None, after=100),
+        FieldChange(
+            field="percentage_done", api_name="percentageDone", before=None, after=100
+        ),
     ],
     rescheduled=None,
     notices=[],
@@ -2019,19 +2056,12 @@ SAMPLES: list[ResultModel] = [
     UPDATED_WORK_PACKAGE,
     CLEARED_WORK_PACKAGE,
     HIDDEN_WRITTEN,
-    UpdatedWorkPackage(
-        **{**UPDATED_WORK_PACKAGE.model_dump(), "id": 8190, "lock_version": 8191},
-        fields_given=WRITE_SENT,
-    ),
+    # model_copy keeps the hidden fields a dump leaves out (each change's
+    # api_name, fields_given).
+    UPDATED_WORK_PACKAGE.model_copy(update={"id": 8190, "lock_version": 8191}),
     # the rescheduling report of each write, moved and failed
-    UpdatedWorkPackage(
-        **{
-            **UPDATED_WORK_PACKAGE.model_dump(),
-            "id": 8195,
-            "lock_version": 8196,
-            "rescheduled": WRITE_RESCHEDULED,
-        },
-        fields_given=WRITE_SENT,
+    UPDATED_WORK_PACKAGE.model_copy(
+        update={"id": 8195, "lock_version": 8196, "rescheduled": WRITE_RESCHEDULED}
     ),
     CreatedWorkPackage(
         **{

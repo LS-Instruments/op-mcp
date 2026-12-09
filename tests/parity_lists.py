@@ -260,6 +260,20 @@ GAPS: dict[Key, Gap] = {
         "80 characters, ending in '…', which alone the check reads as "
         "abridged)",
     ),
+    # A change names its field by op-mcp's name in the payload (start_date,
+    # versions, ...; #277 area 8, decision 1), and by OpenProject's in the
+    # text (startDate, version or targetVersions, ...), from the hidden
+    # api_name (tests/test_results.py, HIDDEN).
+    **{
+        (tool, "changes[].field", NOT_IN_TEXT): Gap(
+            WRITES_TEXT,
+            f"the {tool} confirmation names a field OpenProject set or changed "
+            "on its own by its API name (startDate, dueDate, percentageDone, "
+            "version or targetVersions, ...), not by the published one "
+            "(start_date, due_date, percentage_done, versions, ...)",
+        )
+        for tool in ("create_work_package", "update_work_package")
+    },
     # The writes' text echoes what the call gave, from the hidden echoed
     # fields_given (tests/test_results.py, HIDDEN): a field the call cleared
     # reads "(cleared)", and one it set that OpenProject didn't store reads

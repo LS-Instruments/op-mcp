@@ -207,8 +207,9 @@ class WorkPackageType(ResultModel):
     id: int = Field(description="Type ID: what type_id and type_ids take.")
     name: str = Field(description="Its name, as OpenProject shows it.")
     is_default: bool = Field(
-        description="true for the default type, which a new work package gets "
-        "when no type is given."
+        description="true for a type OpenProject enables by default in new "
+        "projects. Several types can have it, and it doesn't choose the type of "
+        "a new work package."
     )
     is_milestone: bool = Field(
         description="true for a milestone type: its work packages have one date."
@@ -281,15 +282,20 @@ class WorkPackageActivity(ResultModel):
     id: int = Field(description="Activity ID.")
     kind: str = Field(
         description="What it is, as OpenProject names it: Activity::Comment for "
-        "one with a comment, Activity for changes alone. New kinds may be added."
+        "one with a comment, or for changes that were made and then undone (see "
+        "comment); Activity for changes alone. New kinds may be added."
     )
     user: Ref | None = Field(
         description="Who made it. Its name is null when the API key can't see "
-        "the user; the whole reference is null when OpenProject names no user."
+        "the user or op-mcp couldn't look the name up (a failed lookup); the "
+        "whole reference is null when OpenProject names no user."
     )
     created_at: datetime = Field(description="When it was made.")
     comment: str | None = Field(
-        description="Its comment, as raw Markdown; null when it has none."
+        description="Its comment, as raw Markdown; null when it has none. When "
+        "the changes were made and then undone (no details), OpenProject puts "
+        "its own italic note here, in the API key's language ('_The changes "
+        "were retracted._' in English): the user didn't write it."
     )
     internal: bool = Field(
         description="true for an internal comment, which only users allowed to "
@@ -329,8 +335,12 @@ _VALUE = (
     "Durations are OpenProject's ISO 8601 strings: in estimatedTime, "
     "remainingTime, spentTime and the derived ones they are hours, a day being "
     "24 hours ('P1DT6H' is 30 hours); in duration each D is one working day "
-    "(one day where ignoreNonWorkingDays is set), and duration is null for a "
-    "milestone."
+    "(one day where ignoreNonWorkingDays is set). The form follows the "
+    "proposed type: a milestone's has date and no startDate, dueDate, "
+    "derivedStartDate, derivedDueDate or duration (asking for them gives "
+    "unknown_field), any other type's the reverse; when type_id changes a "
+    "milestone to another type or back, current is null for a field the old "
+    "type lacks."
 )
 
 
@@ -350,12 +360,13 @@ class AllowedField(ResultModel):
     )
     current: FieldValue = Field(
         description="Its value now; null when it is not set, and for a new work "
-        "package. " + _VALUE
+        "package; [] for a field that takes several values and has none. " + _VALUE
     )
     proposed: FieldValue = Field(
         description="Its value after the proposed changes, the same as current "
         "when they leave it as it is; for a new work package, the value it would "
-        "be created with; null when not set. Typed as current."
+        "be created with; null when not set, [] for a field that takes several "
+        "values and has none. Typed as current."
     )
     changed: bool = Field(
         description="true when the proposed changes would change the value of an "

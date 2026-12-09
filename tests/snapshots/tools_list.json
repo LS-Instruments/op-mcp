@@ -2415,7 +2415,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value now; null when it is not set, and for a new work package. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set), and duration is null for a milestone."
+                "description": "Its value now; null when it is not set, and for a new work package; [] for a field that takes several values and has none. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set). The form follows the proposed type: a milestone's has date and no startDate, dueDate, derivedStartDate, derivedDueDate or duration (asking for them gives unknown_field), any other type's the reverse; when type_id changes a milestone to another type or back, current is null for a field the old type lacks."
               },
               "field": {
                 "description": "Its API name, as the fields parameter takes it ('status', 'customField3'). version is reported as targetVersions where the form has no version (OpenProject 17.8+, by default).",
@@ -2514,7 +2514,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set. Typed as current."
+                "description": "Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set, [] for a field that takes several values and has none. Typed as current."
               },
               "writable": {
                 "description": "false when it is read-only in this state: OpenProject sets it itself, so an update can't change it.",
@@ -2736,7 +2736,7 @@
                 "type": "integer"
               },
               "is_default": {
-                "description": "true for the default type, which a new work package gets when no type is given.",
+                "description": "true for a type OpenProject enables by default in new projects. Several types can have it, and it doesn't choose the type of a new work package.",
                 "type": "boolean"
               },
               "is_milestone": {
@@ -3280,7 +3280,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its comment, as raw Markdown; null when it has none."
+                "description": "Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it."
               },
               "created_at": {
                 "description": "When it was made.",
@@ -3303,7 +3303,7 @@
                 "type": "boolean"
               },
               "kind": {
-                "description": "What it is, as OpenProject names it: Activity::Comment for one with a comment, Activity for changes alone. New kinds may be added.",
+                "description": "What it is, as OpenProject names it: Activity::Comment for one with a comment, or for changes that were made and then undone (see comment); Activity for changes alone. New kinds may be added.",
                 "type": "string"
               },
               "user": {
@@ -3344,7 +3344,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Who made it. Its name is null when the API key can't see the user; the whole reference is null when OpenProject names no user."
+                "description": "Who made it. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user."
               }
             },
             "required": [

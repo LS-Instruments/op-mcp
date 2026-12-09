@@ -411,10 +411,10 @@ project.
 | `fields[].field` | string | Its API name, as the fields parameter takes it ('status', 'customField3'). version is reported as targetVersions where the form has no version (OpenProject 17.8+, by default). |
 | `fields[].name` | string | Its name, as OpenProject shows it. |
 | `fields[].writable` | boolean | false when it is read-only in this state: OpenProject sets it itself, so an update can't change it. |
-| `fields[].current` | object or array of object or string (date) or boolean or integer or number or string or null | Its value now; null when it is not set, and for a new work package. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set), and duration is null for a milestone. |
+| `fields[].current` | object or array of object or string (date) or boolean or integer or number or string or null | Its value now; null when it is not set, and for a new work package; [] for a field that takes several values and has none. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set). The form follows the proposed type: a milestone's has date and no startDate, dueDate, derivedStartDate, derivedDueDate or duration (asking for them gives unknown_field), any other type's the reverse; when type_id changes a milestone to another type or back, current is null for a field the old type lacks. |
 | `fields[].current.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `fields[].current.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `fields[].proposed` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set. Typed as current. |
+| `fields[].proposed` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set, [] for a field that takes several values and has none. Typed as current. |
 | `fields[].proposed.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `fields[].proposed.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `fields[].changed` | boolean | true when the proposed changes would change the value of an existing work package's field; false for a new work package. |
@@ -500,7 +500,7 @@ List work package types (e.g. Task, Bug, Milestone) with their IDs.
 | `items` | array of object | The types. |
 | `items[].id` | integer | Type ID: what type_id and type_ids take. |
 | `items[].name` | string | Its name, as OpenProject shows it. |
-| `items[].is_default` | boolean | true for the default type, which a new work package gets when no type is given. |
+| `items[].is_default` | boolean | true for a type OpenProject enables by default in new projects. Several types can have it, and it doesn't choose the type of a new work package. |
 | `items[].is_milestone` | boolean | true for a milestone type: its work packages have one date. |
 | `page` | object | Where these types sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
@@ -530,12 +530,12 @@ other field updates, with who made them and when.
 | `work_package_id` | integer | The work package (a project-based ID given resolved to its numeric ID). |
 | `items` | array of object | The activities. |
 | `items[].id` | integer | Activity ID. |
-| `items[].kind` | string | What it is, as OpenProject names it: Activity::Comment for one with a comment, Activity for changes alone. New kinds may be added. |
-| `items[].user` | object or null | Who made it. Its name is null when the API key can't see the user; the whole reference is null when OpenProject names no user. |
+| `items[].kind` | string | What it is, as OpenProject names it: Activity::Comment for one with a comment, or for changes that were made and then undone (see comment); Activity for changes alone. New kinds may be added. |
+| `items[].user` | object or null | Who made it. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user. |
 | `items[].user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].created_at` | string (date-time) | When it was made. |
-| `items[].comment` | string or null | Its comment, as raw Markdown; null when it has none. |
+| `items[].comment` | string or null | Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it. |
 | `items[].internal` | boolean | true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments. |
 | `items[].details` | array of string | The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none. |
 | `page` | object | Where these activities sit in the whole list. |

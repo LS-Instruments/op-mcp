@@ -266,6 +266,27 @@ async def test_the_activities_publish_each_one(call_tool):
     assert anonymous["user"] is None and anonymous["internal"] is False
 
 
+async def test_a_retracted_change_keeps_openprojects_note(call_tool):
+    """OpenProject 15-18 send a journal whose changes were undone as
+    Activity::Comment, with no details and their own italic note as the
+    comment (activity_property_formatters.rb, journal_note): op-mcp passes it
+    on as sent, and the descriptions say whose words it is."""
+    retracted = _activity(
+        9,
+        comment={"format": "markdown", "raw": "_The changes were retracted._"},
+    )
+    client = _Client(activities=_collection([retracted]), users={3: "Ada Lovelace"})
+    data = (
+        await call_tool("list_work_package_activities", {"work_package_id": 42}, client)
+    ).structured_content
+    (item,) = data["items"]
+    assert (item["kind"], item["comment"], item["details"]) == (
+        "Activity::Comment",
+        "_The changes were retracted._",
+        [],
+    )
+
+
 async def test_an_activity_is_read_strictly(tool_text):
     """OpenProject 15-18 send every activity's kind and time: an answer
     without them is an Internal error (#277, Q6 (a))."""

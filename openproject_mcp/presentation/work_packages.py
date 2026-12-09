@@ -1,11 +1,12 @@
 """The Markdown of the work-package read results (tools/work_packages.py),
 and the work-package list the lists of work packages print
-(``work_package_list``: list_work_packages, search_work_packages and
-hierarchy's list_work_package_children); and of the reference lists, the
-activities and the allowed-values report (#277 area 7), whose text is still
-the one their tools wrote before they returned result models, byte for byte
-(ADR 0002, part 6), until the area's parity text pull request: its gaps are
-in tests/parity_lists.py.
+(``work_package_list``: list_work_packages, search_work_packages,
+hierarchy's list_work_package_children, and the sprint lists,
+list_sprint_work_packages and list_backlog_work_packages, since #277 area
+6); and of the reference lists, the activities and the allowed-values
+report (#277 area 7), whose text is still the one their tools wrote before
+they returned result models, byte for byte (ADR 0002, part 6), until the
+area's parity text pull request: its gaps are in tests/parity_lists.py.
 
 The text carries every fact the structured content carries (ADR 0006, #277
 area 5):
@@ -32,11 +33,9 @@ area 5):
   that says why (list_work_packages' scan_capped).
 
 Whether a listed work package is closed is still read from its status's
-name ("(CLOSED)"; #486 tracks a published flag). The sprint lists (#277
-area 6) don't print through this module yet: presentation/sprints.py keeps
-a copy of the item lines from before this text until the sprints' text
-pull request. A list prints each subject and name on one line (#423); a
-detail prints them as OpenProject sent them.
+name ("(CLOSED)"; #486 tracks a published flag). A list prints each
+subject and name on one line (#423); a detail prints them as OpenProject
+sent them.
 """
 
 from collections.abc import Sequence

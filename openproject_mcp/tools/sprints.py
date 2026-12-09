@@ -192,7 +192,7 @@ async def list_sprints(
         )
 
     return sprints_mapping.sprint_list(
-        sprints, page, project_id=project_id, status=status, notices=notices
+        sprints, page, project_id=project_id, status=wanted, notices=notices
     )
 
 

@@ -1,12 +1,12 @@
 """Output conventions shared by all tools (#194). Network-free."""
 
 import pytest
+from fixtures import hal
 
-from openproject_mcp.utils.formatting import (
-    display_value,
-    format_work_package_list,
-    yes_no,
-)
+from openproject_mcp.mapping.work_packages import work_package_item
+from openproject_mcp.presentation.work_packages import work_package_list
+from openproject_mcp.results import Page
+from openproject_mcp.utils.formatting import display_value, yes_no
 
 
 @pytest.mark.parametrize(
@@ -26,57 +26,62 @@ def test_display_value_spells_booleans_only(value, expected):
     assert display_value(value) == expected
 
 
-WORK_PACKAGES = [{"id": 7, "subject": "Seven", "_links": {"status": {"title": "New"}}}]
+WORK_PACKAGES = [work_package_item(hal.listed_work_package(7, "Seven"))]
+
+
+def _page(count: int, total: int, *, exact: bool = True) -> Page:
+    return Page(
+        offset=0 if count else 40,
+        count=count,
+        total=total,
+        total_exact=exact,
+        next_offset=None,
+        truncated=False,
+    )
 
 
 def test_work_package_list_default_heading():
-    assert format_work_package_list(WORK_PACKAGES).startswith(
-        "✅ Found 1 work package(s):\n\n### 📋 #7: Seven\n"
+    """One work package in the singular (#418)."""
+    assert work_package_list(WORK_PACKAGES, _page(1, 1)).startswith(
+        "✅ Found 1 work package:\n\n### 📋 #7: Seven\n"
     )
 
 
 @pytest.mark.parametrize(
-    "at_least, heading",
+    "exact, heading",
     [
-        (False, "✅ Found 45 work package(s):"),
-        (True, "✅ Found at least 45 work package(s):"),
+        (True, "✅ Found 45 work packages:"),
+        (False, "✅ Found at least 45 work packages:"),
     ],
 )
-def test_work_package_list_default_heading_counts_the_total(at_least, heading):
+def test_work_package_list_default_heading_counts_the_total(exact, heading):
     """A page of one from a result of 45: the header gives the 45 (#233)."""
-    text = format_work_package_list(WORK_PACKAGES, total=45, at_least=at_least)
+    text = work_package_list(WORK_PACKAGES, _page(1, 45, exact=exact))
     assert text.startswith(f"{heading}\n\n### 📋 #7: Seven\n")
 
 
 def test_work_package_list_heading_replaces_the_default():
-    text = format_work_package_list(WORK_PACKAGES, heading="**My title**: 1")
+    text = work_package_list(WORK_PACKAGES, _page(1, 1), "**My title**: 1")
     assert text.startswith("**My title**: 1\n\n### 📋 #7: Seven\n")
     assert "Found" not in text
 
 
 def test_work_package_list_empty_ignores_heading():
-    assert format_work_package_list([], heading="**My title**") == (
+    assert work_package_list([], _page(0, 0), "**My title**") == (
         "No work packages found."
     )
 
 
-@pytest.mark.parametrize("total", [None, 0])
-def test_work_package_list_empty_result_says_none(total):
-    assert format_work_package_list([], total=total) == "No work packages found."
-
-
 @pytest.mark.parametrize(
-    "heading, at_least, expected",
+    "heading, exact, expected",
     [
-        (None, False, "✅ Found 45 work package(s)\n"),
-        (None, True, "✅ Found at least 45 work package(s)\n"),
-        ("**My title**: 45", False, "**My title**: 45\n"),
+        (None, True, "✅ Found 45 work packages\n"),
+        (None, False, "✅ Found at least 45 work packages\n"),
+        ("**My title**: 45", True, "**My title**: 45\n"),
     ],
 )
-def test_work_package_list_page_past_the_end_keeps_the_total(
-    heading, at_least, expected
-):
+def test_work_package_list_page_past_the_end_keeps_the_total(heading, exact, expected):
     """An empty page of a result of 45 isn't "none found": the heading gives
     the 45 and the caller's footer says the page is past the end (#233)."""
-    text = format_work_package_list([], heading=heading, total=45, at_least=at_least)
+    text = work_package_list([], _page(0, 45, exact=exact), heading)
     assert text == expected

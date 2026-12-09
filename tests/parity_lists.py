@@ -173,6 +173,18 @@ GAPS: dict[Key, Gap] = {
             ("create form, workspace: argument type_id", "type (type_id)"),
         )
     },
+    (
+        "get_work_package_allowed_values",
+        "every kind: get_work_package _links.costsByType.href",
+        NOT_IN_JSON,
+    ): Gap(
+        REFERENCES_TEXT,
+        "the text prints costsByType's link (OpenProject 15-16) as 1.x did, "
+        "'? (ID: summarized_costs_by_type)', from a hidden value (ADR 0004's "
+        "sent kind): its href ends in no ID, so its reference has a null ID, "
+        "as an undisclosed one has. How the JSON gives a link that is no "
+        "resource is open for the maintainers (#277)",
+    ),
     ("get_work_package_allowed_values", "fields[].allowed_values[].id", UNLABELLED): (
         Gap(
             REFERENCES_TEXT,

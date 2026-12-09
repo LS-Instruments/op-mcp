@@ -36,7 +36,7 @@ from datetime import date, datetime
 
 from pydantic import Field
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
 
 
 class ProjectRef(Ref):
@@ -383,6 +383,18 @@ class AllowedField(ResultModel):
         description="How many values it accepts: more than allowed_values holds "
         "when the list was cut at 50; 0 when it accepts none; null when "
         "OpenProject gives no list, so it takes any value of its kind."
+    )
+    current_link: SentLink | list[SentLink] | None = Field(
+        exclude=True,
+        description="current's link, or list of links, as OpenProject sent it: "
+        "the text prints its title and the last segment of its href, as 1.x did "
+        "(costsByType's ends in no ID, the undisclosed URN's title explains it); "
+        "null for a field that is no link, and for a new work package. Not sent.",
+    )
+    proposed_link: SentLink | list[SentLink] | None = Field(
+        exclude=True,
+        description="proposed's link, or list of links, as OpenProject sent it, "
+        "like current_link. Not sent.",
     )
 
 

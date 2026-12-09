@@ -48,8 +48,9 @@ from openproject_mcp.mapping.base import (
     page_of_list,
     page_of_window,
     ref_of_link,
+    sent_link,
 )
-from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
@@ -524,6 +525,25 @@ def field_value(resource: Mapping[str, Any], field: str, kind: Any) -> FieldValu
     raise ValueError(f"unreadable value of {field}: {type(value).__name__}")
 
 
+def _field_link(
+    resource: Mapping[str, Any], field: str
+) -> SentLink | list[SentLink] | None:
+    """A field's link, or list of links, as OpenProject sent it in a work
+    package or a form's payload, for the text (ADR 0004); None for a field
+    that is no link."""
+    links = resource.get("_links") or {}
+    link = links.get(field)
+    if isinstance(link, Mapping):
+        return sent_link(links, field)
+    if isinstance(link, list):
+        return [
+            SentLink(href=v.get("href"), title=v.get("title"))
+            for v in link
+            if isinstance(v, Mapping)
+        ]
+    return None
+
+
 def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
     """The name of an allowed value: a resource carries it in the property
     its _type names (``name`` for every other kind), a link as its title."""
@@ -576,22 +596,35 @@ def _allowed_field(
     in_payload = field in (payload.get("_links") or {}) or field in payload
     if current is not None:
         now = field_value(current, field, kind)
+        now_link = _field_link(current, field)
         changed = in_payload and differs(current, payload, field)
         proposed = field_value(payload, field, kind) if changed else now
+        proposed_link = _field_link(payload, field) if changed else now_link
     else:
-        now, changed = None, False
+        now, now_link, changed = None, None, False
         proposed = field_value(payload, field, kind)
+        proposed_link = _field_link(payload, field)
     allowed = _allowed(field_schema, collection)
     values, total = allowed if allowed is not None else ([], None)
+    if _is_form_field(field, field_schema):
+        name, writable = field_schema["name"], field_schema["writable"]
+    else:
+        # An object of the schema that is no field (its own _links, on
+        # OpenProject 15-18) has no name or writable: 1.x listed it by its
+        # key, as writable, and the text stays as it was (ADR 0002, part 6).
+        name = field_schema.get("name") or field
+        writable = field_schema.get("writable") is not False
     return AllowedField(
         field=field,
-        name=field_schema["name"],
-        writable=field_schema["writable"],
+        name=name,
+        writable=writable,
         current=now,
         proposed=proposed,
         changed=changed,
         allowed_values=values[:ALLOWED_VALUES_LIMIT],
         allowed_total=total if values or total is None else 0,
+        current_link=now_link,
+        proposed_link=proposed_link,
     )
 
 
@@ -611,12 +644,14 @@ def _errors(field: str, error: Mapping[str, Any]) -> list[FieldError]:
     ]
 
 
+def _is_form_field(key: str, value: Any) -> bool:
+    """Whether an entry of a form's schema is a field: an object with a type,
+    not one of the schema's own entries (``_links``, ``_dependencies``)."""
+    return isinstance(value, Mapping) and "type" in value and not key.startswith("_")
+
+
 def _unknown_fields(unknown: Sequence[str], schema: Mapping[str, Any]) -> Notice:
-    known = sorted(
-        key
-        for key, value in schema.items()
-        if isinstance(value, Mapping) and "type" in value and not key.startswith("_")
-    )
+    known = sorted(key for key, value in schema.items() if _is_form_field(key, value))
     return Notice(
         code=UNKNOWN_FIELD,
         field="fields",

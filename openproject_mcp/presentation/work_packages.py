@@ -51,7 +51,7 @@ from openproject_mcp.presentation.common import (
     sent_time,
     truncation_warning,
 )
-from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValue,
@@ -500,11 +500,25 @@ def _reference(ref: Ref) -> str:
     return name if ref.id is None else f"{name} (ID: {ref.id})"
 
 
-def _value(value: FieldValue) -> str:
+def _sent(link: SentLink) -> str:
+    """A link as 1.x printed it: "title (ID: n)", n the last segment of the
+    href, which needn't be an ID (costsByType's, the undisclosed URN); ""
+    without an href."""
+    if not link.href:
+        return ""
+    return f"{link.title or '?'} (ID: {link.href.rstrip('/').split('/')[-1]})"
+
+
+def _value(value: FieldValue, link: SentLink | list[SentLink] | None) -> str:
     """A field's value on one line, text cut to its excerpt; "none" when it
-    is not set. A name or a subject can hold a line break (OpenProject
-    15-18), which would start a line that reads as another field (#423)."""
-    if isinstance(value, Ref):
+    is not set. A link prints as OpenProject sent it (``link``). A name or a
+    subject can hold a line break (OpenProject 15-18), which would start a
+    line that reads as another field (#423)."""
+    if isinstance(link, SentLink):
+        shown = _sent(link)
+    elif isinstance(link, list):
+        shown = ", ".join(filter(None, (_sent(item) for item in link)))
+    elif isinstance(value, Ref):
         shown = _reference(value)
     elif isinstance(value, list):
         shown = ", ".join(_reference(ref) for ref in value)
@@ -529,13 +543,17 @@ def _allowed_value(value: AllowedValue) -> str:
 def _allowed_field(field: AllowedField, *, new: bool) -> str:
     line = f"**{field.name or field.field}** (`{field.field}`)"
     if field.changed:
-        line += f": {_value(field.current)} → **{_value(field.proposed)}**"
+        current = _value(field.current, field.current_link)
+        line += f": {current} → **{_value(field.proposed, field.proposed_link)}**"
         line += " after the change"
         if field.field == "status":
             line += STATUS_NOTE
     else:
         # A new work package has no current value: the value it would get.
-        line += f": {_value(field.proposed if new else field.current)}"
+        if new:
+            line += f": {_value(field.proposed, field.proposed_link)}"
+        else:
+            line += f": {_value(field.current, field.current_link)}"
     if not field.writable:
         line += " (read-only)"
     text = line + "\n"

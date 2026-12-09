@@ -590,7 +590,8 @@ ANONYMOUS_ACTIVITY = WorkPackageActivity(
 # status), a list of links, a date, a duration, an integer, a decimal and a
 # boolean, a long text the text cuts, a read-only one, one without a list of
 # allowed values and one that accepts none, and a list cut at its limit (the
-# first values of many).
+# first values of many). The links carry what OpenProject sent (current_link,
+# proposed_link), as the text prints them.
 STATUS_FIELD = AllowedField(
     field="status",
     name="Status",
@@ -604,7 +605,13 @@ STATUS_FIELD = AllowedField(
         Ref(id=None, name="Hidden status"),
     ],
     allowed_total=8738,
+    current_link=SentLink(href="/api/v3/statuses/8718", title="Planned"),
+    proposed_link=SentLink(href="/api/v3/statuses/8719", title="Commissioning"),
 )
+VERSION_LINKS = [
+    SentLink(href="/api/v3/versions/8721", title="Sprint 87"),
+    SentLink(href="/api/v3/versions/8722", title=None),
+]
 VERSIONS_FIELD = AllowedField(
     field="targetVersions",
     name="Target versions",
@@ -614,6 +621,8 @@ VERSIONS_FIELD = AllowedField(
     changed=False,
     allowed_values=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     allowed_total=8739,
+    current_link=VERSION_LINKS,
+    proposed_link=VERSION_LINKS,
 )
 ASSIGNEE_FIELD = AllowedField(
     field="assignee",
@@ -628,6 +637,8 @@ ASSIGNEE_FIELD = AllowedField(
         Ref(id=8725, name=None),
     ],
     allowed_total=8726,
+    current_link=SentLink(href=None, title=None),
+    proposed_link=SentLink(href=None, title=None),
 )
 DATE_FIELD = AllowedField(
     field="dueDate",
@@ -638,6 +649,8 @@ DATE_FIELD = AllowedField(
     changed=True,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 DURATION_FIELD = AllowedField(
     field="estimatedTime",
@@ -648,6 +661,8 @@ DURATION_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 POSITION_FIELD = AllowedField(
     field="position",
@@ -658,6 +673,8 @@ POSITION_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 SCHEDULING_FIELD = AllowedField(
     field="scheduleManually",
@@ -668,6 +685,8 @@ SCHEDULING_FIELD = AllowedField(
     changed=True,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 COST_FIELD = AllowedField(
     field="customField87",
@@ -678,6 +697,8 @@ COST_FIELD = AllowedField(
     changed=False,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 NOTES_FIELD = AllowedField(
     field="customField88",
@@ -688,6 +709,8 @@ NOTES_FIELD = AllowedField(
     changed=True,
     allowed_values=[],
     allowed_total=None,
+    current_link=None,
+    proposed_link=None,
 )
 EDIT_REPORT = AllowedValuesReport(
     work_package_id=8731,
@@ -737,6 +760,8 @@ NEW_REPORT = AllowedValuesReport(
             changed=False,
             allowed_values=[Ref(id=8701, name="Calibration")],
             allowed_total=8740,
+            current_link=None,
+            proposed_link=SentLink(href="/api/v3/types/8701", title="Calibration"),
         )
     ],
     validation_errors=[],

@@ -95,6 +95,11 @@ HIDDEN = {
     "work_packages.AllowedValuesReport.type_id_given": "echoed",
     "work_packages.AllowedValuesReport.status_id_given": "echoed",
     "work_packages.AllowedValuesReport.project_id_given": "echoed",
+    # The links of a field's value, as 1.x printed them: "? (ID:
+    # summarized_costs_by_type)" for costsByType (OpenProject 15-16) and the
+    # undisclosed URN's title, which the reference (Ref, id null) can't hold.
+    "work_packages.AllowedField.current_link": "sent",
+    "work_packages.AllowedField.proposed_link": "sent",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

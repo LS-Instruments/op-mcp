@@ -474,7 +474,8 @@ EMPTY_COLLECTION = {
 # The fields the allowed-values cases ask for beyond the default ones: a link
 # whose values a collection gives (assignee), a field without allowed values
 # of each kind (text, formatted text, dates, a duration in hours and one in
-# days, a number, a boolean), a read-only one, and one the form doesn't have.
+# days, a number, a boolean), a read-only one, a link to a collection rather
+# than a resource (costsByType, on 15-16), and one the form doesn't have.
 EVERY_KIND = [
     "assignee",
     "subject",
@@ -486,6 +487,7 @@ EVERY_KIND = [
     "percentageDone",
     "scheduleManually",
     "spentTime",
+    "costsByType",
     "bogus",
 ]
 

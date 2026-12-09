@@ -676,6 +676,98 @@ async def test_a_form_field_is_read_strictly(key, tool_text):
         )
 
 
+UNDISCLOSED_LINK = {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The selected version is invisible because of lacking "
+    "permissions.",
+}
+# Links that name no resource by ID: costsByType's (a collection, on
+# OpenProject 15-16) and the undisclosed URN's, alone and in a list; and the
+# schema's own _links, which is no field.
+LINKS_CURRENT = {
+    "id": 5253,
+    "_links": {
+        "costsByType": {"href": "/api/v3/work_packages/5253/summarized_costs_by_type"},
+        "version": UNDISCLOSED_LINK,
+        "targetVersions": [
+            UNDISCLOSED_LINK,
+            {"href": "/api/v3/versions/2", "title": "Sprint 2"},
+        ],
+    },
+}
+LINKS_FORM = {
+    "_type": "Form",
+    "_embedded": {
+        "payload": {
+            "_links": {
+                "version": {"href": "/api/v3/versions/4", "title": "Sprint 4"},
+                "targetVersions": [UNDISCLOSED_LINK],
+            }
+        },
+        "schema": {
+            "_type": "Schema",
+            "_links": {"baseSchema": {"href": "/api/v3/work_packages/schemas/3-1"}},
+            "costsByType": _field("Spent units", "Collection", writable=False),
+            "version": _field("Version", "Version"),
+            "targetVersions": _field("Target versions", "[]Version"),
+        },
+    },
+}
+LINK_FIELDS = ["costsByType", "version", "targetVersions", "_links"]
+
+
+async def test_links_without_an_id_write_the_text_they_wrote(tool_text):
+    """A link whose href ends in no ID prints its last segment, as 1.x did
+    (ADR 0002, part 6), and asking for the schema's own _links lists it as
+    1.x did instead of failing."""
+    client = _Client(current=LINKS_CURRENT, form=LINKS_FORM, linked=LINKED)
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        client,
+        work_package_id=5253,
+        fields=LINK_FIELDS,
+    )
+    assert "? (ID: summarized_costs_by_type) (read-only)" in text
+    assert text == formatting.format_allowed_values(
+        form=LINKS_FORM,
+        current=LINKS_CURRENT,
+        requested=LINK_FIELDS,
+        linked={},
+        work_package_id=5253,
+        project_id=None,
+        changes={},
+    )
+
+
+async def test_links_without_an_id_publish_references(call_tool):
+    client = _Client(current=LINKS_CURRENT, form=LINKS_FORM, linked=LINKED)
+    data = (
+        await call_tool(
+            "get_work_package_allowed_values",
+            {"work_package_id": 5253, "fields": LINK_FIELDS},
+            client,
+        )
+    ).structured_content
+    fields = {field["field"]: field for field in data["fields"]}
+    hidden = {"id": None, "name": None}
+    assert fields["costsByType"]["current"] == hidden
+    assert fields["version"]["current"] == hidden
+    assert fields["version"]["proposed"] == {"id": 4, "name": "Sprint 4"}
+    assert fields["targetVersions"]["current"] == [
+        hidden,
+        {"id": 2, "name": "Sprint 2"},
+    ]
+    assert fields["targetVersions"]["proposed"] == [hidden]
+    links = fields["_links"]
+    assert (links["name"], links["writable"], links["current"]) == (
+        "_links",
+        True,
+        None,
+    )
+    assert data["notices"] == []
+    assert not {"current_link", "proposed_link"} & set(fields["version"])
+
+
 async def test_a_date_field_with_another_value_is_an_internal_error(tool_text):
     form = copy.deepcopy(FORM)
     form["_embedded"]["payload"]["startDate"] = "next week"

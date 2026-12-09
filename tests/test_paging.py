@@ -190,7 +190,7 @@ class _WpClient:
         self.offsets.append(offset)
         return {
             "total": 45,
-            "_embedded": {"elements": [{"id": 1, "name": "S", "_links": {}}]},
+            "_embedded": {"elements": [hal.sprint(1, "S")]},
         }
 
 

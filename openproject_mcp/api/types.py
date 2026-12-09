@@ -252,3 +252,19 @@ class TimeEntryActivity(TypedDict, total=False):
     position: int
     default: bool
     _links: Links
+
+
+class Sprint(TypedDict, total=False):
+    """A sprint (OpenProject 17.3+, the Backlogs module). Its status is a link
+    to a URN (``urn:openproject-org:api:v3:sprints:status:<value>``), its
+    project the ``definingWorkspace`` link; both dates are sent, null when
+    unset."""
+
+    _type: str
+    id: int
+    name: str
+    startDate: str | None
+    finishDate: str | None
+    createdAt: str
+    updatedAt: str
+    _links: Links

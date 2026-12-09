@@ -8,6 +8,7 @@ from typing import Any
 from openproject_mcp.presentation.common import display_value as display_value
 from openproject_mcp.presentation.common import one_line as one_line
 from openproject_mcp.presentation.common import yes_no as yes_no
+from openproject_mcp.utils.paging import pagination_footer
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -110,11 +111,11 @@ def found_work_packages(total: int, at_least: bool = False) -> str:
     return f"Found {'at least ' if at_least else ''}{total} work package(s)"
 
 
-# The sprint lists' text (list_sprint_work_packages, list_backlog_work_packages),
-# unchanged until their area moves to result models (#277 area 6); the other
-# lists of work packages print through presentation/work_packages.py, which
-# also gives each reference's ID and a listed work package's parent (#277
-# area 5).
+# The sprint lists' text (list_sprint_work_packages, list_backlog_work_packages)
+# before they returned result models, kept for their byte-identity tests until
+# the sprints' text pull request (#277 area 6); the other lists of work
+# packages print through presentation/work_packages.py, which also gives each
+# reference's ID and a listed work package's parent (#277 area 5).
 def format_work_package_list(
     work_packages: Sequence[Mapping[str, Any]],
     show_days_overdue: bool = False,
@@ -282,3 +283,150 @@ def format_success(message: str) -> str:
         Formatted success string with ✅ prefix
     """
     return f"✅ {message}"
+
+
+# --- sprints (OpenProject 17.3+) ----------------------------------------------------
+
+# OpenProject 17.3+ links a sprint's status as this URN followed by its value
+# (in_planning, active or completed). The link's title is translated (into the
+# API user's language, else the request's Accept-Language, else the instance's
+# default language), so the status is read from the href.
+SPRINT_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
+_SPRINT_STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
+
+
+def sprint_status(sprint: Mapping[str, Any]) -> str:
+    """Read a sprint's status from the URN of ``_links.status``.
+
+    Returns the value after the URN prefix, as sent, so a value OpenProject
+    adds later is shown rather than hidden. Returns "unknown" when the link,
+    its href or the value is missing, or the href isn't the status URN.
+    """
+    href = ((sprint.get("_links") or {}).get("status") or {}).get("href")
+    if isinstance(href, str) and href.startswith(SPRINT_STATUS_URN):
+        return href.removeprefix(SPRINT_STATUS_URN) or "unknown"
+    return "unknown"
+
+
+def format_sprint(sprint: Mapping[str, Any], *, listed: bool = False) -> str:
+    """Format a single sprint for display; ``listed``, in list_sprints, with
+    its name on one line.
+
+    A sprint's name can hold a line break on 17-18: OpenProject checks only
+    its presence, and 17.3 named the sprints it migrated from versions after
+    them, whose names keep line breaks (#423). get_sprint prints it as sent.
+    """
+    sid = sprint.get("id", "N/A")
+    name = sprint.get("name", "Unnamed")
+    if listed and isinstance(name, str):
+        name = one_line(name)
+    status = sprint_status(sprint)
+    icon = _SPRINT_STATUS_ICONS.get(status, "❓")
+    start = sprint.get("startDate")
+    finish = sprint.get("finishDate")
+    project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
+        "title", ""
+    )
+
+    text = f"{icon} **{name}** (ID: {sid})\n"
+    text += f"  Status: {status}\n"
+    if project:
+        text += f"  Project: {project}\n"
+    # OpenProject always sends both dates, null when unset. Only an active
+    # sprint must have them: one in planning, or a completed one (such as a
+    # closed version migrated to a sprint in 17.3), may lack either (#357).
+    # No dates: no line. One date: the other is "not set".
+    if start or finish:
+        text += f"  Dates: {start or 'not set'} → {finish or 'not set'}\n"
+    return text
+
+
+def sprint_scan_note(
+    *, scanned: int, reported: int, wanted: str, total: int, capped: bool, narrow: bool
+) -> str:
+    """list_sprints' warning when its scan for a status read fewer sprints
+    than OpenProject reported: ``total`` counts the matches among the
+    ``scanned`` ones only, so it is a lower bound (#357). Only the cap is the
+    safety limit, and only then does narrowing to a project help."""
+    why = "safety limit" if capped else "the server returned no more"
+    hint = " Pass project_id to narrow the search." if capped and narrow else ""
+    return (
+        f"⚠️ Only the first {scanned} of {reported} sprints were "
+        f"checked for status '{wanted}' ({why}); {total} of "
+        f"them have it.{hint}\n\n"
+    )
+
+
+def format_sprint_list(
+    sprints: Sequence[Mapping[str, Any]],
+    *,
+    project_id: int | None,
+    status: str | None,
+    offset: int,
+    total: int,
+    at_least: bool,
+    warning: str,
+) -> str:
+    """list_sprints' answer: the warning of a cut scan, the sprints and the
+    footer."""
+    footer = pagination_footer(offset, len(sprints), total, at_least=at_least)
+    if not sprints:
+        scope = f"project #{project_id}" if project_id else "all projects"
+        note = f" with status '{status}'" if status else ""
+        return f"{warning}No sprints found for {scope}{note}.{footer}"
+
+    scope_label = f"Project #{project_id}" if project_id else "All Projects"
+    status_label = f" ({status})" if status else ""
+    text = (
+        f"{warning}🏃 **Sprints — {scope_label}{status_label}** "
+        f"({len(sprints)} shown)\n\n"
+    )
+    for sprint in sprints:
+        text += format_sprint(sprint, listed=True) + "\n"
+    return text + footer
+
+
+def format_sprint_detail(sprint: Mapping[str, Any]) -> str:
+    """get_sprint's answer."""
+    text = "🏃 **Sprint Details**\n\n"
+    text += format_sprint(sprint)
+    text += f"\n**Created**: {sprint.get('createdAt', 'N/A')}\n"
+    text += f"**Updated**: {sprint.get('updatedAt', 'N/A')}\n"
+    return text
+
+
+def _first_page_of_work_packages(
+    work_packages: Sequence[Mapping[str, Any]], heading: str, total: int
+) -> str:
+    """A first page of work packages under ``heading``, and how many of the
+    ``total`` it shows when there are more."""
+    text = format_work_package_list(work_packages, heading=heading)
+    if total > len(work_packages):
+        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
+    return text
+
+
+def format_sprint_work_packages(
+    work_packages: Sequence[Mapping[str, Any]], *, sprint_id: int, total: int
+) -> str:
+    """list_sprint_work_packages' answer: the first page only."""
+    if not work_packages:
+        return f"No work packages found in sprint #{sprint_id}."
+    return _first_page_of_work_packages(
+        work_packages,
+        f"📋 **Sprint #{sprint_id} Work Packages**: {found_work_packages(total)}",
+        total,
+    )
+
+
+def format_backlog_work_packages(
+    work_packages: Sequence[Mapping[str, Any]], *, project_id: int, total: int
+) -> str:
+    """list_backlog_work_packages' answer: the first page only."""
+    if not work_packages:
+        return f"Product backlog for project #{project_id} is empty."
+    return _first_page_of_work_packages(
+        work_packages,
+        f"📥 **Product Backlog — Project #{project_id}**: {found_work_packages(total)}",
+        total,
+    )

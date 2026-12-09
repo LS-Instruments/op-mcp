@@ -169,10 +169,10 @@ class Allowed:
 
     - "value": an input value that shares its name with a result field
       (``created_at`` as a ``sort_by`` value);
-    - "pending": about a tool that still returns ``str`` (``tool``, in
+    - "pending": about a tool that returns ``str`` (``tool``, in
       ``PENDING``), whose text is its only form, so "the footer" is right
-      until its area migrates (Q9); the entry fails once the tool has left
-      ``PENDING``;
+      (Q9); the entry fails once the tool has left ``PENDING``. None is
+      left since every area moved (#277);
     - "issue": a reference to one form that ``issue`` makes form-neutral
       (ADR 0006, Consequences, Work); none may be left at the first 2.0.0
       release candidate, 2.0.0rc1, which ``test_no_gap_is_listed_from_2_0_0``

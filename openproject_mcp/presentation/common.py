@@ -77,11 +77,10 @@ def pagination_footer(
     ``noun`` names the items ("news entries"). With ``say_complete``,
     ``singular`` names one ("news entry"), and the footer uses it wherever it
     gives a total of 1: "of 1 news entry total", "(1 news entry total)"
-    (#418). Without ``say_complete`` it is ignored, and the text is the one
-    ``utils.paging.pagination_footer`` writes for the same window
-    (``tests/test_presentation.py``): an area's migration keeps its Markdown
-    byte-identical (ADR 0006 Q7, as amended by ADR 0008), and its parity
-    text pull request opts in, as news's did (#395).
+    (#418). Without ``say_complete`` it is ignored, and the text is the 1.x
+    one ``utils.paging.pagination_footer`` writes for the same window
+    (``tests/test_presentation.py``). Every list passes ``say_complete``
+    since its area's parity text pull request (#395, #277).
     """
     total = page.total
     if say_complete and singular and total == 1:

@@ -1460,8 +1460,8 @@ async def test_descriptions_point_at_neither_form_alone():
     """No tool or parameter description, server instruction or skill file
     points at a part of one form only: a JSON field path, a result field
     name, or "footer", "structuredContent", "JSON" (ADR 0006, Q9). A tool
-    still returning str has one form: DESCRIPTIONS_ALLOWED lets its text
-    pass until its area migrates."""
+    returning str (none since #277) has one form: DESCRIPTIONS_ALLOWED lets
+    its text pass while it is in PENDING."""
     found = await _description_findings()
     unlisted = {k: v for k, v in found.items() if k not in DESCRIPTIONS_ALLOWED}
     assert unlisted == {}, "make these form-neutral (ADR 0006, Q9)"

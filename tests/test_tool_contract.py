@@ -15,13 +15,12 @@ checks of ADR 0002, part 6 (``tests/output_contract.py``):
 - the function's return annotation is a result model with a renderer;
 - clients list the same schema in both protocol eras.
 
-The tools move area by area (#277). Until then the ones still returning
-``str`` are in ``PENDING``: they publish no output schema, because fastmcp
-would infer ``{result: string}`` and duplicate the text into
-``structuredContent``. ``PENDING`` may only shrink, and must be empty before
-the first 2.0.0 release candidate, 2.0.0rc1 (ADR 0008;
-``test_no_tool_is_pending_from_2_0_0``). Publishing a schema on a tool that
-had none is additive.
+The tools moved area by area (#277). A tool returning ``str`` would be in
+``PENDING``: it publishes no output schema, because fastmcp would infer
+``{result: string}`` and duplicate the text into ``structuredContent``.
+``PENDING`` is empty and stays so: it must be from the first 2.0.0 release
+candidate, 2.0.0rc1, on (ADR 0008; ``test_no_tool_is_pending_from_2_0_0``).
+Publishing a schema on a tool that had none is additive.
 """
 
 import inspect

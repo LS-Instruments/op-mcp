@@ -289,8 +289,8 @@ item.
 
 ## Expected response patterns
 
-- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success`
-  in `openproject_mcp/utils/formatting.py`) or a header emoji for the area
+- **Success:** Markdown with IDs. It usually opens with ✅ or a header emoji
+  for the area
   (🔍 search, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line
   such as `No work packages found.`
 - **Error:** a failing tool returns an MCP error (`isError: true`) whose text

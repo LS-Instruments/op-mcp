@@ -135,17 +135,16 @@ per pull request.
      read as another entry (#423); check the field on every supported
      major, as for the endpoint. A list renderer prints
      all three shared pieces: `pagination_footer(page, noun,
-     say_complete=True, singular=...)`, `truncation_warning(page, noun,
-     hint)`, `notices_block(notices)`; also `yes_no`, `display_value`.
-     Turning on `say_complete` means giving the singular too ("news
-     entry"), which the footer uses for a total of 1 (#418). The footer
-     says when a first page holds the whole list (#368, wording decided
-     there) and gives an empty page past the end its total, so a renderer
+     singular=...)`, `truncation_warning(page, noun, hint)`,
+     `notices_block(notices)`; also `yes_no`, `display_value`. The
+     singular ("news entry") is what the footer uses for a total of 1
+     (#418). The footer says when a first page holds the whole list (#368,
+     wording decided there) and gives an empty page past the end its
+     total, so a renderer
      prints "none found" only where the footer is empty (an empty list
      read from offset 0) and the footer on any other empty page;
      `list_piece_findings` (`tests/parity.py`) checks both, and the
-     singular. Presentation imports only `results`. A new tool always
-     passes `say_complete=True`, as every list does since #277.
+     singular. Presentation imports only `results`.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values

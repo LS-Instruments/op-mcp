@@ -365,7 +365,7 @@ instructions and the skill point at neither form alone: no JSON field path
   distinctive, IDs such as 7301, to be found by value), that every list
   renderer prints the notices, the truncation warning and the pagination
   footer, which must say when a first page holds the whole list
-  (`pagination_footer(..., say_complete=True)`, #368), with the singular noun
+  (`pagination_footer`, #368), with the singular noun
   for a total of 1 (`singular=...`, #418), and give an empty page past the
   end its total, that "..." follows only a shortened value, and the
   descriptions. In a list, whitespace is layout: a list's text and values

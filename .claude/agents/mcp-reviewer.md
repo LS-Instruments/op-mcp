@@ -143,14 +143,14 @@ breaking change). Read the sections that apply to the change.
    - Paged lists use `fetch_window` (`utils/paging.py`) and
      `page_of_window`, or a fetch-all and `page_of_fetch_all`
      (`openproject_mcp/mapping/`); the renderer writes the footer or warning
-     from the `Page` (`pagination_footer(..., say_complete=True,
-     singular=...)`, `truncation_warning`), so a first page that holds the
-     whole list says so (#368), an empty page past the end gives the total,
-     and a total of 1 takes the singular noun (#418). Flag a list renderer
-     that leaves out `say_complete=True`: the per-list check
-     (`list_piece_findings`) asks every list for it, and the "complete
-     list" entry in `GAPS` covers only the shared default. The tool's `offset` is a 0-based item index that
-     `fetch_window` turns into the API's 1-based page.
+     from the `Page` (`pagination_footer(..., singular=...)`,
+     `truncation_warning`), so a first page that holds the whole list says
+     so (#368), an empty page past the end gives the total, and a total of
+     1 takes the singular noun (#418). Flag a list renderer that leaves out
+     the footer, or its `singular`: the per-list check
+     (`list_piece_findings`) asks every list for both. The tool's `offset`
+     is a 0-based item index that `fetch_window` turns into the API's
+     1-based page.
    - The import rules (`tests/test_layers.py`): `results/` imports nothing
      else from op-mcp, `presentation/` only `results`, `mapping/` only
      `results`, `api.types` and `compat`. The tool, not the mapper, calls the
@@ -265,7 +265,7 @@ breaking change). Read the sections that apply to the change.
      collapsed, so a list may join a value's lines with spaces; a detail and
      a confirmation print the value exactly and are compared exactly
      (maintainers' decision of 2026-12-06 on #419). Flag a new list renderer
-     that leaves out `say_complete=True` or its `singular`, or that answers
+     that leaves out the footer or its `singular`, or that answers
      an empty page with "none found" alone. A value the call gave is
      printed from the published field, never echoed: ADR 0004's echoed
      kind is a gap, not an exemption.

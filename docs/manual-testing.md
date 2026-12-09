@@ -299,8 +299,9 @@ item.
   `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or
   `Internal error:`.
 - **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with
-  the `offset` for the next page (`pagination_footer` in
-  `openproject_mcp/utils/paging.py`).
+  the `offset` for the next page, or, when the first page holds the whole
+  list, `Showing 1-N of N total: the whole list` (`pagination_footer` in
+  `openproject_mcp/presentation/common.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`). A tool that
   filters on its own side after fetching (`list_work_packages` with its

@@ -40,8 +40,10 @@ from openproject_mcp.server import mcp
 from openproject_mcp.utils.tool_docs import EXPERIMENTAL, render
 from openproject_mcp.version import __version__
 
-# The tools that still return str, by area (#277): each area's migration
-# removes its tools, and the closing pull request empties the set.
+# The tools that still return str, by area (#277). Each area's migration
+# removed its tools; with the work-package writes (area 8) and the relations
+# (area 9) migrated, none is left. It may only shrink, so it stays empty; the
+# closing pull request deletes utils/formatting.py.
 PENDING: frozenset[str] = frozenset()
 
 

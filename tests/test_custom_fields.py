@@ -10,6 +10,7 @@ covers the tool side, the update payload and the no-custom-fields case.
 import inspect
 
 import pytest
+from fixtures import hal
 
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.tools import work_packages as wp
@@ -31,8 +32,9 @@ class _RecordingClient(OpenProjectClient):
         if endpoint.endswith("/form"):
             return {"payload": {"_links": {}}, "lockVersion": 3}
         if method == "GET":
-            return {"id": 7, "lockVersion": 5}
-        return {"id": 7}
+            return hal.answered({"id": 7, "lockVersion": 5})
+        # A write is answered as OpenProject 15-18 answer it (hal.answered).
+        return hal.answered({"id": 7})
 
     def sent(self, method):
         ((_, _, body),) = [
@@ -50,16 +52,16 @@ class _ToolClient:
 
     async def create_work_package(self, data):
         self.created = dict(data)
-        return {"id": 1, "subject": data["subject"], "_embedded": {}}
+        return hal.answered({"id": 1, "subject": data["subject"], "_embedded": {}})
 
     async def get_work_package(self, wp_id):
         # update_work_package reads the work package first (to report changes
         # OpenProject made on its own, #19).
-        return {"id": wp_id, "lockVersion": 1, "_links": {}}
+        return hal.answered({"id": wp_id, "lockVersion": 1, "_links": {}})
 
     async def update_work_package(self, wp_id, data, current=None):
         self.updated = dict(data)
-        return {"id": wp_id, "subject": "S", "_embedded": {}}
+        return hal.answered({"id": wp_id, "subject": "S", "_embedded": {}})
 
 
 @pytest.mark.parametrize("tool", [wp.create_work_package, wp.update_work_package])

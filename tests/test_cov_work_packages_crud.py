@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.work_packages import WorkPackagesGateway
@@ -63,7 +64,11 @@ class _Client:
         self.result = FULL_RESULT if result is None else result
         # What create returns (default: result); update returns result.
         self.created = self.result if created is None else created
-        self.current = current if current is not None else {"id": 101, "_links": {}}
+        # The work package as read before an update, as OpenProject reads it
+        # (hal.answered): as given, or else as the update answers, so that
+        # nothing reads as changed on its own.
+        before = self.result if current is None else current
+        self.current = hal.answered(before) if isinstance(before, dict) else before
         self.fail_with = fail_with
         self.update_fails_with = update_fails_with
         self.delete_ok = delete_ok
@@ -74,10 +79,11 @@ class _Client:
         if self.fail_with:
             raise self.fail_with
 
+    # A write is answered as OpenProject 15-18 answer it (hal.answered).
     async def create_work_package(self, data):
         self.calls.append(("create", data))
         self._maybe_fail()
-        return self.created
+        return hal.answered(self.created)
 
     async def get_work_package(self, wp_id):
         self.calls.append(("get", wp_id))
@@ -111,7 +117,7 @@ class _Client:
         self._maybe_fail()
         if self.update_fails_with:
             raise self.update_fails_with
-        return self.result
+        return hal.answered(self.result)
 
     async def delete_work_package(self, wp_id):
         self.calls.append(("delete", wp_id))
@@ -121,7 +127,7 @@ class _Client:
     async def add_work_package_comment(self, **kwargs):
         self.calls.append(("comment", kwargs))
         self._maybe_fail()
-        return self.result
+        return hal.comment_answer(self.result)
 
     async def get_work_package_activities(self, wp_id):
         self.calls.append(("activities", wp_id))
@@ -250,7 +256,16 @@ async def test_create_minimal(tool_text):
     assert fake.calls == [("create", {"project": 1, "subject": "Bare", "type": 2})]
     # Without a parent nothing else can move: no rescheduling check (#176).
     assert fake.reads == []
-    assert result == "✅ Work package #5 created successfully!\n\n**Subject**: Bare\n"
+    assert result == (
+        "✅ Work package #5 created successfully!\n\n"
+        "**Subject**: Bare\n"
+        "**Project**: CS Tasks (ID: 98)\n"
+        "**Type**: Task\n"
+        "**Status**: New\n"
+        "**Priority**: Normal\n"
+        "**Scheduling mode**: automatic (its dates follow its predecessors and "
+        "children)\n"
+    )
 
 
 # --- what OpenProject set on its own on create (#175) --------------------------
@@ -584,7 +599,8 @@ async def test_create_with_another_status_updates_it_with_current(tool_text):
     assert fake.calls[0] == ("create", {"project": 98, "subject": "S", "type": 1})
     _, wp_id, data, current = fake.calls[1]
     assert (wp_id, data) == (101, {"status_id": 7})
-    assert current is CREATED_NEW  # no second read of what was just created
+    # No second read of what was just created: the create's answer.
+    assert current == hal.answered(CREATED_NEW)
     assert len(fake.calls) == 2
     # The answer shows the work package after the status update.
     assert result.startswith("✅ Work package #101 created successfully!")
@@ -688,6 +704,8 @@ async def test_update_output_lists_resulting_fields(tool_text):
         "**Assignee**: Ada Lovelace\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
+        "**Scheduling mode**: automatic (its dates follow its predecessors and "
+        "children)\n"
         "**Progress**: 40%\n"
     )
 
@@ -1040,7 +1058,7 @@ async def test_add_comment_passes_arguments_and_reports(tool_text):
         "id": 77,
         "comment": {"raw": "Done with alignment"},
         "internal": True,  # as OpenProject 16.1+ answer what they stored (#349)
-        "createdAt": "2026-11-30T10:00:00Z",
+        "createdAt": "2026-11-30T10:00:00.000Z",
         "_links": {"user": {"href": "/api/v3/users/3"}},
     }
     fake = _Client(result=activity)
@@ -1067,7 +1085,7 @@ async def test_add_comment_passes_arguments_and_reports(tool_text):
         "**Internal**: Yes\n"
         "**Comment**: Done with alignment\n"
         "**Posted by**: Ada Lovelace\n"
-        "**Created**: 2026-11-30T10:00:00Z\n"
+        "**Created**: 2026-11-30T10:00:00.000Z\n"
     )
 
 
@@ -1084,6 +1102,7 @@ async def test_add_comment_falls_back_to_input_and_truncates(tool_text):
         "**Activity ID**: 31\n"
         "**Internal**: No\n"
         f"**Comment**: {'x' * 200}...\n"
+        "**Created**: 2026-11-30T08:00:00.000Z\n"
     )
 
 

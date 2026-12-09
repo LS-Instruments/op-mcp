@@ -461,9 +461,9 @@ def _work_package(**changes):
 
 
 # Every tool that prints a work package list, with its arguments. The sprint
-# lists print it with format_work_package_list until their migration (#277
-# area 6); the others with presentation/work_packages.py, which gives each
-# reference's ID (#277 area 5).
+# lists print the item lines from before #490, kept in presentation/sprints.py
+# until the sprints' text pull request (#277 area 6); the others print with
+# presentation/work_packages.py, which gives each reference's ID (#277 area 5).
 WITH_IDS = {"list_work_packages", "search_work_packages", "list_work_package_children"}
 WORK_PACKAGE_LISTS = [
     ("list_work_packages", {}),

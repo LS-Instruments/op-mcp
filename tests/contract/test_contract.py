@@ -272,8 +272,9 @@ WORK_PACKAGE_LISTS = [
         "📥 **Product Backlog — Project #1**: ",
     ),
 ]
-# The sprint lists keep "work package(s)" until their own migration (#277
-# area 6); the others count in the singular for one, as their footer does.
+# The sprint lists keep "work package(s)" until the sprints' text pull request
+# (#277 area 6); the others count in the singular for one, as their footer
+# does.
 _SPRINT_LISTS = {"list_sprint_work_packages", "list_backlog_work_packages"}
 
 

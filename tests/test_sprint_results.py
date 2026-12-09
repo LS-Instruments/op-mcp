@@ -177,6 +177,8 @@ async def test_get_sprint_writes_todays_text(raw, tool_text):
     assert text == formatting.format_sprint_detail(raw)
 
 
+# Between them, the rows reach every status and priority label the sprint
+# lists' item lines give.
 ROWS = [
     hal.listed_work_package(
         101,
@@ -197,9 +199,17 @@ ROWS = [
         _links={
             "type": {"href": "/api/v3/types/2", "title": "Milestone"},
             "status": {"href": "/api/v3/statuses/12", "title": "Closed"},
+            "priority": {"href": "/api/v3/priorities/10", "title": "Immediate"},
         },
     ),
-    hal.listed_work_package(103, "Two\nlines"),
+    hal.listed_work_package(
+        103,
+        "Two\nlines",
+        _links={
+            "status": {"href": "/api/v3/statuses/4", "title": "Blocked"},
+            "priority": {"href": "/api/v3/priorities/7", "title": "Low"},
+        },
+    ),
 ]
 del ROWS[1]["startDate"], ROWS[1]["dueDate"]
 

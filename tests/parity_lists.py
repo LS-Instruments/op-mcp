@@ -171,8 +171,9 @@ GAPS: dict[Key, Gap] = {
     # parent, and a milestone without its date, which the work-package lists
     # print since area 5's text pull request. The sprint lists keep their
     # old item lines until this area's text pull request (#277, decision 1
-    # of 2026-12-08: option (b)). The recorded sprint's work package has no
-    # assignee or parent, so only the samples find those.
+    # of 2026-12-08: option (b)), as a copy in presentation/sprints.py. The
+    # recorded sprint's work package has no assignee or parent, so only the
+    # samples find those.
     **{
         (tool, f"items[].{field}", NOT_IN_TEXT): Gap(
             SPRINTS_TEXT,

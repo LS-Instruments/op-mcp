@@ -30,7 +30,8 @@ def test_assignee_label(links, label):
 
 
 def test_list_and_detail_agree_for_unassigned():
-    """The sprint lists' formatter (format_work_package_list) and
+    """The sprint lists' old text (format_work_package_list, kept as their
+    byte-identity reference until the sprints' text pull request) and
     get_work_package's text."""
     wp = hal.work_package(1, "S", _links={"assignee": {"href": None}})
     assert "Assignee: Unassigned" in format_work_package_list([wp])

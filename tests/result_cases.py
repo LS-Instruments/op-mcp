@@ -561,6 +561,61 @@ def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- sprints (#277 area 6) --------------------------------------------------------
+#
+# Recorded on 17 and 18 only (sprints need 17.3; 15 and 16 skip): a sprint
+# in progress and one in planning, a project's sprints and every sprint, the
+# active sprint's work packages and the project's backlog
+# (tests/contract/record_fixtures.py).
+
+# A sprint's status is a URN with a fixed set of values: the check changes it
+# only to the others (ADR 0006, Q6).
+_SPRINT_STATUS = "urn:openproject-org:api:v3:sprints:status:"
+_SPRINT_STATUSES = tuple(
+    _SPRINT_STATUS + value for value in ("in_planning", "active", "completed")
+)
+
+
+def _sprint_project(sprint: Bodies) -> int | None:
+    return id_of_href(sprint["_links"]["definingWorkspace"]["href"])
+
+
+def _listed_sprints(
+    *, status: str | None, scoped: bool
+) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded sprints as the recorded call read them: the project's
+    (``scoped``: sprints_collection) or every sprint (sprints_all_collection,
+    read without a project), a page of 25 from the start (the recordings
+    hold fewer), and ``status``: the filter of the case."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        given: dict[str, Any] = {"offset": 0, "page_size": 25}
+        if scoped:
+            first = bodies["get_sprints"]["_embedded"]["elements"][0]
+            given["project_id"] = _sprint_project(first)
+        return given | ({"status": status} if status else {})
+
+    return arguments
+
+
+def _sprint_of(bodies: Bodies) -> dict[str, Any]:
+    """The recorded sprint's work packages: the sprint of the first one,
+    open and closed, the default page."""
+    first = bodies["get_work_packages"]["_embedded"]["elements"][0]
+    return {
+        "sprint_id": id_of_href(first["_links"]["sprint"]["href"]),
+        "active_only": False,
+        "page_size": 50,
+    }
+
+
+def _backlog_of(bodies: Bodies) -> dict[str, Any]:
+    """The recorded backlog: the first work package's project, open work,
+    the default page."""
+    first = bodies["get_work_packages"]["_embedded"]["elements"][0]
+    return {"project_id": _project_of(first), "active_only": True, "page_size": 50}
+
+
 # --- projects ---------------------------------------------------------------------
 
 
@@ -1173,5 +1228,42 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_project",
         arguments=lambda bodies: {"project_id": 5},
         fixed={"delete_project": True},
+    ),
+    # sprints: a project's, every one, and those in progress (the status
+    # filter reads every sprint and keeps them); a sprint in progress and one
+    # in planning, without dates; the sprint's work packages and the backlog
+    *(
+        ResultCase(
+            "list_sprints",
+            {"get_sprints": fixture},
+            _listed_sprints(status=status, scoped=fixture == "sprints_collection"),
+            label=label,
+            values={"_embedded.elements[]._links.status.href": _SPRINT_STATUSES},
+        )
+        for label, fixture, status in (
+            ("project", "sprints_collection", None),
+            ("every sprint", "sprints_all_collection", None),
+            ("active", "sprints_all_collection", "active"),
+        )
+    ),
+    *(
+        ResultCase(
+            "get_sprint",
+            {"get_sprint": fixture},
+            lambda bodies: {"sprint_id": bodies["get_sprint"]["id"]},
+            label=label,
+            values={"_links.status.href": _SPRINT_STATUSES},
+        )
+        for label, fixture in (("active", "sprint"), ("planned", "sprint_planned"))
+    ),
+    ResultCase(
+        "list_sprint_work_packages",
+        {"get_work_packages": "sprint_work_packages_collection"},
+        _sprint_of,
+    ),
+    ResultCase(
+        "list_backlog_work_packages",
+        {"get_work_packages": "backlog_work_packages_collection"},
+        _backlog_of,
     ),
 )

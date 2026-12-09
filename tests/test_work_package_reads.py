@@ -579,7 +579,8 @@ async def test_a_listed_status_is_closed_by_its_name_alone(status, line, tool_te
     isClosed, the result model keeps only the status's name, and the text
     reads closed-ness from it. No list collection of OpenProject 15-18
     embeds a status, so no real answer changes; the sprint lists (area 6)
-    take this reading over when they move to the renderer."""
+    already read it from the name the same way (presentation/sprints.py,
+    _status_label)."""
     row = {**hal.listed_work_package(1, "S"), "_embedded": {"status": status}}
     text = await tool_text("list_work_packages", _Client([row]))
     assert line in text

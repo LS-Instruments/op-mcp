@@ -55,11 +55,6 @@ PENDING = frozenset(
         "get_work_package_relation",
         "update_work_package_relation",
         "delete_work_package_relation",
-        # sprints
-        "list_sprints",
-        "get_sprint",
-        "list_sprint_work_packages",
-        "list_backlog_work_packages",
     }
 )
 

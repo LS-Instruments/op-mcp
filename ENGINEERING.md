@@ -126,8 +126,7 @@ The server is **safe by construction**:
    project it was forked from; changes are made here, not sent upstream.
 5. **Verify feasibility before promising.** Check that the API offers
    something, on every supported version, before committing to build it. Some
-   things that look possible are not in the API at all (wiki page content,
-   story points).
+   things that look possible are not in the API at all (wiki page content).
 6. **Compatibility is designed in, not bolted on.** Every API change states the
    oldest OpenProject version it needs and is tested on all supported versions
    ([docs/versioning.md](docs/versioning.md)).

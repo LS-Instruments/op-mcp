@@ -33,10 +33,10 @@ area 5):
 
 Whether a listed work package is closed is still read from its status's
 name ("(CLOSED)"; #486 tracks a published flag). The sprint lists (#277
-area 6) don't print through this module yet: they keep
-``utils.formatting.format_work_package_list`` until their own migration. A
-list prints each subject and name on one line (#423); a detail prints them
-as OpenProject sent them.
+area 6) don't print through this module yet: presentation/sprints.py keeps
+a copy of the item lines from before this text until the sprints' text
+pull request. A list prints each subject and name on one line (#423); a
+detail prints them as OpenProject sent them.
 """
 
 from collections.abc import Sequence

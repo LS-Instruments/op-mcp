@@ -693,8 +693,10 @@ Boolean = tuple[Path_, bool | None, tuple[bool | None, ...]]
 
 def _booleans(model: ResultModel, path: Path_ = ()) -> Iterator[Boolean]:
     """Every published boolean field of a model, nested ones included, with
-    its path, its value and the values its type allows. A result's ``page``
-    is left to ``list_piece_findings``."""
+    its path, its value and the values its type allows. A boolean held by a
+    wider union (``FieldValue``, ``AllowedValue``) or a list is one too, and
+    may take the other boolean. A result's ``page`` is left to
+    ``list_piece_findings``."""
     for name, info in type(model).model_fields.items():
         if info.exclude or (not path and name == "page"):
             continue
@@ -707,7 +709,9 @@ def _booleans(model: ResultModel, path: Path_ = ()) -> Iterator[Boolean]:
 
 
 def _nested_booleans(value: Any, path: Path_) -> Iterator[Boolean]:
-    if isinstance(value, ResultModel):
+    if isinstance(value, bool):
+        yield path, value, (True, False)
+    elif isinstance(value, ResultModel):
         yield from _booleans(value, path)
     elif isinstance(value, list | tuple):
         for index, item in enumerate(value):
@@ -722,7 +726,7 @@ def _with(value: Any, path: Path_, new: Any) -> Any:
         inner = _with(getattr(value, str(head)), rest, new) if rest else new
         return value.model_copy(update={str(head): inner})
     items = list(value)
-    items[int(head)] = _with(items[int(head)], rest, new)
+    items[int(head)] = _with(items[int(head)], rest, new) if rest else new
     return items
 
 
@@ -735,8 +739,10 @@ def boolean_findings(
     set to each other value its type allows (null too, for a nullable one),
     the sample renders another text.
 
-    ``sample_findings`` can't find a boolean by its value, and the
-    differential check flips only the booleans of a recorded response. A
+    Booleans held by a union or a list (a field's value, an allowed value)
+    are checked too. ``sample_findings`` can't find a boolean by its value,
+    and the differential check flips only the booleans of a recorded
+    response. A
     boolean the tool derives from the response, as test_connection derives
     ``supported`` from the version, changes only with an input the text
     prints in another line anyway, so only this check sees a renderer that

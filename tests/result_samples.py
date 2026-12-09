@@ -74,12 +74,23 @@ from openproject_mcp.results.time_entries import (
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
 from openproject_mcp.results.work_packages import (
+    AllowedField,
+    AllowedValuesReport,
+    FieldError,
     ProjectRef,
     WorkPackage,
+    WorkPackageActivity,
+    WorkPackageActivityList,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
+    WorkPackagePriority,
+    WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatus,
+    WorkPackageStatusList,
+    WorkPackageType,
+    WorkPackageTypeList,
 )
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
@@ -517,6 +528,267 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
             **fields,
         }
     )
+
+
+# work-package reference lists, activities and allowed values (#277 area 7).
+# Positions are distinctive too: the sample check finds them by value.
+WORK_PACKAGE_TYPE = WorkPackageType(
+    id=8701, name="Calibration", is_default=True, is_milestone=False
+)
+MILESTONE_TYPE = WorkPackageType(
+    id=8702, name="Gate\nreview", is_default=False, is_milestone=True
+)
+WORK_PACKAGE_STATUS = WorkPackageStatus(
+    id=8703, name="Commissioning", position=8704, is_default=True, is_closed=False
+)
+CLOSED_STATUS = WorkPackageStatus(
+    id=8705, name="Shelved", position=8706, is_default=False, is_closed=True
+)
+WORK_PACKAGE_PRIORITY = WorkPackagePriority(
+    id=8707, name="Pressing", position=8708, is_default=True, is_active=True
+)
+RETIRED_PRIORITY = WorkPackagePriority(
+    id=8709, name="Someday", position=8710, is_default=False, is_active=False
+)
+# A comment and changes, more than a list shows; an internal comment longer
+# than a list shows, of several lines; changes alone, by a user the API key
+# can't see; and one by no user OpenProject names.
+ACTIVITY = WorkPackageActivity(
+    id=8711,
+    kind="Activity::Comment",
+    user=Ref(id=8712, name="Ada Lovelace"),
+    created_at=datetime(2026, 11, 3, 10, 20, 30, 125000, tzinfo=UTC),
+    comment="Aligned the **mirrors**.",
+    internal=False,
+    details=[
+        "Status changed from Planned to Commissioning",
+        "Priority changed from Someday to Pressing",
+        "% Complete changed from 0% to 100%",
+        "Assignee set to Ada Lovelace",
+    ],
+)
+INTERNAL_ACTIVITY = WorkPackageActivity(
+    id=8713,
+    kind="Activity::Comment",
+    user=Ref(id=8714, name="Grace Hopper"),
+    created_at=datetime(2026, 11, 4, 11, 21, 31, 250000, tzinfo=UTC),
+    comment="Budget note for the team.\n" + "The vendor quote is pending. " * 8,
+    internal=True,
+    details=[],
+)
+CHANGES_ACTIVITY = WorkPackageActivity(
+    id=8715,
+    kind="Activity",
+    user=Ref(id=8716, name=None),
+    created_at=datetime(2026, 11, 5, 12, 22, 32, 375000, tzinfo=UTC),
+    comment=None,
+    internal=False,
+    details=["Subject changed from Old to Align\nthe bench"],
+)
+ANONYMOUS_ACTIVITY = WorkPackageActivity(
+    id=8717,
+    kind="Activity",
+    user=None,
+    created_at=datetime(2026, 11, 6, 13, 23, 33, 500000, tzinfo=UTC),
+    comment=None,
+    internal=False,
+    details=["Due date set to 2026-12-24"],
+)
+# The fields of an edit form: a link the proposed changes change (the
+# status), a list of links, a date, a duration, an integer, a decimal and a
+# boolean (whose allowed values are booleans), a long text the text cuts, a
+# read-only one, one without a list of allowed values and one that accepts
+# none, and a list cut at its limit (the first values of many). The links
+# carry what OpenProject sent (current_link, proposed_link), as the text
+# prints them.
+STATUS_FIELD = AllowedField(
+    field="status",
+    name="Status",
+    writable=True,
+    current=Ref(id=8718, name="Planned"),
+    proposed=Ref(id=8719, name="Commissioning"),
+    changed=True,
+    allowed_values=[
+        Ref(id=8719, name="Commissioning"),
+        Ref(id=8720, name="Shelved"),
+        Ref(id=None, name="Hidden status"),
+    ],
+    allowed_total=8738,
+    current_link=SentLink(href="/api/v3/statuses/8718", title="Planned"),
+    proposed_link=SentLink(href="/api/v3/statuses/8719", title="Commissioning"),
+)
+VERSION_LINKS = [
+    SentLink(href="/api/v3/versions/8721", title="Sprint 87"),
+    SentLink(href="/api/v3/versions/8722", title=None),
+]
+VERSIONS_FIELD = AllowedField(
+    field="targetVersions",
+    name="Target versions",
+    writable=True,
+    current=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
+    proposed=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
+    changed=False,
+    allowed_values=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
+    allowed_total=8739,
+    current_link=VERSION_LINKS,
+    proposed_link=VERSION_LINKS,
+)
+ASSIGNEE_FIELD = AllowedField(
+    field="assignee",
+    name="Assignee",
+    writable=True,
+    current=None,
+    proposed=None,
+    changed=False,
+    allowed_values=[
+        Ref(id=8723, name="Ada Lovelace"),
+        Ref(id=8724, name="Grace\nHopper"),
+        Ref(id=8725, name=None),
+    ],
+    allowed_total=8726,
+    current_link=SentLink(href=None, title=None),
+    proposed_link=SentLink(href=None, title=None),
+)
+DATE_FIELD = AllowedField(
+    field="dueDate",
+    name="Finish date",
+    writable=True,
+    current=date(2026, 8, 7),
+    proposed=date(2026, 9, 8),
+    changed=True,
+    allowed_values=[],
+    allowed_total=None,
+    current_link=None,
+    proposed_link=None,
+)
+DURATION_FIELD = AllowedField(
+    field="estimatedTime",
+    name="Work",
+    writable=True,
+    current="P3DT7H",
+    proposed="P3DT7H",
+    changed=False,
+    allowed_values=[],
+    allowed_total=None,
+    current_link=None,
+    proposed_link=None,
+)
+POSITION_FIELD = AllowedField(
+    field="position",
+    name="Position",
+    writable=False,
+    current=8727,
+    proposed=8727,
+    changed=False,
+    allowed_values=[],
+    allowed_total=None,
+    current_link=None,
+    proposed_link=None,
+)
+SCHEDULING_FIELD = AllowedField(
+    field="scheduleManually",
+    name="Manual scheduling",
+    writable=True,
+    current=True,
+    proposed=False,
+    changed=True,
+    allowed_values=[True, False],
+    allowed_total=8741,
+    current_link=None,
+    proposed_link=None,
+)
+COST_FIELD = AllowedField(
+    field="customField87",
+    name="Unit cost",
+    writable=True,
+    current=8728.125,
+    proposed=8728.125,
+    changed=False,
+    allowed_values=[],
+    allowed_total=None,
+    current_link=None,
+    proposed_link=None,
+)
+NOTES_FIELD = AllowedField(
+    field="customField88",
+    name="Notes",
+    writable=True,
+    current="Short note 8729\nwith a second line",
+    proposed="Bench log 8730:\n" + "the reading drifts by a micron. " * 10,
+    changed=True,
+    allowed_values=[],
+    allowed_total=None,
+    current_link=None,
+    proposed_link=None,
+)
+EDIT_REPORT = AllowedValuesReport(
+    work_package_id=8731,
+    project_id=None,
+    fields=[
+        STATUS_FIELD,
+        VERSIONS_FIELD,
+        ASSIGNEE_FIELD,
+        DATE_FIELD,
+        DURATION_FIELD,
+        POSITION_FIELD,
+        SCHEDULING_FIELD,
+        COST_FIELD,
+        NOTES_FIELD,
+    ],
+    validation_errors=[
+        FieldError(
+            field="status",
+            attribute="status",
+            message="Status is invalid because no valid transition exists.",
+        ),
+        FieldError(field="base", attribute=None, message=None),
+    ],
+    notices=[
+        Notice(
+            code="unknown_field",
+            field="fields",
+            message="Unknown field(s): bogus. Available: dueDate, status",
+        )
+    ],
+    type_id_given=8732,
+    status_id_given=8719,
+    project_id_given=8733,
+)
+# A new work package's create form: the values it would be created with, and
+# no validation error; and an edit form without proposed changes.
+NEW_REPORT = AllowedValuesReport(
+    work_package_id=None,
+    project_id=8734,
+    fields=[
+        AllowedField(
+            field="type",
+            name="Type",
+            writable=True,
+            current=None,
+            proposed=Ref(id=8701, name="Calibration"),
+            changed=False,
+            allowed_values=[Ref(id=8701, name="Calibration")],
+            allowed_total=8740,
+            current_link=None,
+            proposed_link=SentLink(href="/api/v3/types/8701", title="Calibration"),
+        )
+    ],
+    validation_errors=[],
+    notices=[],
+    type_id_given=8701,
+    status_id_given=None,
+    project_id_given=None,
+)
+PLAIN_REPORT = AllowedValuesReport(
+    work_package_id=8735,
+    project_id=None,
+    fields=[VERSIONS_FIELD],
+    validation_errors=[],
+    notices=[],
+    type_id_given=None,
+    status_id_given=None,
+    project_id_given=None,
+)
 
 
 # sprints (#277 area 6): a sprint in progress, one in planning without
@@ -1232,6 +1504,46 @@ SAMPLES: list[ResultModel] = [
     WorkPackageChildList(
         work_package_id=8647, items=[], page=_work_package_page(0, 0), notices=[]
     ),
+    # work-package reference lists, activities and allowed values (#277 area
+    # 7): each list with its kinds of items, and empty; activities, and none;
+    # an edit form with every kind of value, a create form, and an edit form
+    # without proposed changes
+    WORK_PACKAGE_TYPE,
+    WorkPackageTypeList(
+        items=[WORK_PACKAGE_TYPE, MILESTONE_TYPE],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    WorkPackageTypeList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WORK_PACKAGE_STATUS,
+    WorkPackageStatusList(
+        items=[WORK_PACKAGE_STATUS, CLOSED_STATUS],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    WorkPackageStatusList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WORK_PACKAGE_PRIORITY,
+    WorkPackagePriorityList(
+        items=[WORK_PACKAGE_PRIORITY, RETIRED_PRIORITY],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    WorkPackagePriorityList(items=[], page=_work_package_page(0, 0), notices=[]),
+    ACTIVITY,
+    WorkPackageActivityList(
+        work_package_id=8736,
+        items=[ACTIVITY, INTERNAL_ACTIVITY, CHANGES_ACTIVITY, ANONYMOUS_ACTIVITY],
+        page=_work_package_page(4, 4),
+        notices=[],
+    ),
+    WorkPackageActivityList(
+        work_package_id=8737, items=[], page=_work_package_page(0, 0), notices=[]
+    ),
+    STATUS_FIELD,
+    EDIT_REPORT.validation_errors[0],
+    EDIT_REPORT,
+    NEW_REPORT,
+    PLAIN_REPORT,
     # projects
     PROJECT,
     PROGRAM,

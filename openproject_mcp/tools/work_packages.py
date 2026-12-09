@@ -26,11 +26,16 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.registry import Area
-from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
 from openproject_mcp.results.work_packages import (
+    AllowedValuesReport,
+    WorkPackageActivityList,
     WorkPackageList,
+    WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatusList,
+    WorkPackageTypeList,
 )
+from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
 from openproject_mcp.services import deletion, rescheduling, work_package_refs
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
@@ -54,6 +59,12 @@ from openproject_mcp.utils.formatting import (
     scheduling_mode,
     version_links,
 )
+from openproject_mcp.utils.formatting import excerpt as _excerpt
+from openproject_mcp.utils.formatting import href_id as _href_id
+from openproject_mcp.utils.formatting import hrefs as _hrefs
+from openproject_mcp.utils.formatting import link_value as _link_value
+from openproject_mcp.utils.formatting import links_value as _links_value
+from openproject_mcp.utils.formatting import user_name as _user_name
 from openproject_mcp.utils.paging import (
     MAX_PAGE_SIZE,
     check_paging,
@@ -943,14 +954,6 @@ async def update_work_package(
 # read is needed to confirm it (#175); fields OpenProject set or changed on its
 # own are listed separately.
 
-DESCRIPTION_EXCERPT = 200
-
-
-def _excerpt(text: str, limit: int = DESCRIPTION_EXCERPT) -> str:
-    """The text on one line, cut to ``limit`` characters."""
-    flat = one_line(text)
-    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
-
 
 def _description(wp: Mapping[str, Any]) -> str:
     desc = wp.get("description")
@@ -1228,36 +1231,6 @@ _TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _hrefs(link: Any) -> list[str]:
-    """The targets of a link or a list of links, sorted: a list's order is no change."""
-    links = link if isinstance(link, list) else [link]
-    return sorted(
-        str(v["href"]) for v in links if isinstance(v, dict) and v.get("href")
-    )
-
-
-def _differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> bool:
-    """Whether a field differs between two work packages or form payloads.
-
-    Decided on what the field holds, not on how it prints: a link or a list
-    of links on its targets (``_hrefs``, so a list's order is no change),
-    formatted text on its raw text, anything else on its value. Text that
-    differs only past the excerpt, or in its spacing, differs.
-    """
-    before_links = before.get("_links") or {}
-    after_links = after.get("_links") or {}
-    if field in before_links or field in after_links:
-        return _hrefs(before_links.get(field)) != _hrefs(after_links.get(field))
-
-    def value(resource: Mapping[str, Any]) -> Any:
-        raw = resource.get(field)
-        if isinstance(raw, dict):
-            raw = raw.get("raw")
-        return None if raw == "" else raw
-
-    return bool(value(before) != value(after))
-
-
 def _unrequested_changes(
     before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]
 ) -> list[str]:
@@ -1333,115 +1306,41 @@ async def get_work_package(
 
 
 DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
-ALLOWED_VALUES_LIMIT = 50
+# The first allowed values of a field the report gives, and asks for of a
+# collection the form links.
+ALLOWED_VALUES_LIMIT = wp_mapping.ALLOWED_VALUES_LIMIT
 
 
-def _href_id(href: str | None) -> str:
-    return str(href).rstrip("/").split("/")[-1] if href else ""
+async def _linked_allowed_values(
+    client: Any, schema: Mapping[str, Any], requested: Iterable[str]
+) -> dict[str, Any]:
+    """The collections of the requested fields' allowed values that the form
+    links rather than gives, by field: the first ALLOWED_VALUES_LIMIT of
+    each, read in the order of the fields."""
+    linked: dict[str, Any] = {}
+    for field in requested:
+        field = wp_mapping.allowed_field(field, schema)
+        field_schema = schema.get(field)
+        if not isinstance(field_schema, dict) or field in linked:
+            continue
+        href = _linked_href(field_schema)
+        if href is not None:
+            linked[field] = await client.get_by_href(href)
+    return linked
 
 
-def _links_value(links: Iterable[Any]) -> str | None:
-    """A list of links as "title (ID: n), ...", or None if it has none."""
-    values = [
-        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-        for v in links
-        if isinstance(v, dict) and v.get("href")
-    ]
-    return ", ".join(values) or None
-
-
-def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
-    """Display value of a field on a work package or form payload, or None if unset.
-
-    A link prints as "title (ID: n)"; a list of links (``targetVersions``,
-    OpenProject 17.7+, or a multi-value custom field) as its items. Text, plain
-    or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
-    rule depends on the value only, not on the field's kind (#350).
-
-    A multi-value custom field (list, user, version, hierarchy) is a list of
-    links under ``_links``, and a long-text one is formattable ({"raw": ...}):
-    seen on 17.9.8, and the same in the 15.5.1, 16.6.10, 17.9.10 and 18.0.1
-    source (API::V3::Utilities::CustomFieldInjector).
-    """
-    link = (resource.get("_links") or {}).get(field)
-    if isinstance(link, dict):
-        if not link.get("href"):
-            return None
-        return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
-    if isinstance(link, list):
-        return _links_value(link)
-    value = resource.get(field)
-    if isinstance(value, dict):
-        # Formatted text; any other object has no display value.
-        value = value.get("raw")
-        if not isinstance(value, str):
-            return None
-    if isinstance(value, str):
-        return _excerpt(value) or None
-    return None if value is None else display_value(value)
-
-
-def _describe_error(error: dict[str, Any]) -> list[str]:
-    """Readable lines for an OpenProject error object (single or MultipleErrors)."""
-    subs = (error.get("_embedded") or {}).get("errors") or []
-    if subs:
-        return [line for sub in subs for line in _describe_error(sub)]
-    message = error.get("message") or "Invalid value"
-    attribute = ((error.get("_embedded") or {}).get("details") or {}).get("attribute")
-    return [f"{message} (attribute: {attribute})" if attribute else message]
-
-
-# Where an allowed value carries its name when not in "name", by its _type,
-# on OpenProject 15-18 (#356).
-_ALLOWED_VALUE_NAME_KEYS = {
-    "CustomOption": "value",  # list custom fields
-    "WorkPackage": "subject",  # parent candidates
-    "Budget": "subject",
-    "HierarchyItem": "label",  # hierarchy and weighted item list custom fields
-}
-
-
-def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
-    """The name of an allowed value, or None if it has none.
-
-    A resource carries it in the property its _type names (``name`` for every
-    other kind: users, groups, placeholder users, projects, versions, statuses,
-    types, priorities, categories, sprints...); a link carries it as its title.
-    """
-    key = _ALLOWED_VALUE_NAME_KEYS.get(str(value.get("_type")), "name")
-    name = value.get(key) or value.get("title")
-    return str(name) if name else None
-
-
-async def _allowed_values(
-    client: Any, field_schema: dict[str, Any]
-) -> tuple[list[tuple[str, str]], int] | None:
-    """Allowed values of a schema field as ([(id, name)], total), or None if unrestricted."""
+def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
+    """The href of the collection of a field's allowed values, asking for
+    its first ALLOWED_VALUES_LIMIT, or None when the form gives the values
+    itself (embedded, or linked one by one) or gives none."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
-        return [
-            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in embedded
-        ], len(embedded)
-
+        return None
     linked = (field_schema.get("_links") or {}).get("allowedValues")
-    if isinstance(linked, list):
-        return [
-            (_href_id(v.get("href")), _allowed_value_name(v) or "?") for v in linked
-        ], len(linked)
-    if isinstance(linked, dict) and linked.get("href"):
-        href = linked["href"]
-        href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
-        collection = await client.get_by_href(href)
-        elements = (collection.get("_embedded") or {}).get("elements") or []
-        values = [
-            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in elements
-        ]
-        return values, collection.get("total", len(values))
-
-    plain = field_schema.get("allowedValues")
-    if isinstance(plain, list):
-        return [("", display_value(v)) for v in plain], len(plain)
-    return None
+    if not (isinstance(linked, dict) and linked.get("href")):
+        return None
+    href = str(linked["href"])
+    return href + ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get allowed values")
@@ -1481,22 +1380,23 @@ async def get_work_package_allowed_values(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> AllowedValuesReport:
     """Show which values a work package's fields accept, before writing them.
 
     Uses OpenProject's work package form, a dry run that saves nothing. For an
     existing work package the allowed statuses are the workflow transitions
     from its current state, so this answers "which status can I move it to?".
 
-    Pass type_id / status_id / project_id to preview a change: the output shows
-    each field's current value and the value OpenProject would set (a type
-    change can reset the status, for example), the allowed values in that
-    state, and the validation errors an update with these changes would get.
-    Use it before update_work_package when changing type, status or project.
+    Pass type_id / status_id / project_id to preview a change: the answer
+    gives each field's current value and the value OpenProject would set (a
+    type change can reset the status, for example), the allowed values in
+    that state, and the validation errors an update with these changes would
+    get. Use it before update_work_package when changing type, status or
+    project.
 
     Returns:
-        Per field: current value, value after the proposed change, and allowed
-        values as "ID: name"; followed by any validation errors
+        Per field: its current value, its value after the proposed change and
+        the values it accepts; then any validation errors
     """
     if work_package_id is None and project_id is None:
         raise InvalidArgument(
@@ -1510,108 +1410,34 @@ async def get_work_package_allowed_values(
         changes["status_id"] = status_id
 
     current: WorkPackage | None = None
+    wp_id: int | None = None
     if work_package_id is not None:
         if project_id is not None:
             changes["project_id"] = project_id
         wp_id, current = await work_package_refs.fetch(client, work_package_id)
         form = await client.get_work_package_form(wp_id, changes, current=current)
-        text = f"✅ Allowed values for work package #{wp_id}"
     else:
         assert project_id is not None  # checked above: one of the two is given
         form = await client.get_create_form(
             project_id, changes, scope=await compat.project_scope(client)
         )
-        text = f"✅ Allowed values for a new work package in project {project_id}"
-
-    if changes:
-        text += " with proposed changes: " + ", ".join(
-            f"{k}={v}" for k, v in changes.items()
-        )
-    text += "\n(dry run, nothing was saved)\n\n"
-
-    embedded = form.get("_embedded") or {}
-    schema = embedded.get("schema") or {}
-    payload = embedded.get("payload") or {}
 
     requested = (
         [f.strip() for f in as_list(fields) if f.strip()]
         if fields
         else DEFAULT_ALLOWED_VALUE_FIELDS
     )
-    unknown = []
-    for field in requested:
-        if field == "version" and "version" not in schema:
-            field = "targetVersions"  # OpenProject 17.8+, by default (#161)
-        field_schema = schema.get(field)
-        if not isinstance(field_schema, dict):
-            unknown.append(field)
-            continue
-
-        label = field_schema.get("name") or field
-        # The form payload only carries writable fields; a field missing
-        # from it is unchanged, not unset.
-        in_payload = field in (payload.get("_links") or {}) or field in payload
-        # Each value, and each allowed value below, on one line: a name or a
-        # subject can hold a line break (OpenProject 15-18), which would
-        # start a line that reads as another field (#423).
-        after = one_line(_link_value(payload, field) or "") or "none"
-        line = f"**{label}** (`{field}`)"
-        if current is not None:
-            before = one_line(_link_value(current, field) or "") or "none"
-            line += f": {before}"
-            if in_payload and _differs(current, payload, field):
-                line += f" → **{after}** after the change"
-                if field == "status":
-                    # Observed on OpenProject 17: the allowed statuses are
-                    # the transitions from the *saved* status.
-                    line += (
-                        " (allowed statuses below are the transitions from the "
-                        "saved status; re-check after the update)"
-                    )
-        else:
-            line += f": {after}"
-        if field_schema.get("writable") is False:
-            line += " (read-only)"
-        text += line + "\n"
-
-        allowed = await _allowed_values(client, field_schema)
-        if allowed is None:
-            text += "  Allowed: any value\n"
-            continue
-        values, total = allowed
-        if not values:
-            text += "  Allowed: none\n"
-            continue
-        shown = values[:ALLOWED_VALUES_LIMIT]
-        count = f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
-        listed = ", ".join(
-            f"{vid}: {one_line(name)}" if vid else one_line(name) for vid, name in shown
-        )
-        text += f"  Allowed ({count}): {listed}\n"
-
-    if unknown:
-        known = sorted(
-            k
-            for k, v in schema.items()
-            if isinstance(v, dict) and "type" in v and not k.startswith("_")
-        )
-        text += f"\n⚠️ Unknown field(s): {', '.join(unknown)}. Available: {', '.join(known)}\n"
-
-    errors = dict(embedded.get("validationErrors") or {})
-    if work_package_id is None:
-        # A create-form preview has no subject yet; that error is noise.
-        errors.pop("subject", None)
-    if errors:
-        text += (
-            "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
-        )
-        for field, error in errors.items():
-            for message in _describe_error(error if isinstance(error, dict) else {}):
-                text += f"  - {field}: {message}\n"
-    elif changes:
-        text += "\nNo validation errors: OpenProject would accept these changes.\n"
-
-    return text
+    schema = (form.get("_embedded") or {}).get("schema") or {}
+    return wp_mapping.allowed_values_report(
+        form,
+        current=current,
+        requested=requested,
+        linked=await _linked_allowed_values(client, schema, requested),
+        work_package_id=wp_id,
+        project_id=project_id,
+        type_id=type_id,
+        status_id=status_id,
+    )
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -1675,87 +1501,42 @@ async def list_types(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageTypeList:
     """List work package types (e.g. Task, Bug, Milestone) with their IDs.
 
     Args:
         project_id: Only the types enabled in this project
 
     Returns:
-        List of work package types with IDs
+        The work package types, with their IDs
     """
     scope = await compat.project_scope(client) if project_id else "projects"
     result = await client.get_types(project_id, scope=scope)
-    types = result.get("_embedded", {}).get("elements", [])
-
-    if not types:
-        return "No work package types found."
-
-    text = "✅ **Available Work Package Types:**\n\n"
-    for type_item in types:
-        # A name on one line: it can hold a line break (#423).
-        name = one_line(str(type_item.get("name", "Unnamed")))
-        text += f"- **{name}** (ID: {type_item.get('id', 'N/A')})\n"
-        if type_item.get("isDefault"):
-            text += "  ✓ Default type\n"
-        if type_item.get("isMilestone"):
-            text += "  ✓ Milestone\n"
-
-    return text
+    return wp_mapping.type_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")
-async def list_statuses(client: OpenProjectClient = CLIENT) -> str:
+async def list_statuses(client: OpenProjectClient = CLIENT) -> WorkPackageStatusList:
     """List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
     Returns:
-        List of work package statuses with IDs and properties
+        The work package statuses, with their IDs and properties
     """
     result = await client.get_statuses()
-    statuses = result.get("_embedded", {}).get("elements", [])
-
-    if not statuses:
-        return "No statuses found."
-
-    text = "✅ **Available Work Package Statuses:**\n\n"
-    for status in statuses:
-        # A name on one line: it can hold a line break (#423).
-        name = one_line(str(status.get("name", "Unnamed")))
-        text += f"- **{name}** (ID: {status.get('id', 'N/A')})\n"
-        text += f"  Position: {status.get('position', 'N/A')}\n"
-        if status.get("isDefault"):
-            text += "  ✓ Default status\n"
-        if status.get("isClosed"):
-            text += "  ✓ Closed status\n"
-
-    return text
+    return wp_mapping.status_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package priorities")
-async def list_priorities(client: OpenProjectClient = CLIENT) -> str:
+async def list_priorities(
+    client: OpenProjectClient = CLIENT,
+) -> WorkPackagePriorityList:
     """List work package priorities (e.g. Low, Normal, High) with their IDs.
 
     Returns:
-        List of work package priorities with IDs
+        The work package priorities, with their IDs
     """
     result = await client.get_priorities()
-    priorities = result.get("_embedded", {}).get("elements", [])
-
-    if not priorities:
-        return "No priorities found."
-
-    text = "✅ **Available Work Package Priorities:**\n\n"
-    for priority in priorities:
-        # A name on one line: it can hold a line break (#423).
-        name = one_line(str(priority.get("name", "Unnamed")))
-        text += f"- **{name}** (ID: {priority.get('id', 'N/A')})\n"
-        text += f"  Position: {priority.get('position', 'N/A')}\n"
-        if priority.get("isDefault"):
-            text += "  ✓ Default priority\n"
-        if priority.get("isActive"):
-            text += "  ✓ Active\n"
-
-    return text
+    return wp_mapping.priority_list(result)
 
 
 @AREA.tool(annotations=ADDITIVE, failing="add comment")
@@ -1866,16 +1647,6 @@ def _untitled_user_ids(activities: Iterable[Mapping[str, Any]]) -> list[int]:
     return ids
 
 
-def _user_name(link: Mapping[str, Any], names: Mapping[int, str]) -> str:
-    """Who made an activity: the user link's title, else the name looked up
-    (user_queries.names), else "Unknown" (no link, or a user the API key
-    can't see)."""
-    if link.get("title"):
-        return str(link["title"])
-    user_id = id_of_href(link.get("href"))
-    return names.get(user_id, "Unknown") if user_id is not None else "Unknown"
-
-
 @AREA.tool(annotations=READ_ONLY, failing="list activities")
 async def list_work_package_activities(
     work_package_id: Annotated[
@@ -1886,7 +1657,7 @@ async def list_work_package_activities(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageActivityList:
     """List a work package's activity history: comments, status changes and
     other field updates, with who made them and when.
 
@@ -1894,63 +1665,10 @@ async def list_work_package_activities(
         work_package_id: ID of the work package
 
     Returns:
-        Formatted list of activities with details
+        The work package's activities, with their comments and changes
     """
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.get_work_package_activities(wp_id)
     activities = result.get("_embedded", {}).get("elements", [])
-
-    if not activities:
-        return f"No activities found for work package #{wp_id}."
-
-    text = format_success(f"Work Package #{wp_id} Activities ({len(activities)}):\n\n")
     names = await user_queries.names(client, _untitled_user_ids(activities))
-
-    for activity in activities:
-        activity_id = activity.get("id", "N/A")
-        activity_type = activity.get("_type", "Activity")
-        created_at = activity.get("createdAt", "Unknown")
-
-        # Get user from _links. A user's name, a comment and a change's text
-        # (which quotes the values, a subject included) can hold line breaks
-        # (OpenProject 15-18): each is printed on one line, so its next line
-        # can't read as another activity (#423).
-        links = activity.get("_links", {})
-        user_name = one_line(_user_name(links.get("user") or {}, names))
-
-        text += f"**Activity #{activity_id}** - {activity_type}\n"
-        text += f"  By: {user_name}\n"
-        text += f"  Date: {created_at}\n"
-
-        # Show comment if available
-        comment_data = activity.get("comment", {})
-        if comment_data:
-            comment_raw = one_line(comment_data.get("raw") or "")
-            if comment_raw:
-                # Truncate long comments, once their lines are joined
-                comment_preview = comment_raw[:150]
-                if len(comment_raw) > 150:
-                    comment_preview += "..."
-                text += f"  Comment: {comment_preview}\n"
-
-        # Show if internal
-        if activity.get("internal"):
-            text += "  🔒 Internal comment\n"
-
-        # Show details of changes (if available). In API v3 each detail is a
-        # Formattable ({"format", "raw", "html"}); show its plain text (#93).
-        details = activity.get("details") or []
-        if details:
-            text += "  Changes:\n"
-            for detail in details[:3]:  # Show max 3 changes
-                if isinstance(detail, dict):
-                    detail = detail.get("raw") or ""
-                detail = one_line(str(detail or ""))
-                if detail:
-                    text += f"    - {detail}\n"
-            if len(details) > 3:
-                text += f"    - ... and {len(details) - 3} more\n"
-
-        text += "\n"
-
-    return text
+    return wp_mapping.activity_list(result, wp_id, names)

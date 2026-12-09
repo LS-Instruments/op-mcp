@@ -89,20 +89,6 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    # The fields the call set, which the writes' text shows even when empty
-    # (#277 area 8): a gap in tests/parity_lists.py GAPS ("update_work_package",
-    # "percentage done: argument clear[]"), which its parity text pull request
-    # closes before 2.0.0rc1.
-    "work_packages.CreatedWorkPackage.fields_given": "echoed",
-    "work_packages.UpdatedWorkPackage.fields_given": "echoed",
-    # The API name of a field OpenProject set or changed on its own, which
-    # the writes' text prints (#277 area 8, decision 1); the payload names
-    # the same field by op-mcp's name (changes[].field): a gap in
-    # tests/parity_lists.py GAPS, which the writes' parity text pull request
-    # closes before 2.0.0rc1. "sent" save one value: a create's versions are
-    # named version, as 1.x printed them, whatever OpenProject sent; that
-    # pull request removes it with the gap.
-    "work_packages.FieldChange.api_name": "sent",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

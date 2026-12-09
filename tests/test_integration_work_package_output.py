@@ -299,9 +299,9 @@ async def test_create_flags_dates_a_new_child_gets_from_its_parent(new_wp):
     if start or due:
         assert "⚠️ Set by OpenProject (not requested):\n" in created, created
         if start:
-            assert f"  - startDate: {start}\n" in created
+            assert f"  - start_date: {start}\n" in created
         if due:
-            assert f"  - dueDate: {due}\n" in created
+            assert f"  - due_date: {due}\n" in created
         assert "gets its parent's dates" in created
     else:
         assert "Set by OpenProject" not in created, created
@@ -334,8 +334,9 @@ async def test_update_echoes_parent_and_description(new_wp, op_tool):
     text = await op_tool(
         "update_work_package", work_package_id=wp_id, clear=["description", "parent"]
     )
-    assert "**Description**: (cleared)\n" in text, text
-    assert "**Parent**: (cleared)\n" in text, text
+    # Every field as it is now, as get_work_package gives it (#277).
+    assert "**Description**: none\n" in text, text
+    assert "**Parent**: none (top-level, or one you can't see)\n" in text, text
     after = await _read(wp_id)
     assert not (after.get("description") or {}).get("raw")
     assert not (after["_links"].get("parent") or {}).get("href")

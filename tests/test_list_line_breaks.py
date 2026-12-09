@@ -3,9 +3,12 @@
 A list prints each name, title and description that OpenProject 15-18 let
 hold a line break with its lines joined by single spaces
 (``presentation.common.one_line``, as list_news's summaries since #419), so
-its next line can't start at the margin and read as another entry. Detail
-texts, the allowed-values report among them, print the value as OpenProject
-sent it.
+its next line can't start at the margin and read as another entry. So do
+the bullet lists inside a write's confirmation: the changes OpenProject made
+on its own, a delete's work packages and relations, the rescheduling
+report's moved work packages (#423, point 3). Detail texts and the rest of
+a confirmation, the allowed-values report among them, print the value as
+OpenProject sent it.
 
 Which fields can hold one was read from OpenProject's source at v15.5.1,
 v16.6.10, v17.9.10 and v18.0.1: work package subjects, version names and
@@ -22,17 +25,20 @@ set one, outside the API.
 """
 
 import pytest
+from fixtures import hal
 from fixtures.hal import collection
 from test_rescheduling import _tool_fake
 
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import versions as versions_mapping
+from openproject_mcp.mapping import work_packages as wp_mapping
 from openproject_mcp.presentation import render
 from openproject_mcp.presentation.common import one_line
-from openproject_mcp.services.deletion import Subtree, format_deleted
+from openproject_mcp.results.rescheduling import Rescheduling
+from openproject_mcp.results.work_packages import DeletedWorkPackage
+from openproject_mcp.services.deletion import Subtree, outcome
 from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
-from openproject_mcp.utils import formatting
 
 # The line breaks str.splitlines() knows besides LF; str.split(), and so
 # one_line, splits on each of them too.
@@ -701,24 +707,39 @@ async def test_allowed_values_print_values_as_sent(tool_text):
     assert f"  Allowed (1): {BROKEN} (ID: 5)\n" in text, text
 
 
-def test_create_answer_prints_each_value_set_by_openproject_on_one_line():
-    wp = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
-    text = formatting.create_answer(wp, {"subject": "Login page"})
+# A write's confirmation prints the work package's own fields as sent, as
+# get_work_package does, and joins the values of the lists inside it: the
+# changes OpenProject made on its own (#423; #277 area 8).
+
+
+def test_a_create_prints_each_value_set_by_openproject_on_one_line():
+    wp = hal.answered(
+        {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
+    )
+    text = render(
+        wp_mapping.created_work_package(wp, {"subject": "Login page"}, rescheduled=None)
+    )
     assert_joined(
         text.split("Set by OpenProject")[1], f"  - assignee: {FLAT} (ID: 5)\n"
     )
 
 
-def test_update_answer_prints_each_unrequested_change_on_one_line():
-    before = {"id": 483, "subject": "Login page", "_links": _assignee_link("Ada")}
-    after = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
+def test_an_update_prints_each_unrequested_change_on_one_line():
+    before = hal.answered(
+        {"id": 483, "subject": "Login page", "_links": _assignee_link("Ada")}
+    )
+    after = hal.answered(
+        {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
+    )
     after["_links"]["assignee"]["href"] = "/api/v3/users/6"
-    text = formatting.update_answer(before, after, {}, set())
+    text = render(
+        wp_mapping.updated_work_package(before, after, {}, set(), rescheduled=None)
+    )
     side_effects = text.split("Also changed by OpenProject")[1]
     assert_joined(side_effects, f"  - assignee: Ada (ID: 5) → {FLAT} (ID: 6)\n")
 
 
-# --- delete_work_package's report (services/deletion.py) ---------------------------
+# --- delete_work_package's report (presentation/work_packages.py) ----------------
 
 
 def test_the_deletion_report_lists_each_subject_on_one_line():
@@ -733,7 +754,15 @@ def test_the_deletion_report_lists_each_subject_on_one_line():
             },
         }
     ]
-    text = format_deleted(found)
+    text = render(
+        DeletedWorkPackage(
+            id=1,
+            deleted=outcome(found),
+            rescheduled=Rescheduling(
+                work_packages=[], checked=0, complete=True, error=None
+            ),
+        )
+    )
     assert_joined(
         text,
         f"    - #2 {FLAT}\n",

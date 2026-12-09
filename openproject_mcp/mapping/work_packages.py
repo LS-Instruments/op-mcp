@@ -792,28 +792,6 @@ def _date_keys(wp: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
     return _MILESTONE_DATE_KEYS if is_milestone(wp) else _DATE_KEYS
 
 
-def is_empty(value: Any) -> bool:
-    """Whether a value the call sent empties the field.
-
-    Besides None and "", a custom field is emptied with an empty list (a
-    multi-value field), {"raw": ""} (a long-text field) or {"href": null}
-    (a link).
-    """
-    if value in (None, "") or value == []:
-        return True
-    if isinstance(value, Mapping):
-        for key in ("raw", "href"):
-            if key in value:
-                return bool(value[key] in (None, ""))
-    return False
-
-
-def fields_given(data: Mapping[str, Any]) -> dict[str, bool]:
-    """What the call sent, by its create or update data key, each true when
-    the value empties the field (CreatedWorkPackage.fields_given)."""
-    return {key: is_empty(value) for key, value in data.items()}
-
-
 def _href_tail(href: Any) -> str:
     """The last segment of an href, as the text prints a link's ID."""
     return str(href).rstrip("/").split("/")[-1] if href else ""
@@ -911,13 +889,10 @@ _PUBLISHED_NAMES = {
 
 
 def _field_change(api_name: str, before: FieldValue, after: FieldValue) -> FieldChange:
-    """A change of the field OpenProject names ``api_name``, published under
-    op-mcp's name for it; the text prints ``api_name``."""
+    """A change of the field OpenProject names ``api_name``, published, and
+    printed, under op-mcp's name for it."""
     return FieldChange(
-        field=_PUBLISHED_NAMES.get(api_name, api_name),
-        before=before,
-        after=after,
-        api_name=api_name,
+        field=_PUBLISHED_NAMES.get(api_name, api_name), before=before, after=after
     )
 
 
@@ -950,9 +925,7 @@ def created_changes(
             changes.append(_field_change(field, None, value))
     versions = version_refs(links)
     if "version_id" not in asked and versions:
-        # Named version on every major, as 1.x printed it, even where
-        # OpenProject sent only targetVersions (17.8+): the text's name, not
-        # OpenProject's. updated_changes names the link OpenProject sent.
+        # versions on every major, whichever links OpenProject sent.
         changes.append(_field_change("version", None, versions))
     description = wp.get("description")
     raw = description.get("raw") if isinstance(description, Mapping) else description
@@ -1138,7 +1111,6 @@ def created_work_package(
         changes=changes,
         rescheduled=rescheduled,
         notices=[notice for notice in notices if notice is not None],
-        fields_given=fields_given(data),
     )
 
 
@@ -1164,7 +1136,6 @@ def updated_work_package(
         changes=updated_changes(before, after, requested),
         rescheduled=rescheduled,
         notices=[notice for notice in notices if notice is not None],
-        fields_given=fields_given(data),
     )
 
 

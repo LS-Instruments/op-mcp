@@ -341,7 +341,7 @@ async def test_type_change_reports_status_reset(tool_text):
     assert fake.currents == [fake.current]
     assert "Also changed by OpenProject (not requested)" in result
     assert "status: In development (ID: 3) → New (ID: 1)" in result
-    assert "percentageDone: 50 → 0" in result
+    assert "percentage_done: 50 → 0" in result
     assert "type:" not in result  # requested, so not reported
 
 

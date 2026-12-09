@@ -304,12 +304,12 @@ a note for the team.
 Create a work package (task, bug, feature, ...) in a project.
 
 Only project_id, subject and type_id are required; the other fields are
-left empty or at OpenProject's defaults when omitted. The answer lists
-the fields OpenProject filled in on its own (e.g. a child created without
-dates gets its parent's dates) and, with parent_id, the other work
-packages whose dates or scheduling mode OpenProject changed as a
-consequence (e.g. a parent scheduled automatically takes its dates from
-its children). A milestone has a single date: give it as start_date or
+left empty or at OpenProject's defaults when omitted. The answer shows
+every field, as get_work_package does, and lists the fields OpenProject
+filled in on its own (e.g. a child created without dates gets its
+parent's dates) and, with parent_id, the other work packages whose dates
+or scheduling mode OpenProject changed as a consequence (e.g. a parent
+scheduled automatically takes its dates from its children). A milestone has a single date: give it as start_date or
 due_date (if both are given, OpenProject keeps due_date).
 
 | Parameter | Type | Required | Default | Rules | Description |
@@ -827,9 +827,10 @@ assignee, dates and so on. Results are paged: offset/page_size.
 
 Update an existing work package: status, assignee, dates, progress and
 other fields. Only the fields you pass are changed; to empty a field, name
-it in clear. The answer shows every field set or cleared; fields OpenProject
-changes on its own as a consequence (e.g. a type change resetting the
-status) are listed separately. A milestone has a single date: change it
+it in clear. The answer shows every field as it is now, as
+get_work_package does; fields OpenProject changes on its own as a
+consequence (e.g. a type change resetting the status) are listed
+separately. A milestone has a single date: change it
 by passing start_date and due_date as the same day.
 
 Note:

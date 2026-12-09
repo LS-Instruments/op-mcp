@@ -1,11 +1,31 @@
-"""What delete_work_package lists as deleted with it (services/deletion.py, #177). Network-free."""
+"""What delete_work_package lists as deleted with it (services/deletion.py,
+presentation/work_packages.py; #177). Network-free."""
 
 import json
 
 from test_rescheduling import FakeOpenProject, _rel, _wp
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.presentation import render
+from openproject_mcp.presentation import work_packages as wp_presentation
+from openproject_mcp.results.rescheduling import Rescheduling
+from openproject_mcp.results.work_packages import DeletedWorkPackage
 from openproject_mcp.services import deletion, rescheduling
+
+NOTHING_MOVED = Rescheduling(work_packages=[], checked=0, complete=True, error=None)
+
+
+def _report(found: deletion.Subtree) -> str:
+    """The delete's report of what went with the work package, as the tool's
+    text gives it (presentation/work_packages.py), from ``outcome``."""
+    text = render(
+        DeletedWorkPackage(
+            id=found.root, deleted=deletion.outcome(found), rescheduled=NOTHING_MOVED
+        )
+    )
+    head = f"✅ Work package #{found.root} deleted successfully\n"
+    assert text.startswith(head), text
+    return text[len(head) :].removesuffix(rescheduling.format_report([], 0, True))
 
 
 class WithTime(FakeOpenProject):
@@ -104,11 +124,11 @@ EXPECTED = (
 )
 
 
-async def test_collect_and_format():
+async def test_collect_and_report():
     found = await deletion.collect(tree(), 1)
     assert found.error is None and found.complete
     assert found.ids == {1, 2, 3, 4}
-    assert deletion.format_deleted(found) == EXPECTED
+    assert _report(found) == EXPECTED
 
 
 async def test_time_filter_of_14_and_15():
@@ -121,7 +141,7 @@ async def test_nothing_else():
     op = tree()
     found = await deletion.collect(op, 11)
     found.relations = []  # as if 11 had no relations
-    assert deletion.format_deleted(found) == (
+    assert _report(found) == (
         "\nNothing else was deleted with it: it had no child work packages "
         "you can see, no relations and no logged time.\n"
     )
@@ -132,18 +152,23 @@ async def test_a_failed_read_is_a_warning():
     op.fail = OpenProjectAPIError(500, "boom")
     found = await deletion.collect(op, 1)
     assert found.error == "boom"
-    assert "⚠️ Could not list what was deleted with it" in deletion.format_deleted(found)
+    assert "⚠️ Could not list what was deleted with it" in _report(found)
 
 
-async def test_long_lists_are_cut(monkeypatch):
+async def test_the_listing_stops_at_its_limit_and_lists_every_one_read(monkeypatch):
     monkeypatch.setattr(deletion, "MAX_DESCENDANTS", 2)
-    monkeypatch.setattr(deletion, "MAX_LISTED", 1)
     found = await deletion.collect(tree(), 1)
     assert not found.complete and len(found.descendants) == 2
-    text = deletion.format_deleted(found)
+    text = _report(found)
     assert "  - at least 2 descendant work packages:\n" in text
-    assert "    - #2 Design\n    - … and 1 more\n" in text
-    assert "(listing stopped at 2;" in text
+    assert "    - #2 Design\n    - #3 Build\n    (listing stopped at " in text
+    assert "more" not in text
+
+
+def test_the_report_names_the_listing_s_limit():
+    """The renderer names the service's limit, which it can't import
+    (presentation doesn't read services)."""
+    assert wp_presentation._MAX_DESCENDANTS == deletion.MAX_DESCENDANTS
 
 
 async def test_singular_wording():
@@ -153,7 +178,7 @@ async def test_singular_wording():
         relations=[_rel(20, 2, "blocks", 9)],
         entries=[(2, 0.25)],
     )
-    text = deletion.format_deleted(found)
+    text = _report(found)
     assert "  - 1 descendant work package:\n" in text
     assert "  - 1 relation to work packages outside it:\n" in text
     assert "  - logged time: 1 time entry, 0.25 h in total\n" in text
@@ -200,7 +225,7 @@ async def test_descendants_kept_by_openproject(tool_text):
         "    - #20: #9 x follows #2 y\n"
         "    - #21: #1 x precedes #10 y\n"
         "    - #24: #2 x relates #3 y\n"
-        "  - logged time: 1 time entry, 2 h in total\n"
+        "  - logged time: 1 time entry, 2.0 h in total\n"
         "Kept: 2 descendant work packages you may not delete. OpenProject "
         "removed the parent of those marked; the others stay under them:\n"
         "  - #3 Build (parent removed)\n"
@@ -221,7 +246,7 @@ async def test_nothing_deleted_but_kept():
         work_packages={3: _wp(3, "Build")},
         kept={3: _wp(3, "Build")},
     )
-    assert deletion.format_deleted(found) == (
+    assert _report(found) == (
         "\nNothing else was deleted with it.\n"
         "Kept: 1 descendant work package you may not delete. OpenProject "
         "removed the parent of those marked; the others stay under them:\n"
@@ -257,7 +282,7 @@ async def test_a_failed_check_after_the_delete_is_a_warning():
     op.fail = OpenProjectAPIError(500, "boom")
     await deletion.settle(op, found)
     assert found.kept == {} and found.unchecked == [3, 4]
-    text = deletion.format_deleted(found)
+    text = _report(found)
     assert "  - 3 descendant work packages:\n" in text
     assert (
         "⚠️ Could not check whether OpenProject kept 2 descendant work packages "

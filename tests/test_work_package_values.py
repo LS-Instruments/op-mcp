@@ -17,9 +17,15 @@ from pathlib import Path
 
 import pytest
 
+from openproject_mcp.mapping.work_packages import (
+    created_work_package,
+    custom_field_value,
+    updated_changes,
+)
 from openproject_mcp.mapping.work_packages import work_package as mapped
 from openproject_mcp.presentation import render
-from openproject_mcp.utils import formatting
+from openproject_mcp.results.base import Ref
+from openproject_mcp.results.work_packages import FieldChange
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
 MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
@@ -54,12 +60,6 @@ def _without_version(work_package):
     if "targetVersions" in links:
         links["targetVersions"] = []
     return work_package
-
-
-def _excerpt(text):
-    # Spelled out rather than calling formatting.excerpt, so the tests pin the text.
-    flat = " ".join(text.split())
-    return flat if len(flat) <= 200 else flat[:199].rstrip() + "…"
 
 
 # --- get_work_package_allowed_values -----------------------------------------
@@ -312,8 +312,16 @@ def _text_fields_set(work_package):
     return work_package
 
 
+CUSTOM_FIELDS_TEXT = (
+    "Custom fields the call set, as OpenProject stored them:\n"
+    f"**customField5**:\n{MULTILINE}\n"
+    f"**customField6**: {LONG_TEXT}\n"
+    f"**customField7**:\n{MULTILINE}\n"
+)
+
+
 @pytest.mark.parametrize("major", MAJORS)
-async def test_update_excerpts_every_custom_field_string(tool_text, major):
+async def test_update_gives_every_custom_field_string_whole(tool_text, major):
     before = _body(major, "work_package_updated_links")
     after = _text_fields_set(before)
     client = _UpdateClient(before, after)
@@ -329,27 +337,32 @@ async def test_update_excerpts_every_custom_field_string(tool_text, major):
         },
     )
 
-    # The same rule for a long-text (formatted) field and a plain text one.
-    assert (
-        f"**customField5**: {_excerpt(MULTILINE)}\n"
-        f"**customField6**: {_excerpt(LONG_TEXT)}\n"
-        f"**customField7**: {_excerpt(MULTILINE)}\n"
-    ) in result
+    # The same rule for a long-text (formatted) field and a plain text one:
+    # each as OpenProject stored it, a text of several lines under its label
+    # (#277 area 8).
+    assert result.endswith(CUSTOM_FIELDS_TEXT)
+    assert "…" not in result
     assert "not requested" not in result
 
 
 @pytest.mark.parametrize("major", MAJORS)
-def test_create_excerpts_every_custom_field_string(major):
+def test_create_gives_every_custom_field_string_whole(major):
     created = _text_fields_set(_body(major, "work_package_created"))
 
-    text = formatting.create_answer(
-        created, {"customField6": LONG_TEXT, "customField7": MULTILINE}
+    text = render(
+        created_work_package(
+            created,
+            {
+                "customField5": {"raw": MULTILINE},
+                "customField6": LONG_TEXT,
+                "customField7": MULTILINE,
+            },
+            rescheduled=None,
+        )
     )
 
-    assert (
-        f"**customField6**: {_excerpt(LONG_TEXT)}\n"
-        f"**customField7**: {_excerpt(MULTILINE)}\n"
-    ) in text
+    assert CUSTOM_FIELDS_TEXT in text
+    assert "…" not in text
 
 
 # --- update_work_package: an unrequested change of the version(s) ------------
@@ -362,7 +375,6 @@ async def test_update_reports_a_version_it_did_not_ask_for(tool_text, major):
     before = _body(major, "work_package_updated_links")
     after = _without_version(before)
     after["lockVersion"] += 1
-    field = _version_field(major)
     client = _UpdateClient(before, after)
 
     result = await tool_text(
@@ -372,8 +384,9 @@ async def test_update_reports_a_version_it_did_not_ask_for(tool_text, major):
         subject=before["subject"],
     )
 
+    # Named as op-mcp publishes it, whichever link OpenProject sent (#277).
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
-    assert changes.startswith(f"  - {field}: {_version_text(major)} → none\nCheck ")
+    assert changes.startswith(f"  - versions: {_version_text(major)} → none\nCheck ")
 
 
 @pytest.mark.parametrize("major", MAJORS)
@@ -395,17 +408,21 @@ def test_target_versions_in_another_order_are_no_change():
     before = {"_links": {"targetVersions": [first, second]}}
     after = {"_links": {"targetVersions": [second, first]}}
 
-    assert formatting.unrequested_changes(before, after, set()) == []
-    assert formatting.unrequested_changes(
-        after, {"_links": {"targetVersions": []}}, set()
-    ) == ["targetVersions: R2 (ID: 7), R1 (ID: 6) → none"]
+    assert updated_changes(before, after, set()) == []
+    assert updated_changes(after, {"_links": {"targetVersions": []}}, set()) == [
+        FieldChange(
+            field="versions",
+            before=[Ref(id=7, name="R2"), Ref(id=6, name="R1")],
+            after=[],
+        )
+    ]
 
 
 def test_an_object_that_is_not_text_has_no_display_value():
     work_package = {"customField9": {"format": "markdown", "raw": None}, "x": {}}
 
-    assert formatting.link_value(work_package, "customField9") is None
-    assert formatting.link_value(work_package, "x") is None
+    assert custom_field_value(work_package, "customField9") is None
+    assert custom_field_value(work_package, "x") is None
 
 
 # --- both version links: OpenProject 17.7, or 17.8+ with the setting off ----
@@ -437,9 +454,7 @@ async def test_update_reports_a_cleared_version_once(tool_text, major):
     )
 
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
-    assert changes.startswith(
-        f"  - targetVersions: {_version_text(major)} → none\nCheck "
-    )
+    assert changes.startswith(f"  - versions: {_version_text(major)} → none\nCheck ")
 
 
 @pytest.mark.parametrize("major", LIST_MAJORS)
@@ -447,11 +462,12 @@ def test_both_version_links_print_the_version_once(major):
     work_package = _with_both_version_links(_body(major, "work_package_full"))
     version = _version_text(major)
 
-    assert formatting.version_value(work_package) == version
-    assert formatting.set_on_create(work_package, {}).count(f"version: {version}") == 1
+    created = render(created_work_package(work_package, {}, rescheduled=None))
+    assert created.count(f"versions: {version}") == 1
     detail = render(mapped(work_package))
-    assert detail.count("**Version**:") == 1
-    assert f"**Version**: {version}\n" in detail
+    for text in (detail, created):
+        assert text.count("**Version**:") == 1
+        assert f"**Version**: {version}\n" in text
 
 
 # --- observed-in versions (17.9+) ---------------------------------------------
@@ -485,7 +501,7 @@ async def test_update_reports_observed_in_versions_a_move_drops(tool_text, major
 
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
     assert changes.startswith(
-        "  - observedInVersions: R1 (ID: 6), R2 (ID: 7) → R1 (ID: 6)\nCheck "
+        "  - observed_in_versions: R1 (ID: 6), R2 (ID: 7) → R1 (ID: 6)\nCheck "
     )
     after["_links"]["observedInVersions"] = [dropped, kept]
     reordered = await tool_text(

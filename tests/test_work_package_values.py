@@ -182,42 +182,41 @@ async def test_allowed_values_print_custom_fields_of_every_kind(tool_text, major
     assert (
         "**Components** (`customField4`): Optics (ID: 11), Firmware (ID: 12) → "
         "**Optics (ID: 11), Firmware (ID: 12), Housing (ID: 13)** after the change\n"
-        "  Allowed (3): 11: Optics, 12: Firmware, 13: Housing\n"
+        "  Allowed (3): Optics (ID: 11), Firmware (ID: 12), Housing (ID: 13)\n"
     ) in result
-    # Every string through the one-line excerpt, formatted or plain.
+    # Every string whole and as sent, formatted or plain: the report is a
+    # detail (#277 area 7).
     assert (
-        f"**Notes** (`customField5`): {_excerpt(MULTILINE)} → "
-        f"**{_excerpt(LONG_TEXT)}** after the change\n"
-    ) in result
-    assert (
-        f"**Summary** (`customField6`): Short → **{_excerpt(LONG_TEXT)}** after the change\n"
+        f"**Notes** (`customField5`): {MULTILINE} → **{LONG_TEXT}** after the change\n"
     ) in result
     assert (
-        f"**Steps** (`customField7`): One → **{_excerpt(MULTILINE)}** after the change\n"
+        f"**Summary** (`customField6`): Short → **{LONG_TEXT}** after the change\n"
     ) in result
-    assert len(_excerpt(LONG_TEXT)) == 200
-    assert "\nsecond" not in result
+    assert (
+        f"**Steps** (`customField7`): One → **{MULTILINE}** after the change\n"
+    ) in result
+    assert "…" not in result
 
 
 @pytest.mark.parametrize("major", MAJORS)
 async def test_allowed_values_unchanged_long_text_is_no_change(tool_text, major):
     # A text field the form leaves as it is gets no "after the change", even
-    # when it is longer than the excerpt.
+    # when it is long.
     current, form = _with_custom_fields(major)
     current["customField6"] = LONG_TEXT
 
     result = await _allowed(tool_text, major, current, form, fields=["customField6"])
 
-    assert f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n" in result
+    assert f"**Summary** (`customField6`): {LONG_TEXT}\n" in result
 
 
 @pytest.mark.parametrize("major", MAJORS)
 async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
     tool_text, major
 ):
-    # Decided on the text, not on its excerpt: both sides print the same.
-    # The form sets both fields to LONG_TEXT; one differs in its spacing,
-    # the other past the excerpt.
+    # Decided on the text, not on 1.x's excerpt of it, and printed whole: the
+    # form sets both fields to LONG_TEXT; one differs in its spacing, the
+    # other past the first 200 characters.
     current, form = _with_custom_fields(major)
     current["customField5"]["raw"] = LONG_TEXT.replace(" ", "  ")
     current["customField6"] = LONG_TEXT + " Again."
@@ -226,17 +225,14 @@ async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
         tool_text, major, current, form, fields=["customField5", "customField6"]
     )
 
-    for line in (
-        f"**Notes** (`customField5`): {_excerpt(LONG_TEXT)}\n",
-        f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n",
-    ):
-        assert line not in result
     assert (
-        result.count(
-            f"{_excerpt(LONG_TEXT)} → **{_excerpt(LONG_TEXT)}** after the change\n"
-        )
-        == 2
-    )
+        f"**Notes** (`customField5`): {LONG_TEXT.replace(' ', '  ')} → "
+        f"**{LONG_TEXT}** after the change\n"
+    ) in result
+    assert (
+        f"**Summary** (`customField6`): {LONG_TEXT} Again. → **{LONG_TEXT}** after "
+        "the change\n"
+    ) in result
 
 
 @pytest.mark.parametrize("major", MAJORS)

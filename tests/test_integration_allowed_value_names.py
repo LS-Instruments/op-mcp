@@ -1,7 +1,8 @@
 """Allowed values carry their names against a real OpenProject (#356).
 
 Parent candidates are work packages, named by their subject: the allowed
-values of ``parent`` print "id: subject", never "id: ?".
+values of ``parent`` print "subject (ID: n)", never "Unknown (ID: n)" (#277
+area 7; "id: subject" and "id: ?" before).
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_allowed_value_names.py -m integration -v
 """
@@ -36,5 +37,8 @@ async def test_parent_candidates_are_named(openproject_target, op_tool):
 
     allowed = re.search(r"\(`parent`\).*\n  Allowed \([^)]*\): (.*)\n", text)
     assert allowed, text
-    entries = allowed.group(1).split(", ")
-    assert not [e for e in entries if re.fullmatch(r"\d+: \?", e)], text
+    # Each "Subject (ID: n)"; one without a name would read "Unknown (ID: n)"
+    # (#277 area 7).
+    listed = allowed.group(1)
+    assert re.search(r"\(ID: \d+\)", listed), text
+    assert not re.search(r"(^|, )Unknown \(ID: \d+\)", listed), text

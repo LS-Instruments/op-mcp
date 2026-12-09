@@ -12,7 +12,9 @@ and add_work_package_comment read each distinct user's name with GET /users/{id}
   OpenProject shows it to a key that can't see every user: its name before
   16.6.2 (GET /users/{id} answered for any user); from 16.6.2 on its name
   only if the member's key may see the admin, else "Unknown" (404). Which
-  it is depends on the instance, so the test asks OpenProject.
+  it is depends on the instance, so the test asks OpenProject. Each user is
+  given with their ID ("Ada Lovelace (ID: 3)", "Unknown (ID: 3)"; #277
+  area 7).
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_activity_users.py -m integration -v
 """
@@ -77,14 +79,14 @@ async def test_the_api_users_changes_carry_its_name(
     # OpenProject merges a comment made by the same user within its aggregation
     # window into the creation journal, so there may be only one activity.
     assert lines, text
-    assert set(lines) == {f"  By: {me['name']}"}, text
+    assert set(lines) == {f"  By: {me['name']} (ID: {me['id']})"}, text
     commented = [
         block
         for block in text.split("**Activity #")
         if "[activity-users] by me" in block
     ]
     assert len(commented) == 1, text
-    assert f"  By: {me['name']}\n" in commented[0], text
+    assert f"  By: {me['name']} (ID: {me['id']})\n" in commented[0], text
 
 
 async def test_each_user_is_named_as_the_key_may_see_them(
@@ -121,8 +123,8 @@ async def test_each_user_is_named_as_the_key_may_see_them(
         text = await op_tool(
             "list_work_package_activities", work_package_id=work_package
         )
-        assert f"  By: {user['name']}" in _by_lines(text), text
-        assert f"  By: {me['name']}" in _by_lines(text), text
+        assert f"  By: {user['name']} (ID: {user['id']})" in _by_lines(text), text
+        assert f"  By: {me['name']} (ID: {me['id']})" in _by_lines(text), text
 
         # The member sees its own name, and the admin's exactly when its key may
         # see the admin: always before 16.6.2; from 16.6.2 only if the admin is
@@ -141,8 +143,8 @@ async def test_each_user_is_named_as_the_key_may_see_them(
             hidden = "Unknown"
         if version < (16, 6, 2):
             assert hidden == me["name"], "every user is visible before 16.6.2"
-        assert _by_lines(text)[-1] == f"  By: {user['name']}", text
-        assert set(_by_lines(text)[:-1]) == {f"  By: {hidden}"}, text
+        assert _by_lines(text)[-1] == f"  By: {user['name']} (ID: {user['id']})", text
+        assert set(_by_lines(text)[:-1]) == {f"  By: {hidden} (ID: {me['id']})"}, text
     finally:
         await user_client.aclose()
         if membership is not None:

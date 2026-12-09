@@ -89,17 +89,6 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    # get_work_package_allowed_values' text echoes the changes the call
-    # proposed: the type, the status and the project to move to (#277, Q1 (a)
-    # hides them); the parity check lists the echo as a gap (ADR 0006, Q4).
-    "work_packages.AllowedValuesReport.type_id_given": "echoed",
-    "work_packages.AllowedValuesReport.status_id_given": "echoed",
-    "work_packages.AllowedValuesReport.project_id_given": "echoed",
-    # The links of a field's value, as 1.x printed them: "? (ID:
-    # summarized_costs_by_type)" for costsByType (OpenProject 15-16) and the
-    # undisclosed URN's title, which the reference (Ref, id null) can't hold.
-    "work_packages.AllowedField.current_link": "sent",
-    "work_packages.AllowedField.proposed_link": "sent",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

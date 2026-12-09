@@ -80,10 +80,12 @@ async def _allowed(tool_text, client: _Client, fields: list[str]) -> dict[str, s
 
 
 def _line(pairs: list[tuple[Any, str]], total: int | None = None) -> str:
+    """The "Allowed" line of these (ID, name) pairs: each "name (ID: n)",
+    "Unknown" for no name (#277 area 7)."""
     count = (
         str(len(pairs)) if total in (None, len(pairs)) else f"{len(pairs)} of {total}"
     )
-    return f"  Allowed ({count}): " + ", ".join(f"{i}: {n}" for i, n in pairs)
+    return f"  Allowed ({count}): " + ", ".join(f"{n} (ID: {i})" for i, n in pairs)
 
 
 @pytest.mark.parametrize("major", MAJORS)
@@ -97,7 +99,7 @@ async def test_parent_candidates_are_named_by_their_subject(tool_text, major):
     assert allowed["parent"] == _line(
         [(e["id"], e["subject"]) for e in elements], candidates["total"]
     )
-    assert "?" not in allowed["parent"]
+    assert "Unknown (ID: " not in allowed["parent"]
 
 
 def _option(option_id: int, value: str) -> dict[str, Any]:
@@ -186,7 +188,7 @@ async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
 
     allowed = await _allowed(tool_text, client, ["customField9"])
 
-    assert allowed["customField9"] == _line([(20, "?"), (21, "Optics")])
+    assert allowed["customField9"] == _line([(20, "Unknown"), (21, "Optics")])
 
 
 @pytest.mark.parametrize("major", MAJORS)

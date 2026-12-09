@@ -36,6 +36,7 @@ from parity import (
     description_texts,
     differential,
     ellipsis_findings,
+    hidden_findings,
     layout,
     list_piece_findings,
     pattern,
@@ -73,7 +74,7 @@ from openproject_mcp.presentation import (
     yes_no,
 )
 from openproject_mcp.registry import Area
-from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results import Notice, Page, Ref, ResultModel
 from openproject_mcp.results.connection import Connection
 from openproject_mcp.results.news import NewsEntry
 from openproject_mcp.server import mcp
@@ -134,6 +135,7 @@ async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
     tools = tools_of_models()
     sample_findings(findings, SAMPLES, tools)
     boolean_findings(findings, SAMPLES, tools)
+    hidden_findings(findings, SAMPLES, tools)
     ellipsis_findings(findings, SAMPLES, tools)
     list_piece_findings(findings, result_models(), SAMPLES, tools)
     shared_piece_findings(findings)
@@ -771,6 +773,52 @@ def test_a_value_the_text_shortens_and_says_so_is_abridged():
     findings = Findings()
     sample_findings(findings, [_Cut(name="N" * 40)], {_Cut: ["get_cut"]})
     assert findings.keys() == {("get_cut", "name", NOT_IN_TEXT)}
+
+
+class _Owned(ResultModel):
+    """A result with references the API key may not see, which its text
+    words as ``style`` says."""
+
+    owners: list[Ref | None] = Field(description="Owners.")
+    style: str = Field(exclude=True, description="How. Not sent.")
+
+
+def _owner(owner: Ref | None, style: str) -> str:
+    if owner is None:
+        return "hidden (an owner you can't see)" if style == "null" else "none"
+    if owner.id is None and owner.name is None:
+        if style == "drop":
+            return ""
+        return "Unknown" if style == "unknown" else "hidden (an owner you can't see)"
+    return f"{owner.name} (ID: {owner.id})"
+
+
+@render.register
+def _(result: _Owned) -> str:
+    return ", ".join(filter(None, (_owner(o, result.style) for o in result.owners)))
+
+
+@pytest.mark.parametrize(
+    ("style", "expected"),
+    [
+        ("hidden", set()),
+        ("unknown", {("get_owned", "owners[]", NOT_IN_TEXT)}),
+        ("drop", {("get_owned", "owners[]", NOT_IN_TEXT)}),
+        ("null", {("get_owned", "hidden reference", NOT_IN_JSON)}),
+    ],
+)
+def test_a_hidden_reference_must_read_as_hidden(style, expected):
+    """A hidden reference dumps as two nulls, which the sample check skips:
+    the text must read as many references as hidden as the JSON holds, so a
+    hidden one read as "Unknown" or dropped, and a null read as hidden, are
+    found."""
+    owned = _Owned(
+        owners=[Ref(id=7301, name="Seven"), Ref(id=None, name=None), None],
+        style=style,
+    )
+    findings = Findings()
+    hidden_findings(findings, [owned], {_Owned: ["get_owned"]})
+    assert findings.keys() == expected
 
 
 class _Dotted(ResultModel):

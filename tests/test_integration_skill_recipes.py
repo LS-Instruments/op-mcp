@@ -206,7 +206,7 @@ def relations(text: str) -> list[Related]:
         )
         for m in re.finditer(
             r"^\*\*Relation #(\d+)\*\*\n  Type: (\w+)\n  From: .*\(#(\d+)\)\n"
-            r"  To: .*\(#(\d+)\)\n(?:  Lag: (-?\d+) days\n)?",
+            r"  To: .*\(#(\d+)\)\n(?:  Lag: (-?\d+) working days?\n)?",
             text,
             re.M,
         )

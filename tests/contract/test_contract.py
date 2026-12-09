@@ -2136,7 +2136,9 @@ async def test_the_relation_text_of_real_responses_states_every_fact(version, ca
                 name = " ".join(name.split())
             assert f"{label.format(side)}{name} (#{ref['id']})\n" in text, text
         if relation["lag"] is not None:
-            assert f"{label.format('Lag')}{relation['lag']} days\n" in text, text
+            unit = "working day" if abs(relation["lag"]) == 1 else "working days"
+            lag = f"{relation['lag']} {unit}"
+            assert f"{label.format('Lag')}{lag}\n" in text, text
         description = relation["description"]
         if listed and description:
             description = " ".join(description.split())

@@ -321,7 +321,7 @@ DETAILS = (
     "**Type**: follows\n"
     "**From**: Write release notes (#2)\n"
     "**To**: Calibrate laser module (#1)\n"
-    "**Lag**: 2 days\n"
+    "**Lag**: 2 working days\n"
     "**Description**: Wait for calibration\n"
 )
 # The rescheduling report of a write to a follows relation whose successor
@@ -380,7 +380,7 @@ async def test_a_detail_prints_its_ends_and_description_as_sent(tool_text, tool)
     odd = await tool_text(tool, _Fake(ODD), **_detail_arguments(tool, ODD))
     assert (
         "**Type**: follows\n**From**: New\nsubject (#5)\n**To**: Unknown (#6)\n"
-        "**Lag**: 0 days\n**Description**:  \n"
+        "**Lag**: 0 working days\n**Description**:  \n"
     ) in odd, odd
     broken = await tool_text(tool, _Fake(BROKEN), **_detail_arguments(tool, BROKEN))
     assert (
@@ -416,12 +416,12 @@ async def test_the_list_says_it_is_whole(tool_text):
         "  Type: follows\n"
         "  From: Write release notes (#2)\n"
         "  To: Calibrate laser module (#1)\n"
-        "  Lag: 2 days\n\n"
+        "  Lag: 2 working days\n\n"
         "**Relation #78**\n"
         "  Type: follows\n"
         "  From: New subject (#5)\n"
         "  To: Unknown (#6)\n"
-        "  Lag: 0 days\n\n"
+        "  Lag: 0 working days\n\n"
         "**Relation #79**\n"
         "  Type: relates\n"
         "  From: Line breaks (#7)\n"

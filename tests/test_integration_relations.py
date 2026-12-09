@@ -150,7 +150,10 @@ async def test_lag_line_tells_zero_from_not_reported(op_tool, three_work_package
 
     def expected(name: str, label: str) -> str | None:
         lag = stored[name]
-        return None if lag is None else f"{label}: {lag} days\n"
+        if lag is None:
+            return None
+        unit = "working day" if abs(lag) == 1 else "working days"
+        return f"{label}: {lag} {unit}\n"
 
     created = {"zero": zero, "relates": relates, "no_lag": no_lag}
     listed = {
@@ -173,7 +176,7 @@ async def test_lag_line_tells_zero_from_not_reported(op_tool, three_work_package
     updated = await op_tool(
         "update_work_package_relation", relation_id=ids["zero"], lag=0
     )
-    assert "**Lag**: 0 days\n" in updated
+    assert "**Lag**: 0 working days\n" in updated
 
 
 async def test_second_relation_of_a_pair_names_the_first(op_tool, three_work_packages):

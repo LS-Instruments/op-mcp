@@ -2,9 +2,9 @@
 
 The From and To lines of a relation as OpenProject stored it, "Unknown" for
 a work package without a subject, and none for an end without an ID; the
-lag in days, 0 included, and no Lag line without one (#193); each subject
-and description on one line in the list (#423), as OpenProject sent them
-elsewhere.
+lag in working days ("1 working day" for one), 0 included, and no Lag line
+without one (#193); each subject and description on one line in the list
+(#423), as OpenProject sent them elsewhere.
 
 The text carries every fact the structured content carries (ADR 0006, #277
 area 9):
@@ -63,8 +63,13 @@ def _ends(relation: Relation, from_label: str, to_label: str, *, listed: bool) -
 
 
 def _lag(relation: Relation, label: str) -> str:
-    """The "Lag" line, also for a lag of 0 (#193); none without a lag."""
-    return "" if relation.lag is None else f"{label}: {relation.lag} days\n"
+    """The "Lag" line in working days, as the lag parameter takes them (ADR
+    0005), also for a lag of 0 (#193); none without a lag."""
+    if relation.lag is None:
+        return ""
+    # Negative from OpenProject 16.1 on: -1 is one working day too.
+    unit = "working day" if abs(relation.lag) == 1 else "working days"
+    return f"{label}: {relation.lag} {unit}\n"
 
 
 def _details(relation: Relation) -> str:

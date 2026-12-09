@@ -103,9 +103,14 @@ def pagination_footer(
     return text
 
 
-def truncation_warning(page: Page, noun: str, hint: str = "") -> str:
+def truncation_warning(
+    page: Page, noun: str, hint: str = "", *, singular: str = ""
+) -> str:
     """The warning of a list the safety limit cut (``page.truncated``), else
-    "". ``hint`` says how to narrow the list.
+    "". ``hint`` says how to narrow the list. ``singular`` names one item,
+    used when the total, exact or a lower bound, is 1 ("of at least 1
+    sprint"), as ``pagination_footer`` does (#418); without it, the text is
+    the one it always was.
 
     For a list read whole (``mapping.page_of_fetch_all``), the text is the one
     ``utils.paging.truncation_warning`` writes for the same collection
@@ -116,6 +121,8 @@ def truncation_warning(page: Page, noun: str, hint: str = "") -> str:
     """
     if not page.truncated:
         return ""
+    if singular and page.total == 1:
+        noun = singular
     total = page.total if page.total_exact else f"at least {page.total}"
     text = (
         f"⚠️ Showing {page.count} of {total} {noun}: the list was cut at "

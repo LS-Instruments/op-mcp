@@ -237,7 +237,9 @@ async def test_list_sprints_status_filter_pages_over_the_matches(tool_text):
     assert "`offset=4` to see the next page" in result
 
     past_end = await tool_text("list_sprints", client, status="active", offset=5)
-    assert past_end.startswith("No sprints found for all projects with status")
+    assert past_end.startswith(
+        "✅ No sprints for all projects with status 'active' on this page.\n\n"
+    )
     assert "offset 5 is past the end (5 sprints total)" in past_end
 
 
@@ -284,7 +286,11 @@ async def test_list_sprints_cut_scan_counts_what_was_scanned(tool_text, monkeypa
 
     past_end = await tool_text("list_sprints", client, status="active", offset=5)
     assert "\n\n⚠️ Only the first 6 of 10 sprints" in past_end
-    assert "No sprints found for all projects with status 'active'." in past_end
+    assert (
+        "✅ No sprints for all projects with status 'active' on this page.\n\n"
+        in past_end
+    )
+    assert "No sprints found" not in past_end
     assert past_end.endswith("offset 5 is past the end (at least 3 sprints)\n")
 
     none = await tool_text("list_sprints", client, status="in_planning")
@@ -465,7 +471,7 @@ async def test_backlog_filter(tool_text):
         type_ids="1, 2,",
         priority_ids="3",
     )
-    assert result == "Product backlog for project #5 is empty."
+    assert result == "No work packages found in the product backlog of project #5."
     assert client.wp_queries == [
         {
             "project_id": 5,

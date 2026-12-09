@@ -8,10 +8,14 @@ area 6):
   reference has neither (``{id: null, name: null}``), as hidden, as
   versions word it;
 - list_sprints states the project and the status it listed, which it
-  publishes; its notices stay at the top, with the safety limit's warning,
-  which gives a total that is a lower bound as one ("of at least 40"),
-  right before the notice that says why (scan_capped); and the shared
-  footer says when the list is whole (#368);
+  publishes, the status next to "Sprints" ("Sprints with status 'active'
+  — All Projects"), so it doesn't read as the projects'; its notices stay
+  at the top, with the safety limit's warning, which gives a total that is
+  a lower bound as one ("of at least 40"), right before the notice that
+  says why (scan_capped); and the shared footer says when the list is whole
+  (#368). Only an empty list read from offset 0 says no sprints were found:
+  an empty page past the end says it is empty, and the footer gives the
+  total, as the other lists do;
 - the two work-package lists print their items through the shared
   ``work_package_list`` (presentation/work_packages.py), so a listed work
   package gives what it gives in list_work_packages: the IDs of its type,
@@ -19,7 +23,9 @@ area 6):
   milestone without its date as one. They return their first page only and
   take no offset (#277, Q22 (a)): after the shared footer, a page with more
   after it says so and how to see more (``first_page_warning``), and the
-  notices follow.
+  notices follow. An empty list says no work packages were found, not that
+  the backlog or the sprint is empty: the filters (open work only, by
+  default) may have left some out.
 
 Each heading counts one work package in the singular, as the footer does
 (#418). A list prints a sprint's name, and a work package's subject and
@@ -97,7 +103,7 @@ def _warnings(page: Page, notices: Sequence[Notice]) -> str:
     """What list_sprints prints at the top: the notices, as the tool printed
     them, with the safety limit's warning right before the notice that says
     why the list was cut (scan_capped), else after them."""
-    warning = truncation_warning(page, SPRINTS)
+    warning = truncation_warning(page, SPRINTS, singular=SPRINT)
     text = ""
     for notice in notices:
         if notice.code == _SCAN_CAPPED:
@@ -114,11 +120,20 @@ def _(result: SprintList) -> str:
     if not result.items:
         scope = f"project #{project_id}" if project_id else "all projects"
         note = f" with status '{status}'" if status else ""
-        return f"{warnings}No sprints found for {scope}{note}.{footer}"
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many sprints the list holds in all.
+        head = (
+            f"✅ No sprints for {scope}{note} on this page.\n"
+            if footer
+            else f"No sprints found for {scope}{note}."
+        )
+        return f"{warnings}{head}{footer}"
     scope_label = f"Project #{project_id}" if project_id else "All Projects"
-    status_label = f" ({status})" if status else ""
+    # The status filter next to "Sprints": after the scope, "(active)" would
+    # read as the projects' (#277 area 6).
+    status_label = f" with status '{status}'" if status else ""
     text = (
-        f"{warnings}🏃 **Sprints — {scope_label}{status_label}** "
+        f"{warnings}🏃 **Sprints{status_label} — {scope_label}** "
         f"({len(result.items)} shown)\n\n"
     )
     text += "".join(sprint_lines(sprint, listed=True) + "\n" for sprint in result.items)
@@ -192,5 +207,8 @@ def _(result: BacklogWorkPackageList) -> str:
         f"📥 **Product Backlog — Project #{result.project_id}**: "
         f"{found_work_packages(result.page.total)}"
     )
-    empty = f"Product backlog for project #{result.project_id} is empty."
+    empty = (
+        f"No work packages found in the product backlog of project "
+        f"#{result.project_id}."
+    )
     return _first_page(result.items, result.page, result.notices, heading, empty)

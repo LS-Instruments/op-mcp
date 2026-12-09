@@ -1345,6 +1345,26 @@ SAMPLES: list[ResultModel] = [
         project_id=None,
         status=None,
     ),
+    # The status filter where nothing else in the text names it, so the
+    # check sees its echo (it finds a value anywhere in the text): an empty
+    # list from a complete scan, which has no notice, and an item whose own
+    # status differs from the filter. The second is no real answer (the scan
+    # keeps only the sprints with the status asked for), but a listed sprint
+    # always prints its own status, so only it shows the heading's echo.
+    SprintList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        project_id=None,
+        status="in_planning",
+    ),
+    SprintList(
+        items=[STARTED_SPRINT_ITEM],
+        page=_work_package_page(1, 1),
+        notices=[],
+        project_id=None,
+        status="active",
+    ),
     SprintWorkPackageList(
         sprint_id=8821,
         items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],

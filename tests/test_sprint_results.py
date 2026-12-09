@@ -129,17 +129,18 @@ async def test_list_sprints_states_every_fact_of_each_sprint(tool_text):
         ({"project_id": 3}, "🏃 **Sprints — Project #3** (7 shown)\n"),
         (
             {"status": "completed"},
-            "🏃 **Sprints — All Projects (completed)** (2 shown)\n",
+            "🏃 **Sprints with status 'completed' — All Projects** (2 shown)\n",
         ),
         (
             {"status": "In planning", "project_id": 3},
-            "🏃 **Sprints — Project #3 (in_planning)** (2 shown)\n",
+            "🏃 **Sprints with status 'in_planning' — Project #3** (2 shown)\n",
         ),
     ],
 )
 async def test_list_sprints_states_what_it_listed(arguments, heading, tool_text):
     """The heading gives the project and the status the result publishes: the
-    status as the filter took it (#277 area 6, decision 3)."""
+    status as the filter took it (#277 area 6, decision 3), next to
+    "Sprints", where it can't read as the projects' status."""
     text = await tool_text("list_sprints", _Client(SPRINTS), **arguments)
     assert text.startswith(heading), text
 
@@ -154,13 +155,24 @@ async def test_list_sprints_states_what_it_listed(arguments, heading, tool_text)
         ),
         (
             {"offset": 20},
-            "No sprints found for all projects.\n📄 **Pagination**: offset 20 is "
-            "past the end (0 sprints total)\n",
+            "✅ No sprints for all projects on this page.\n\n📄 **Pagination**: "
+            "offset 20 is past the end (0 sprints total)\n",
         ),
     ],
 )
 async def test_an_empty_list_of_sprints_says_so(arguments, text, tool_text):
     assert await tool_text("list_sprints", _Client(), **arguments) == text
+
+
+async def test_a_page_past_the_end_does_not_say_none_were_found(tool_text):
+    """A page past the end of a list that has sprints says it is empty, and
+    the footer gives the total: "No sprints found" would deny the sprints
+    the total counts. The other lists word it so too."""
+    text = await tool_text("list_sprints", _Client(SPRINTS), project_id=3, offset=20)
+    assert text == (
+        "✅ No sprints for project #3 on this page.\n\n📄 **Pagination**: "
+        "offset 20 is past the end (7 sprints total)\n"
+    )
 
 
 async def test_one_sprint_is_counted_in_the_singular(tool_text):
@@ -274,7 +286,7 @@ WORK_PACKAGE_LISTS = [
         "list_backlog_work_packages",
         {"project_id": 5},
         "📥 **Product Backlog — Project #5**: ",
-        "Product backlog for project #5 is empty.",
+        "No work packages found in the product backlog of project #5.",
     ),
 ]
 
@@ -436,6 +448,19 @@ async def test_list_sprints_publishes_a_cut_scan(call_tool, monkeypatch):
             "narrow the search.",
         }
     ]
+
+
+async def test_a_cut_scan_of_one_sprint_counts_it_in_the_singular(
+    tool_text, monkeypatch
+):
+    """The safety limit's warning names a total of 1 with the singular, as
+    the footer does (#418)."""
+    monkeypatch.setattr(sprints, "_ALL_SPRINTS_CAP", 3)
+    text = await tool_text("list_sprints", _Client(SPRINTS), status="active")
+    assert text.startswith(
+        "⚠️ Showing 1 of at least 1 sprint: the list was cut at the safety limit.\n\n"
+    ), text
+    assert "1 sprints" not in text
 
 
 async def test_a_scan_the_server_cut_short_is_no_safety_limit(call_tool):

@@ -1772,7 +1772,9 @@ async def test_the_sprint_text_of_real_responses_states_every_fact(version, case
             assert line in text, text
     if listed:
         if data["status"]:
-            assert f" ({data['status']})** ({len(items)} shown)" in text, text
+            heading = f"🏃 **Sprints with status '{data['status']}' — "
+            assert text.startswith(heading), text
+            assert f"** ({len(items)} shown)" in text, text
         count, page = len(items), data["page"]
         noun = "sprint" if count == 1 else "sprints"
         if page["total"] == count and page["total_exact"]:

@@ -7,7 +7,7 @@
 #     -e MCP_API_KEYS=key1:Alice op-mcp
 #
 # Clients connect to http://<host>:8000/mcp with "Authorization: Bearer key1".
-# GET /health is the liveness probe (no key needed). See README.md, "Docker".
+# GET /health is the liveness probe (no key needed). See docs/http-server.md, "Docker".
 
 # Python and uv are pinned by tag and digest, written out on every FROM line
 # so that Dependabot can update them (it doesn't read ARGs); the dependencies

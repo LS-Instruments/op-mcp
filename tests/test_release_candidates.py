@@ -444,7 +444,8 @@ def test_the_bundle_is_checked_again_where_the_cli_never_ran():
     bundle job locked it with, and compares the archive with it before
     bundle-attest signs it: no Node, no npm, no token of its own."""
     verify = JOBS["bundle-verify"]
-    assert verify["if"] == "needs.plan.outputs.publish == 'true'"
+    # Its condition's other checks: test_rulesets.py (#506).
+    assert "needs.plan.outputs.publish == 'true'" in verify["if"]
     assert "bundle" in verify["needs"]
     assert "permissions" not in verify  # the workflow's: contents: read
     steps = verify["steps"]

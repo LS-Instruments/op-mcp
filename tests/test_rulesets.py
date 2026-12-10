@@ -193,6 +193,70 @@ def test_the_dry_run_follows_the_plan_job():
         assert "needs.plan.result == 'success'" in job["if"], name
 
 
+def _publishes(job: dict) -> bool:
+    """Runs only to publish (build, image and audit also run a dry run)."""
+    condition = " ".join(job.get("if", "").split())
+    return (
+        "&& needs.plan.outputs.publish == 'true'" in condition
+        or condition.startswith("needs.plan.outputs.publish == 'true'")
+    )
+
+
+def test_a_publishing_job_runs_when_a_job_up_its_chain_was_skipped():
+    """A condition with no status function gets success(), which is false
+    when any job up the chain was skipped. A tag's run skips changes and
+    release-please, so every publishing job was skipped with them (#506). Each
+    one checks for itself that its own needs succeeded."""
+    jobs = RELEASE["jobs"]
+    publishing = {name: job for name, job in jobs.items() if _publishes(job)}
+    assert set(publishing) == {
+        "pypi",
+        "ghcr",
+        "bundle-verify",
+        "bundle-attest",
+        "make-public",
+    }
+    for name, job in publishing.items():
+        condition = " ".join(job["if"].split())
+        assert condition.startswith("!cancelled() &&"), name
+        needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
+        for need in needs:
+            assert f"needs.{need}.result == 'success'" in condition, (name, need)
+
+
+def test_the_bundle_runs_when_a_job_up_its_chain_was_skipped():
+    """bundle also runs on a dry run, so it isn't a publishing job above, but
+    it sits on the publishing path after pypi (#506)."""
+    condition = " ".join(RELEASE["jobs"]["bundle"]["if"].split())
+    assert condition.startswith("!cancelled() &&")
+    assert "needs.build.result == 'success'" in condition
+
+
+def test_the_result_fails_a_release_that_published_nothing():
+    """A skipped job passes the result's first check, so a release whose
+    publishing jobs were all skipped read as green (#506)."""
+    steps = RELEASE["jobs"]["result"]["steps"]
+    (step,) = [
+        s
+        for s in steps
+        if s.get("name") == "A release that was to be published was published"
+    ]
+    check = " ".join(step["run"].split())
+    assert '.plan.outputs.publish != "true"' in check
+    for name in (
+        "pypi",
+        "ghcr",
+        "bundle",
+        "bundle-verify",
+        "bundle-attest",
+        "make-public",
+    ):
+        assert (
+            f".{name}," in check or f'."{name}",' in check or f'."{name}";' in check
+        ), name
+    assert '.result == "success"' in check
+
+
 def test_the_release_setup_patterns_match_what_the_release_reads():
     patterns = RELEASE["jobs"]["changes"]["with"]["patterns"].split()
 

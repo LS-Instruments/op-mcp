@@ -1,5 +1,130 @@
 # Changelog
 
+## [2.0.0](https://github.com/LS-Instruments/op-mcp/compare/v1.1.0...v2.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **attachments:** download_attachment's error for a save_path ending in "/" that names a missing directory outside OP_MCP_FILES_DIR starts with "Access denied" instead of "Not found".
+* **attachments:** upload_attachment's error for a file_path that is a directory or another file that isn't a regular one starts with "Invalid input" instead of "Not found".
+* **attachments:** download_attachment refuses a max_inline_chars below 1 with "Invalid input", with or without save_path; 1.x accepted it, returning only the cut note for 0 and the file without its last characters for a negative value.
+* **settings:** an OPENPROJECT_URL with a user name or password, which op-mcp accepted at start-up (every call then failed), now stops the server at start-up. Remove them; the API key is op-mcp's only OpenProject credential.
+* **attachments:** download_attachment refuses, with "Internal error", a redirect to OpenProject's own origin that puts credentials in the URL (https://user:password@...); 1.x followed it. The API key goes only to hops on OpenProject's origin (same scheme, host and port as OPENPROJECT_URL) before the download first leaves it, never to a later hop, even one back on that origin.
+* **tools:** an update tool whose success answer from OpenProject holds no item (an empty body, or no ID) now fails with "Internal error: OpenProject may have updated ..., but its answer was empty/has no ID. <check> before retrying." 1.x reported it as a success with no ID or empty fields.
+* **tools:** a create whose success answer holds no created item (an empty body, or no ID) fails with "Internal error", saying the item may have been created and how to look for it before retrying. 1.x reported it as created with no ID ("Work package #None created successfully!"). docs/versioning.md lists turning a success into an error as breaking.
+* **transport:** an empty success answer to one of OpenProject's forms fails with "Internal error" naming OPENPROJECT_URL. 1.x read it as an empty form: get_work_package_allowed_values reported no allowed values, list_time_entry_activities failed with "Unavailable", and create_work_package created the work package without the form. docs/versioning.md lists turning a success into an error, and changing an error's category, as breaking.
+* **attachments:** download_attachment fails with "Internal error" when its content redirect ends on a web page and the attachment isn't HTML; 1.x returned the page as the file's content. The API key is now sent on redirects to OpenProject's own origin (same scheme, host and port as OPENPROJECT_URL), and still never to another.
+* **transport:** a read (GET) whose answer from the configured address is a success status with an empty body fails with "Internal error" naming OPENPROJECT_URL. 1.x read such an answer as an empty result, so test_connection could report success and a read could succeed with nothing in it. Writes and deletes still accept an empty answer.
+* **users:** check_permissions reports a failed request with the category of its cause (Access denied, Not found, Internal error, Connection failed, ...), like every other tool. 1.x reported every failure as "OpenProject error: OpenProject returned no information about this API key".
+* **transport:** a call whose answer from the configured address is a success status with a body that isn't a JSON object (an HTML page, for example) fails with "Internal error" naming OPENPROJECT_URL. 1.x read such an answer as an empty result, so a read could succeed with nothing in it.
+* **settings:** OPENPROJECT_URL is cut before the first path segment named projects, work_packages, my, admin or api, and its query and fragment are dropped. 1.x used such an address as given, so an OpenProject installed under a sub-path with one of those names can't be used from 2.0.0. An address without a scheme gets https:// instead of being refused, and one with a space in its host stops the server.
+
+### Features
+
+* **attachments:** structured output for the attachments tools ([020006b](https://github.com/LS-Instruments/op-mcp/commit/020006bb3467947e7bd72983fa236fe9b853e11a))
+* **connection:** structured output for the connection tools ([b37c701](https://github.com/LS-Instruments/op-mcp/commit/b37c7017823c5ab9a9e93957e30103c6e75e4a78))
+* **dist:** op-mcp as a Claude Desktop and Cowork extension, an MCP Bundle ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([f4f53e7](https://github.com/LS-Instruments/op-mcp/commit/f4f53e7a9e097023136fa39fb918930dbd9d145c))
+* **dist:** print the address an organisation's bundle fills in ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([3055b64](https://github.com/LS-Instruments/op-mcp/commit/3055b64dbb70f1df5ffca2a9b8c08d8fa669a169))
+* **hierarchy:** structured output for list_work_package_children ([31d302b](https://github.com/LS-Instruments/op-mcp/commit/31d302b8e1b8bbb7bdb93c6b689c8b45bef1beed))
+* **memberships:** structured output for the membership tools ([fdeca57](https://github.com/LS-Instruments/op-mcp/commit/fdeca57f06f0922e6f4854782a92586d3aaf8ef4))
+* **projects:** structured output for the project tools ([03860d4](https://github.com/LS-Instruments/op-mcp/commit/03860d48b0fc2737ad374cddad648386ae6aa467))
+* **relations:** structured output for the relation tools ([5c6b460](https://github.com/LS-Instruments/op-mcp/commit/5c6b4602e052c584157da885ceedaac7e7166da0))
+* **settings:** read OPENPROJECT_URL as users paste it, and log the address used ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([f116d58](https://github.com/LS-Instruments/op-mcp/commit/f116d58009e38f55eafa3362318d832462b0369f))
+* **sprints:** structured output for the sprint tools ([0d1ad0d](https://github.com/LS-Instruments/op-mcp/commit/0d1ad0d243d6c1384819e8341e4ab7a5df07f6b0))
+* **time_entries:** structured output for the time-entries tools ([bafe3dc](https://github.com/LS-Instruments/op-mcp/commit/bafe3dc42ab158718a585bd3cca0aea1694e2c8d))
+* **users:** structured output for the users and roles tools ([5c34c3b](https://github.com/LS-Instruments/op-mcp/commit/5c34c3baf2a9caed5ea71814ad29106e6f89beba))
+* **versions:** structured output for the versions tools ([0f63083](https://github.com/LS-Instruments/op-mcp/commit/0f63083d0df3f9bf153161d3daeb41a145ab582a))
+* **work_packages:** structured output for the reference lists, activities and allowed values ([4248342](https://github.com/LS-Instruments/op-mcp/commit/4248342e97b2b1f3bd05ae0649ae5253408de142))
+* **work_packages:** structured output for the work-package reads ([9613fa4](https://github.com/LS-Instruments/op-mcp/commit/9613fa43879a9809ae54eb2cf8acfba09f797c56))
+* **work_packages:** structured output for the work-package writes ([3b9d160](https://github.com/LS-Instruments/op-mcp/commit/3b9d160396bc740cf1be369610cae40627360330))
+
+
+### Bug Fixes
+
+* **attachments:** a directory as file_path is invalid input ([9da75da](https://github.com/LS-Instruments/op-mcp/commit/9da75da0f37a5069ebabb1bb66d7d9c12bab3946))
+* **attachments:** a download redirect that fails names only its scheme and host ([e413398](https://github.com/LS-Instruments/op-mcp/commit/e41339868a51bc3853a31ffff24254d9ae57543e))
+* **attachments:** a download redirected to a web page is an error; resolve relative redirects ([#421](https://github.com/LS-Instruments/op-mcp/issues/421)) ([fe1d278](https://github.com/LS-Instruments/op-mcp/commit/fe1d278e84c4b122feabdb0b966eb3ac6c23662c))
+* **attachments:** a download refuses a redirect with credentials on OpenProject's address ([4511998](https://github.com/LS-Instruments/op-mcp/commit/451199841e0da9049a56e87fbf6ea0f7e5d3723b)), closes [#421](https://github.com/LS-Instruments/op-mcp/issues/421)
+* **attachments:** a redirect to a host that can't be encoded names who sent it ([98ac835](https://github.com/LS-Instruments/op-mcp/commit/98ac8351431b9762d6605da32037917c1402a3b1))
+* **attachments:** a save_path outside reads the same, there or not ([1afbc30](https://github.com/LS-Instruments/op-mcp/commit/1afbc30d9132dc0593dd85d75d7c94bb44a5d75e))
+* **attachments:** an error from the file storage names only its scheme and host ([89f5369](https://github.com/LS-Instruments/op-mcp/commit/89f5369ecca0fcc9b9b6909a32cceabf7c41a5d2))
+* **attachments:** don't call a text file that isn't UTF-8 binary ([0ce7db0](https://github.com/LS-Instruments/op-mcp/commit/0ce7db0b65424b79d1795349733f9fa672451a35)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **attachments:** hide a first answer cut off in its headers too ([9add277](https://github.com/LS-Instruments/op-mcp/commit/9add277d6aaa0fdc46db068223198388309b2e65))
+* **attachments:** name only OpenProject's host when aiohttp refuses its answer ([fda9782](https://github.com/LS-Instruments/op-mcp/commit/fda97828e00a6716a9aa2203d96b916cd3858156))
+* **attachments:** name the file_path the caller gave, not a link's target ([6a72d6e](https://github.com/LS-Instruments/op-mcp/commit/6a72d6e946cb45a03820e7728618a08bd6262ee0)), closes [#460](https://github.com/LS-Instruments/op-mcp/issues/460)
+* **attachments:** one wording in every category ([018a9a1](https://github.com/LS-Instruments/op-mcp/commit/018a9a188cec5df36776273295f470f93abda3ee)), closes [#460](https://github.com/LS-Instruments/op-mcp/issues/460)
+* **attachments:** refuse a max_inline_chars below 1 ([4b67692](https://github.com/LS-Instruments/op-mcp/commit/4b676928aaa01d87839f352725faa275c8184a5a)), closes [#448](https://github.com/LS-Instruments/op-mcp/issues/448)
+* **attachments:** say "the first character" for a one-character cut ([7c1d4df](https://github.com/LS-Instruments/op-mcp/commit/7c1d4df0acce56fe58b530f0654493e91776c371)), closes [#448](https://github.com/LS-Instruments/op-mcp/issues/448)
+* **attachments:** say in the inline download's header whether the text is whole ([a74b0ea](https://github.com/LS-Instruments/op-mcp/commit/a74b0ea89584a8965970fb0ec40810b80957db0f)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **attachments:** the attachments text carries every fact the JSON has ([bba5e3a](https://github.com/LS-Instruments/op-mcp/commit/bba5e3a1918ff2b2ca458acd5089d676f4bde577)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **connection:** test_connection says whether the version is supported ([4fdc60d](https://github.com/LS-Instruments/op-mcp/commit/4fdc60d06abf528c7c8bfbe2d6300108120c559e)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **connection:** the version_untested notice says the version isn't supported ([51ead96](https://github.com/LS-Instruments/op-mcp/commit/51ead966ef545100759b3f7d8490413a9425c520)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **errors:** name the Claude Desktop extension's settings in the 401 hint ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([6f168d1](https://github.com/LS-Instruments/op-mcp/commit/6f168d1bfe6b7f81fe40519cb66bba78aaa1ff79))
+* **news:** a list of one says "1 news entry" ([2eccf5d](https://github.com/LS-Instruments/op-mcp/commit/2eccf5d2bcb4ea507af167b885b87e1369109405))
+* **news:** a page past the end of the list gives its place and the total ([528b34e](https://github.com/LS-Instruments/op-mcp/commit/528b34e35dc05230f10baa73738820bc0b7512e5))
+* **news:** a summary with line breaks keeps list_news's layout ([42061f7](https://github.com/LS-Instruments/op-mcp/commit/42061f799df4aca654aa2c68dca769f510499c4a))
+* **news:** get_news's text no longer links API paths ([53c6231](https://github.com/LS-Instruments/op-mcp/commit/53c62317d1c6c9ce2ce2220e0493b98f3e01f374))
+* **news:** the news text carries every fact the JSON has ([c7f19e2](https://github.com/LS-Instruments/op-mcp/commit/c7f19e2d49d83549fbfbf75367217071bff591f0))
+* **output:** a line break in a listed name, title or description keeps the list's layout ([1ca6987](https://github.com/LS-Instruments/op-mcp/commit/1ca6987f05ca7802d7d8c2a00c75565b4893b4f4))
+* **output:** lists print status, type, priority, role and activity names on one line ([c44b163](https://github.com/LS-Instruments/op-mcp/commit/c44b163f770c16e5a854682efbb2d26f1fb2d733))
+* **output:** the schedule-change report prints each subject on one line ([4a0d40f](https://github.com/LS-Instruments/op-mcp/commit/4a0d40f80ad5f36389759d93b6ff86afb4073f15))
+* **projects:** report a failed parent lookup by its own cause in create_project ([3a5eb80](https://github.com/LS-Instruments/op-mcp/commit/3a5eb80e49150c6c8028ca2c436238c3c3dce3eb)), closes [#409](https://github.com/LS-Instruments/op-mcp/issues/409)
+* **projects:** the projects text carries every fact the JSON has ([1360266](https://github.com/LS-Instruments/op-mcp/commit/1360266b738190c87fa4efd4de7566f6f41f2417))
+* **projects:** the tree view prints the projects on a parent cycle ([ceb5485](https://github.com/LS-Instruments/op-mcp/commit/ceb5485c0b9759312857a20938c4a7e1465ca21f))
+* **relations:** give a relation's lag in working days ([801efc3](https://github.com/LS-Instruments/op-mcp/commit/801efc3691349358a86ca3b3176c6295772c0f00))
+* **relations:** the relation tools' text carries every fact the JSON has ([70ac1c2](https://github.com/LS-Instruments/op-mcp/commit/70ac1c2ab4c485501087cdfe84a004ccc68ddf60))
+* **settings:** refuse an OPENPROJECT_URL whose host has a space in it ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([4a7d0f7](https://github.com/LS-Instruments/op-mcp/commit/4a7d0f7dbc366a93c2c02325b796edfe86c6c6ef))
+* **settings:** refuse credentials in OPENPROJECT_URL at start-up ([4ff0335](https://github.com/LS-Instruments/op-mcp/commit/4ff03357368a2df0a659cb82a2d41a717bf03428))
+* **skill:** read the scheduling mode of each item a date move can move ([0a3d22c](https://github.com/LS-Instruments/op-mcp/commit/0a3d22c384e14d590d8f3551e9e55354f413005f)), closes [#406](https://github.com/LS-Instruments/op-mcp/issues/406)
+* **skill:** the Delete and Change-work recipes read what they propose to change ([18202b6](https://github.com/LS-Instruments/op-mcp/commit/18202b6e5a3aae357a4d9eef7665013be0aa1c04))
+* **sprints:** count one sprint in the singular, and word an empty page and backlog as the other lists do ([0703a08](https://github.com/LS-Instruments/op-mcp/commit/0703a08bb7d8dfee291e24dbcafe49a70406d114))
+* **sprints:** the sprint tools' text carries every fact the JSON has ([b4b2623](https://github.com/LS-Instruments/op-mcp/commit/b4b262349bf74d4106c654e0297c5d7bd3e830f2))
+* **time_entries:** a hidden work package reads as versions word a hidden project ([1dffb3c](https://github.com/LS-Instruments/op-mcp/commit/1dffb3c4de52e62e39d327ab873576086d8b32c3))
+* **time_entries:** a write's confirmation lists its references in the list's order ([2c91fa5](https://github.com/LS-Instruments/op-mcp/commit/2c91fa590931d5d0121ce226cd95698cc406396a))
+* **time_entries:** read hours and their total exactly from the durations ([ef3ded5](https://github.com/LS-Instruments/op-mcp/commit/ef3ded5f53fe6cd2b80019f6772314e4dc2ea6a5)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **time_entries:** the time entries text carries every fact the JSON has ([edbd23b](https://github.com/LS-Instruments/op-mcp/commit/edbd23b99b61fa99096f8f2ddf23a8fde2750f2d)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **tools:** a create answered with no item may have created it ([#424](https://github.com/LS-Instruments/op-mcp/issues/424)) ([da00d2c](https://github.com/LS-Instruments/op-mcp/commit/da00d2ce8266dc589100ab16a997c7888bf9818b))
+* **tools:** an update answered with no item is an Internal error ([c2391a6](https://github.com/LS-Instruments/op-mcp/commit/c2391a6a83e3b78ca1de7224ccfa09ac21a1641b))
+* **tools:** create_work_package keeps the created item when setting its status answers empty ([#424](https://github.com/LS-Instruments/op-mcp/issues/424)) ([b799353](https://github.com/LS-Instruments/op-mcp/commit/b7993532ab3659bf1a18900d8db3d344a72b3827))
+* **tools:** word each list tool's paging errors like its other argument errors ([e2b491e](https://github.com/LS-Instruments/op-mcp/commit/e2b491e7e076079bb855016785888578948e7caf)), closes [#429](https://github.com/LS-Instruments/op-mcp/issues/429)
+* **tools:** word every argument error a tool raises like the ones from below it ([bc496e8](https://github.com/LS-Instruments/op-mcp/commit/bc496e8b261172bc5b28be2840b2a51cc668074d)), closes [#440](https://github.com/LS-Instruments/op-mcp/issues/440)
+* **tools:** word list_time_entry_activities' missing-context error like its other argument errors ([9511b18](https://github.com/LS-Instruments/op-mcp/commit/9511b185a834ffc5d4c25a7314427bf831810efb)), closes [#429](https://github.com/LS-Instruments/op-mcp/issues/429)
+* **transport:** a success answer that isn't JSON is an error naming OPENPROJECT_URL ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([be412b9](https://github.com/LS-Instruments/op-mcp/commit/be412b9eaa32207f807221f092cdeb4b792eb7e3))
+* **transport:** an empty answer to a form read is an error naming OPENPROJECT_URL ([#424](https://github.com/LS-Instruments/op-mcp/issues/424)) ([0f73d1e](https://github.com/LS-Instruments/op-mcp/commit/0f73d1e5cfb342725959f70340c2c8e5fad7465e))
+* **transport:** an empty success answer to a read is an error naming OPENPROJECT_URL ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([9b5d269](https://github.com/LS-Instruments/op-mcp/commit/9b5d26937263ea335e21ee0916834f1fb36c64c0))
+* **transport:** an error answer that isn't JSON is never quoted whole ([#422](https://github.com/LS-Instruments/op-mcp/issues/422)) ([55a50aa](https://github.com/LS-Instruments/op-mcp/commit/55a50aa2c58b869e519c802c86fe4fa09c315f3e))
+* **transport:** an error answer without a body says so ([22568c8](https://github.com/LS-Instruments/op-mcp/commit/22568c8036d214c79d4faf2f9f2f7f135994420e))
+* **transport:** JSON that isn't OpenProject's error is cut like other text ([86e0d3d](https://github.com/LS-Instruments/op-mcp/commit/86e0d3df997c05eaca1ae6206896b7f8b51b8e48))
+* **transport:** keep a proxy's refusal, without its credentials ([e00921a](https://github.com/LS-Instruments/op-mcp/commit/e00921a5407fd0e7a9afdc3bfbf2d1142a1c5bb8)), closes [#445](https://github.com/LS-Instruments/op-mcp/issues/445)
+* **transport:** keep aiohttp's reason for a body it can't decode ([0db54e5](https://github.com/LS-Instruments/op-mcp/commit/0db54e5a9c46df509650503315bf665894ede8d5))
+* **transport:** name a followed redirect to a host the IDNA codec refuses ([bc25555](https://github.com/LS-Instruments/op-mcp/commit/bc2555581389f5ca0335178c6160840ccd4c38e8))
+* **transport:** name a redirect to OpenProject with credentials ([8ae6937](https://github.com/LS-Instruments/op-mcp/commit/8ae69374e386a61f8da96a2dbf5316e87752999f))
+* **transport:** never quote a body aiohttp's pure-Python parser refuses ([13a0ec4](https://github.com/LS-Instruments/op-mcp/commit/13a0ec4dc6f2da6b71aaae88986162914267109a))
+* **transport:** never quote a redirect's Location aiohttp won't follow ([f57bffc](https://github.com/LS-Instruments/op-mcp/commit/f57bffccca91b8374a77ad855eccd1906d5ffdc2))
+* **transport:** never quote a refused or cut-off answer's headers ([587d419](https://github.com/LS-Instruments/op-mcp/commit/587d4197d7973d92115589ff588b17393331fe80)), closes [#445](https://github.com/LS-Instruments/op-mcp/issues/445)
+* **transport:** refuse a malformed trailer under aiohttp's C parser too ([3bc0ecd](https://github.com/LS-Instruments/op-mcp/commit/3bc0ecd76a41eddfe63bd7e179cb88cfea2b81be))
+* **transport:** the 404 hint names OPENPROJECT_URL as a possible cause ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([a419df7](https://github.com/LS-Instruments/op-mcp/commit/a419df786806ef07104982e4ad889a68ccde628d))
+* **users,memberships:** list headings count in the singular for one ([5977c7e](https://github.com/LS-Instruments/op-mcp/commit/5977c7e9c5c37e98080d0a3e3c692b4f46263535))
+* **users,memberships:** the users, roles and memberships text carries every fact the JSON has ([416cf8a](https://github.com/LS-Instruments/op-mcp/commit/416cf8aa347f7f0b2f1ababc7eb98f3dd22d73f5))
+* **users:** a user's hidden login, status and timestamps read "not shown to this API key" ([d2ee164](https://github.com/LS-Instruments/op-mcp/commit/d2ee164fb1405423fcd8304854e6774bc7451430))
+* **users:** check_permissions reports a failed request with its category ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([15eb49b](https://github.com/LS-Instruments/op-mcp/commit/15eb49b63f57dc16f09aa3ad214b47e5bb43194c))
+* **users:** get_role says when it couldn't find out a role's kind ([ac049e0](https://github.com/LS-Instruments/op-mcp/commit/ac049e0f9457ef3ebb953fab22099e6a1746fc21))
+* **versions:** the versions text carries every fact the JSON has ([c2fb9f2](https://github.com/LS-Instruments/op-mcp/commit/c2fb9f227e5fd766cb723a7ca3a6af8384d68147)), closes [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
+* **work_packages,hierarchy:** count one work package in the singular ([6b398b5](https://github.com/LS-Instruments/op-mcp/commit/6b398b58b56c46e7b7a69d1fcbb57dcef23aeea2))
+* **work_packages,hierarchy:** the work-package reads' text carries every fact the JSON has ([634e451](https://github.com/LS-Instruments/op-mcp/commit/634e451783c4ed1882f23218e1bdefdeafd3ccdd))
+* **work_packages:** give every fact of the writes in their text ([ea77b71](https://github.com/LS-Instruments/op-mcp/commit/ea77b717e40e0f353f77496be9b2ddc2379381bc))
+* **work_packages:** give the writes' rescheduling report in full ([e7552f4](https://github.com/LS-Instruments/op-mcp/commit/e7552f4a8730922ab922c7d30d1059abe12fd8ed))
+* **work_packages:** say when a merged comment's Created time is ([0710177](https://github.com/LS-Instruments/op-mcp/commit/07101777b1c0b5504840613b717cef1e35911a1c))
+* **work_packages:** the reference lists' and activities' text carries every fact the JSON has ([038a0e7](https://github.com/LS-Instruments/op-mcp/commit/038a0e74c304a08b02422c64b682eeae303bf287))
+* **work_packages:** word the report's nulls, a new work package's project and an inactive priority as they mean ([8497e6d](https://github.com/LS-Instruments/op-mcp/commit/8497e6d41323b4ccf899bfaa4318d75598200b8c))
+* **work-packages:** a page past the end keeps the total in its header ([#233](https://github.com/LS-Instruments/op-mcp/issues/233)) ([a55f04b](https://github.com/LS-Instruments/op-mcp/commit/a55f04b867167585385d2e4712ed95e738a5fc51))
+* **work-packages:** let list_work_packages' argument errors reach the registration ([a9923a9](https://github.com/LS-Instruments/op-mcp/commit/a9923a935dca64ce1af4025ab7c4e730cdbb5483)), closes [#409](https://github.com/LS-Instruments/op-mcp/issues/409)
+
+
+### Documentation
+
+* **settings:** name the OPENPROJECT_URL reading among the 2.0 changes ([#203](https://github.com/LS-Instruments/op-mcp/issues/203)) ([d42a533](https://github.com/LS-Instruments/op-mcp/commit/d42a533b6997df7372c1bcc131b62f6956f45553))
+
 ## [1.1.0](https://github.com/LS-Instruments/op-mcp/compare/v1.0.2...v1.1.0) (2026-12-05)
 
 

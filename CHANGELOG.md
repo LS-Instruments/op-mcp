@@ -119,6 +119,7 @@
 * **work_packages:** word the report's nulls, a new work package's project and an inactive priority as they mean ([8497e6d](https://github.com/LS-Instruments/op-mcp/commit/8497e6d41323b4ccf899bfaa4318d75598200b8c))
 * **work-packages:** a page past the end keeps the total in its header ([#233](https://github.com/LS-Instruments/op-mcp/issues/233)) ([a55f04b](https://github.com/LS-Instruments/op-mcp/commit/a55f04b867167585385d2e4712ed95e738a5fc51))
 * **work-packages:** let list_work_packages' argument errors reach the registration ([a9923a9](https://github.com/LS-Instruments/op-mcp/commit/a9923a935dca64ce1af4025ab7c4e730cdbb5483)), closes [#409](https://github.com/LS-Instruments/op-mcp/issues/409)
+* **work-packages:** list headers count the whole result, not the page ([#233](https://github.com/LS-Instruments/op-mcp/issues/233)) ([ebe8f09](https://github.com/LS-Instruments/op-mcp/commit/ebe8f090a92c73dded283aeeed9425c3ea663a63))
 
 
 ### Documentation

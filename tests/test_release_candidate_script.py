@@ -14,11 +14,12 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import release_setup
+from release_setup import BASE
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,8 +40,6 @@ set_version = _load("set_version")
 
 REPO = "LS-Instruments/op-mcp"
 URL = "https://github.com/LS-Instruments/op-mcp.git"
-# The stand-in repository's last release, and the candidate the tests prepare.
-BASE = "1.1.0"
 RC = "2.0.0rc1"
 TAG = f"v{RC}"
 NOT_FOUND = (1, "", "gh: Not Found (HTTP 404)\n")
@@ -63,49 +62,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _copy(root: Path) -> None:
-    """The release setup as a commit of main has it, at BASE (in a candidate's
-    own build this checkout is at X.Y.ZrcN: back to the manifest's version
-    first)."""
-    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    released = json.loads((ROOT / ".release-please-manifest.json").read_text())["."]
-    for name in SETUP:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        text = (ROOT / name).read_bytes().decode()
-        if name in set_version.FILES and current != released:
-            text = text.replace(current, released)
-        (root / name).write_bytes(text.encode())
-    _rebase(root, released)
-
-
-def _rebase(root: Path, old: str) -> None:
-    """Move the copied setup from this checkout's last release, old, to BASE,
-    where set_version.py writes a version: RC stays above the world's last
-    release whatever this checkout's is (#516)."""
-    if old == BASE:
-        return
-    esc = re.escape(old)
-    patterns = {
-        set_version.PYPROJECT: (rf'^version = "{esc}"$', f'version = "{BASE}"'),
-        set_version.LOCK: (
-            rf'^(\[\[package\]\]\nname = "op-mcp"\nversion = )"{esc}"$',
-            rf'\g<1>"{BASE}"',
-        ),
-        set_version.PLUGIN_JSON: (
-            rf'^  "version": "{esc}",$',
-            f'  "version": "{BASE}",',
-        ),
-    }
-    for name in set_version.FILES:
-        path = root / name
-        text = path.read_text()
-        if name in patterns:
-            pattern, new = patterns[name]
-            text = set_version._replace_once(text, pattern, new, name)
-        else:
-            text = set_version._generic(text, old, BASE, name)
-        path.write_text(text)
-    manifest = root / ".release-please-manifest.json"
-    manifest.write_text(json.dumps({".": BASE}, indent=2) + "\n")
+    release_setup.copy(root, SETUP, set_version)
 
 
 class Fake:

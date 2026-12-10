@@ -423,7 +423,10 @@ jobs:
   pypi:
     name: Publish to PyPI
     needs: [plan, build, image, audit]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.image.result == 'success' && needs.audit.result == 'success'
     runs-on: ubuntu-latest
     # The PyPI Trusted Publisher is bound to this workflow and environment.
     environment:
@@ -446,7 +449,10 @@ jobs:
   ghcr:
     name: Publish the image to GHCR
     needs: [plan, build, image, audit]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.image.result == 'success' && needs.audit.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -679,7 +685,10 @@ jobs:
   bundle-verify:
     name: Check the bundle against a build of its own
     needs: [plan, build, bundle]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.bundle.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -753,7 +762,10 @@ jobs:
   bundle-attest:
     name: Attest the bundle
     needs: [plan, bundle, bundle-verify]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.bundle.result == 'success' &&
+      needs.bundle-verify.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -773,7 +785,11 @@ jobs:
   make-public:
     name: Attach the files, move the release branch, make the release public
     needs: [plan, build, pypi, ghcr, bundle-attest]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.pypi.result == 'success' && needs.ghcr.result == 'success' &&
+      needs.bundle-attest.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -889,7 +905,8 @@ jobs:
   # The required check on main (#309): every job passed or was skipped. A
   # push skips the dry-run jobs and, without a release, the publishing ones;
   # a pull request that doesn't change the release setup skips all but the
-  # changes job.
+  # changes job. A run that publishes needs every publishing job to pass
+  # (#506).
   result:
     name: Release result
     needs:
@@ -916,3 +933,13 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
+      # A skipped job passes the step above, so a release whose publishing
+      # jobs were all skipped would read as green (#506).
+      - name: A release that was to be published was published
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '.plan.outputs.publish != "true" or
+            all(.pypi, .ghcr, .bundle, ."bundle-verify", ."bundle-attest", ."make-public";
+              .result == "success")' <<<"$RESULTS" >/dev/null

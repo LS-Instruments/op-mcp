@@ -7,10 +7,8 @@ recorded version, offline, so a response shape that differs between versions
 shows up here rather than in production.
 """
 
-import inspect
 import json
 import re
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -1483,41 +1481,6 @@ async def test_the_write_text_of_real_responses_states_every_fact(version, case)
                 f"{_change_text(change['after'])}\n"
             )
         assert line in text, (line, text)
-
-
-# What each migrated tool wrote before it returned a result model (#277): an
-# area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
-# adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). News, versions and connection, attachments, time
-# entries, users and memberships, projects, the work-package reads and
-# hierarchy, sprints, the work-package reference lists, activities and
-# allowed values, the work-package writes and the relations have moved off
-# it. An entry may be a coroutine function: a list tool's old text needs the
-# window it read.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {}
-
-
-@pytest.mark.parametrize(
-    "case",
-    [case for case in RESULT_CASES if case.tool in TEXT_BEFORE],
-    ids=lambda case: case.name,
-)
-async def test_the_text_of_a_recorded_response_is_todays(version, case):
-    """The renderer writes, byte for byte, what the tool wrote before it
-    returned a result model, for every recorded response of its cases."""
-    bodies = {}
-    for method, fixture in case.responses.items():
-        bodies[method] = result_cases.load(version, fixture)
-        if bodies[method] is None:
-            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
-    arguments = case.arguments(bodies)
-    text, _ = await result_cases.run_tool(
-        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
-    )
-    before = TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
-    if inspect.isawaitable(before):
-        before = await before
-    assert text == before
 
 
 def test_real_time_entries_map_every_field(version):

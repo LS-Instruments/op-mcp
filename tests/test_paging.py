@@ -12,12 +12,13 @@ import pytest
 from fixtures import hal
 
 from openproject_mcp.arguments import InvalidArgument
+from openproject_mcp.mapping import page_of_window
+from openproject_mcp.presentation import pagination_footer
 from openproject_mcp.utils.paging import (
     MAX_PAGE_SIZE,
     check_paging,
     fetch_matching_window,
     fetch_window,
-    pagination_footer,
 )
 
 ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items
@@ -136,14 +137,22 @@ def test_max_page_size_is_what_the_list_tools_publish(tool):
     assert (page_size["minimum"], page_size["maximum"]) == (1, MAX_PAGE_SIZE)
 
 
-def test_footer():
-    assert pagination_footer(0, 45, 45) == ""
-    first = pagination_footer(0, 20, 45)
-    assert "Showing 1-20 of 45 total" in first and "`offset=20`" in first
-    last = pagination_footer(40, 5, 45)
-    assert "Showing 41-45 of 45 total" in last and "offset=" not in last
-    assert "past the end" in pagination_footer(100, 0, 45)
-    assert "45 news entries total" in pagination_footer(0, 20, 45, "news entries")
+async def test_footer():
+    """A window's footer counts items, not pages: their positions, and the
+    item offset of the next window."""
+
+    async def footer(offset, page_size=20, noun=""):
+        result = await fetch_window(_pager(), offset=offset, page_size=page_size)
+        return pagination_footer(page_of_window(result, offset), noun)
+
+    head = "\n📄 **Pagination**: "
+    assert await footer(0, 45) == f"{head}Showing 1-45 of 45 total: the whole list\n"
+    assert await footer(0) == (
+        f"{head}Showing 1-20 of 45 total\n   Use `offset=20` to see the next page\n"
+    )
+    assert await footer(40) == f"{head}Showing 41-45 of 45 total\n"
+    assert await footer(100) == f"{head}offset 100 is past the end (45 total)\n"
+    assert "of 45 news entries total" in await footer(0, noun="news entries")
 
 
 # --- the tools pass page numbers to the client --------------------------------

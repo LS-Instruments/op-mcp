@@ -91,9 +91,6 @@ Who calls whom:
   import only the result models, the typed responses and the compat module;
   presentation imports only the result models (`tests/test_layers.py`).
 
-Until every area has moved to result models (#277), some tools still build
-their Markdown themselves and return it as text, with no output schema.
-
 Everything that differs between OpenProject versions lives in one compat
 module. Which file holds which layer is in CONTRIBUTING.md,
 [Code layout](CONTRIBUTING.md#code-layout).

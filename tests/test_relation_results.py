@@ -4,10 +4,8 @@ ADR 0006). Network-free.
 The relation tools' text carries every fact their structured content
 carries (their parity text pull request): the tests here hold the lines the
 parity check can't guard, their wording and order. The rescheduling report's
-result (``rescheduling.outcome``) renders in two texts: by default as
-``services.rescheduling.report`` writes it, byte for byte, which no write
-prints any more, and ``in_full`` for the relation tools and the
-work-package writes (tests/test_work_package_writes.py).
+result (``rescheduling.outcome``) renders as the relation tools and the
+work-package writes print it (tests/test_work_package_writes.py).
 """
 
 import pytest
@@ -31,13 +29,6 @@ from openproject_mcp.services import rescheduling
 # --- the rescheduling report (#176) ------------------------------------------------
 
 
-async def _both(op, watched, exclude=()):
-    """The old text and the result's, of the same comparison."""
-    text = await rescheduling.report(op, watched, exclude)
-    result = await rescheduling.outcome(op, watched, exclude)
-    return text, rescheduling_text.rescheduled(result), result
-
-
 def _move_chain(op):
     op.move(1, startDate="2027-02-01", dueDate="2027-02-05")
     op.move(2, startDate="2027-02-08", dueDate="2027-02-10")
@@ -48,25 +39,6 @@ def _move_chain(op):
 def _lose_dates_and_mode(op):
     op.move(2, startDate=None, scheduleManually=None, subject="B\nrenamed")
     op.move(5, dueDate="2027-01-26")
-
-
-SCENARIOS = {
-    "moved": ([1], _move_chain, [1]),
-    "dates and mode lost, subject renamed": ([1], _lose_dates_and_mode, []),
-    "nothing moved": ([1], lambda op: None, [1]),
-    "none depend on it": ([7], lambda op: None, [7]),
-    "deleted with the write": ([2], lambda op: op.wps.pop(2), [2]),
-}
-
-
-@pytest.mark.parametrize("scenario", SCENARIOS.values(), ids=SCENARIOS)
-async def test_the_report_of_the_result_is_todays(scenario):
-    around, write, exclude = scenario
-    op = chain()
-    watched = await rescheduling.watch(op, around)
-    write(op)
-    text, rendered, _ = await _both(op, watched, exclude)
-    assert rendered == text
 
 
 async def test_the_result_publishes_the_changes_as_values():
@@ -123,8 +95,7 @@ async def test_a_failed_check_is_published_as_such(when):
     watched = await rescheduling.watch(op, [1])
     if when == "after":
         op.fail = RuntimeError("gone")
-    text, rendered, result = await _both(op, watched)
-    assert rendered == text
+    result = await rescheduling.outcome(op, watched)
     assert result == Rescheduling(
         work_packages=[],
         checked=None,
@@ -145,44 +116,32 @@ async def test_a_date_that_isnt_one_is_a_failed_check():
     assert result.error is not None and "soon" in result.error
 
 
-@pytest.mark.parametrize("found", [False, True], ids=["nothing moved", "moved"])
-async def test_a_check_stopped_at_its_limit_says_so(found):
-    op = chain()
-    watched = await rescheduling.watch(op, [1])
-    watched.complete = False
-    if found:
-        op.move(2, startDate="2027-03-01")
-    text, rendered, result = await _both(op, watched)
-    assert rendered == text
-    assert "stopped at its limit of 50 work packages or 10 steps" in text
-    assert result is not None and result.complete is False
-
-
 def test_the_limits_the_text_names_are_the_services():
-    services_text = rescheduling.INCOMPLETE.format(
-        limit=rescheduling.MAX_WORK_PACKAGES, rounds=rescheduling.MAX_ROUNDS
+    limits = (
+        f"limit of {rescheduling.MAX_WORK_PACKAGES} work packages or "
+        f"{rescheduling.MAX_ROUNDS} steps"
     )
-    assert services_text == rescheduling_text.INCOMPLETE
+    assert limits in rescheduling_text.INCOMPLETE
     described = Rescheduling.model_fields["complete"].description or ""
     assert f"limit of {rescheduling.MAX_WORK_PACKAGES} work packages" in described
     assert f"or {rescheduling.MAX_ROUNDS} steps" in described
 
 
-# --- the rescheduling report in full: the relation tools (#277 area 9) -----------
+# --- the rescheduling report's text: the relation tools (#277 area 9) ------------
 
 
-async def _in_full(op, watched, exclude=()):
+async def _report(op, watched, exclude=()):
     result = await rescheduling.outcome(op, watched, exclude)
-    return rescheduling_text.rescheduled(result, in_full=True)
+    return rescheduling_text.rescheduled(result)
 
 
-async def test_in_full_the_report_counts_the_checked_next_to_the_moved():
+async def test_the_report_counts_the_checked_next_to_the_moved():
     """Each change by its published field name (start_date, due_date, date,
     schedule_manually as true or false), in the order the result gives."""
     op = chain()
     watched = await rescheduling.watch(op, [1])
     _move_chain(op)
-    assert await _in_full(op, watched, exclude=[1]) == (
+    assert await _report(op, watched, exclude=[1]) == (
         "\n🔁 OpenProject also changed the schedule of 3 work packages "
         "(of 5 related work packages checked):\n"
         "  - #2 B: start_date 2027-01-11 → 2027-02-08, "
@@ -193,14 +152,14 @@ async def test_in_full_the_report_counts_the_checked_next_to_the_moved():
     )
 
 
-async def test_in_full_a_lost_value_reads_none_or_unknown_and_a_subject_one_line():
+async def test_a_lost_value_reads_none_or_unknown_and_a_subject_one_line():
     """A date no longer set reads "none", a scheduling mode OpenProject
     didn't send "unknown"; the subject's line break joins its lines, since
     the report is a bullet list (#423, point 3)."""
     op = chain()
     watched = await rescheduling.watch(op, [1])
     _lose_dates_and_mode(op)
-    text = await _in_full(op, watched)
+    text = await _report(op, watched)
     assert (
         "  - #2 B renamed: start_date 2027-01-11 → none, "
         "schedule_manually false → unknown\n"
@@ -209,16 +168,14 @@ async def test_in_full_a_lost_value_reads_none_or_unknown_and_a_subject_one_line
 
 
 @pytest.mark.parametrize("name", [None, "", " \n\t "], ids=repr)
-def test_in_full_a_moved_work_package_without_a_subject_has_its_id_alone(name):
+def test_a_moved_work_package_without_a_subject_has_its_id_alone(name):
     """No subject, or one of whitespace only, which one_line makes empty."""
     moved = RescheduledWorkPackage(
         work_package=Ref(id=9, name=name),
         changes=[ScheduleChange(field="due_date", before=None, after=None)],
     )
     result = Rescheduling(work_packages=[moved], checked=1, complete=True, error=None)
-    assert "  - #9: due_date none → none\n" in rescheduling_text.rescheduled(
-        result, in_full=True
-    )
+    assert "  - #9: due_date none → none\n" in rescheduling_text.rescheduled(result)
 
 
 @pytest.mark.parametrize(
@@ -237,35 +194,35 @@ def test_in_full_a_moved_work_package_without_a_subject_has_its_id_alone(name):
     ],
     ids=["several", "one"],
 )
-async def test_in_full_nothing_moved_counts_the_checked(around, expected):
+async def test_nothing_moved_counts_the_checked(around, expected):
     op = chain()
     watched = await rescheduling.watch(op, around)
-    assert await _in_full(op, watched) == expected
+    assert await _report(op, watched) == expected
 
 
-def test_in_full_none_depend_on_it():
+def test_none_depend_on_it():
     result = Rescheduling(work_packages=[], checked=0, complete=True, error=None)
-    assert rescheduling_text.rescheduled(result, in_full=True) == (
+    assert rescheduling_text.rescheduled(result) == (
         "\nNo other work package's schedule changed: none depend on it "
         "through follows/precedes relations or the hierarchy.\n"
     )
 
 
 @pytest.mark.parametrize("found", [False, True], ids=["nothing moved", "moved"])
-async def test_in_full_a_check_stopped_at_its_limit_says_so(found):
+async def test_a_check_stopped_at_its_limit_says_so(found):
     op = chain()
     watched = await rescheduling.watch(op, [1])
     watched.complete = False
     if found:
         op.move(2, startDate="2027-03-01")
-    text = await _in_full(op, watched)
+    text = await _report(op, watched)
     assert text.endswith(f"\n  {rescheduling_text.INCOMPLETE}\n"), text
     if found:
         assert "(of 6 related work packages checked):\n" in text, text
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
-async def test_in_full_a_failed_check_says_nothing_was_checked(when):
+async def test_a_failed_check_says_nothing_was_checked(when):
     op = chain()
     if when == "before":
         op.fail = OpenProjectAPIError(500, "boom")
@@ -273,7 +230,7 @@ async def test_in_full_a_failed_check_says_nothing_was_checked(when):
     if when == "after":
         op.fail = RuntimeError("gone")
     error = "boom" if when == "before" else "gone"
-    assert await _in_full(op, watched) == (
+    assert await _report(op, watched) == (
         "\n⚠️ Could not check whether OpenProject changed the schedule of "
         f"other work packages ({error}).\n"
         "  Nothing was checked: read the dates of the relation's successor and "
@@ -281,8 +238,8 @@ async def test_in_full_a_failed_check_says_nothing_was_checked(when):
     )
 
 
-def test_in_full_no_check_is_no_text():
-    assert rescheduling_text.rescheduled(None, in_full=True) == ""
+def test_no_check_is_no_text():
+    assert rescheduling_text.rescheduled(None) == ""
 
 
 # --- the relation tools ------------------------------------------------------------

@@ -2,10 +2,11 @@
 
 A fake OpenProject holds work packages and relations, answers the three
 queries the module makes (work packages by ``id``, by ``parent``, relations
-``involved``), and is changed between ``watch`` and ``report`` the way
+``involved``), and is changed between ``watch`` and ``outcome`` the way
 OpenProject would reschedule.
 """
 
+import datetime
 import json
 from urllib.parse import unquote
 
@@ -13,14 +14,11 @@ import pytest
 from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.presentation.rescheduling import rescheduled
+from openproject_mcp.results.rescheduling import ScheduleChange
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
-from openproject_mcp.services.rescheduling import (
-    Change,
-    ScheduleState,
-    describe,
-    format_report,
-)
+from openproject_mcp.services.rescheduling import ScheduleState, schedule_changes
 
 
 def _wp(wp_id, subject, start=None, due=None, parent=None, manual=False, date=None):
@@ -151,6 +149,11 @@ async def test_watch_from_a_new_parent_goes_up_not_down():
     assert set(watched.before) == {5}
 
 
+async def _report(op, watched, exclude=()):
+    """The rescheduling report's text, as the writes print it."""
+    return rescheduled(await rescheduling.outcome(op, watched, exclude))
+
+
 async def test_report_lists_what_changed_with_before_and_after():
     op = chain()
     watched = await rescheduling.watch(op, [1])
@@ -159,13 +162,15 @@ async def test_report_lists_what_changed_with_before_and_after():
     op.move(3, startDate="2027-02-11", dueDate="2027-02-17", scheduleManually=True)
     op.move(8, date="2027-02-18")
 
-    text = await rescheduling.report(op, watched, exclude=[1])
+    text = await _report(op, watched, exclude=[1])
 
     assert text == (
-        "\n🔁 OpenProject also changed the schedule of 3 work packages:\n"
-        "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
-        "  - #3 C: startDate 2027-01-14 → 2027-02-11, dueDate 2027-01-20 → "
-        "2027-02-17, scheduling automatic → manual\n"
+        "\n🔁 OpenProject also changed the schedule of 3 work packages (of 5 "
+        "related work packages checked):\n"
+        "  - #2 B: start_date 2027-01-11 → 2027-02-08, due_date 2027-01-13 → "
+        "2027-02-10\n"
+        "  - #3 C: start_date 2027-01-14 → 2027-02-11, due_date 2027-01-20 → "
+        "2027-02-17, schedule_manually false → true\n"
         "  - #8 M: date 2027-01-21 → 2027-02-18\n"
     )
 
@@ -176,9 +181,9 @@ async def test_report_skips_deleted_work_packages():
     del op.wps[2], op.wps[4]  # B deleted with its child K
     op.move(3, scheduleManually=True)
 
-    text = await rescheduling.report(op, watched, exclude=[2])
+    text = await _report(op, watched, exclude=[2])
 
-    assert "  - #3 C: scheduling automatic → manual\n" in text
+    assert "  - #3 C: schedule_manually false → true\n" in text
     assert "#4" not in text
     # The id filter was rejected for the missing ones: read one by one.
     assert ("work_package", 4) in op.requests
@@ -187,7 +192,7 @@ async def test_report_skips_deleted_work_packages():
 async def test_report_nothing_changed():
     op = chain()
     watched = await rescheduling.watch(op, [1])
-    text = await rescheduling.report(op, watched, exclude=[1])
+    text = await _report(op, watched, exclude=[1])
     assert text == (
         "\nNo other work package's schedule changed (5 related work packages checked).\n"
     )
@@ -197,12 +202,12 @@ async def test_report_nothing_related():
     op = chain()
     watched = await rescheduling.watch(op, [7])
     assert set(watched.before) == {7}
-    text = await rescheduling.report(op, watched, exclude=[7])
+    text = await _report(op, watched, exclude=[7])
     assert "none depend on it" in text
 
 
 async def test_report_without_watch_is_empty():
-    assert await rescheduling.report(chain(), None) == ""
+    assert await _report(chain(), None) == ""
 
 
 async def test_limit_on_work_packages_is_reported(monkeypatch):
@@ -211,8 +216,9 @@ async def test_limit_on_work_packages_is_reported(monkeypatch):
     watched = await rescheduling.watch(op, [1])
     assert not watched.complete
     assert len(watched.before) <= 3
-    text = await rescheduling.report(op, watched)
-    assert "stopped at its limit of 3 work packages" in text
+    result = await rescheduling.outcome(op, watched)
+    assert result is not None and result.complete is False
+    assert "stopped at its limit" in rescheduled(result)
 
 
 async def test_limit_on_rounds_is_reported(monkeypatch):
@@ -221,9 +227,11 @@ async def test_limit_on_rounds_is_reported(monkeypatch):
     watched = await rescheduling.watch(op, [1])
     assert not watched.complete
     op.move(2, startDate="2027-03-01")
-    text = await rescheduling.report(op, watched)
-    assert "  - #2 B: startDate 2027-01-11 → 2027-03-01\n" in text
-    assert "1 steps along the dependencies" in text
+    result = await rescheduling.outcome(op, watched)
+    assert result is not None and result.complete is False
+    text = rescheduled(result)
+    assert "  - #2 B: start_date 2027-01-11 → 2027-03-01\n" in text
+    assert "steps along the dependencies" in text
 
 
 async def test_children_are_paged_and_capped(monkeypatch):
@@ -297,8 +305,8 @@ async def test_a_failed_read_before_writing_is_a_warning():
     op.fail = OpenProjectAPIError(500, "boom")
     watched = await rescheduling.watch(op, [1])
     assert watched.error == "boom"
-    text = await rescheduling.report(op, watched)
-    assert text == (
+    text = await _report(op, watched)
+    assert text.startswith(
         "\n⚠️ Could not check whether OpenProject changed the schedule of "
         "other work packages (boom).\n"
     )
@@ -308,7 +316,7 @@ async def test_a_failed_read_after_writing_is_a_warning():
     op = chain()
     watched = await rescheduling.watch(op, [1])
     op.fail = RuntimeError("gone")
-    assert "Could not check" in await rescheduling.report(op, watched)
+    assert "Could not check" in await _report(op, watched)
 
 
 async def test_fetch_skips_hidden_and_raises_other_errors():
@@ -361,20 +369,16 @@ async def test_watch_create_goes_up_from_the_parent():
     assert watched is not None and set(watched.before) == {3, 5, 8}
 
 
-def test_describe_and_format():
+def test_schedule_changes():
     before = ScheduleState("A", None, None, None, None)
     after = ScheduleState("A", "2027-01-01", None, None, True)
-    assert describe(before, after) == (
-        "startDate none → 2027-01-01, scheduling unknown → manual"
-    )
-    assert describe(after, after) == ""
-    one = format_report([Change(1, before, after)], checked=1, complete=True)
-    assert one.startswith(
-        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
-    )
-    none = format_report([], checked=1, complete=False)
-    assert "(1 related work package checked)" in none
-    assert "stopped at its limit" in none
+    assert schedule_changes(before, after) == [
+        ScheduleChange(
+            field="start_date", before=None, after=datetime.date(2027, 1, 1)
+        ),
+        ScheduleChange(field="schedule_manually", before=None, after=True),
+    ]
+    assert schedule_changes(after, after) == []
 
 
 def test_successor_and_predecessor():

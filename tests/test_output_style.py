@@ -4,9 +4,9 @@ import pytest
 from fixtures import hal
 
 from openproject_mcp.mapping.work_packages import work_package_item
+from openproject_mcp.presentation.common import display_value, yes_no
 from openproject_mcp.presentation.work_packages import work_package_list
 from openproject_mcp.results import Page
-from openproject_mcp.utils.formatting import display_value, yes_no
 
 
 @pytest.mark.parametrize(

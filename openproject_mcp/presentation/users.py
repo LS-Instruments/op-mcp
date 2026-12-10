@@ -102,7 +102,7 @@ def _user(user: UserItem) -> str:
 
 @render.register
 def _(result: UserList) -> str:
-    footer = pagination_footer(result.page, USERS, say_complete=True, singular=USER)
+    footer = pagination_footer(result.page, USERS, singular=USER)
     if not result.items:
         # An empty list, or an empty page of a longer one: the footer says
         # where the page is and how many users the list holds in all.
@@ -155,7 +155,7 @@ def _role_line(role: Role) -> str:
 
 @render.register
 def _(result: RoleList) -> str:
-    footer = pagination_footer(result.page, ROLES, say_complete=True, singular=ROLE)
+    footer = pagination_footer(result.page, ROLES, singular=ROLE)
     if not result.items:
         # An empty list, or an empty page of a longer one, as for users.
         head = "✅ No roles on this page.\n" if footer else "No roles found."

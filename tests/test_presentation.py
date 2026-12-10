@@ -1,12 +1,9 @@
 """The shared pieces of the renderers (ADR 0002, part 2). Network-free.
 
-Each area keeps its Markdown byte-identical when it moves to result models
-(ADR 0002, part 6), so the paging text rendered from a ``Page`` must be the
-text ``utils/paging.py`` writes today for the same list: these tests compare
-the two over every paging form.
+The paging text is checked from the ``Page`` each way op-mcp pages a list
+builds (``mapping``).
 """
 
-import itertools
 import time
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 
@@ -24,7 +21,7 @@ from openproject_mcp.presentation import (
     yes_no,
 )
 from openproject_mcp.results import Notice, Page, Ref, ResultModel
-from openproject_mcp.utils import formatting, paging
+from openproject_mcp.utils import paging
 
 
 def _pager(items):
@@ -38,22 +35,70 @@ def _pager(items):
     return fetch_page
 
 
-NOUNS = ["", "news entries"]
-
-
-@pytest.mark.parametrize("total", [0, 1, 5, 20, 45])
-async def test_the_footer_of_a_window_is_todays(total):
+@pytest.mark.parametrize(
+    ("total", "page_size", "offset", "noun", "expected"),
+    [
+        (
+            45,
+            20,
+            0,
+            "news entries",
+            "\n📄 **Pagination**: Showing 1-20 of 45 news entries total\n   Use `offset=20` to see the next page\n",
+        ),
+        (
+            45,
+            20,
+            20,
+            "news entries",
+            "\n📄 **Pagination**: Showing 21-40 of 45 news entries total\n   Use `offset=40` to see the next page\n",
+        ),
+        (
+            45,
+            20,
+            40,
+            "news entries",
+            "\n📄 **Pagination**: Showing 41-45 of 45 news entries total\n",
+        ),
+        (
+            45,
+            10,
+            3,
+            "",
+            "\n📄 **Pagination**: Showing 4-13 of 45 total\n   Use `offset=13` to see the next page\n",
+        ),
+        (
+            45,
+            20,
+            60,
+            "news entries",
+            "\n📄 **Pagination**: offset 60 is past the end (45 news entries total)\n",
+        ),
+        (
+            5,
+            20,
+            0,
+            "news entries",
+            "\n📄 **Pagination**: Showing 1-5 of 5 news entries total: the whole list\n",
+        ),
+        (5, 20, 0, "", "\n📄 **Pagination**: Showing 1-5 of 5 total: the whole list\n"),
+        # An empty list read from offset 0: the renderer says so.
+        (0, 20, 0, "news entries", ""),
+        (
+            0,
+            20,
+            10,
+            "news entries",
+            "\n📄 **Pagination**: offset 10 is past the end (0 news entries total)\n",
+        ),
+    ],
+)
+async def test_the_footer_of_a_window(total, page_size, offset, noun, expected):
+    """Where a window fetched with ``fetch_window`` sits in the list, the
+    next offset, and a first page that holds the whole list as such (#368)."""
     items = [{"id": i} for i in range(1, total + 1)]
-    for page_size, offset, noun in itertools.product(
-        [1, 10, 20], [0, 1, 3, 10, 20, 44, 45, 60], NOUNS
-    ):
-        result = await paging.fetch_window(_pager(items), offset, page_size)
-        elements = result["_embedded"]["elements"]
-        today = paging.pagination_footer(
-            offset, len(elements), result.get("total", len(elements)), noun
-        )
-        page = mapping.page_of_window(result, offset)
-        assert pagination_footer(page, noun) == today, (offset, page_size, noun)
+    result = await paging.fetch_window(_pager(items), offset, page_size)
+    page = mapping.page_of_window(result, offset)
+    assert pagination_footer(page, noun) == expected
 
 
 @pytest.mark.parametrize(
@@ -72,66 +117,117 @@ async def test_the_footer_of_a_window_is_todays(total):
         (
             {"total": 1, "_embedded": {"elements": [{}, {}]}},
             0,
-            "",
+            "\n📄 **Pagination**: Showing 1-2 of 1 total: the whole list\n",
         ),
     ],
 )
-def test_the_footer_of_a_window_that_contradicts_its_total_is_todays(
-    result, offset, expected
-):
+def test_the_footer_of_a_window_that_contradicts_its_total(result, offset, expected):
     """OpenProject's ``total`` and the items it returns disagree, as the
-    consistent windows above never do."""
-    elements = result["_embedded"]["elements"]
-    today = paging.pagination_footer(offset, len(elements), result["total"])
+    consistent windows above never do: the footer prints both as sent."""
     page = mapping.page_of_window(result, offset)
-    assert pagination_footer(page) == today == expected
-
-
-@pytest.mark.parametrize("max_scanned", [2000, 10, 30])
-@pytest.mark.parametrize("every", [1, 3, 50])
-async def test_the_footer_of_a_matching_window_is_todays(max_scanned, every):
-    items = [{"id": i} for i in range(1, 46)]
-    for page_size, offset, noun in itertools.product(
-        [1, 5, 20], [0, 2, 5, 14, 15, 40], NOUNS
-    ):
-        window = await paging.fetch_matching_window(
-            _pager(items),
-            lambda row: row["id"] % every == 0,  # noqa: B023 (used at once)
-            offset,
-            page_size,
-            scan_page_size=10,
-            max_scanned=max_scanned,
-        )
-        today = paging.pagination_footer(
-            offset, len(window.elements), window.total, noun, not window.complete
-        )
-        page = mapping.page_of_matching_window(window, offset)
-        assert pagination_footer(page, noun) == today, (offset, page_size, noun)
+    assert pagination_footer(page) == expected
 
 
 @pytest.mark.parametrize(
-    "result",
+    ("every", "page_size", "offset", "max_scanned", "expected"),
     [
-        {"count": 500, "total": 700, "_embedded": {"elements": []}},
-        {"count": 3, "total": 3, "_embedded": {"elements": []}},
-        {"count": 0, "total": 0, "_embedded": {"elements": []}},
-        {"_embedded": {"elements": [{}, {}]}},
-        {"total": 9, "_embedded": {"elements": [{}, {}]}},
+        # The scan stopped one match past the window: a lower bound.
+        (
+            3,
+            5,
+            0,
+            2000,
+            "\n📄 **Pagination**: Showing 1-5 of at least 6 work packages\n   Use `offset=5` to see the next page\n",
+        ),
+        # Every item was scanned: the total is exact.
+        (
+            3,
+            5,
+            10,
+            2000,
+            "\n📄 **Pagination**: Showing 11-15 of 15 work packages total\n",
+        ),
+        (
+            1,
+            20,
+            0,
+            2000,
+            "\n📄 **Pagination**: Showing 1-20 of at least 30 work packages\n   Use `offset=20` to see the next page\n",
+        ),
+        # No match, every item scanned: the renderer says none was found.
+        (50, 5, 0, 2000, ""),
+        # The scan stopped at its safety limit (the warning says so), and
+        # with a lower bound the footer claims no complete list.
+        (3, 5, 0, 10, ""),
+        (
+            1,
+            20,
+            40,
+            30,
+            "\n📄 **Pagination**: offset 40 is past the end (at least 30 work packages)\n",
+        ),
+    ],
+)
+async def test_the_footer_of_a_matching_window(
+    every, page_size, offset, max_scanned, expected
+):
+    """A window of the items that passed op-mcp's own test
+    (``fetch_matching_window``): its total reads as a lower bound unless
+    every item was scanned."""
+    items = [{"id": i} for i in range(1, 46)]
+    window = await paging.fetch_matching_window(
+        _pager(items),
+        lambda row: row["id"] % every == 0,
+        offset,
+        page_size,
+        scan_page_size=10,
+        max_scanned=max_scanned,
+    )
+    page = mapping.page_of_matching_window(window, offset)
+    assert pagination_footer(page, "work packages") == expected
+
+
+CUT = "the list was cut at the safety limit."
+
+
+@pytest.mark.parametrize(
+    ("result", "warning"),
+    [
+        (
+            {"count": 500, "total": 700, "_embedded": {"elements": []}},
+            f"⚠️ Showing 500 of 700 users: {CUT}",
+        ),
+        ({"count": 3, "total": 3, "_embedded": {"elements": []}}, ""),
+        ({"count": 0, "total": 0, "_embedded": {"elements": []}}, ""),
+        ({"_embedded": {"elements": [{}, {}]}}, ""),
+        (
+            {"total": 9, "_embedded": {"elements": [{}, {}]}},
+            f"⚠️ Showing 2 of 9 users: {CUT}",
+        ),
     ],
 )
 @pytest.mark.parametrize(
     "hint", ["", "Narrow the list with the status or name filters."]
 )
-def test_the_warning_of_a_list_read_whole_is_todays(result, hint):
-    today = paging.truncation_warning(result, "users", hint)
+def test_the_warning_of_a_list_read_whole(result, warning, hint):
+    """A list read whole that the safety limit cut says how many items of
+    how many, and the hint; a list read whole says nothing."""
     page = mapping.page_of_fetch_all(result)
-    assert truncation_warning(page, "users", hint) == today
+    expected = f"{warning}{f' {hint}' if hint else ''}\n\n" if warning else ""
+    assert truncation_warning(page, "users", hint) == expected
 
 
-@pytest.mark.parametrize("count", [0, 1, 8])
-def test_an_unpaged_list_has_no_footer(count):
+@pytest.mark.parametrize(
+    ("count", "footer"),
+    [
+        (0, ""),
+        (1, "\n📄 **Pagination**: Showing 1-1 of 1 status total: the whole list\n"),
+        (8, "\n📄 **Pagination**: Showing 1-8 of 8 statuses total: the whole list\n"),
+    ],
+)
+def test_an_unpaged_list_reads_as_whole(count, footer):
     page = mapping.page_of_list(range(count))
-    assert pagination_footer(page) == paging.pagination_footer(0, count, count) == ""
+    assert pagination_footer(page, "statuses", singular="status") == footer
     assert truncation_warning(page, "statuses") == ""
 
 
@@ -194,9 +290,6 @@ def test_values_are_spelled_as_before():
         "No",
         "2.5",
     )
-    # utils/formatting.py keeps the names until it goes (ADR 0002, part 2).
-    assert formatting.yes_no is yes_no
-    assert formatting.display_value is display_value
 
 
 @pytest.mark.parametrize(

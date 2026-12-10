@@ -111,7 +111,7 @@ def _entry(entry: TimeEntry) -> str:
 
 @render.register
 def _(result: TimeEntryList) -> str:
-    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
+    footer = pagination_footer(result.page, NOUN, singular=SINGULAR)
     if not result.items:
         # An empty list, or an empty page of a longer one: the footer says
         # where the page is and how many entries the list holds in all.
@@ -180,7 +180,5 @@ def _(result: TimeEntryActivityList) -> str:
     text = f"✅ **Time entry activities{scope}:**\n\n"
     text += truncation_warning(result.page, ACTIVITIES)
     text += "".join(_activity(activity) for activity in result.items)
-    footer = pagination_footer(
-        result.page, ACTIVITIES, say_complete=True, singular=ACTIVITY
-    )
+    footer = pagination_footer(result.page, ACTIVITIES, singular=ACTIVITY)
     return text + footer + notices_block(result.notices)

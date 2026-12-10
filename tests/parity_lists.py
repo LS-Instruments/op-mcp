@@ -12,11 +12,9 @@
   ``test_no_gap_is_listed_from_2_0_0`` reads 2.0.0rc1 as 2.0.0.
 - ``DESCRIPTIONS_ALLOWED``: what the description check (Q9) lets pass.
 
-An area's migration (#277) adds its result cases (tests/result_cases.py) and
-its entries here, in a section of its own; its parity text pull request,
-which follows that byte-identical migration, removes its gaps (ADR 0006 Q7,
-as amended by ADR 0008). Areas may overlap, at most two at once and never
-two work-package areas, so two areas' sections can hold gaps at a time.
+Each area's migration (#277) added its result cases (tests/result_cases.py)
+and its entries here, in a section of its own, and its parity text pull
+request removed its gaps (ADR 0006 Q7, as amended by ADR 0008).
 
 Keys are (scope, where, effect): see tests/parity.py. Run
 ``uv run pytest tests/test_parity.py`` to see what the check finds.
@@ -62,24 +60,10 @@ EXEMPT: dict[Key, Exempt] = {
 }
 
 GAPS: dict[Key, Gap] = {
-    # shared pieces
-    ("pagination_footer", "complete list", NOT_IN_TEXT): Gap(
-        "#368",
-        "by default a list whose first page holds every item gets no footer, "
-        "so the text can't tell 'complete' from 'may be more'. As the "
-        "maintainers decided on 2026-12-06 (#368), each area's text pull "
-        "request turns it on for its own lists with say_complete=True (news "
-        "since #395, versions since #277's area 1, attachments since its area "
-        "2, time entries and their activities since its area 3, users, roles"
-        " and memberships since its area 4, projects since its area 10, the "
-        "work-package reads and hierarchy since its area 5, the sprint lists "
-        "since its area 6, the work-package reference lists and activities "
-        "since its area 7, the relation list since its area 9), in the wording "
-        "'Showing 1-3 of 3 news entries total: the whole list', and the shared "
-        "default stays as it is; the per-list "
-        "check (list_piece_findings) asks every list for it, and #368 stays "
-        "open until the last area has done so",
-    ),
+    # shared pieces: none. Every list's footer says when its first page
+    # holds the whole list, in the singular for one (#368, #418); the
+    # per-list check (list_piece_findings) asks every list for it.
+    #
     # news: none. Its parity text pull request closed its gaps (#395, with
     # #367's ellipsis and #368's complete list, IDs and descriptions).
     #
@@ -171,10 +155,10 @@ class Allowed:
 
     - "value": an input value that shares its name with a result field
       (``created_at`` as a ``sort_by`` value);
-    - "pending": about a tool that still returns ``str`` (``tool``, in
+    - "pending": about a tool that returns ``str`` (``tool``, in
       ``PENDING``), whose text is its only form, so "the footer" is right
-      until its area migrates (Q9); the entry fails once the tool has left
-      ``PENDING``;
+      (Q9); the entry fails once the tool has left ``PENDING``. None is
+      left since every area moved (#277);
     - "issue": a reference to one form that ``issue`` makes form-neutral
       (ADR 0006, Consequences, Work); none may be left at the first 2.0.0
       release candidate, 2.0.0rc1, which ``test_no_gap_is_listed_from_2_0_0``

@@ -54,7 +54,6 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils.formatting import href_id as _href_id
 from openproject_mcp.utils.paging import (
     MAX_PAGE_SIZE,
     check_paging,
@@ -655,7 +654,7 @@ async def create_work_package(
     # work package exists anyway; say so rather than fail (#143).
     status_notice = None
     status_href = result.get("_links", {}).get("status", {}).get("href")
-    if status_id is not None and _href_id(status_href) != str(status_id):
+    if status_id is not None and id_of_href(status_href) != status_id:
         try:
             updated = await client.update_work_package(
                 created_id, {"status_id": status_id}, current=result

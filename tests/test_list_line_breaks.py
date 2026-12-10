@@ -38,7 +38,6 @@ from openproject_mcp.presentation.common import one_line
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.work_packages import DeletedWorkPackage
 from openproject_mcp.services.deletion import Subtree, outcome
-from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
 
 # The line breaks str.splitlines() knows besides LF; str.split(), and so
 # one_line, splits on each of them too.
@@ -439,7 +438,7 @@ async def test_list_projects_cuts_a_description_after_joining_its_lines(tool_tex
     assert f"  Description: {('word ' * 20)[:100]}...\n" in text
 
 
-# --- work package lists (utils/formatting.py) ---------------------------------------
+# --- work package lists (presentation/work_packages.py) ----------------------------
 
 
 def _work_package(**changes):
@@ -770,25 +769,16 @@ def test_the_deletion_report_lists_each_subject_on_one_line():
     )
 
 
-# --- the rescheduling report (services/rescheduling.py) ---------------------------
+# --- the rescheduling report (presentation/rescheduling.py) -----------------------
 #
-# The report is a bullet list in both its texts (#423, point 3): the default
-# one (services.rescheduling.report), which no write prints any more, and the
-# one in full of the relation writes (#277 area 9) and the work-package
-# writes (#277 area 8).
-
-
-def test_the_rescheduling_report_lists_each_subject_on_one_line():
-    before = ScheduleState("Old", "2026-01-01", "2026-01-02", None, False)
-    after = ScheduleState(BROKEN, "2026-01-05", "2026-01-06", None, False)
-    text = format_report([Change(7, before, after)], 1, True)
-    assert_joined(text, f"  - #7 {FLAT}: startDate 2026-01-01 → 2026-01-05, ")
+# The report is a bullet list (#423, point 3), in the relation writes (#277
+# area 9) and the work-package writes (#277 area 8).
 
 
 async def test_a_relation_write_reports_a_moved_subject_on_one_line(tool_text):
-    """The relation tools' report in full (#277 area 9) is a bullet list: a
-    moved work package's subject reads as one bullet, its lines joined, as
-    in the work-package writes' report (#423, point 3)."""
+    """The relation tools' report (#277 area 9) is a bullet list: a moved
+    work package's subject reads as one bullet, its lines joined, as in the
+    work-package writes' report (#423, point 3)."""
 
     def move_and_rename(op):
         op.move(7, startDate="2027-01-11", subject=BROKEN)
@@ -804,8 +794,8 @@ async def test_a_relation_write_reports_a_moved_subject_on_one_line(tool_text):
 
 
 async def test_a_work_package_write_reports_a_moved_subject_on_one_line(tool_text):
-    """The work-package writes' report in full (#277 area 8) is a bullet
-    list too (#423, point 3)."""
+    """The work-package writes' report (#277 area 8) is a bullet list too
+    (#423, point 3)."""
 
     def move_and_rename(op):
         op.move(1, startDate="2027-02-01", dueDate="2027-02-05")
@@ -819,11 +809,3 @@ async def test_a_work_package_write_reports_a_moved_subject_on_one_line(tool_tex
         due_date="2027-02-05",
     )
     assert_joined(text, f"  - #2 {FLAT}: start_date 2027-01-11 → 2027-02-08\n")
-
-
-def test_one_line_is_shared_with_the_tools():
-    """The unconverted tools import the renderers' helper, so a list joins
-    lines the same way in every area (#423)."""
-    from openproject_mcp.utils import formatting
-
-    assert formatting.one_line is one_line

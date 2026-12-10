@@ -18,8 +18,10 @@ A tool returns a result model (``openproject_mcp.results``, ADR 0002): the
 wrapper renders it (``openproject_mcp.presentation``) and returns a
 ``ToolResult`` with the Markdown as its one text block and the model's JSON
 dump as ``structuredContent``, described by the output schema fastmcp infers
-from the function's return annotation. Until every tool has moved (#277), a
-tool may still return ``str``: its text alone, with no output schema.
+from the function's return annotation. A tool returning ``str`` would send
+its text alone, with no output schema: none does since #277, and
+``PENDING`` in tests/test_tool_contract.py, which would list it, stays
+empty.
 
 A tool that needs a feature newer than the oldest supported OpenProject
 (``compat.FEATURES``) says so with ``requires=``: the wrapper checks the
@@ -210,8 +212,8 @@ class Area:
           publishes the output schema fastmcp infers from the return
           annotation, and the wrapper returns the rendered Markdown and the
           model's JSON dump (``structuredContent``). Rendering is inside the
-          error mapping below. A function returning ``str`` (until #277 is
-          done) publishes no output schema. Any other return annotation is
+          error mapping below. A function returning ``str`` (none since
+          #277) publishes no output schema. Any other return annotation is
           refused at registration.
         - ``failing`` says what the tool was doing, for an error its body
           doesn't map itself: "get work package #{work_package_id}" gives

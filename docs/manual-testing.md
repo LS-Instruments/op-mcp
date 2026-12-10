@@ -289,8 +289,8 @@ item.
 
 ## Expected response patterns
 
-- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success`
-  in `openproject_mcp/utils/formatting.py`) or a header emoji for the area
+- **Success:** Markdown with IDs. It usually opens with ✅ or a header emoji
+  for the area
   (🔍 search, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line
   such as `No work packages found.`
 - **Error:** a failing tool returns an MCP error (`isError: true`) whose text
@@ -298,16 +298,19 @@ item.
   `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`,
   `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or
   `Internal error:`.
-- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with
-  the `offset` for the next page (`pagination_footer` in
-  `openproject_mcp/utils/paging.py`).
+- **Paged list:** a `📄 **Pagination**: Showing a-b of N <items> total`
+  footer with the `offset` for the next page, or, when the first page holds
+  the whole list, `Showing 1-N of N <items> total: the whole list` (for
+  example `Showing 1-3 of 3 news entries total: the whole list`, or
+  `of 1 relation total` for a list of one; `pagination_footer` in
+  `openproject_mcp/presentation/common.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`). A tool that
   filters on its own side after fetching (`list_work_packages` with its
   client-side filters, `list_sprints` with `status`) also says why, right
   after it: `⚠️ Only the first N of M ... were checked ...`. The count it
   gives is a lower bound: the warning reads `of at least N`, and so does the
-  pagination footer, instead of `of N total`. A ⚠️ alone
+  pagination footer, instead of `of N <items> total`. A ⚠️ alone
   doesn't mean a cut list: an overdue listing marks each item
   `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and

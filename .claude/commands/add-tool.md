@@ -101,8 +101,9 @@ per pull request.
        (G4), it is typed as loosely as OpenProject may send it (`str | None`,
        `SentLink | None` for a link) (G5), and its description ends "Not
        sent." (G6). Never `PrivateAttr` or `exclude_if`. Sent or given
-       values are added only by an area's #277 migration, to keep its
-       Markdown byte-identical; a new tool uses the payload and flags only.
+       values were added only by #277's area migrations and may only go
+       now (`FROZEN` in `tests/test_results.py`); a new tool uses the
+       payload and flags only.
    - **Mapper** in `openproject_mcp/mapping/<area>.py`: a pure function from
      the gateway's TypedDict (`api/types.py`) to the model. Use the shared
      ones in `openproject_mcp.mapping`: `ref_of_link` (null link → `None`,
@@ -133,21 +134,16 @@ per pull request.
      (`presentation/common.py`), so its next line can't
      read as another entry (#423); check the field on every supported
      major, as for the endpoint. A list renderer prints
-     all three shared pieces: `pagination_footer(page, noun,
-     say_complete=True, singular=...)`, `truncation_warning(page, noun,
-     hint)`, `notices_block(notices)`; also `yes_no`, `display_value`.
-     Turning on `say_complete` means giving the singular too ("news
-     entry"), which the footer uses for a total of 1 (#418). The footer
-     says when a first page holds the whole list (#368, wording decided
-     there) and gives an empty page past the end its total, so a renderer
-     prints "none found" only where the footer is empty (an empty list
-     read from offset 0) and the footer on any other empty page;
-     `list_piece_findings` (`tests/parity.py`) checks both, and the
-     singular. Presentation imports only `results`. When an existing tool
-     moves to a model, its Markdown stays byte-identical, so its tests
-     keep passing unchanged, and what it lacks goes in `GAPS` (below): it
-     keeps `say_complete`'s default, and its parity text pull request opts
-     in, as news did (#395). A new tool always opts in.
+     all three shared pieces: `pagination_footer(page, noun, singular=...)`,
+     `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
+     `yes_no`, `display_value`. The singular ("news entry") is what the
+     footer uses for a total of 1 (#418). The footer says when a first page
+     holds the whole list (#368, wording decided there) and gives an empty
+     page past the end its total, so a renderer prints "none found" only
+     where the footer is empty (an empty list read from offset 0) and the
+     footer on any other empty page; `list_piece_findings`
+     (`tests/parity.py`) checks both, and the singular. Presentation imports
+     only `results`.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values
@@ -176,9 +172,7 @@ per pull request.
      tool gives whole; a notice's code and field; the workspace kind), and,
      under Q6, a leaf whose every valid change makes the mapper raise
      because it defines the response's shape (kind `raises`), each with its
-     reason; for a migration, the rest in `GAPS` with what closes it, the
-     area's parity text pull request. A raising change is never a gap. A
-     new tool has no gaps.
+     reason. A raising change is never a gap. A new tool has no gaps.
    - **The tool:** register it with `@AREA.tool(annotations=...)`, with the
      annotation from `openproject_mcp/params.py` for its name prefix
      (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,
@@ -192,7 +186,7 @@ per pull request.
      tool doesn't call `render` itself. `tests/test_tool_contract.py` checks
      the published schema (object root, every property required, described
      and snake_case, no `$ref`, `title` or `additionalProperties: false`),
-     and an existing tool that moves leaves `PENDING` there. The tool's
+     and nothing joins `PENDING` there. The tool's
      entry in `tests/snapshots/tools_list.json` is new or changes (its
      `outputSchema`), so regenerate it with
      `UPDATE_SNAPSHOTS=1 uv run pytest tests/test_tools_list_snapshot.py`

@@ -9,7 +9,7 @@ shows none of it.
 
 So the tools take a snapshot of the dates and the scheduling mode of the work
 packages the write can affect, before writing (``watch``), and compare it with
-the same work packages afterwards (``report``). Checked on OpenProject 17.9:
+the same work packages afterwards (``outcome``). Checked on OpenProject 17.9:
 the rescheduling is done by the time the write's answer arrives.
 
 Which work packages can move, starting from the one written (a "seed"):
@@ -50,7 +50,6 @@ from openproject_mcp.results.rescheduling import (
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import Filter, encode, status, where
 from openproject_mcp.services.links import id_of_href
-from openproject_mcp.utils.formatting import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +228,7 @@ async def relations_of(client: Any, ids: Sequence[int]) -> list[dict[str, Any]]:
     return list(found.values())
 
 
-# --- watch and report -------------------------------------------------------
+# --- watch and compare ------------------------------------------------------
 
 
 async def _children_known(
@@ -457,74 +456,9 @@ async def changes(
     for wp_id in sorted(now):
         after = ScheduleState.of(now[wp_id])
         before = watched.before[wp_id]
-        if describe(before, after):
+        if schedule_changes(before, after):
             found.append(Change(wp_id, before, after))
     return found
-
-
-def _value(value: str | None) -> str:
-    return "none" if value is None else value
-
-
-def _mode(manual: bool | None) -> str:
-    if manual is None:
-        return "unknown"
-    return "manual" if manual else "automatic"
-
-
-def describe(before: ScheduleState, after: ScheduleState) -> str:
-    """What changed, e.g. "startDate 2027-01-11 → 2027-02-08, scheduling
-    manual → automatic"; "" when nothing did."""
-    parts = []
-    for label, old, new in (
-        ("startDate", before.start_date, after.start_date),
-        ("dueDate", before.due_date, after.due_date),
-        ("date", before.date, after.date),
-    ):
-        if old != new:
-            parts.append(f"{label} {_value(old)} → {_value(new)}")
-    if before.manual != after.manual:
-        parts.append(f"scheduling {_mode(before.manual)} → {_mode(after.manual)}")
-    return ", ".join(parts)
-
-
-INCOMPLETE = (
-    "The check stopped at its limit of {limit} work packages or {rounds} "
-    "steps along the dependencies, so work packages further along may have "
-    "changed too: check them with get_work_package."
-)
-
-
-def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
-    """The answer's section on the other work packages whose schedule
-    (dates or scheduling mode) OpenProject changed."""
-    note = (
-        ""
-        if complete
-        else "  " + INCOMPLETE.format(limit=MAX_WORK_PACKAGES, rounds=MAX_ROUNDS) + "\n"
-    )
-    if not found:
-        if checked == 0:
-            return (
-                "\nNo other work package's schedule changed: none depend on "
-                "it through follows/precedes relations or the hierarchy.\n"
-            )
-        noun = "work package" if checked == 1 else "work packages"
-        text = (
-            "\nNo other work package's schedule changed "
-            f"({checked} related {noun} checked).\n"
-        )
-        return text + note
-    noun = "work package" if len(found) == 1 else "work packages"
-    text = f"\n🔁 OpenProject also changed the schedule of {len(found)} {noun}:\n"
-    for change in found:
-        # The subject on one line, so a line break in it can't start a line
-        # that reads as another work package (#423).
-        text += (
-            f"  - #{change.work_package_id} {one_line(change.after.subject)}: "
-            f"{describe(change.before, change.after)}\n"
-        )
-    return text + note
 
 
 async def _compare(
@@ -541,30 +475,6 @@ async def _compare(
         return [], str(exc) or type(exc).__name__
 
 
-async def report(
-    client: Any, watched: Watch | None, exclude: Iterable[int] = ()
-) -> str:
-    """Compare after the write and describe the result; "" without a watch.
-
-    Never raises: the write has already happened, so a failed check is
-    reported as a warning, not as a failure of the tool. The text the writes
-    wrote before they returned result models (#277), which the byte-identity
-    tests compare presentation/rescheduling.py with; the writes publish
-    ``outcome``.
-    """
-    if watched is None:
-        return ""
-    skip = set(exclude)
-    found, error = await _compare(client, watched, skip)
-    if error is not None:
-        return (
-            "\n⚠️ Could not check whether OpenProject changed the schedule of "
-            f"other work packages ({error}).\n"
-        )
-    checked = len([i for i in watched.before if i not in skip])
-    return format_report(found, checked, watched.complete)
-
-
 def _day(value: str | None) -> date | None:
     """A date as OpenProject sends it ("2027-01-11"); None for none."""
     return None if value is None else date.fromisoformat(value)
@@ -573,8 +483,9 @@ def _day(value: str | None) -> date | None:
 def schedule_changes(
     before: ScheduleState, after: ScheduleState
 ) -> list[ScheduleChange]:
-    """What ``describe`` says changed, as values: the dates, then the
-    scheduling mode (``schedule_manually``: true for manual)."""
+    """What changed between the two snapshots, as values: the dates, then
+    the scheduling mode (``schedule_manually``: true for manual); empty when
+    nothing did."""
     found = [
         ScheduleChange(field=name, before=_day(old), after=_day(new))
         for name, old, new in (
@@ -607,14 +518,15 @@ def _unchecked(error: str) -> Rescheduling:
 async def outcome(
     client: Any, watched: Watch | None, exclude: Iterable[int] = ()
 ) -> Rescheduling | None:
-    """``report``'s facts as the result a write publishes (ADR 0002, part
-    2): the work packages OpenProject rescheduled, how many were checked,
-    whether the check reached its end, or why it failed. None without a
-    watch: the write can't move other work packages, and nothing was
-    checked.
+    """Compare after the write, as the result a write publishes (ADR 0002,
+    part 2): the work packages OpenProject rescheduled, how many were
+    checked, whether the check reached its end, or why it failed. None
+    without a watch: the write can't move other work packages, and nothing
+    was checked.
 
-    Never raises, as ``report``: a date that doesn't read as one (OpenProject
-    15-18 send ISO dates only) is reported as a failed check.
+    Never raises: the write has already happened, so a failed check is
+    reported as such, not as a failure of the tool. A date that doesn't read
+    as one (OpenProject 15-18 send ISO dates only) is a failed check too.
     """
     if watched is None:
         return None

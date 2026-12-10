@@ -47,14 +47,15 @@ breaking change). Read the sections that apply to the change.
   (`openproject_mcp/presentation/`, one `@render.register` renderer per
   model) and returns the Markdown as the text block and the model's JSON
   dump as `structuredContent`. fastmcp infers the output schema from the
-  return annotation (the one schema source). Tools still returning `str`
-  are listed in `PENDING` in `tests/test_tool_contract.py` (#277). The
-  text and the JSON carry the same facts (ADR 0006): Claude Code gives its
-  model only the JSON, Claude Desktop only the text. `tests/test_parity.py`
-  checks it, with the reviewed lists in `tests/parity_lists.py`; it also
-  sets each published boolean to its other values, so a boolean the tool
-  works out must be stated in the text. Whether the text states it
-  correctly (not inverted) stays with review and the unit tests.
+  return annotation (the one schema source). Every tool returns a result
+  model since #277: `PENDING` in `tests/test_tool_contract.py`, the tools
+  returning `str`, stays empty. The text and the JSON carry the same facts
+  (ADR 0006): Claude Code gives its model only the JSON, Claude Desktop
+  only the text. `tests/test_parity.py` checks it, with the reviewed lists
+  in `tests/parity_lists.py`; it also sets each published boolean to its
+  other values, so a boolean the tool works out must be stated in the
+  text. Whether the text states it correctly (not inverted) stays with
+  review and the unit tests.
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and
@@ -99,9 +100,8 @@ breaking change). Read the sections that apply to the change.
      any other registration); `tests/snapshots/tools_list.json` changes only
      for the tools the change means to add or change, and an output schema
      changes only for them.
-   - A new tool returns a result model, not `str`; a tool moved to a result
-     model leaves `PENDING` in `tests/test_tool_contract.py`, and nothing
-     joins `PENDING`.
+   - A tool returns a result model, not `str`: nothing joins `PENDING` in
+     `tests/test_tool_contract.py`.
    - The annotation matches the name prefix, as `_expected_hints` in
      `tests/test_tool_contract.py` checks: `get_*`, `list_*`, `search_*`,
      `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
@@ -122,12 +122,11 @@ breaking change). Read the sections that apply to the change.
      description, server instruction (`openproject_mcp/instructions.py`) or
      skill reference (`plugins/op-mcp/skills/`) points at a part of one form
      only: a JSON field path (`page.next_offset`), a result field name, "the
-     footer", "structuredContent", "JSON". A tool still returning `str` may
-     name its footer until its area moves. `tests/test_parity.py` scans for
-     these; flag a new `DESCRIPTIONS_ALLOWED` entry in
-     `tests/parity_lists.py` that isn't an input value, a pending tool or a
-     known issue, and prose that names one form in other words (the server
-     instructions' "From and To lines" once the relations area moves).
+     footer", "structuredContent", "JSON". `tests/test_parity.py` scans
+     for these; flag a new `DESCRIPTIONS_ALLOWED` entry in
+     `tests/parity_lists.py` that isn't an input value or a known issue,
+     and prose that names one form in other words (such as a relation's
+     "From and To lines").
    - Experimental tools carry the `experimental` tag and a description that
      starts with "Experimental".
    - `docs/tools.md` (`uv run python -m openproject_mcp.utils.tool_docs`) and
@@ -144,13 +143,14 @@ breaking change). Read the sections that apply to the change.
    - Paged lists use `fetch_window` (`utils/paging.py`) and
      `page_of_window`, or a fetch-all and `page_of_fetch_all`
      (`openproject_mcp/mapping/`); the renderer writes the footer or warning
-     from the `Page` (`pagination_footer(..., say_complete=True,
-     singular=...)`, `truncation_warning`), so a first page that holds the
-     whole list says so (#368), an empty page past the end gives the total,
-     and a total of 1 takes the singular noun (#418); a migrated
-     tool that keeps the default lists the "complete list" finding in
-     `GAPS`. The tool's `offset` is a 0-based item index that
-     `fetch_window` turns into the API's 1-based page.
+     from the `Page` (`pagination_footer(..., singular=...)`,
+     `truncation_warning`), so a first page that holds the whole list says
+     so (#368), an empty page past the end gives the total, and a total of
+     1 takes the singular noun (#418). Flag a list renderer that leaves out
+     the footer, or its `singular`: the per-list check
+     (`list_piece_findings`) asks every list for both. The tool's `offset`
+     is a 0-based item index that `fetch_window` turns into the API's
+     1-based page.
    - The import rules (`tests/test_layers.py`): `results/` imports nothing
      else from op-mcp, `presentation/` only `results`, `mapping/` only
      `results`, `api.types` and `compat`. The tool, not the mapper, calls the
@@ -249,12 +249,11 @@ breaking change). Read the sections that apply to the change.
      tool builds a result model with hidden values itself), is typed as
      loosely as OpenProject may send it (G5), and has a description ending
      "Not sent." (G6). No `PrivateAttr` or `exclude_if`. Sent or given values
-     are added only by an area's #277 migration; after #277's closing pull
-     request they may only go, and a new tool uses only the payload and flags.
+     were added only by #277's area migrations; they may only go now
+     (`FROZEN` in `tests/test_results.py`), and a new tool uses only the
+     payload and flags.
    - The renderer is a pure function of the model: the text holds no fact
-     the published fields lack, except as ADR 0004 allows. A tool moved to a
-     model keeps its Markdown byte-identical (its existing text assertions
-     pass unchanged); wording changes come in their own change.
+     the published fields lack, except as ADR 0004 allows.
    - The text and the JSON carry the same facts (ADR 0006,
      `docs/adr/0006-text-and-structured-content-parity.md`): every published
      fact is readable in the text (references' IDs included; a timestamp's
@@ -266,7 +265,7 @@ breaking change). Read the sections that apply to the change.
      collapsed, so a list may join a value's lines with spaces; a detail and
      a confirmation print the value exactly and are compared exactly
      (maintainers' decision of 2026-12-06 on #419). Flag a new list renderer
-     that leaves out `say_complete=True` or its `singular`, or that answers
+     that leaves out the footer or its `singular`, or that answers
      an empty page with "none found" alone. A value the call gave is
      printed from the published field, never echoed: ADR 0004's echoed
      kind is a gap, not an exemption.
@@ -279,12 +278,9 @@ breaking change). Read the sections that apply to the change.
      detail tool gives whole; a notice's code and field; the workspace
      kind), or Q6's listing of a leaf whose every valid change makes the
      mapper raise (kind `raises`, not a kind of fact), with a reason that
-     holds; a `GAPS` entry only from an area's
-     byte-identical migration, naming what closes it, and gone in the area's
-     parity text pull request, which follows its own migration, and in any
-     case before 2.0.0rc1 (ADR 0006 Q7, as amended by ADR 0008: at most two
-     #277 areas in progress at once, never two work-package areas). Flag a gap
-     added by a new tool, and an exemption that hides a fact the text should
+     holds; `GAPS` only shrinks, each entry naming what closes it, and is
+     empty before 2.0.0rc1 (ADR 0006 Q7, as amended by ADR 0008). Flag a gap
+     any change adds, and an exemption that hides a fact the text should
      state. The check can't see whether a fact reads right: that is
      review's.
    - Answers say what OpenProject did on its own (ENGINEERING.md, practice
@@ -302,7 +298,7 @@ breaking change). Read the sections that apply to the change.
    - A new tool or a new optional parameter is `feat:`. Tools tagged
      `experimental` are outside the contract.
    - Output schemas: publishing one on a tool that had none is additive
-     (`feat(<area>):` for an area's migration, ADR 0002 D7). A change to a
+     (`feat(<area>):`, ADR 0002 D7). A change to a
      published output schema, including the shared `Ref`, `Page` and
      `Notice` and a change through a fastmcp or pydantic upgrade that the
      snapshot shows, is judged by `docs/versioning.md`; flag one hidden in a

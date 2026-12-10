@@ -25,7 +25,7 @@ import pytest
 
 from openproject_mcp.api.errors import NotFound
 from openproject_mcp.server import get_client
-from openproject_mcp.services.rescheduling import ScheduleState, describe
+from openproject_mcp.services.rescheduling import ScheduleState, schedule_changes
 
 pytestmark = pytest.mark.integration
 
@@ -57,7 +57,7 @@ def _mode(manual: bool | None) -> str:
 
 
 def described_in_full(before: ScheduleState, after: ScheduleState) -> str:
-    """``describe``'s changes as the writes' report gives them in full (#277
+    """The schedule changes as the writes' report gives them in full (#277
     areas 9 and 8): by their published field names, the scheduling mode as
     true or false."""
     parts = [
@@ -89,7 +89,7 @@ def assert_report_matches(
     changed = {
         i: described_in_full(before[i], after[i])
         for i in before
-        if i not in exclude and describe(before[i], after[i])
+        if i not in exclude and schedule_changes(before[i], after[i])
     }
     lines = reported(answer)
     assert set(lines) == set(changed), answer

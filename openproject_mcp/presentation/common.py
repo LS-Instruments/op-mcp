@@ -59,38 +59,28 @@ def sent_time(value: datetime) -> str:
     return utc.removesuffix("+00:00") + "Z"
 
 
-def pagination_footer(
-    page: Page, noun: str = "", *, say_complete: bool = False, singular: str = ""
-) -> str:
+def pagination_footer(page: Page, noun: str = "", *, singular: str = "") -> str:
     """The footer of a paged list: where this window sits in the whole list
     and the offset of the next page.
 
-    When the first page holds the whole list, the footer is empty, unless
-    ``say_complete``: then it says that this is the whole list, so a client
-    that reads only the text can tell "complete" from "may be more" (#368;
-    ADR 0006, Q2: whether the list is complete is a fact). It says so only
-    for an exact total and a page with items: an empty list read from offset
-    0 is the renderer's to state ("No news entries found."), and a list
-    without a total, or with a lower bound, prints nothing, as before. A page
-    past the end always gets a footer, with the total when there is one.
+    When the first page holds the whole list, the footer says so, so a
+    client that reads only the text can tell "complete" from "may be more"
+    (#368; ADR 0006, Q2: whether the list is complete is a fact). It says so
+    only for an exact total and a page with items: an empty list read from
+    offset 0 is the renderer's to state ("No news entries found."), and a
+    list without a total, or with a lower bound, prints nothing. A page past
+    the end always gets a footer, with the total when there is one.
 
-    ``noun`` names the items ("news entries"). With ``say_complete``,
-    ``singular`` names one ("news entry"), and the footer uses it wherever it
-    gives a total of 1: "of 1 news entry total", "(1 news entry total)"
-    (#418). Without ``say_complete`` it is ignored, and the text is the one
-    ``utils.paging.pagination_footer`` writes for the same window
-    (``tests/test_presentation.py``): an area's migration keeps its Markdown
-    byte-identical (ADR 0006 Q7, as amended by ADR 0008), and its parity
-    text pull request opts in, as news's did (#395).
+    ``noun`` names the items ("news entries"), ``singular`` one of them
+    ("news entry"): the footer uses it wherever it gives a total of 1, "of 1
+    news entry total", "(1 news entry total)" (#418).
     """
     total = page.total
-    if say_complete and singular and total == 1:
+    if singular and total == 1:
         noun = singular
     whole = total is None or total <= page.count
     if page.offset == 0 and page.next_offset is None and whole:
-        if not say_complete or total is None or not page.total_exact:
-            return ""
-        if page.count == 0:
+        if total is None or not page.total_exact or page.count == 0:
             return ""
         label = f" {noun}" if noun else ""
         return (
@@ -120,12 +110,11 @@ def truncation_warning(
     """The warning of a list the safety limit cut (``page.truncated``), else
     "". ``hint`` says how to narrow the list. ``singular`` names one item,
     used when the total, exact or a lower bound, is 1 ("of at least 1
-    sprint"), as ``pagination_footer`` does (#418); without it, the text is
-    the one it always was.
+    sprint"), as ``pagination_footer`` does (#418); without it, a total of 1
+    takes ``noun``.
 
-    For a list read whole (``mapping.page_of_fetch_all``), the text is the one
-    ``utils.paging.truncation_warning`` writes for the same collection
-    (``tests/test_presentation.py``). A total that is a lower bound
+    For a list read whole (``mapping.page_of_fetch_all``), it gives the items
+    read and the total OpenProject reported. A total that is a lower bound
     (``total_exact`` false: list_work_packages' scan stopped at its limit)
     reads as one: "Showing 20 of at least 47 work packages" (#277 area 5,
     decision 4 (d)).

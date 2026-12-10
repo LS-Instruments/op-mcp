@@ -252,8 +252,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 
 | Where | What |
 |---|---|
-| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises; the registration helper turns the exception into a categorised `ToolError` (see "Registering a tool" and [Compatibility rules](#compatibility-rules-for-api-work)). It never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
-| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema, unless it touches only hidden fields. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. A hidden field (`Field(exclude=True)`) is out of the schema and `structuredContent`, and only the renderer reads it: [ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows presentation flags, values OpenProject sent in the form the text prints them, and values the call gave that the text echoes, when the payload carries the same fact (G1-G6 there). Hidden values other than flags are added only by #277's area migrations. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises; the registration helper turns the exception into a categorised `ToolError` (see "Registering a tool" and [Compatibility rules](#compatibility-rules-for-api-work)). It never returns an error as text. |
+| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema, unless it touches only hidden fields. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. A hidden field (`Field(exclude=True)`) is out of the schema and `structuredContent`, and only the renderer reads it: [ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows presentation flags, values OpenProject sent in the form the text prints them, and values the call gave that the text echoes, when the payload carries the same fact (G1-G6 there). Hidden values other than flags were added only by #277's area migrations, and may now only go (ADR 0004, D3 (c); `FROZEN` in `tests/test_results.py`). |
 | `openproject_mcp/mapping/` | Pure functions from the gateways' typed responses (`api/types.py`) to result models; they import only `results`, `api.types` and `compat`. |
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
@@ -264,7 +264,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/arguments.py` | `InvalidArgument`, raised for a value the caller got wrong by whatever checks it, the tool itself or the code below it (services, paging, local files): the tool reports it as "Invalid input", after what it was doing. |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
-| `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
+| `openproject_mcp/utils/` | Durations, paging, the generators of the two references below, and the size report. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
 | `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |
@@ -321,9 +321,10 @@ Result models follow the conventions table of ADR 0002 (part 5): snake_case
 names, `null` for absence and `[]` for an empty list, every field described,
 no aliases. `tests/test_tool_contract.py` checks each published schema, and
 `tests/test_results.py` the models; every model has a sample in
-`tests/result_samples.py`, validated against its tool's schema. A tool still
-returning `str` publishes no output schema and is listed in `PENDING` in
-`tests/test_tool_contract.py` until its area moves (#277). A new area
+`tests/result_samples.py`, validated against its tool's schema. Every tool
+returns a result model since #277: `PENDING` in
+`tests/test_tool_contract.py`, the tools returning `str`, which publish no
+output schema, stays empty. A new area
 module goes into `AREAS` in `openproject_mcp/tools/__init__.py`, which is
 the order clients list the tools in, and into `DOCS_ORDER` in
 `openproject_mcp/utils/tool_docs.py`, the order of the sections in
@@ -343,9 +344,7 @@ saying so, and its detail tool gives whole; a notice's code and field; the
 workspace kind), each with its reason. A value the call gave is printed from
 the published field, not echoed. Tool and parameter descriptions, the server
 instructions and the skill point at neither form alone: no JSON field path
-(`page.next_offset`), no "footer" (a tool still returning `str` has only its
-text, so its description may, until its area moves). `tests/test_parity.py`
-checks it:
+(`page.next_offset`), no "footer". `tests/test_parity.py` checks it:
 
 - every tool with an output schema has a case in `tests/result_cases.py`,
   the adapter that runs it on the recorded responses: which fixture each
@@ -366,7 +365,7 @@ checks it:
   distinctive, IDs such as 7301, to be found by value), that every list
   renderer prints the notices, the truncation warning and the pagination
   footer, which must say when a first page holds the whole list
-  (`pagination_footer(..., say_complete=True)`, #368), with the singular noun
+  (`pagination_footer`, #368), with the singular noun
   for a total of 1 (`singular=...`, #418), and give an empty page past the
   end its total, that "..." follows only a shortened value, and the
   descriptions. In a list, whitespace is layout: a list's text and values
@@ -390,15 +389,12 @@ checks it:
   it in `EXEMPT` with the kind `raises` and its reason (ADR 0006, Q6). That
   listing is not a fifth kind of fact kept out of one form.
 
-An area's migration keeps its Markdown byte-identical and lists its gaps in
-`GAPS`; its parity text pull request follows that migration, closes them as
-a `fix`, and moves the area's byte-identity tests off `utils/formatting.py`
-(ADR 0006, Q7 and Q8; Q7 as amended by
-[ADR 0008](docs/adr/0008-parity-gaps-across-areas.md)). Areas may overlap:
-at most two #277 areas are in progress at once, each from its migration
-branch's creation until its text pull request merges, and never two
-work-package areas. Every `GAPS` entry is closed, and `PENDING` is empty,
-before the first 2.0.0 release candidate, 2.0.0rc1:
+Each #277 area's migration kept its Markdown byte-identical and listed its
+gaps in `GAPS`; its parity text pull request closed them as a `fix` (ADR
+0006, Q7 and Q8; Q7 as amended by
+[ADR 0008](docs/adr/0008-parity-gaps-across-areas.md)). Every `GAPS` entry
+is closed, and `PENDING` is empty, before the first 2.0.0 release
+candidate, 2.0.0rc1:
 `test_no_gap_is_listed_from_2_0_0` and `test_no_tool_is_pending_from_2_0_0`
 read a candidate's version such as `2.0.0rc1` as 2.0.0, so they fail the
 first candidate, not only the release pull request ("Release candidates",

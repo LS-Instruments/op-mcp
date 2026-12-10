@@ -298,9 +298,11 @@ item.
   `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`,
   `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or
   `Internal error:`.
-- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with
-  the `offset` for the next page, or, when the first page holds the whole
-  list, `Showing 1-N of N total: the whole list` (`pagination_footer` in
+- **Paged list:** a `📄 **Pagination**: Showing a-b of N <items> total`
+  footer with the `offset` for the next page, or, when the first page holds
+  the whole list, `Showing 1-N of N <items> total: the whole list` (for
+  example `Showing 1-3 of 3 news entries total: the whole list`, or
+  `of 1 relation total` for a list of one; `pagination_footer` in
   `openproject_mcp/presentation/common.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`). A tool that
@@ -308,7 +310,7 @@ item.
   client-side filters, `list_sprints` with `status`) also says why, right
   after it: `⚠️ Only the first N of M ... were checked ...`. The count it
   gives is a lower bound: the warning reads `of at least N`, and so does the
-  pagination footer, instead of `of N total`. A ⚠️ alone
+  pagination footer, instead of `of N <items> total`. A ⚠️ alone
   doesn't mean a cut list: an overdue listing marks each item
   `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and

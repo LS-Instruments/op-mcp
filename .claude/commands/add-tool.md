@@ -134,17 +134,16 @@ per pull request.
      (`presentation/common.py`), so its next line can't
      read as another entry (#423); check the field on every supported
      major, as for the endpoint. A list renderer prints
-     all three shared pieces: `pagination_footer(page, noun,
-     singular=...)`, `truncation_warning(page, noun, hint)`,
-     `notices_block(notices)`; also `yes_no`, `display_value`. The
-     singular ("news entry") is what the footer uses for a total of 1
-     (#418). The footer says when a first page holds the whole list (#368,
-     wording decided there) and gives an empty page past the end its
-     total, so a renderer
-     prints "none found" only where the footer is empty (an empty list
-     read from offset 0) and the footer on any other empty page;
-     `list_piece_findings` (`tests/parity.py`) checks both, and the
-     singular. Presentation imports only `results`.
+     all three shared pieces: `pagination_footer(page, noun, singular=...)`,
+     `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
+     `yes_no`, `display_value`. The singular ("news entry") is what the
+     footer uses for a total of 1 (#418). The footer says when a first page
+     holds the whole list (#368, wording decided there) and gives an empty
+     page past the end its total, so a renderer prints "none found" only
+     where the footer is empty (an empty list read from offset 0) and the
+     footer on any other empty page; `list_piece_findings`
+     (`tests/parity.py`) checks both, and the singular. Presentation imports
+     only `results`.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values

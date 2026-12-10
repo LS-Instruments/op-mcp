@@ -1256,7 +1256,11 @@ PAGES = {
             ["offset 50 is past the end", "45 entries total"],
             ["Showing"],
         ),
-        ("cut at the safety limit", ["Showing 1-6", "of 9 entries total"], ["offset="]),
+        (
+            "cut at the safety limit",
+            ["Showing 1-6", "of 9 entries total"],
+            ["offset=", "the whole list"],
+        ),
     ],
 )
 def test_the_footer_states_where_the_page_is(name, says, never):

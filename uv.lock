@@ -1359,7 +1359,7 @@ wheels = [
 
 [[package]]
 name = "op-mcp"
-version = "1.1.0"
+version = "2.0.0rc2"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

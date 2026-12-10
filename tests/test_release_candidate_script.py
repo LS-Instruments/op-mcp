@@ -14,11 +14,12 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import release_setup
+from release_setup import BASE
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -61,16 +62,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _copy(root: Path) -> None:
-    """The release setup as a commit of main has it (in a candidate's own
-    build this checkout is at X.Y.ZrcN: back to the manifest's version)."""
-    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    released = json.loads((ROOT / ".release-please-manifest.json").read_text())["."]
-    for name in SETUP:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        text = (ROOT / name).read_bytes().decode()
-        if name in set_version.FILES and current != released:
-            text = text.replace(current, released)
-        (root / name).write_bytes(text.encode())
+    release_setup.copy(root, SETUP, set_version)
 
 
 class Fake:
@@ -273,12 +265,12 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _copy(root)
     _git(root, "init", "-q")
     _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", "chore(main): release 1.1.0")
-    _git(root, "tag", "v1.1.0")
+    _git(root, "commit", "-q", "-m", f"chore(main): release {BASE}")
+    _git(root, "tag", f"v{BASE}")
     (root / "feature.txt").write_text("new\n")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "feat: a new tool")
-    _git(root, "push", "-q", str(remote), "main", "v1.1.0")
+    _git(root, "push", "-q", str(remote), "main", f"v{BASE}")
     monkeypatch.chdir(root)
     return root, Fake(remote)
 
@@ -355,7 +347,7 @@ def test_prepare_makes_the_commit_the_manual_steps_make(world, tmp_path: Path):
     assert state == {"version": RC, "base": base, "commit": commit}
     notes = (root / ".release" / RC / "notes.md").read_text()
     assert "MCP_PROTOCOL_NEGOTIATION=auto" in notes
-    assert "## What changed since v1.1.0" in notes
+    assert f"## What changed since v{BASE}" in notes
     assert "- feat: a new tool (" in notes
     assert f"uvx --python 3.14 op-mcp=={RC}" in notes
 
@@ -1729,7 +1721,7 @@ def test_publish_refuses_the_drafts_placeholders(prepared, placeholder, capsys):
 def test_the_draft_says_its_placeholders(world):
     """The strings publish looks for are the ones the draft writes."""
     root, fake = world
-    _git(root, "tag", "-d", "v1.1.0")
+    _git(root, "tag", "-d", f"v{BASE}")
     assert _prepare(fake) == 0
     assert script.NOT_IN_CLONE in (root / ".release" / RC / "notes.md").read_text()
 

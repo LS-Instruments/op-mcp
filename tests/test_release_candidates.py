@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import release_setup
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -508,16 +509,8 @@ def _manifest_version(root: Path = ROOT) -> str:
 
 
 def _copy(root: Path, names=SETUP) -> Path:
-    """The files as a commit of main has them. In a release candidate's own
-    build this checkout is at X.Y.ZrcN: back to the manifest's version."""
-    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    released = _manifest_version()
-    for name in names:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        text = (ROOT / name).read_bytes().decode()
-        if name in set_version.FILES and current != released:
-            text = text.replace(current, released)
-        (root / name).write_bytes(text.encode())
+    """The files as a commit of main has them, at release_setup.BASE."""
+    release_setup.copy(root, names, set_version)
     return root
 
 

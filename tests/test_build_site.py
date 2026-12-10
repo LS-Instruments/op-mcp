@@ -139,7 +139,16 @@ def test_the_facts_match_their_sources(facts):
     )
     from openproject_mcp.utils import tool_docs
 
-    assert facts.version == pyproject["project"]["version"]
+    # The page describes the last release, so its version is the manifest's.
+    # pyproject.toml agrees between releases; a release candidate's version
+    # commit sets it to X.Y.ZrcN and leaves the manifest as it is (#504).
+    manifest = json.loads(
+        (ROOT / ".release-please-manifest.json").read_text(encoding="utf-8")
+    )
+    assert facts.version == manifest["."]
+    version = pyproject["project"]["version"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+rc\d+", version):
+        assert facts.version == version
     assert facts.python == PYTHON
     assert facts.tool_count == len(snapshot)
     assert [title for title, _ in facts.areas] == list(tool_docs.sections().values())

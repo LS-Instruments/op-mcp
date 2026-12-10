@@ -375,12 +375,15 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
         <h3>An HTTP server with Docker</h3>
         <p>
           The image runs <code>op-mcp --transport http</code> on port 8000 as
-          a non-root user. Over HTTP it refuses to start without client keys:
+          a non-root user. Over HTTP it refuses to start without client keys,
+          and without <code>MCP_ALLOWED_HOSTS</code>, the names clients use to
+          reach it:
         </p>
         <pre tabindex="0" role="region" aria-label="Commands: the HTTP server with Docker"><code>docker run -d --name op-mcp -p 8000:8000 \
   -e OPENPROJECT_URL=https://openproject.example.com \
   -e OPENPROJECT_API_KEY=your-api-key \
   -e MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob" \
+  -e MCP_ALLOWED_HOSTS=your-server \
   {{image}}:{{version}}
 
 claude mcp add --transport http openproject http://your-server:8000/mcp \

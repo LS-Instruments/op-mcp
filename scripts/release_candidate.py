@@ -52,8 +52,12 @@ holds it (below). If HEAD moved meanwhile, the checkout stays where it moved
 to, with nothing of the base restored over it: set_version.py's edits still
 uncommitted are undone against HEAD, and it names the commits made since the
 base and the versioned files they made hold the version (a `git commit -a`
-takes them), to take it out of by hand. From the push on, the version commit
-stays prepared, and an interruption names the steps that remain.
+takes them), to take it out of by hand. The unit tests install the version
+in the checkout's .venv (#530): an undo after them runs `uv sync --locked
+--inexact` to put the base's back, or names that command when a versioned
+file still holds the version or the sync fails. From the push on, the
+version commit stays prepared, and an interruption names the steps that
+remain; prepare and publish say to run that sync on leaving it.
 
 A commit made after the last of those checks and before the version
 commit is refused too, before the push, and so is a switch to a branch.
@@ -135,6 +139,11 @@ REPO_URL = f"https://github.com/{REPO}.git"
 # deleted from GitHub. And unsigned: GitHub takes no signed pushes, so a
 # user's push.gpgSign would fail every one.
 PUSH = ["git", "push", "--no-follow-tags", "--no-signed"]
+# What puts the checkout's .venv back on the version its files hold (#530):
+# prepare's `uv run --locked pytest` installs the candidate's version there,
+# and only a sync installs the checkout's again. --inexact keeps the extras
+# the .venv has (uv sync alone would remove the dev tools).
+RESYNC = ["uv", "sync", "--locked", "--inexact"]
 WORKFLOW = "release.yml"
 STATE_DIR = ".release"
 # The draft of a candidate's notes, beside this script ($-placeholders).
@@ -883,6 +892,7 @@ class _Local:
     commit: str | None = None  # the version commit, once made
     detached: bool = False  # once prepare's git switch --detach ran
     committing: bool = False  # from the moment git commit starts
+    tested: bool = False  # once the unit tests started: the .venv has the version
     written: list[Path] = field(default_factory=list)  # under .release/
     made: list[Path] = field(default_factory=list)  # folders, deepest first
 
@@ -1003,6 +1013,7 @@ def _version_commit(
     )
 
     print("Running the unit tests (uv run --locked pytest) ...")
+    local.tested = True
     status, _, _ = ctx.run(["uv", "run", "--locked", "pytest"], True)
     if status:
         raise Refused(
@@ -1109,6 +1120,32 @@ def _attempt(ctx: Context, command: list[str]) -> tuple[int, str, str]:
         return ctx.run(command, False)
     except KeyboardInterrupt:
         return 1, "", "interrupted"
+
+
+def _resync(ctx: Context, rc: Candidate, base: str, local: _Local) -> str:
+    """After _undo: the unit tests installed the candidate's version in the
+    checkout's .venv (#530). If the versioned files are the base's again, a
+    sync installs the base's version; otherwise, or if the sync fails, says
+    to run it once the checkout holds the version it should have."""
+    if not local.tested:
+        return ""
+    command = _shown(RESYNC)
+    status, _, _ = _attempt(ctx, ["git", "diff", "--quiet", base, "--", *VERSIONED])
+    if status:
+        return (
+            f"\nThe unit tests installed {rc.version} in the checkout's .venv: "
+            f"once the checkout holds the version it should have, run {command}"
+        )
+    print(f"Putting the checkout's .venv back on its version ({command}) ...")
+    status, out, err = _attempt(ctx, RESYNC)
+    if status:
+        why = (err or out).strip().splitlines()
+        return (
+            "\nPutting the checkout's .venv back on its version failed"
+            + (f" ({why[-1]})" if why else "")
+            + f": it still has {rc.version}. Run {command}"
+        )
+    return f"\nThe checkout's .venv is back on its version too ({command})."
 
 
 def _undo(
@@ -1663,11 +1700,11 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     try:
         commit = _version_commit(ctx, rc, base, branch, top, local)
     except (Refused, checks.Refused) as refused:
-        raise Refused(
-            f"{refused}\n{_undo(ctx, rc, base, branch, local, top)}"
-        ) from None
+        undone = _undo(ctx, rc, base, branch, local, top)
+        raise Refused(f"{refused}\n{undone}{_resync(ctx, rc, base, local)}") from None
     except BaseException:
         undone = _undo(ctx, rc, base, branch, local, top)
+        undone += _resync(ctx, rc, base, local)
         print(f"release_candidate: {undone}", file=sys.stderr)
         raise
 
@@ -1719,6 +1756,9 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
                 "maintainer publishes from this checkout, at this commit:",
                 f"  uv run --no-project scripts/release_candidate.py publish "
                 f"{rc.version}",
+                f"The unit tests installed {rc.version} in this checkout's .venv: "
+                "when you leave the version commit (once it is published, or to "
+                f"drop it), run {_shown(RESYNC)}",
             ]
         )
     )
@@ -1995,6 +2035,8 @@ def publish(version: str, ctx: Context, top: Path) -> int:
                 "the next number. Once it has published, test the candidate "
                 '(CONTRIBUTING.md, "Release candidates", step 4).',
                 cleanup,
+                f"prepare's unit tests installed {rc.version} in this checkout's "
+                f".venv: when you leave the version commit, run {_shown(RESYNC)}",
             ]
         )
     )

@@ -76,6 +76,7 @@ class Fake:
         self.releases: dict[str, bool] = {}  # tag -> draft
         self.runs: list[dict] = []
         self.tests_status = 0
+        self.sync_status = 0  # uv sync (#530)
         self.dispatched = ("completed", "success")  # what a new run becomes
         # "tag push", "release create", "workflow run", "rc push", "restore",
         # "run list", "tag lookup" (git ls-remote of a tag), "rc list" (gh's
@@ -107,6 +108,14 @@ class Fake:
 
     def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
         self.log.append(list(args))
+        if args[:2] == ["uv", "sync"]:
+            if "sync" in self.interrupt:
+                raise KeyboardInterrupt
+            return (
+                self.sync_status,
+                "",
+                "" if self.sync_status == 0 else "error: no network",
+            )
         if args[0] == "uv":
             self.meanwhile.get("tests", lambda: None)()
             if "tests" in self.interrupt:
@@ -524,6 +533,94 @@ def test_prepare_refuses_when_the_tests_fail(world, capsys):
     assert _git(root, "status", "--porcelain") == ""
     assert fake.writes() == []
     assert not (root / ".release" / RC / "state.json").exists()
+
+
+RESYNC = ["uv", "sync", "--locked", "--inexact"]
+SYNC = " ".join(RESYNC)
+
+
+def test_an_undo_after_the_tests_puts_the_venv_back_on_its_version(world, capsys):
+    """The tests installed the candidate in the checkout's .venv (#530): once
+    the files are the base's again, a sync installs the base's version."""
+    root, fake = world
+    fake.tests_status = 1
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert RESYNC in fake.log
+    assert fake.log.index(RESYNC) > fake.log.index(["uv", "run", "--locked", "pytest"])
+    assert "The checkout's .venv is back on its version too" in err
+
+
+def test_an_undo_before_the_tests_leaves_the_venv_alone(world, capsys):
+    root, fake = world
+    fake.interrupt.add("after set_version")
+    assert _prepare(fake) == 130
+    assert RESYNC not in fake.log
+    assert ".venv" not in capsys.readouterr().err
+
+
+def test_a_ctrl_c_during_the_tests_puts_the_venv_back_too(world, capsys):
+    root, fake = world
+    fake.interrupt.add("tests")
+    assert _prepare(fake) == 130
+    assert RESYNC in fake.log
+    assert "The checkout's .venv is back on its version too" in capsys.readouterr().err
+
+
+def test_a_failed_undo_says_to_sync_once_the_version_is_right(world, capsys):
+    """The files still hold the version: a sync now would install it again."""
+    root, fake = world
+    fake.interrupt.add("tests")
+    fake.fail.add("restore")
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert RESYNC not in fake.log
+    assert (
+        f"The unit tests installed {RC} in the checkout's .venv: once the "
+        f"checkout holds the version it should have, run {SYNC}" in err
+    )
+
+
+def test_a_ctrl_c_during_the_sync_says_to_run_it(world, capsys):
+    """A second Ctrl-C, during the sync: the undo's message still comes, and
+    the first interrupt is the one prepare ends with."""
+    root, fake = world
+    fake.interrupt.update({"tests", "sync"})
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert "The version is undone" in err
+    assert (
+        "Putting the checkout's .venv back on its version failed (interrupted): "
+        f"it still has {RC}. Run {SYNC}" in err
+    )
+
+
+def test_a_failed_sync_says_to_run_it(world, capsys):
+    root, fake = world
+    fake.tests_status = 1
+    fake.sync_status = 2
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert (
+        "Putting the checkout's .venv back on its version failed (error: no "
+        f"network): it still has {RC}. Run {SYNC}" in err
+    )
+    # The checkout itself is undone all the same.
+    assert "The version is undone" in err
+
+
+def test_a_prepared_candidate_says_to_sync_when_leaving_it(world, capsys):
+    """prepare stays on the version commit, where the .venv's version is
+    right; leaving it needs the sync."""
+    root, fake = world
+    assert _prepare(fake) == 0
+    assert RESYNC not in fake.log
+    out = capsys.readouterr().out
+    assert (
+        f"The unit tests installed {RC} in this checkout's .venv: when you leave "
+        "the version commit" in out
+    )
+    assert f"run {SYNC}" in out
 
 
 def _on_branch(root: Path) -> str:
@@ -1471,6 +1568,10 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
         f"{lease} {URL} --delete rc/{RC}"
     ) in out
     assert f"https://github.com/{REPO}/actions/runs/2" in out
+    assert (
+        f"prepare's unit tests installed {RC} in this checkout's .venv: when you "
+        f"leave the version commit, run {SYNC}"
+    ) in out
     # Nothing is written before every check has run twice.
     first_write = fake.log.index(["git", "tag", "--no-sign", TAG, commit])
     dry_run_lookups = [

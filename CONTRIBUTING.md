@@ -1388,6 +1388,10 @@ this list (and, for the rulesets, the files) should say what they are.
     but never moved or deleted.
   - `release-branch.json`: the `release` branch can't be deleted and only
     moves forward (the Release workflow fast-forwards it).
+  - The `badges` branch has no ruleset. It holds only `coverage.json`, the
+    README's coverage badge (#198), which CI's *Coverage badge* job commits
+    on every push to `main`; nothing else writes to it, and no pull request
+    has it as its head.
 
   To apply a changed file: `gh api repos/LS-Instruments/op-mcp/rulesets`
   lists the rulesets and their IDs; then

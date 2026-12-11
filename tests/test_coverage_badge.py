@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -35,14 +36,21 @@ def test_an_empty_report_is_zero(tmp_path):
 
 
 def test_the_floor_is_pyprojects_fail_under():
-    assert coverage_badge.floor() == 93
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert coverage_badge.floor() == config["tool"]["coverage"]["report"]["fail_under"]
 
 
 @pytest.mark.parametrize(
     ("percent", "message", "color"),
-    [(94.7, "94%", "brightgreen"), (93.0, "93%", "brightgreen"), (92.99, "92%", "red")],
+    [
+        (94.7, "95%", "brightgreen"),
+        (93.0, "93%", "brightgreen"),
+        (92.6, "93%", "brightgreen"),  # passes CI: coverage rounds it to 93
+        (92.4, "92%", "red"),
+        (99.7, "99%", "brightgreen"),  # never 100% unless it is
+    ],
 )
-def test_the_badge_is_red_below_the_floor(percent, message, color):
+def test_the_badge_is_red_where_ci_fails(percent, message, color):
     badge = coverage_badge.badge(percent, 93)
     assert badge == {
         "schemaVersion": 1,
@@ -72,4 +80,5 @@ def test_only_the_badge_job_writes_and_only_from_main():
     assert job["needs"] == "test"
     assert job["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
     assert job["permissions"] == {"contents": "write"}
+    assert job["continue-on-error"] is True  # a failed push leaves main green
     assert not any("checkout" in step.get("uses", "") for step in job["steps"])

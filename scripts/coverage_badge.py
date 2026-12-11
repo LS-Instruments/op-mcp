@@ -15,6 +15,8 @@ import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from coverage.results import display_covered, should_fail_under
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -32,14 +34,14 @@ def floor(pyproject: Path = ROOT / "pyproject.toml") -> float:
 
 
 def badge(percent: float, minimum: float) -> dict[str, object]:
-    # Truncated, not rounded, so the badge never shows the floor for a total
-    # just below it.
-    shown = int(percent)
+    # coverage.py's own rounding, so the badge agrees with the terminal report
+    # and with the check that fails CI (precision 0, as configured): 92.6%
+    # shows as 93% and passes a floor of 93.
     return {
         "schemaVersion": 1,
         "label": "coverage",
-        "message": f"{shown}%",
-        "color": "red" if percent < minimum else "brightgreen",
+        "message": f"{display_covered(percent, 0)}%",
+        "color": "red" if should_fail_under(percent, minimum, 0) else "brightgreen",
     }
 
 

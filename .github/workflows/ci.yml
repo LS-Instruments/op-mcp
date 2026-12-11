@@ -307,13 +307,16 @@ jobs:
   # it runs no code from the repository: it checks nothing out and only
   # commits the file the tests wrote. The branch is never a pull request's
   # head, and no ruleset covers it (CONTRIBUTING.md, "Repository settings").
-  # Not a required check: it runs on pushes to main only.
+  # Not a required check: it runs on pushes to main only. A failed push (a
+  # GitHub outage, two runs racing) leaves the old badge and doesn't turn
+  # main's CI run red; the next push to main writes it again.
   coverage-badge:
     name: Coverage badge
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    continue-on-error: true
     permissions:
       contents: write  # push coverage.json to the badges branch
     steps:
@@ -327,7 +330,13 @@ jobs:
         run: |
           git init -q badges
           cd badges
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # The token as a header for this one process, as actions/checkout
+          # passes it, so .git/config never holds it.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           if git fetch -q --depth 1 origin badges; then
             git checkout -q -b badges FETCH_HEAD
           else

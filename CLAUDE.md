@@ -105,6 +105,22 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
   endpoint check on every supported major to the regenerated docs and the
   commit type.
 
+## Documentation and the site
+
+- **Write for one reader:** a Claude Desktop user who wants to do agentic
+  project management, not necessarily technical (decided by the
+  maintainers, #531 and #523). That covers the README's opening, the site
+  (`landing/`) and the plugin listing.
+  - Claude Desktop comes first, in plain words.
+  - Name the two parts **the connector** (op-mcp, the extension or MCP
+    server) and **the skill**. On the site, every mention of them is bold.
+- **Keep it complete for everyone else.** Claude Code users, administrators
+  and developers still find everything they need. Get there through
+  structure, not by cutting:
+  - the plain opening and the quick start first;
+  - the technical detail further down, or in `docs/`, linked from the
+    opening.
+
 ## Reviewing
 
 - Review changes to tools, gateways, services, the dependencies, the

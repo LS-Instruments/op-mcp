@@ -42,7 +42,7 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 
 - **claude.ai:** the skill alone, see [Claude plugin and skill](#claude-plugin-and-skill).
 - **Claude Desktop by hand, Claude Code without the plugin, any other MCP client:** see [Installation](#installation) and [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop).
-- **An HTTP server or Docker,** for a shared service account or an agent platform: see [Docker (HTTP server)](#docker-http-server).
+- **An HTTP server or Docker,** for a shared service account or an agent platform: see [docs/http-server.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/http-server.md).
 
 ## What Claude can do
 

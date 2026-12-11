@@ -15,7 +15,7 @@ flowchart TD
     D --> E["Merge commit, empty body"]
     E --> F["release-please updates<br/>the release pull request"]
     F --> G["Release candidate:<br/>prepare (agent)"]
-    G --> H["Client check and skill checks"]
+    G --> H["Client check<br/>(skill checks if the skill changed)"]
     H --> I{{"publish the candidate<br/>(maintainer)"}}
     I --> J{{"Merge the release pull request<br/>(maintainer)"}}
     J --> K["Release workflow: PyPI, GHCR,<br/>extension, GitHub release"]
@@ -38,8 +38,8 @@ before the work starts. Agents may draft one, but never decide it.
 
 ## 2. Implementation by agents
 
-Claude Code agents write the changes, each in its own git worktree, on a
-branch named after its issue. The repository gives them what a new
+Claude Code agents write the changes, in practice each in its own git
+worktree, on a branch named after its issue. The repository gives them what a new
 contributor would need: [CLAUDE.md](../CLAUDE.md) with the rules for agents,
 and `/add-tool` (`.claude/commands/add-tool.md`), the end-to-end recipe for
 a new tool. The unit tests need no network and no OpenProject, so an agent
@@ -48,9 +48,11 @@ OpenProject container.
 
 ## 3. Review
 
-Before a pull request merges, independent reviewer agents read it:
+Independent review comes before merging (ENGINEERING.md, "Engineering
+practices" 4). It is a practice, not a check the repository enforces.
+Reviewer agents read each pull request:
 
-- a general review for bugs;
+- a general code review, for bugs;
 - the `mcp-reviewer` agent (`.claude/agents/mcp-reviewer.md`) for what a
   general review doesn't know: the layering, the error contract, tool
   annotations, version gating, the generated docs, the semver contract
@@ -70,9 +72,10 @@ Every pull request runs:
 - **the Docker image** and **the Claude Code plugin** checks;
 - **integration tests** against every supported OpenProject (15–18), when
   the change touches the code or the dependencies;
-- **the clean install** on Windows, macOS and Linux, **the newest
-  dependencies** and **the audit**, when the dependencies, the supported
-  Python, the Dockerfile or the workflows change.
+- **the clean install** on Windows, macOS and Linux and **the newest
+  dependencies**, when the dependencies or the supported Python change;
+- **the audit**, when the dependencies, the Dockerfile or the workflows
+  change.
 
 The `main` ruleset requires these checks, so nothing merges until they pass.
 Each night the integration tests, the parity check (the text and the JSON of

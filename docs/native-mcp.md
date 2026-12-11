@@ -94,7 +94,6 @@ What it does well:
 
 | You need | Use |
 |---|---|
-| Many people, each acting as themselves, on OpenProject 18 or later | OpenProject's server |
 | Labels, custom-field discovery or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
 | Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog | op-mcp |

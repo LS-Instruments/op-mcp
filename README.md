@@ -60,7 +60,7 @@ The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/).
 
 <!-- x-release-please-start-version -->
 ```bash
-uvx --python 3.14 op-mcp==1.1.0 --version
+uvx --python 3.14 op-mcp==2.0.0 --version
 ```
 <!-- x-release-please-end -->
 
@@ -166,7 +166,7 @@ op-mcp --help
 
 <!-- x-release-please-start-version -->
 
-Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==1.1.0 --transport http`. From a clone, prefix them with `uv run`.
+Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==2.0.0 --transport http`. From a clone, prefix them with `uv run`.
 
 <!-- x-release-please-end -->
 
@@ -247,7 +247,7 @@ The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://githu
 From op-mcp 2.0.0, each release comes with a **Claude Desktop extension**, `op-mcp.mcpb`: Desktop installs and starts the server itself, asks for the address and the token in a dialog, and keeps the token in the system's credential store. Cowork sessions use it too. It needs no config file, and no Python or uv of your own.
 
 1. Download [`op-mcp.mcpb`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/op-mcp.mcpb) from the latest release.
-2. Open it with Claude Desktop: double-click it, or drag it into the window of Desktop's Extensions settings.
+2. In Claude Desktop, open **Settings**, choose **Desktop app**, scroll down to **Extensions** and click **Manage**. Drag `op-mcp.mcpb` into that window.
 3. Fill in the two fields:
    - **OpenProject address**: your OpenProject's address, such as `https://openproject.example.com`. One copied from a project, a work package, My page, an admin or an API page is cut back to it; from any other page, enter just that address (see [the address](#the-openproject-address)).
    - **OpenProject API token**: your personal [API token](#getting-an-api-key), created at `<your OpenProject address>/my/access_tokens`.
@@ -259,7 +259,7 @@ The first start downloads Python and op-mcp's packages, so it takes a while and 
 - **Installing uv is recommended**, not required ([Installation](#installation)). Desktop uses a uv it finds on your computer; without one, it downloads its own, older uv, which installs Python 3.14.0 rather than the latest 3.14 release with its security fixes.
 - **Intel Macs** aren't supported: the first start fails building cryptography (see [Troubleshooting](#starting-the-server-from-an-mcp-client)).
 - **A wrong token or address** shows at the first tool call: a wrong token as `Access denied`, with a hint that names the extension's "OpenProject API token" setting, a wrong address as a connection error, or as `Not found` or `Internal error` with a message naming the extension's "OpenProject address" when a server answers at it (`test_connection` checks both). Change them in the extension's settings, where Desktop lists it.
-- **To update**, download the new `op-mcp.mcpb` and open it the same way; Desktop doesn't update an extension installed from a file. Then check its settings. Only the latest release gets fixes ([docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-claude-desktop-extension)).
+- **To update**, download the new `op-mcp.mcpb` and drag it into the Extensions window (Settings → Desktop app → Extensions → Manage) the same way; Desktop doesn't update an extension installed from a file. Then check its settings. Only the latest release gets fixes ([docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-claude-desktop-extension)).
 - **Organisations** (Team and Enterprise): an Owner can upload a bundle with the organisation's OpenProject address filled in, so members enter only their token, under Organization settings → Connectors. [docs/skill-overlays.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/skill-overlays.md#a-desktop-extension-with-your-address) says how to build it. Where the organisation turned on the extension allowlist, members can't install a file themselves: they use the organisation's extension, or the manual configuration.
 - **To check the file** was built by this repository's release workflow, from `main`: `gh attestation verify op-mcp.mcpb -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main` (for a release candidate, `--source-ref refs/tags/v<version>`). The extension isn't signed: Desktop's signature check doesn't work yet, so it shows as unsigned.
 - **The skill** isn't part of the extension: see [Claude plugin and skill](#claude-plugin-and-skill).
@@ -282,7 +282,7 @@ Both run the server from PyPI with pinned Python and op-mcp versions (see [Run i
 claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --python 3.14 op-mcp==1.1.0
+  -- uvx --python 3.14 op-mcp==2.0.0
 ```
 <!-- x-release-please-end -->
 
@@ -305,7 +305,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
-      "args": ["--python", "3.14", "op-mcp==1.1.0"],
+      "args": ["--python", "3.14", "op-mcp==2.0.0"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"

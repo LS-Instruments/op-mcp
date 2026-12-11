@@ -4,7 +4,7 @@ description: Project management in OpenProject through the OpenProject MCP serve
 license: MIT
 compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see the section Which server.
 metadata:
-  version: "1.1.0"  # x-release-please-version
+  version: "2.0.0"  # x-release-please-version
 ---
 
 # OpenProject project management

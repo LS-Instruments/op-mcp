@@ -38,6 +38,6 @@ Until 2.0.0 is released, fixes are merged on `main` and ship with 2.0.0.
   "Dependency updates and audits").
 - Releases are built and published only by the release workflow, from
   `main`: to PyPI with Trusted Publishing and attestations, and to GHCR with
-  a provenance attestation. The README ("Docker") shows how to verify an
-  image with `gh attestation verify`.
+  a provenance attestation. [docs/http-server.md](docs/http-server.md#docker)
+  ("Docker") shows how to verify an image with `gh attestation verify`.
 - GitHub releases are immutable once published.

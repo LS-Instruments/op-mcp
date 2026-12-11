@@ -420,8 +420,8 @@ A new setting is a field of the settings model,
 `create_server(settings)`: nothing else reads the environment
 (`tests/test_settings.py` fails if something does). It is part of the
 operator interface, so `docs/versioning.md` lists it
-(`tests/test_operator_interface.py`), and the README and `env_example.txt`
-describe it.
+(`tests/test_operator_interface.py`), and the README (docs/http-server.md
+for one of the HTTP server's) and `env_example.txt` describe it.
 
 Behaviour of OpenProject that spans several tools (relation storage,
 rescheduling, cascading deletes, list defaults) goes in the server

@@ -2,6 +2,8 @@
 
 ## [2.0.0](https://github.com/LS-Instruments/op-mcp/compare/v1.1.0...v2.0.0) (2026-12-10)
 
+Upgrading from 1.x: [docs/upgrading-to-2.md](docs/upgrading-to-2.md) lists every change a 1.x setup may notice.
+
 
 ### ⚠ BREAKING CHANGES
 

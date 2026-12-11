@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-06T13:44:57.827Z",
+    "createdAt": "2026-12-11T19:49:03.245Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -39,7 +39,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-06T13:44:57.827Z"
+    "updatedAt": "2026-12-11T19:49:03.245Z"
    },
    "container": {
     "_links": {
@@ -51,7 +51,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+      "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -128,7 +128,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-1003ff3a/settings/custom_fields",
+      "href": "/projects/contract-17b9f3ef/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -188,7 +188,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -249,7 +249,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T13:45:58.957Z",
+    "createdAt": "2026-12-11T19:49:50.654Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -276,7 +276,7 @@
     "startDate": null,
     "storyPoints": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-06T13:48:41.623Z"
+    "updatedAt": "2026-12-11T19:51:48.139Z"
    }
   },
   "_links": {
@@ -305,7 +305,7 @@
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-06T13:48:41.616Z",
+  "createdAt": "2026-12-11T19:51:48.135Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract attachment description</p>",
@@ -320,6 +320,6 @@
   "id": 4,
   "status": "uploaded"
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 201
 }

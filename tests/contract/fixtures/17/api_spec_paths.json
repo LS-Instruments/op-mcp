@@ -237,6 +237,6 @@
    "/api/v3/workspaces/{id}/work_packages/form"
   ]
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 200
 }

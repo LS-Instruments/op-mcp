@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-06T13:44:57.827Z",
+    "createdAt": "2026-12-11T19:49:03.245Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -52,7 +52,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-06T13:44:57.827Z"
+    "updatedAt": "2026-12-11T19:49:03.245Z"
    },
    "customActions": [],
    "observedInVersions": [],
@@ -107,7 +107,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "status": {
       "href": null
@@ -133,7 +133,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T13:45:58.030Z",
+    "createdAt": "2026-12-11T19:49:50.018Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -141,15 +141,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-1003ff3a",
-    "name": "contract-1003ff3a",
+    "identifier": "contract-17b9f3ef",
+    "name": "contract-17b9f3ef",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T13:45:58.232Z"
+    "updatedAt": "2026-12-11T19:49:50.156Z"
    },
    "relations": {
     "_embedded": {
@@ -192,13 +192,13 @@
     },
     "_type": "Type",
     "color": "#35C53F",
-    "createdAt": "2026-12-06T13:44:56.217Z",
+    "createdAt": "2026-12-11T19:49:01.913Z",
     "id": 2,
     "isDefault": true,
     "isMilestone": true,
     "name": "Milestone",
     "position": 2,
-    "updatedAt": "2026-12-06T13:44:56.217Z"
+    "updatedAt": "2026-12-11T19:49:01.913Z"
    }
   },
   "_links": {
@@ -282,7 +282,7 @@
    },
    "customActions": [],
    "customFields": {
-    "href": "/projects/contract-1003ff3a/settings/custom_fields",
+    "href": "/projects/contract-17b9f3ef/settings/custom_fields",
     "title": "Custom fields",
     "type": "text/html"
    },
@@ -342,7 +342,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1003ff3a"
+    "title": "contract-17b9f3ef"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -403,7 +403,7 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-06T13:46:54.203Z",
+  "createdAt": "2026-12-11T19:50:30.927Z",
   "date": "2027-03-05",
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -426,8 +426,8 @@
   "spentTime": "PT0S",
   "storyPoints": null,
   "subject": "Contract milestone",
-  "updatedAt": "2026-12-06T13:46:54.203Z"
+  "updatedAt": "2026-12-11T19:50:30.927Z"
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 201
 }

@@ -37,7 +37,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "status": {
       "href": null
@@ -63,7 +63,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T13:45:58.030Z",
+    "createdAt": "2026-12-11T19:49:50.018Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -71,15 +71,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-1003ff3a",
-    "name": "contract-1003ff3a",
+    "identifier": "contract-17b9f3ef",
+    "name": "contract-17b9f3ef",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T13:45:58.232Z"
+    "updatedAt": "2026-12-11T19:49:50.156Z"
    }
   },
   "_links": {
@@ -88,7 +88,7 @@
    },
    "definingProject": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1003ff3a"
+    "title": "contract-17b9f3ef"
    },
    "delete": {
     "href": "/api/v3/versions/5",
@@ -111,7 +111,7 @@
    }
   },
   "_type": "Version",
-  "createdAt": "2026-12-06T13:46:25.796Z",
+  "createdAt": "2026-12-11T19:50:10.106Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract description</p>",
@@ -123,8 +123,8 @@
   "sharing": "none",
   "startDate": "2026-01-01",
   "status": "locked",
-  "updatedAt": "2026-12-06T13:46:25.796Z"
+  "updatedAt": "2026-12-11T19:50:10.106Z"
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 201
 }

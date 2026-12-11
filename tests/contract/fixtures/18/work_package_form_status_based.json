@@ -26,7 +26,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-a407d499"
+      "title": "contract-6d0bb163"
      },
      "projectPhase": {
       "href": null
@@ -316,7 +316,7 @@
          },
          "definingProject": {
           "href": "/api/v3/projects/3",
-          "title": "contract-a407d499"
+          "title": "contract-6d0bb163"
          },
          "delete": {
           "href": "/api/v3/versions/5",
@@ -339,7 +339,7 @@
          }
         },
         "_type": "Version",
-        "createdAt": "2026-12-06T13:47:00.060Z",
+        "createdAt": "2026-12-11T19:51:05.846Z",
         "description": {
          "format": "plain",
          "html": "",
@@ -351,7 +351,7 @@
         "sharing": "none",
         "startDate": null,
         "status": "open",
-        "updatedAt": "2026-12-06T13:47:00.060Z"
+        "updatedAt": "2026-12-11T19:51:05.846Z"
        },
        {
         "_links": {
@@ -360,7 +360,7 @@
          },
          "definingProject": {
           "href": "/api/v3/projects/4",
-          "title": "contract-hidden-7759fa4b"
+          "title": "contract-hidden-ff7766d5"
          },
          "delete": {
           "href": "/api/v3/versions/6",
@@ -383,7 +383,7 @@
          }
         },
         "_type": "Version",
-        "createdAt": "2026-12-06T13:47:00.261Z",
+        "createdAt": "2026-12-11T19:51:06.105Z",
         "description": {
          "format": "plain",
          "html": "",
@@ -395,7 +395,7 @@
         "sharing": "system",
         "startDate": null,
         "status": "open",
-        "updatedAt": "2026-12-06T13:47:00.261Z"
+        "updatedAt": "2026-12-11T19:51:06.105Z"
        },
        {
         "_links": {
@@ -404,7 +404,7 @@
          },
          "definingProject": {
           "href": "/api/v3/projects/3",
-          "title": "contract-a407d499"
+          "title": "contract-6d0bb163"
          },
          "delete": {
           "href": "/api/v3/versions/4",
@@ -427,7 +427,7 @@
          }
         },
         "_type": "Version",
-        "createdAt": "2026-12-06T13:47:00.023Z",
+        "createdAt": "2026-12-11T19:51:05.797Z",
         "description": {
          "format": "plain",
          "html": "<p>Contract description</p>",
@@ -439,7 +439,7 @@
         "sharing": "none",
         "startDate": "2026-01-01",
         "status": "locked",
-        "updatedAt": "2026-12-06T13:47:00.023Z"
+        "updatedAt": "2026-12-11T19:51:05.797Z"
        }
       ]
      },
@@ -825,7 +825,7 @@
          },
          "definingProject": {
           "href": "/api/v3/projects/3",
-          "title": "contract-a407d499"
+          "title": "contract-6d0bb163"
          },
          "delete": {
           "href": "/api/v3/versions/5",
@@ -848,7 +848,7 @@
          }
         },
         "_type": "Version",
-        "createdAt": "2026-12-06T13:47:00.060Z",
+        "createdAt": "2026-12-11T19:51:05.846Z",
         "description": {
          "format": "plain",
          "html": "",
@@ -860,7 +860,7 @@
         "sharing": "none",
         "startDate": null,
         "status": "open",
-        "updatedAt": "2026-12-06T13:47:00.060Z"
+        "updatedAt": "2026-12-11T19:51:05.846Z"
        },
        {
         "_links": {
@@ -869,7 +869,7 @@
          },
          "definingProject": {
           "href": "/api/v3/projects/4",
-          "title": "contract-hidden-7759fa4b"
+          "title": "contract-hidden-ff7766d5"
          },
          "delete": {
           "href": "/api/v3/versions/6",
@@ -892,7 +892,7 @@
          }
         },
         "_type": "Version",
-        "createdAt": "2026-12-06T13:47:00.261Z",
+        "createdAt": "2026-12-11T19:51:06.105Z",
         "description": {
          "format": "plain",
          "html": "",
@@ -904,7 +904,7 @@
         "sharing": "system",
         "startDate": null,
         "status": "open",
-        "updatedAt": "2026-12-06T13:47:00.261Z"
+        "updatedAt": "2026-12-11T19:51:06.105Z"
        }
       ]
      },
@@ -943,14 +943,14 @@
         },
         "_type": "Type",
         "color": "#1A67A3",
-        "createdAt": "2026-12-06T13:45:16.995Z",
+        "createdAt": "2026-12-11T19:49:21.233Z",
         "description": null,
         "id": 1,
         "isDefault": true,
         "isMilestone": false,
         "name": "Task",
         "position": 1,
-        "updatedAt": "2026-12-06T13:45:16.995Z"
+        "updatedAt": "2026-12-11T19:49:21.233Z"
        },
        {
         "_links": {
@@ -961,14 +961,14 @@
         },
         "_type": "Type",
         "color": "#35C53F",
-        "createdAt": "2026-12-06T13:45:17.046Z",
+        "createdAt": "2026-12-11T19:49:21.304Z",
         "description": null,
         "id": 2,
         "isDefault": true,
         "isMilestone": true,
         "name": "Milestone",
         "position": 2,
-        "updatedAt": "2026-12-06T13:45:17.046Z"
+        "updatedAt": "2026-12-11T19:49:21.304Z"
        },
        {
         "_links": {
@@ -979,14 +979,14 @@
         },
         "_type": "Type",
         "color": "#FF922B",
-        "createdAt": "2026-12-06T13:45:17.074Z",
+        "createdAt": "2026-12-11T19:49:21.342Z",
         "description": null,
         "id": 3,
         "isDefault": true,
         "isMilestone": false,
         "name": "Summary task",
         "position": 3,
-        "updatedAt": "2026-12-06T13:45:17.074Z"
+        "updatedAt": "2026-12-11T19:49:21.342Z"
        }
       ]
      },
@@ -1044,6 +1044,6 @@
   },
   "_type": "Form"
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

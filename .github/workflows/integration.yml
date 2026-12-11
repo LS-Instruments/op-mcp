@@ -58,8 +58,8 @@ jobs:
         openproject:
           - "15.5.1"
           - "16.6.10"
-          - "17.9.10"
-          - "18.0.1"
+          - "17.9.11"
+          - "18.0.2"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:

@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-06T13:44:57.827Z",
+    "createdAt": "2026-12-11T19:49:03.245Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -52,7 +52,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-06T13:44:57.827Z"
+    "updatedAt": "2026-12-11T19:49:03.245Z"
    },
    "customActions": [],
    "observedInVersions": [],
@@ -66,7 +66,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+      "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
       "method": "post",
       "title": "Add child of Contract parent"
      },
@@ -151,7 +151,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-1003ff3a/settings/custom_fields",
+      "href": "/projects/contract-17b9f3ef/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -211,7 +211,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -277,20 +277,20 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T13:46:52.250Z",
-    "derivedDueDate": "2026-11-06",
+    "createdAt": "2026-12-11T19:50:29.381Z",
+    "derivedDueDate": "2026-11-11",
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
     "derivedRemainingTime": null,
-    "derivedStartDate": "2026-10-27",
+    "derivedStartDate": "2026-11-02",
     "description": {
      "format": "markdown",
      "html": "<p class=\"op-uc-p\">Contract <strong>description</strong></p>",
      "raw": "Contract **description**"
     },
     "displayId": "39",
-    "dueDate": "2026-11-06",
-    "duration": "P9D",
+    "dueDate": "2026-11-11",
+    "duration": "P8D",
     "estimatedTime": null,
     "hasProjectAttributes": false,
     "id": 39,
@@ -301,10 +301,10 @@
     "position": 2,
     "scheduleManually": false,
     "spentTime": "PT0S",
-    "startDate": "2026-10-27",
+    "startDate": "2026-11-02",
     "storyPoints": null,
     "subject": "Contract parent",
-    "updatedAt": "2026-12-06T13:46:52.706Z"
+    "updatedAt": "2026-12-11T19:50:29.705Z"
    },
    "priority": {
     "_links": {
@@ -357,7 +357,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "status": {
       "href": null
@@ -383,7 +383,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T13:45:58.030Z",
+    "createdAt": "2026-12-11T19:49:50.018Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -391,15 +391,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-1003ff3a",
-    "name": "contract-1003ff3a",
+    "identifier": "contract-17b9f3ef",
+    "name": "contract-17b9f3ef",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T13:45:58.232Z"
+    "updatedAt": "2026-12-11T19:49:50.156Z"
    },
    "relations": {
     "_embedded": {
@@ -442,13 +442,13 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-06T13:44:56.183Z",
+    "createdAt": "2026-12-11T19:49:01.890Z",
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-06T13:44:56.183Z"
+    "updatedAt": "2026-12-11T19:49:01.890Z"
    }
   },
   "_links": {
@@ -460,7 +460,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+    "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
     "method": "post",
     "title": "Add child of Contract child"
    },
@@ -543,7 +543,7 @@
    },
    "customActions": [],
    "customFields": {
-    "href": "/projects/contract-1003ff3a/settings/custom_fields",
+    "href": "/projects/contract-17b9f3ef/settings/custom_fields",
     "title": "Custom fields",
     "type": "text/html"
    },
@@ -605,7 +605,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1003ff3a"
+    "title": "contract-17b9f3ef"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -666,7 +666,7 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-06T13:46:52.665Z",
+  "createdAt": "2026-12-11T19:50:29.679Z",
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -678,8 +678,8 @@
    "raw": ""
   },
   "displayId": "40",
-  "dueDate": "2026-11-06",
-  "duration": "P9D",
+  "dueDate": "2026-11-11",
+  "duration": "P8D",
   "estimatedTime": null,
   "hasProjectAttributes": false,
   "id": 40,
@@ -690,11 +690,11 @@
   "position": 3,
   "scheduleManually": true,
   "spentTime": "PT0S",
-  "startDate": "2026-10-27",
+  "startDate": "2026-11-02",
   "storyPoints": null,
   "subject": "Contract child",
-  "updatedAt": "2026-12-06T13:46:52.665Z"
+  "updatedAt": "2026-12-11T19:50:29.679Z"
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 200
 }

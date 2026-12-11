@@ -19,7 +19,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-a407d499"
+       "title": "contract-6d0bb163"
       },
       "schema": {
        "href": "/api/v3/time_entries/schema"
@@ -50,12 +50,12 @@
       "html": "<p>Contract fixture (edited)</p>",
       "raw": "Contract fixture (edited)"
      },
-     "createdAt": "2026-12-06T13:49:30.837Z",
+     "createdAt": "2026-12-11T19:53:49.862Z",
      "hours": "PT2H",
      "id": 1,
      "ongoing": false,
      "spentOn": "2026-11-03",
-     "updatedAt": "2026-12-06T13:49:30.928Z"
+     "updatedAt": "2026-12-11T19:53:49.994Z"
     }
    ]
   },
@@ -86,6 +86,6 @@
   "pageSize": 100,
   "total": 1
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

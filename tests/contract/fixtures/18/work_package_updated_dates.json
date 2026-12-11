@@ -6,7 +6,7 @@
      "lock": {
       "href": "/api/v3/users/5/lock",
       "method": "post",
-      "title": "Set lock on mcp-user-d1bc74be"
+      "title": "Set lock on mcp-user-dbe14789"
      },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
@@ -23,23 +23,23 @@
      "updateImmediately": {
       "href": "/api/v3/users/5",
       "method": "patch",
-      "title": "Update mcp-user-d1bc74be"
+      "title": "Update mcp-user-dbe14789"
      }
     },
     "_type": "User",
     "admin": false,
-    "avatar": "http://gravatar.com/avatar/9664eaabb392b5970f29cca3d658e367?default=404&secure=false",
-    "createdAt": "2026-12-06T13:47:00.325Z",
-    "email": "mcp-user-d1bc74be@example.test",
+    "avatar": "http://gravatar.com/avatar/ffb616e4a4c2455a01a1a03911ca4e4a?default=404&secure=false",
+    "createdAt": "2026-12-11T19:51:06.188Z",
+    "email": "mcp-user-dbe14789@example.test",
     "firstName": "MCP",
     "id": 5,
     "identityUrl": null,
     "language": "en",
     "lastName": "Test User",
-    "login": "mcp-user-d1bc74be",
+    "login": "mcp-user-dbe14789",
     "name": "MCP Test User",
     "status": "active",
-    "updatedAt": "2026-12-06T13:47:00.325Z"
+    "updatedAt": "2026-12-11T19:51:06.188Z"
    },
    "attachments": {
     "_embedded": {
@@ -82,7 +82,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-06T13:45:18.724Z",
+    "createdAt": "2026-12-11T19:49:23.641Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -92,7 +92,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-06T13:45:18.724Z"
+    "updatedAt": "2026-12-11T19:49:23.641Z"
    },
    "customActions": [],
    "labels": [],
@@ -107,7 +107,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-a407d499/work_packages",
+      "href": "/api/v3/workspaces/contract-6d0bb163/work_packages",
       "method": "post",
       "title": "Add child of Contract parent"
      },
@@ -249,7 +249,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-a407d499"
+      "title": "contract-6d0bb163"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -310,7 +310,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T13:47:31.244Z",
+    "createdAt": "2026-12-11T19:51:39.914Z",
     "derivedDueDate": "2027-02-12",
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -337,7 +337,7 @@
     "startDate": "2027-02-01",
     "storyPoints": null,
     "subject": "Contract parent",
-    "updatedAt": "2026-12-06T13:47:32.351Z"
+    "updatedAt": "2026-12-11T19:51:41.601Z"
    },
    "priority": {
     "_links": {
@@ -390,7 +390,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-a407d499"
+      "title": "contract-6d0bb163"
      },
      "status": {
       "href": null
@@ -416,7 +416,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T13:46:28.656Z",
+    "createdAt": "2026-12-11T19:50:32.465Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -424,15 +424,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-a407d499",
-    "name": "contract-a407d499",
+    "identifier": "contract-6d0bb163",
+    "name": "contract-6d0bb163",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T13:46:28.859Z"
+    "updatedAt": "2026-12-11T19:50:32.742Z"
    },
    "relations": {
     "_embedded": {
@@ -506,7 +506,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/3",
-       "title": "contract-a407d499"
+       "title": "contract-6d0bb163"
       },
       "delete": {
        "href": "/api/v3/versions/5",
@@ -529,7 +529,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T13:47:00.060Z",
+     "createdAt": "2026-12-11T19:51:05.846Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -541,7 +541,7 @@
      "sharing": "none",
      "startDate": null,
      "status": "open",
-     "updatedAt": "2026-12-06T13:47:00.060Z"
+     "updatedAt": "2026-12-11T19:51:05.846Z"
     }
    ],
    "type": {
@@ -553,14 +553,14 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-06T13:45:16.995Z",
+    "createdAt": "2026-12-11T19:49:21.233Z",
     "description": null,
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-06T13:45:16.995Z"
+    "updatedAt": "2026-12-11T19:49:21.233Z"
    }
   },
   "_links": {
@@ -572,7 +572,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/workspaces/contract-a407d499/work_packages",
+    "href": "/api/v3/workspaces/contract-6d0bb163/work_packages",
     "method": "post",
     "title": "Add child of Contract child"
    },
@@ -716,7 +716,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-a407d499"
+    "title": "contract-6d0bb163"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -782,7 +782,7 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-06T13:47:31.375Z",
+  "createdAt": "2026-12-11T19:51:40.204Z",
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -809,8 +809,8 @@
   "startDate": "2027-02-01",
   "storyPoints": null,
   "subject": "Contract child",
-  "updatedAt": "2026-12-06T13:47:32.321Z"
+  "updatedAt": "2026-12-11T19:51:41.563Z"
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

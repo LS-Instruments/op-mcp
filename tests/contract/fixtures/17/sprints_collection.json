@@ -6,7 +6,7 @@
      "_links": {
       "definingWorkspace": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "self": {
        "href": "/api/v3/sprints/2",
@@ -19,19 +19,19 @@
      },
      "_type": "Sprint",
      "completedAt": null,
-     "createdAt": "2026-12-06T13:47:23.414Z",
+     "createdAt": "2026-12-11T19:50:51.901Z",
      "finishDate": "2026-02-13",
      "id": 2,
      "name": "Contract sprint",
      "startDate": "2026-02-02",
      "startedAt": null,
-     "updatedAt": "2026-12-06T13:47:23.414Z"
+     "updatedAt": "2026-12-11T19:50:51.901Z"
     },
     {
      "_links": {
       "definingWorkspace": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "self": {
        "href": "/api/v3/sprints/1",
@@ -44,13 +44,13 @@
      },
      "_type": "Sprint",
      "completedAt": null,
-     "createdAt": "2026-12-06T13:47:23.399Z",
+     "createdAt": "2026-12-11T19:50:51.891Z",
      "finishDate": null,
      "id": 1,
      "name": "Contract sprint (planned)",
      "startDate": null,
      "startedAt": null,
-     "updatedAt": "2026-12-06T13:47:23.399Z"
+     "updatedAt": "2026-12-11T19:50:51.891Z"
     }
    ]
   },
@@ -73,6 +73,6 @@
   "pageSize": 25,
   "total": 2
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 200
 }

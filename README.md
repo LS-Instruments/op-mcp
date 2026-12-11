@@ -2,39 +2,72 @@
 
 [![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every code change and nightly. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
+**Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it.**
 
-**Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), an overview of op-mcp (the MCP server, the project-management skill and the Claude Code plugin), how it compares with OpenProject's own MCP server, and a quick start.
+op-mcp is for teams who run their projects in OpenProject and use Claude: project managers, team leads, and whoever keeps the plan up to date. Ask Claude to plan a project from a brief, report on its status, log time or restructure the work. It shows you the change set, waits for your go-ahead, then checks what OpenProject did.
 
-This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
+It has two parts, built and tested together:
 
-A Model Context Protocol (MCP) server that provides seamless integration with [OpenProject](https://www.openproject.org/) API v3. This server enables LLM applications to interact with OpenProject for project management, work package tracking, and task creation.
+- **The connector** gives Claude 55 tools for your OpenProject. It runs on your own computer and acts as you, with your API key. In Claude Desktop it installs as an extension; technically, it is an MCP server.
+- **The skill** gives Claude the working method: change sets before writes, checks after them, and the order of steps that keeps dates right.
 
-## Features
+In Claude Code, a plugin installs both. op-mcp supports OpenProject 15–18 (the last four major versions) and is tested against each on every code change and nightly. Its tool interface follows [semantic versioning](https://semver.org) (see [Compatibility](#compatibility)).
 
-- 🔌 **Full OpenProject API v3 Integration**
-- 📋 **Project Management**: List and filter projects
-- 📝 **Work Package Management**: Create, list, and filter work packages
-- 🏷️ **Type Management**: List available work package types
-- 🔐 **Secure Authentication**: API key-based authentication
-- 🌐 **Proxy Support**: Optional HTTP proxy configuration
-- 🚀 **Async Operations**: Built with modern async/await patterns
-- 📊 **Comprehensive Logging**: Configurable logging levels
+**Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), with the quick start in screenshots. op-mcp is an independent open-source project (MIT), not affiliated with OpenProject GmbH.
+
+## Quick start
+
+### Claude Desktop
+
+1. **Install the connector.** Download [`op-mcp.mcpb`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/op-mcp.mcpb). In Claude Desktop, open **Settings**, choose **Desktop app**, scroll down to **Extensions** and click **Manage**. Drag `op-mcp.mcpb` into that window, click **Install**, then **Configure**: enter your OpenProject's address and your [API key](#getting-an-api-key). Switch the extension on.
+
+   <a href="https://ls-instruments.github.io/op-mcp/#desktop-extension"><img src="https://ls-instruments.github.io/op-mcp/img/desktop-extensions.png" width="200" alt="Claude Desktop's Extensions window, with a drop area for .mcpb files"></a> <a href="https://ls-instruments.github.io/op-mcp/#desktop-extension"><img src="https://ls-instruments.github.io/op-mcp/img/desktop-configure.png" width="160" alt="The connector's configuration dialog, with the OpenProject address and API token fields"></a> <a href="https://ls-instruments.github.io/op-mcp/#desktop-extension"><img src="https://ls-instruments.github.io/op-mcp/img/desktop-enabled.png" width="140" alt="The connector installed and switched on"></a>
+
+2. **Add the skill.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip). The skill needs **Create and edit files**: click your name at the bottom of the sidebar → **Settings** → **Capabilities** and switch it on (**Code execution and file creation** in older versions). Then click **Plugins** in the sidebar → **Add** → **Upload plugin**, drop the zip into the box and click **Upload**. The skill appears under **Your plugins** as "Openproject project management". If your sidebar shows **Customize** instead of Plugins: Customize → Skills → **+** → **Create skill** → **Upload a skill**. The skill lives in your Claude account, so you add it once; the connector is installed on each computer.
+
+More in [Claude Desktop and Cowork](#claude-desktop-and-cowork).
+
+### Claude Code
+
+In a Claude Code session, the plugin installs the connector and the skill together. It needs [uv](https://docs.astral.sh/uv/):
+
+```text
+/plugin marketplace add LS-Instruments/op-mcp@release
+/plugin install op-mcp@op-mcp
+```
+
+It asks for your OpenProject's address and API key. More, and the shell commands, in [Claude plugin and skill](#claude-plugin-and-skill).
+
+### Other ways
+
+- **claude.ai:** the skill alone, see [Claude plugin and skill](#claude-plugin-and-skill).
+- **Claude Desktop by hand, Claude Code without the plugin, any other MCP client:** see [Installation](#installation) and [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop).
+- **An HTTP server or Docker,** for a shared service account or an agent platform: see [Docker (HTTP server)](#docker-http-server).
+
+## What Claude can do
+
+- **Plan a project from a brief:** phases, tasks, milestones and dependencies, with the fixed dates pinned, shown as a change set before anything is created.
+- **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, posted as project news if you ask.
+- **Track time:** log, correct and list time entries.
+- **Work the backlog and sprints** (OpenProject 17.3 or later): re-prioritise, re-assign, move work between versions.
+- **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, with every side effect listed before and after.
+
+Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
 
 ## op-mcp and OpenProject's own MCP server
 
-Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth, and acts with their own permissions. op-mcp is a companion to it, not a replacement:
+Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth. op-mcp is a companion to it, not a replacement. What op-mcp adds:
 
-- **Use OpenProject's server** when many people need to act under their own identity on OpenProject 18 or later, or when its tools cover what you do.
-- **Use op-mcp** for what it adds:
-  - wider coverage: creating, changing and deleting projects; deleting work packages; listing children and filtering by parent; memberships, news, attachments, sprints and backlog; richer work-package filters (55 tools);
-  - answers that list the work packages OpenProject rescheduled after a write;
-  - lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
-  - failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;
-  - the [project-management skill](#claude-plugin-and-skill) and Claude plugin;
-  - OpenProject 15–17, where the Community edition has no MCP server.
+- wider coverage: creating, changing and deleting projects; deleting work packages; listing children and filtering by parent; memberships, news, attachments, sprints and backlog; richer work-package filters (55 tools);
+- answers that list the work packages OpenProject rescheduled after a write;
+- lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
+- failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;
+- [the skill](#claude-plugin-and-skill) and the Claude Code plugin;
+- OpenProject 15–17, where the Community edition has no MCP server.
 
-op-mcp acts as one user, the owner of its API key. Both servers can be connected side by side. [docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares them tool by tool, with sources.
+OpenProject's server is the simpler choice when its tools cover what you do: there is nothing to install. op-mcp acts as one user, the owner of its API key. Both servers can be connected side by side. [docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares them tool by tool, with sources.
+
+This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here. It started as a fork of [AndyEverything/openproject-mcp-server](https://github.com/AndyEverything/openproject-mcp-server).
 
 ## Prerequisites
 
@@ -145,11 +178,13 @@ An OpenProject installed under a sub-path named like one of those pages (`https:
 
 ### Getting an API Key
 
-1. Log in to your OpenProject instance
-2. Go to **My account** (click your avatar)
-3. Navigate to **Access tokens**
-4. Click **+ Add** to create a new token
-5. Give it a name and copy the generated token
+1. Log in to your OpenProject instance.
+2. Click your avatar, then **Account settings** (**My account** before OpenProject 18).
+3. Open **Access tokens**.
+4. Click **+ API token**, give it a name, such as "Claude on my computer", and choose when it expires.
+5. Copy the token: OpenProject shows it only once.
+
+The [website](https://ls-instruments.github.io/op-mcp/#api-key) shows these steps in screenshots.
 
 From OpenProject 18, API tokens can expire: you choose when (or never) as you create one. An expired token is rejected like a wrong one, so every call then fails with `Access denied` and a hint that the key may have expired. Create a new token the same way and set it as `OPENPROJECT_API_KEY`.
 
@@ -380,20 +415,33 @@ From 1.1.0 on, op-mcp comes with a Claude skill, **[openproject-project-manageme
 
 **Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin and with the dependency versions that release was built and tested with: the same versions as in the Docker image.
 
+In a Claude Code session:
+
+```text
+/plugin marketplace add LS-Instruments/op-mcp@release
+/plugin install op-mcp@op-mcp
+```
+
+`/plugin install` asks for the URL and the [API key](#getting-an-api-key), and keeps the key in the system's credential store. Restart Claude Code afterwards. The `release` branch holds the latest release.
+
+Or from a shell, one line at a time (bash or zsh). `read -rs` waits for you to paste the key without showing it, so the key stays out of the shell's history file:
+
 ```bash
 claude plugin marketplace add LS-Instruments/op-mcp@release
 claude plugin install op-mcp@op-mcp --config openproject_url=https://openproject.example.com
-echo '{"openproject_api_key": "<your API key>"}' | claude plugin configure op-mcp@op-mcp --values-stdin
+read -rs OP_KEY
+printf '{"openproject_api_key": "%s"}' "$OP_KEY" | claude plugin configure op-mcp@op-mcp --values-stdin
+unset OP_KEY
 ```
 
-Or, in a Claude Code session, run `/plugin marketplace add LS-Instruments/op-mcp@release` and `/plugin install op-mcp@op-mcp`, which asks for the URL and the [API key](#getting-an-api-key). The key is kept in the system's credential store. Restart Claude Code afterwards. The `release` branch holds the latest release.
+Paste and run these lines one at a time: pasted together, `read` takes the next line as the key, and `configure` then reports that its input "isn't a JSON object of strings". Don't put the key in the command itself (`echo '{"openproject_api_key": …}' | …`): the shell would keep it in its history. Alternatively, write the values to a file, run `claude plugin configure op-mcp@op-mcp --values-stdin < values.json`, and delete the file.
 
 - If you added op-mcp by hand before (`claude mcp add ... openproject`), remove it with `claude mcp remove openproject`, or every tool appears twice.
 - With the plugin, the tools are named `mcp__plugin_op-mcp_openproject__<tool>` instead of `mcp__openproject__<tool>`. Update any permission rules that name them.
 - Skills uploaded to claude.ai also appear in Claude Code. If you have uploaded the zip below, delete it there, or Claude Code has two copies of the skill, which can be of different versions.
 - **Updates** aren't automatic for this marketplace unless you turn them on (`/plugin` → Marketplaces). To update by hand: `claude plugin marketplace update op-mcp`, then `claude plugin update op-mcp@op-mcp`.
 
-**claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill is written for op-mcp's tools, so the chat needs them too; if OpenProject's own MCP server is connected as well, or instead, the skill says what changes. To update it, delete the skill and upload the new zip.
+**claude.ai and Claude Desktop: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in Claude click **Plugins** in the sidebar → **Add** → **Upload plugin** (if the sidebar still shows Customize: Customize → Skills → **+** → Create skill → Upload a skill). Skills need **Create and edit files** on: Settings → Capabilities (**Code execution and file creation** in older versions). In a Team or Enterprise organisation, an owner may have to allow skills first. The skill is written for op-mcp's tools, so the chat needs them too; if OpenProject's own MCP server is connected as well, or instead, the skill says what changes. To update it, delete the skill and upload the new zip.
 
 **Your organisation's conventions** (instance, type and status names, naming, owners) go in a small skill of your own next to this one, not in a changed copy of it: see [Your organisation's conventions on top of the skill](https://github.com/LS-Instruments/op-mcp/blob/main/docs/skill-overlays.md), with an example for a fictional organisation.
 

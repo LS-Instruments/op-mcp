@@ -381,14 +381,6 @@ td:last-child {
    open a full-size viewer. The viewer works without JavaScript, through
    :target, like the rest of the page. */
 
-.steps li {
-  margin-bottom: 0.35rem;
-}
-
-.shots-hint {
-  margin-bottom: 0.5rem;
-}
-
 .shots {
   list-style: none;
   padding: 0;
@@ -503,4 +495,235 @@ td:last-child {
 
 .lightbox-nav a:hover {
   background: #dbe9f8;
+}
+
+/* The quick start (#531): one part per box, with a prominent header, and
+   numbered steps as cards with a badge, each with its own screenshots. */
+
+.qs-part {
+  margin: 2rem 0;
+  padding: 1.5rem 1.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-top: 5px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  scroll-margin-top: 1rem;
+}
+
+.qs-part > p {
+  max-width: 48rem;
+}
+
+.qs-kicker {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.qs-part h3 {
+  font-size: clamp(1.35rem, 2.6vw, 1.7rem);
+  margin: 0.2rem 0 0.75rem;
+}
+
+.qs-part h4 {
+  font-size: 1.1rem;
+  margin: 1.75rem 0 0.5rem;
+}
+
+.howto {
+  list-style: none;
+  counter-reset: howto;
+  margin: 1.25rem 0;
+  padding: 0;
+  max-width: 52rem;
+}
+
+.howto > li {
+  counter-increment: howto;
+  position: relative;
+  margin: 0 0 0.9rem;
+  padding: 0.85rem 1.1rem 0.6rem 3.6rem;
+  border-radius: var(--radius);
+  background: var(--bg-alt);
+  scroll-margin-top: 1rem;
+}
+
+.howto > li::before {
+  content: counter(howto);
+  position: absolute;
+  left: 1rem;
+  top: 0.85rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  line-height: 1.9rem;
+  text-align: center;
+}
+
+.howto p {
+  margin: 0 0 0.5rem;
+}
+
+.howto .howto-title {
+  font-weight: 700;
+  font-size: 1.08rem;
+  line-height: 1.9rem;
+}
+
+.howto .shots {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 11rem));
+  margin: 0.6rem 0 0.4rem;
+}
+
+.howto .shots a {
+  background: var(--bg);
+}
+
+.qs-note,
+.qs-more {
+  max-width: 48rem;
+  color: var(--muted);
+}
+
+.qs-more {
+  margin: 1.5rem 0;
+  padding: 0.9rem 1.1rem;
+  border-left: 4px solid var(--accent);
+  background: var(--bg);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  color: var(--text);
+}
+
+/* The example conversation (#523) and the two forms of an answer (#473). */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  max-width: 52rem;
+  margin-top: 1.5rem;
+}
+
+.msg {
+  padding: 0.75rem 1.1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.msg p {
+  margin: 0 0 0.6rem;
+}
+
+.msg-you {
+  align-self: flex-end;
+  max-width: 44rem;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.msg-you pre {
+  margin: 0.25rem 0 0.4rem;
+}
+
+.msg .msg-who {
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.msg .table-wrap {
+  margin: 0.5rem 0 0.9rem;
+}
+
+.msg table {
+  font-size: 0.92rem;
+}
+
+.msg td:last-child {
+  white-space: normal;
+  font-weight: normal;
+}
+
+.two-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1rem;
+  max-width: 60rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.two-forms figure {
+  margin: 0;
+}
+
+.two-forms figcaption {
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.two-forms pre {
+  margin: 0;
+  height: calc(100% - 2rem);
+}
+
+/* Speech-bubble tails: each bubble points to its speaker, Claude on the
+   left, you on the right, as in a messaging app. Claude's bubble is tinted,
+   so it stands out from the page; ::before draws its border, ::after its
+   fill. */
+
+.msg {
+  position: relative;
+}
+
+.msg-claude {
+  margin-left: 1.1rem;
+  background: var(--bg-alt);
+}
+
+.msg-claude .table-wrap table {
+  background: var(--bg);
+}
+
+.msg-you {
+  margin-right: 1.1rem;
+}
+
+.msg::before,
+.msg::after {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.msg-claude::before {
+  left: -1rem;
+  border-width: 0.75rem 1rem 0.75rem 0;
+  border-color: transparent var(--border) transparent transparent;
+}
+
+.msg-claude::after {
+  left: calc(-1rem + 1.5px);
+  border-width: 0.75rem 1rem 0.75rem 0;
+  border-color: transparent var(--bg-alt) transparent transparent;
+}
+
+.msg-you::before,
+.msg-you::after {
+  right: -1rem;
+  border-width: 0.75rem 0 0.75rem 1rem;
+  border-color: transparent transparent transparent var(--accent);
 }

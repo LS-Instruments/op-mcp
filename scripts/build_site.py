@@ -215,10 +215,9 @@ def _series(items: list[str]) -> str:
 def description(facts: Facts) -> str:
     """The meta description, also used for Open Graph and the JSON-LD."""
     return (
-        f"Connect Claude and other AI agents to OpenProject "
-        f"{facts.oldest_major}–{facts.newest_major}: an MCP server with "
-        f"{facts.tool_count} tools, a project-management skill and a Claude Code "
-        f"plugin. Open source, MIT."
+        "Let Claude plan, run and report on your OpenProject projects, and "
+        "show you every change before it makes it. OpenProject "
+        f"{facts.oldest_major}–{facts.newest_major}, open source (MIT)."
     )
 
 

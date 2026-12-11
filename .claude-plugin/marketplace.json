@@ -9,7 +9,7 @@
     {
       "name": "op-mcp",
       "source": "./plugins/op-mcp",
-      "description": "The op-mcp MCP server for OpenProject and a project-management skill.",
+      "description": "Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it: the op-mcp connector and the project-management skill.",
       "category": "productivity",
       "tags": ["openproject", "project-management", "mcp"]
     }

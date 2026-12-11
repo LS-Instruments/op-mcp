@@ -1,6 +1,6 @@
 # OpenProject MCP Server (`op-mcp`)
 
-[![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
+[![CI](https://img.shields.io/github/actions/workflow/status/LS-Instruments/op-mcp/ci.yml?branch=main&label=CI)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml?query=branch%3Amain) [![Integration tests on OpenProject 15–18](https://img.shields.io/github/actions/workflow/status/LS-Instruments/op-mcp/integration.yml?branch=main&label=OpenProject%2015%E2%80%9318)](https://github.com/LS-Instruments/op-mcp/actions/workflows/integration.yml?query=branch%3Amain) [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FLS-Instruments%2Fop-mcp%2Fbadges%2Fcoverage.json)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml?query=branch%3Amain) [![PyPI](https://img.shields.io/pypi/v/op-mcp)](https://pypi.org/project/op-mcp/) [![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-ls--instruments%2Fop--mcp-blue?logo=docker&logoColor=white)](https://github.com/LS-Instruments/op-mcp/pkgs/container/op-mcp) [![License: MIT](https://img.shields.io/github/license/LS-Instruments/op-mcp)](https://github.com/LS-Instruments/op-mcp/blob/main/LICENSE)
 
 **Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it.**
 
@@ -497,6 +497,8 @@ To report a vulnerability in op-mcp, see [SECURITY.md](https://github.com/LS-Ins
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md): the workflow (an issue first, one change per pull request, Conventional Commits, merge commits), the checks to run locally, the kinds of tests, and the compatibility rules for OpenProject API work.
+
+How a change goes from an issue to a release, written and reviewed by Claude Code agents with maintainers at the gates: [docs/how-it-is-built.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/how-it-is-built.md).
 
 ## License
 

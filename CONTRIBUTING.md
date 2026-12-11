@@ -12,6 +12,8 @@ This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
 are accepted under the [MIT License](LICENSE). AI coding agents also follow
 [CLAUDE.md](CLAUDE.md), which adds rules specific to them.
+[docs/how-it-is-built.md](docs/how-it-is-built.md) shows the whole path, from
+an issue to a release, and where a maintainer has to act.
 
 ## Before you start
 
@@ -1386,6 +1388,10 @@ this list (and, for the rulesets, the files) should say what they are.
     but never moved or deleted.
   - `release-branch.json`: the `release` branch can't be deleted and only
     moves forward (the Release workflow fast-forwards it).
+  - The `badges` branch has no ruleset. It holds only `coverage.json`, the
+    README's coverage badge (#198), which CI's *Coverage badge* job commits
+    on every push to `main`; nothing else writes to it, and no pull request
+    has it as its head.
 
   To apply a changed file: `gh api repos/LS-Instruments/op-mcp/rulesets`
   lists the rulesets and their IDs; then

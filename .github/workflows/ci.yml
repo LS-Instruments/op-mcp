@@ -112,6 +112,20 @@ jobs:
           path: coverage.xml
           retention-days: 14
 
+      # The coverage badge's data (#198): the total and the floor, as a
+      # shields.io endpoint. Only on main; the coverage-badge job publishes it.
+      - name: Write the coverage badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: uv run python scripts/coverage_badge.py coverage.xml > coverage-badge.json
+
+      - name: Upload the coverage badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: coverage-badge
+          path: coverage-badge.json
+          retention-days: 1
+
       # The run above is in the current protocol era (the in-memory client's
       # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
       # initialize handshake that older clients use (#276). It runs when the
@@ -286,6 +300,59 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
+  # Publishes the coverage badge's data (#198) from main to the `badges`
+  # branch, which holds only coverage.json; the README's badge reads it
+  # through https://img.shields.io/endpoint. The one job here that writes, so
+  # it runs no code from the repository: it checks nothing out and only
+  # commits the file the tests wrote. The branch is never a pull request's
+  # head, and no ruleset covers it (CONTRIBUTING.md, "Repository settings").
+  # Not a required check: it runs on pushes to main only. A failed push (a
+  # GitHub outage, two runs racing) leaves the old badge and doesn't turn
+  # main's CI run red; the next push to main writes it again.
+  coverage-badge:
+    name: Coverage badge
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write  # push coverage.json to the badges branch
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: coverage-badge
+
+      - name: Push it to the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q badges
+          cd badges
+          # The token as a header for this one process, as actions/checkout
+          # passes it, so .git/config never holds it.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin badges; then
+            git checkout -q -b badges FETCH_HEAD
+          else
+            git checkout -q --orphan badges
+          fi
+          mv ../coverage-badge.json coverage.json
+          cat coverage.json
+          git add coverage.json
+          if git diff --cached --quiet; then
+            echo "The badge is unchanged."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Coverage badge for ${GITHUB_SHA}"
+          git push -q origin badges
 
   # The official MCP conformance suite against op-mcp, at each protocol
   # revision it serves (#276). scripts/conformance.py starts op-mcp from its

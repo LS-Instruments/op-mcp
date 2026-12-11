@@ -51,6 +51,7 @@ CHECKED_DOCS = [
     "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
     "plugins/op-mcp/skills/openproject-project-management/references/requests.md",
     "plugins/op-mcp/skills/openproject-project-management/references/reporting.md",
+    "docs/how-it-is-built.md",
 ]
 
 # README.md links to repository files by absolute URL, because PyPI shows it too.

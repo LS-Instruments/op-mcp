@@ -128,6 +128,12 @@ uv run python scripts/schema_compat.py           # output schemas against the la
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 ```
 
+- **A change to docs and the site only** (`docs/`, `landing/`, Markdown
+  files): run `uv run pytest --docs-only` instead of the two unit-test runs,
+  and leave the full suite to CI. It runs the tests that read those files
+  (`tests/docs_only.py` finds them), in a few minutes instead of about
+  twenty. CI's *Unit tests* job does the same on a pull request that
+  changes nothing else (#542), and runs everything otherwise.
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
 - A unit test that runs longer than 120 s writes its name to stderr, a
@@ -138,7 +144,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
-  handshake. CI's *Unit tests* job runs the suite in both.
+  handshake. CI's *Unit tests* job runs the suite in both (on a pull request
+  that changes only docs and the site, only the docs tests, in one).
 - fastmcp's deprecated camelCase aliases (`tool.inputSchema`) are off in the
   tests, and a `FastMCPDeprecationWarning` fails the test that triggers it:
   use the snake_case names (`tool.input_schema`).

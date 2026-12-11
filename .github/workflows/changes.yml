@@ -12,6 +12,10 @@ name: Changes
 # or was cancelled. CI does the same for one job, the Claude Desktop
 # extension (#203): "Claude Desktop extension result" is its required check.
 #
+# With `outside: true` the question turns round: does the pull request change
+# anything *but* the files the patterns match? CI uses it to run only the
+# docs and site tests when a pull request changes nothing else (#542).
+#
 # Anything but a pull request (a schedule, a manual run, a release calling
 # the audit) always runs. The release workflow calls this one on pull
 # requests only, so its publishing runs don't depend on it.
@@ -23,6 +27,11 @@ on:
         description: Extended regular expressions, one per line, matched against each changed path
         required: true
         type: string
+      outside:
+        description: Run when a changed path matches none of the patterns, instead of when one matches
+        required: false
+        default: false
+        type: boolean
     outputs:
       run:
         description: '"true" if the workflow should run'
@@ -48,6 +57,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           PATTERNS: ${{ inputs.patterns }}
+          OUTSIDE: ${{ inputs.outside }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
             echo "Not a pull request ($EVENT): run."
@@ -67,7 +77,11 @@ jobs:
             exit 0
           fi
           patterns=$(printf '%s\n' "$PATTERNS" | sed '/^[[:space:]]*$/d')
-          matched=$(grep -E -f <(printf '%s\n' "$patterns") <<<"$files" || true)
+          if [ "$OUTSIDE" = "true" ]; then
+            matched=$(grep -E -v -f <(printf '%s\n' "$patterns") <<<"$files" || true)
+          else
+            matched=$(grep -E -f <(printf '%s\n' "$patterns") <<<"$files" || true)
+          fi
           if [ -n "$matched" ]; then
             echo "Run: this pull request changes"
             while IFS= read -r path; do echo "  $path"; done <<<"$matched"

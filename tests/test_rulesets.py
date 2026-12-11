@@ -86,6 +86,7 @@ def test_a_result_job_needs_every_job_of_its_workflow(context: str):
     others -= {"report"}  # audit.yml's nightly issue: runs after the result
     others -= {"conformance"}  # ci.yml's "MCP conformance": informational for now
     others -= {"coverage-badge"}  # ci.yml's badge: on main only, after the tests
+    others -= {"unit-changes"}  # ci.yml's gate of "Unit tests", which reports itself
     assert set(job["needs"]) == others, path.name
 
 

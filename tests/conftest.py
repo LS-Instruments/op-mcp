@@ -56,8 +56,9 @@ import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.settings import ServerSettings, load_settings
 
-# A unit test that hangs names itself and dumps every thread's stack (#443).
-pytest_plugins = ["hang_guard"]
+# A unit test that hangs names itself and dumps every thread's stack (#443);
+# --docs-only runs only the tests that read docs and the site (#542).
+pytest_plugins = ["hang_guard", "docs_only"]
 
 
 @pytest.fixture(autouse=True)

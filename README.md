@@ -609,6 +609,8 @@ To report a vulnerability in op-mcp, see [SECURITY.md](https://github.com/LS-Ins
 
 See [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md): the workflow (an issue first, one change per pull request, Conventional Commits, merge commits), the checks to run locally, the kinds of tests, and the compatibility rules for OpenProject API work.
 
+How a change goes from an issue to a release, written and reviewed by Claude Code agents with maintainers at the gates: [docs/how-it-is-built.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/how-it-is-built.md).
+
 ## License
 
 MIT License: see [LICENSE](https://github.com/LS-Instruments/op-mcp/blob/main/LICENSE). This is a fork of [AndyEverything/openproject-mcp-server](https://github.com/AndyEverything/openproject-mcp-server), which declares the MIT License; [NOTICE](https://github.com/LS-Instruments/op-mcp/blob/main/NOTICE) records the provenance and credits the upstream authors and contributors.

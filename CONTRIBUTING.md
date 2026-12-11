@@ -12,6 +12,8 @@ This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
 are accepted under the [MIT License](LICENSE). AI coding agents also follow
 [CLAUDE.md](CLAUDE.md), which adds rules specific to them.
+[docs/how-it-is-built.md](docs/how-it-is-built.md) shows the whole path, from
+an issue to a release, and where a maintainer has to act.
 
 ## Before you start
 

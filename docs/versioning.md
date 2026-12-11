@@ -17,6 +17,14 @@ named in the release notes; so is adding the new one. op-mcp keeps working
 with a dropped major until something stops it, but no longer tests it or
 fixes problems that only it has.
 
+*OpenProject's own support:* OpenProject supports only its latest stable
+release. It attempts critical security fixes only for the newest versions of
+its last two minor releases, and it publishes no end-of-life dates
+([statement on security](https://www.openproject.org/docs/security-and-privacy/statement-on-security/)).
+op-mcp supports the older majors for compatibility, not because OpenProject
+still patches them: a server on 15 or 16 can't expect security fixes. The
+window itself is under review in #553.
+
 - The client reads `coreVersion` from the API root once and reports it; an
   unknown version is not an error. OpenProject shows `coreVersion` only to
   **admin** API keys (checked on 15–18). Which endpoints a server offers is

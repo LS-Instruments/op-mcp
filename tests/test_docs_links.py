@@ -43,6 +43,7 @@ CHECKED_DOCS = [
     "docs/client-check.md",
     "docs/native-mcp.md",
     "docs/http-server.md",
+    "docs/upgrading-to-2.md",
     "docs/skill-acceptance.md",
     "docs/agent-evals.md",
     "docs/skill-overlays.md",

@@ -110,19 +110,4 @@ To serve op-mcp from your own code or on a hosting platform for MCP servers, use
 
 ## Upgrading from 1.x
 
-These are the changes in op-mcp 2.0 for the HTTP server. The others, for every transport, are in the README, under [Running the server](https://github.com/LS-Instruments/op-mcp/blob/main/README.md#running-the-server).
-
-op-mcp 2.0 removes three things (#281):
-
-- **The SSE transport** (`--transport sse`), which the MCP specification deprecated in 2025-03-26. Use `--transport http`, MCP's streamable HTTP, and point clients at `http://<host>:<port>/mcp`.
-- **`FASTMCP_SERVER_AUTH`**, see [Authentication](#authentication). Use `MCP_API_KEYS`.
-- **Running the server through FastMCP's own tools**: `fastmcp run`, FastMCP Cloud and `mcp.http_app()` are no longer documented or supported. Use `op-mcp --transport http` or the Docker image; code that serves the server itself uses the one supported entry point (see [Embedding](#embedding)).
-
-**HTTP listens on `127.0.0.1` and checks names from 2.0** (#280): `op-mcp --transport http` listens on `127.0.0.1` by default (1.x: `0.0.0.0`). A server for other machines sets `MCP_HTTP_HOST=0.0.0.0` (or `--host`) and `MCP_ALLOWED_HOSTS`, the names its clients use; without the list, `op-mcp` refuses to start on any address other than loopback, the Docker image included. Requests for other names get 421, and browser requests from other sites 403 (see [Which names reach the server](#which-names-reach-the-server)).
-
-**HTTP is stateless from 2.0** (#280): `op-mcp --transport http` and the Docker image assign no `Mcp-Session-Id` and accept requests without one, and `GET /mcp` (the stream for messages the server would send outside a call) and `DELETE /mcp` (ending a session) answer 405; `GET` does so before the client key is checked. MCP clients need no change: sessions are optional in the 2025-11-25 protocol and gone in 2026-07-28, and op-mcp sends nothing outside a call. Replicas behind a load balancer need no session affinity. `FASTMCP_STATELESS_HTTP` doesn't change this.
-
-Two command-line values are now taken as given (#279):
-
-- `--host ""` listens on every interface, IPv4 and IPv6, even when `MCP_HTTP_HOST` is set; 1.x fell back to `MCP_HTTP_HOST`, or `0.0.0.0` (IPv4 only);
-- `--port 0` picks a free port; 1.x fell back to `MCP_HTTP_PORT`, or 8000.
+The HTTP server's changes in op-mcp 2.0 (the SSE transport and `FASTMCP_SERVER_AUTH` removed, `127.0.0.1` by default, host names checked, stateless HTTP) are in [Upgrading to 2.0](upgrading-to-2.md#the-http-server), with the changes for every transport.

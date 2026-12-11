@@ -1221,8 +1221,12 @@ unsigned (`--no-signed`).
    base over it and undoes that script's edits still uncommitted against
    `HEAD`; it names the commits made since the base, and the versioned files
    they made hold the version (a `git commit -a` takes them): take it out of
-   those by hand. From the push on, the commit stays prepared, and an
-   interruption names the steps that remain.
+   those by hand. Its unit tests install the version in the checkout's
+   `.venv`: an undo after them runs `uv sync --locked --inexact` to put it
+   back (or names that command, when the undo left a versioned file
+   holding the version or the sync failed). From the push on, the commit
+   stays prepared, and an interruption names the steps that remain; once
+   you leave the version commit, run `uv sync --locked --inexact` yourself.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout as `prepare` (it reads
    `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared

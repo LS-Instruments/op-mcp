@@ -19,12 +19,19 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
   one first; if you're fixing something new, open one that says what's wrong
   and how to see it.
 - **The plan is on GitHub.** There's no plan document: the issues, the
-  [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
+  [milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
   [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project are the plan.
-  - **Milestones are releases.** Each one's description states the release's
-    theme. An issue is in exactly one release milestone, or in none.
-  - **No milestone means backlog:** not planned for a release yet. Label it
-    `backlog`, and remove the label when the issue gets a release milestone.
+  - **Milestones are releases,** except one. Each release milestone's
+    description states the release's theme. An issue is in exactly one
+    milestone, or in none.
+  - **The exception is *Documentation (continuous)*:** docs and site work
+    that ships on merge. The site deploys and the README on GitHub updates
+    when a change merges. What the change puts in the package (the README
+    page on PyPI, the skill's text) goes out with the next release, whichever
+    it is. Docs that describe a release's changes, and changes to the skill's
+    method, stay in that release's milestone.
+  - **No milestone means backlog:** not planned yet. Label it `backlog`, and
+    remove the label when the issue gets a milestone.
   - **Pick the release by [semantic versioning](docs/versioning.md):**
     - fixes go to the next release: a patch milestone if one is open,
       otherwise the next minor one;

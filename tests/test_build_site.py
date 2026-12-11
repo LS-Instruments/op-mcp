@@ -464,8 +464,6 @@ def test_the_comparison_quotes_docs_native_mcp(built):
     major = site.NATIVE_COMMUNITY_MAJOR
     assert f"Since {major}.0 it is part of the Community edition" in _flat(native)
     assert f"part of the Community edition since {major}.0" in _flat(page_text)
-    for text in (native, page_text):
-        assert f"on OpenProject {major} or later" in text
 
 
 def _native_table() -> list[tuple[str, str]]:

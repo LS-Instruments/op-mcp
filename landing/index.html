@@ -94,8 +94,9 @@
             <h3>The MCP server</h3>
             <p>
               {{tool_count}} tools over OpenProject's API v3, for any MCP client.
-              It runs locally over stdio, started by the client, or as an
-              HTTP server for several clients, from PyPI or as a Docker image.
+              It runs on your own computer, started by the client. In Claude
+              Desktop it installs as an extension, with
+              <a href="#desktop-extension">no configuration file</a>.
             </p>
           </article>
           <article class="card">
@@ -279,11 +280,11 @@
             </p>
           </article>
           <article class="card">
-            <h3>Run it your way</h3>
+            <h3>Install it your way</h3>
             <p>
-              On your own machine over stdio, or as a shared HTTP server with
-              client keys, from the Docker image for linux/amd64 and
-              linux/arm64.
+              As a <a href="#desktop-extension">Claude Desktop extension</a>,
+              as a <a href="#quick-start">Claude Code plugin</a> with the
+              skill, or with one command in any other MCP client.
             </p>
           </article>
         </div>
@@ -307,7 +308,6 @@
               <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
             </thead>
             <tbody>
-              <tr><td>Many people, each acting as themselves, on OpenProject 18 or later</td><td>OpenProject's server</td></tr>
               <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
               <tr><td>Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog</td><td>op-mcp</td></tr>
@@ -352,7 +352,124 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
   -e OPENPROJECT_API_KEY=your-api-key \
   -- uvx --python {{python}} op-mcp=={{version}}</code></pre>
 
-        <h3>Claude Desktop</h3>
+        <h3 id="desktop-extension">Claude Desktop: the extension</h3>
+        <p>
+          Each release comes with a Claude Desktop extension,
+          <code>op-mcp.mcpb</code>. Desktop installs and starts the server
+          itself, asks for the address and the API key in a dialog, and keeps
+          the key in the system's credential store. It needs no config file,
+          and no Python or uv of your own; Cowork sessions use it too.
+        </p>
+        <ol class="steps">
+          <li>
+            Download <a href="{{repo_url}}/releases/latest/download/op-mcp.mcpb"><code>op-mcp.mcpb</code></a>
+            from the latest release.
+          </li>
+          <li>
+            In Claude Desktop, open <strong>Settings</strong>, choose
+            <strong>Desktop app</strong>, scroll down to
+            <strong>Extensions</strong> and click <strong>Manage</strong>.
+            Drag <code>op-mcp.mcpb</code> into that window, then click
+            <strong>Install</strong>. (Double-clicking the file doesn't
+            install it.)
+          </li>
+          <li>
+            Click <strong>Configure</strong> and fill in your OpenProject's
+            address and your API key.
+          </li>
+          <li>Switch the extension on.</li>
+        </ol>
+        <p class="shots-hint">The steps in screenshots (click one to enlarge it):</p>
+        <ul class="shots" aria-label="Screenshots of the install steps">
+          <li>
+            <a href="#shot-1" aria-label="Enlarge screenshot 1: Drag the file into Extensions">
+              <img src="img/desktop-extensions.png" width="853" height="562" loading="lazy" alt="Claude Desktop's Extensions window, with a drop area: Drag .MCPB or .DXT files here to install">
+              <span>1. Drag the file into Extensions</span>
+            </a>
+          </li>
+          <li>
+            <a href="#shot-2" aria-label="Enlarge screenshot 2: Install it">
+              <img src="img/desktop-install.png" width="732" height="693" loading="lazy" alt="The install dialog for OpenProject (op-mcp), with an Install button">
+              <span>2. Install it</span>
+            </a>
+          </li>
+          <li>
+            <a href="#shot-3" aria-label="Enlarge screenshot 3: Fill in the address and the key">
+              <img src="img/desktop-configure.png" width="432" height="336" loading="lazy" alt="The configuration dialog, with the fields OpenProject address and OpenProject API token">
+              <span>3. Fill in the address and the key</span>
+            </a>
+          </li>
+          <li>
+            <a href="#shot-4" aria-label="Enlarge screenshot 4: Switch it on">
+              <img src="img/desktop-enabled.png" width="732" height="783" loading="lazy" alt="The installed extension, switched on">
+              <span>4. Switch it on</span>
+            </a>
+          </li>
+        </ul>
+        <div class="lightbox" id="shot-1" aria-label="Screenshot 1 of 4">
+          <a class="lightbox-backdrop" href="#desktop-extension" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/desktop-extensions.png" width="853" height="562" loading="lazy" alt="Claude Desktop's Extensions window, with a drop area: Drag .MCPB or .DXT files here to install">
+            <figcaption>1 of 4: Drag the file into Extensions</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#shot-4">&larr; Previous</a>
+            <a href="#desktop-extension">Close</a>
+            <a href="#shot-2">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="shot-2" aria-label="Screenshot 2 of 4">
+          <a class="lightbox-backdrop" href="#desktop-extension" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/desktop-install.png" width="732" height="693" loading="lazy" alt="The install dialog for OpenProject (op-mcp), with an Install button">
+            <figcaption>2 of 4: Install it</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#shot-1">&larr; Previous</a>
+            <a href="#desktop-extension">Close</a>
+            <a href="#shot-3">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="shot-3" aria-label="Screenshot 3 of 4">
+          <a class="lightbox-backdrop" href="#desktop-extension" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/desktop-configure.png" width="432" height="336" loading="lazy" alt="The configuration dialog, with the fields OpenProject address and OpenProject API token">
+            <figcaption>3 of 4: Fill in the address and the key</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#shot-2">&larr; Previous</a>
+            <a href="#desktop-extension">Close</a>
+            <a href="#shot-4">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="shot-4" aria-label="Screenshot 4 of 4">
+          <a class="lightbox-backdrop" href="#desktop-extension" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/desktop-enabled.png" width="732" height="783" loading="lazy" alt="The installed extension, switched on">
+            <figcaption>4 of 4: Switch it on</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#shot-3">&larr; Previous</a>
+            <a href="#desktop-extension">Close</a>
+            <a href="#shot-1">Next &rarr;</a>
+          </nav>
+        </div>
+        <p>
+          The first start downloads Python and op-mcp's packages, so it takes
+          a while. To update, drag the new release's <code>op-mcp.mcpb</code>
+          into the same window. Intel Macs and Linux aren't supported: use
+          the configuration file below.
+        </p>
+        <p>
+          The extension gives Claude the tools, not the project-management
+          skill. Add the skill separately: download
+          <a href="{{repo_url}}/releases/latest/download/openproject-project-management.zip"><code>openproject-project-management.zip</code></a>,
+          then in Claude go to Customize, Skills, and upload it. The skill
+          lives in your Claude account, so it follows you to every computer;
+          the extension is installed on each one.
+        </p>
+
+        <h3>Claude Desktop: by hand</h3>
         <p>
           In Settings, Developer, Edit Config, add the server to
           <code>claude_desktop_config.json</code>, with the full path of
@@ -372,27 +489,6 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
   }
 }</code></pre>
 
-        <h3>An HTTP server with Docker</h3>
-        <p>
-          The image runs <code>op-mcp --transport http</code> on port 8000 as
-          a non-root user. Over HTTP it refuses to start without client keys,
-          and without <code>MCP_ALLOWED_HOSTS</code>, the names clients use to
-          reach it:
-        </p>
-        <pre tabindex="0" role="region" aria-label="Commands: the HTTP server with Docker"><code>docker run -d --name op-mcp -p 8000:8000 \
-  -e OPENPROJECT_URL=https://openproject.example.com \
-  -e OPENPROJECT_API_KEY=your-api-key \
-  -e MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob" \
-  -e MCP_ALLOWED_HOSTS=your-server \
-  {{image}}:{{version}}
-
-claude mcp add --transport http openproject http://your-server:8000/mcp \
-  -H "Authorization: Bearer key-for-alice"</code></pre>
-        <p>
-          Put a reverse proxy that terminates HTTPS in front of it when
-          clients reach it over a network.
-        </p>
-
         <h3>Any other MCP client</h3>
         <p>
           Have the client start the server over stdio with this command, and
@@ -408,7 +504,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
         <pre tabindex="0" role="region" aria-label="Command: install op-mcp"><code>uv tool install --python {{python}} op-mcp</code></pre>
         <p>
           The <a href="{{docs_url}}/README.md">README</a> covers every
-          setting, the HTTP transport's client keys and troubleshooting.
+          setting and troubleshooting.
         </p>
       </div>
     </section>

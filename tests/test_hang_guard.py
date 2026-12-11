@@ -1,6 +1,6 @@
 """tests/hang_guard.py: a unit test that hangs names itself (#443).
 
-Each check runs pytest on a few tests that spin past a short deadline, in a
+Each check runs pytest on a few tests that block past a short deadline, in a
 child process with the guard loaded and HANG_SECONDS and DUMP_DELAY lowered,
 and reads the child's stderr: the guard writes there, past the capture of
 the tests' own output.
@@ -16,7 +16,11 @@ TESTS = Path(__file__).resolve().parent
 # Binary fractions, so the timeout in faulthandler's header is exact.
 SECONDS = 0.125  # the lowered deadline
 DUMP_DELAY = 0.25  # the lowered delay from the line to the dump
-SPIN = SECONDS + DUMP_DELAY + 0.125  # each test spins past the dump
+# Each test blocks past the dump. It sleeps rather than spins: faulthandler
+# reads every thread's frames while the main thread runs, and a thread that
+# runs Python code while it is read can crash the child (SIGSEGV, #527). A
+# thread blocked in a sleep keeps its frames still.
+BLOCK = SECONDS + DUMP_DELAY + 0.375
 CASES = 4  # tests of each kind: each dump is a chance for a thread to exit
 
 CONFTEST = f"""
@@ -27,48 +31,40 @@ hang_guard.DUMP_DELAY = {DUMP_DELAY}
 pytest_plugins = ["hang_guard"]
 """
 
-SPINNING = f"""
+BLOCKING = f"""
 import asyncio
 import time
 
 import pytest
 
 
-def _spin():
-    end = time.monotonic() + {SPIN}
-    while time.monotonic() < end:
-        pass
+@pytest.mark.parametrize("case", range({CASES}))
+def test_unit_blocks(case):
+    time.sleep({BLOCK})
+
+
+async def test_async_unit_blocks():
+    time.sleep({BLOCK})
 
 
 @pytest.mark.parametrize("case", range({CASES}))
-def test_unit_spins(case):
-    _spin()
-
-
-async def test_async_unit_spins():
-    _spin()
-
-
-@pytest.mark.parametrize("case", range({CASES}))
-async def test_async_unit_yields(case):
-    end = time.monotonic() + {SPIN}
-    while time.monotonic() < end:
-        await asyncio.sleep(0)
+async def test_async_unit_awaits(case):
+    await asyncio.sleep({BLOCK})
 
 
 @pytest.mark.integration
-def test_integration_spins():
-    _spin()
+def test_integration_blocks():
+    time.sleep({BLOCK})
 """
 
 UNIT_TESTS = sorted(
-    [f"test_unit_spins[{case}]" for case in range(CASES)]
-    + ["test_async_unit_spins"]
-    + [f"test_async_unit_yields[{case}]" for case in range(CASES)]
+    [f"test_unit_blocks[{case}]" for case in range(CASES)]
+    + ["test_async_unit_blocks"]
+    + [f"test_async_unit_awaits[{case}]" for case in range(CASES)]
 )
 
 NOTE = re.compile(
-    rf"test_spinning\.py::([\w\[\]]+) has run for over {re.escape(f'{SECONDS:g}')} s"
+    rf"test_blocking\.py::([\w\[\]]+) has run for over {re.escape(f'{SECONDS:g}')} s"
     r".*\n(.*)"  # and the line after it
 )
 
@@ -84,7 +80,7 @@ def _run(directory: Path, *options: str) -> subprocess.CompletedProcess[str]:
         "asyncio_default_fixture_loop_scope = function\nmarkers = integration\n"
     )
     (directory / "conftest.py").write_text(CONFTEST)
-    (directory / "test_spinning.py").write_text(SPINNING)
+    (directory / "test_blocking.py").write_text(BLOCKING)
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *options],
         cwd=directory,
@@ -105,14 +101,12 @@ def test_a_unit_test_past_the_deadline_names_itself_and_dumps_its_stack(tmp_path
     assert sorted(name for name, _ in notes) == UNIT_TESTS, stderr
     assert all(after.startswith("Timeout (") for _, after in notes), stderr
     assert stderr.count(_timeout(SECONDS + DUMP_DELAY)) == len(UNIT_TESTS), stderr
-    # The test's own frame is in its dump (an async test that yields is
+    # The test's own frame is in its dump (an async test that awaits is
     # dumped in the event loop's frames, on the same thread), and no thread
-    # left while the watchdog dumped it. (The main thread runs on during its
-    # dump, so a frame of it may read as "<invalid frame>": faulthandler's
-    # own race, harmless.)
-    assert re.search(r"line \d+ in test_unit_spins\n", stderr), stderr
-    assert re.search(r"line \d+ in test_async_unit_spins\n", stderr), stderr
-    assert "test_integration_spins" not in stderr
+    # left while the watchdog dumped it.
+    assert re.search(r"line \d+ in test_unit_blocks\n", stderr), stderr
+    assert re.search(r"line \d+ in test_async_unit_blocks\n", stderr), stderr
+    assert "test_integration_blocks" not in stderr
     assert "<freed thread state>" not in stderr
 
 
@@ -123,9 +117,9 @@ def test_pytests_own_faulthandler_timeout_takes_over(tmp_path):
         tmp_path,
         "-o",
         f"faulthandler_timeout={SECONDS}",
-        "test_spinning.py::test_unit_spins[0]",
-        "test_spinning.py::test_integration_spins",
+        "test_blocking.py::test_unit_blocks[0]",
+        "test_blocking.py::test_integration_blocks",
     ).stderr
     assert NOTE.findall(stderr) == []
     assert stderr.count(_timeout(SECONDS)) == 2, stderr
-    assert re.search(r"line \d+ in test_integration_spins\n", stderr), stderr
+    assert re.search(r"line \d+ in test_integration_blocks\n", stderr), stderr

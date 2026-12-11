@@ -676,3 +676,54 @@ td:last-child {
   margin: 0;
   height: calc(100% - 2rem);
 }
+
+/* Speech-bubble tails: each bubble points to its speaker, Claude on the
+   left, you on the right, as in a messaging app. Claude's bubble is tinted,
+   so it stands out from the page; ::before draws its border, ::after its
+   fill. */
+
+.msg {
+  position: relative;
+}
+
+.msg-claude {
+  margin-left: 1.1rem;
+  background: var(--bg-alt);
+}
+
+.msg-claude .table-wrap table {
+  background: var(--bg);
+}
+
+.msg-you {
+  margin-right: 1.1rem;
+}
+
+.msg::before,
+.msg::after {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.msg-claude::before {
+  left: -1rem;
+  border-width: 0.75rem 1rem 0.75rem 0;
+  border-color: transparent var(--border) transparent transparent;
+}
+
+.msg-claude::after {
+  left: calc(-1rem + 1.5px);
+  border-width: 0.75rem 1rem 0.75rem 0;
+  border-color: transparent var(--bg-alt) transparent transparent;
+}
+
+.msg-you::before,
+.msg-you::after {
+  right: -1rem;
+  border-width: 0.75rem 0 0.75rem 1rem;
+  border-color: transparent transparent transparent var(--accent);
+}

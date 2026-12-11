@@ -27,7 +27,7 @@
   "_type": "User",
   "admin": true,
   "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-  "createdAt": "2026-12-06T13:45:18.724Z",
+  "createdAt": "2026-12-11T19:49:23.641Z",
   "email": "admin@example.net",
   "firstName": "OpenProject",
   "id": 4,
@@ -37,8 +37,8 @@
   "login": "admin",
   "name": "OpenProject Admin",
   "status": "active",
-  "updatedAt": "2026-12-06T13:45:18.724Z"
+  "updatedAt": "2026-12-11T19:49:23.641Z"
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

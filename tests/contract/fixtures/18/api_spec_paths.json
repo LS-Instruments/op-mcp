@@ -265,6 +265,6 @@
    "/api/v3/workspaces/{id}/work_packages/form"
   ]
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

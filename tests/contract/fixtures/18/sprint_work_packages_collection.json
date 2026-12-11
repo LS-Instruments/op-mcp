@@ -12,7 +12,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-a407d499/work_packages",
+       "href": "/api/v3/workspaces/contract-6d0bb163/work_packages",
        "method": "post",
        "title": "Add child of Contract sprint item"
       },
@@ -147,7 +147,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-a407d499"
+       "title": "contract-6d0bb163"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -209,7 +209,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:47:35.089Z",
+     "createdAt": "2026-12-11T19:51:45.543Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -236,7 +236,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract sprint item",
-     "updatedAt": "2026-12-06T13:47:35.089Z"
+     "updatedAt": "2026-12-11T19:51:45.543Z"
     }
    ],
    "schemas": {
@@ -669,49 +669,49 @@
    },
    "representations": [
     {
-     "href": "/projects/contract-a407d499/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
+     "href": "/projects/contract-6d0bb163/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
      "identifier": "pdf",
      "title": "PDF Table",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
+     "href": "/projects/contract-6d0bb163/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
      "identifier": "pdf-with-descriptions",
      "title": "PDF Report with images",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
+     "href": "/projects/contract-6d0bb163/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
      "identifier": "pdf-descr",
      "title": "PDF Report",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-6d0bb163/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "xls",
      "title": "XLS",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
+     "href": "/projects/contract-6d0bb163/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
      "identifier": "xls-with-descriptions",
      "title": "XLS with descriptions",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
+     "href": "/projects/contract-6d0bb163/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
      "identifier": "xls-with-relations",
      "title": "XLS with relations",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.csv?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-6d0bb163/work_packages.csv?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "csv",
      "title": "CSV",
      "type": "text/csv"
     },
     {
-     "href": "/projects/contract-a407d499/work_packages.atom?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-6d0bb163/work_packages.atom?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "atom",
      "title": "Atom",
      "type": "application/atom+xml"
@@ -730,6 +730,6 @@
   "pageSize": 50,
   "total": 1
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 200
 }

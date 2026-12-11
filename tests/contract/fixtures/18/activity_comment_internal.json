@@ -28,6 +28,6 @@
   "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
   "message": "Multiple field constraints have been violated."
  },
- "coreVersion": "18.0.1",
+ "coreVersion": "18.0.2",
  "status": 422
 }

@@ -29,7 +29,7 @@
      },
      "_type": "Attachment",
      "contentType": "text/plain",
-     "createdAt": "2026-12-06T13:48:41.616Z",
+     "createdAt": "2026-12-11T19:51:48.135Z",
      "description": {
       "format": "plain",
       "html": "<p>Contract attachment description</p>",
@@ -71,7 +71,7 @@
      },
      "_type": "Attachment",
      "contentType": "text/plain",
-     "createdAt": "2026-12-06T13:48:41.462Z",
+     "createdAt": "2026-12-11T19:51:48.026Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -97,6 +97,6 @@
   "count": 2,
   "total": 2
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 200
 }

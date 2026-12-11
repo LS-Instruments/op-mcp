@@ -12,7 +12,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
        "method": "post",
        "title": "Add child of Contract fixture"
       },
@@ -89,7 +89,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -149,7 +149,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -210,7 +210,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:45:58.957Z",
+     "createdAt": "2026-12-11T19:49:50.654Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -237,7 +237,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract fixture",
-     "updatedAt": "2026-12-06T13:45:58.957Z"
+     "updatedAt": "2026-12-11T19:49:50.654Z"
     },
     {
      "_links": {
@@ -249,7 +249,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
        "method": "post",
        "title": "Add child of Contract parent"
       },
@@ -334,7 +334,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -394,7 +394,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -460,20 +460,20 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:52.250Z",
-     "derivedDueDate": "2026-11-06",
+     "createdAt": "2026-12-11T19:50:29.381Z",
+     "derivedDueDate": "2026-11-11",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-10-27",
+     "derivedStartDate": "2026-11-02",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">Contract <strong>description</strong></p>",
       "raw": "Contract **description**"
      },
      "displayId": "39",
-     "dueDate": "2026-11-06",
-     "duration": "P9D",
+     "dueDate": "2026-11-11",
+     "duration": "P8D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
      "id": 39,
@@ -484,10 +484,10 @@
      "position": 2,
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-10-27",
+     "startDate": "2026-11-02",
      "storyPoints": null,
      "subject": "Contract parent",
-     "updatedAt": "2026-12-06T13:46:52.706Z"
+     "updatedAt": "2026-12-11T19:50:29.705Z"
     },
     {
      "_links": {
@@ -499,7 +499,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
        "method": "post",
        "title": "Add child of Contract child"
       },
@@ -582,7 +582,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -644,7 +644,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -705,7 +705,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:52.665Z",
+     "createdAt": "2026-12-11T19:50:29.679Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -717,8 +717,8 @@
       "raw": ""
      },
      "displayId": "40",
-     "dueDate": "2026-11-06",
-     "duration": "P9D",
+     "dueDate": "2026-11-11",
+     "duration": "P8D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
      "id": 40,
@@ -729,10 +729,10 @@
      "position": 3,
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-10-27",
+     "startDate": "2026-11-02",
      "storyPoints": null,
      "subject": "Contract child",
-     "updatedAt": "2026-12-06T13:46:52.665Z"
+     "updatedAt": "2026-12-11T19:50:29.679Z"
     },
     {
      "_links": {
@@ -816,7 +816,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -876,7 +876,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -937,8 +937,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:52.921Z",
-     "date": "2026-11-06",
+     "createdAt": "2026-12-11T19:50:29.919Z",
+     "date": "2026-11-11",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -960,7 +960,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-06T13:46:52.921Z"
+     "updatedAt": "2026-12-11T19:50:29.919Z"
     },
     {
      "_links": {
@@ -1044,7 +1044,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -1104,7 +1104,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -1165,7 +1165,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:54.203Z",
+     "createdAt": "2026-12-11T19:50:30.927Z",
      "date": "2027-03-05",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1188,7 +1188,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-06T13:46:56.147Z"
+     "updatedAt": "2026-12-11T19:50:32.359Z"
     },
     {
      "_links": {
@@ -1200,7 +1200,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
        "method": "post",
        "title": "Add child of Contract successor"
       },
@@ -1277,7 +1277,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -1337,7 +1337,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -1398,7 +1398,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:54.968Z",
+     "createdAt": "2026-12-11T19:50:31.483Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1425,7 +1425,7 @@
      "startDate": "2027-02-15",
      "storyPoints": null,
      "subject": "Contract successor",
-     "updatedAt": "2026-12-06T13:46:58.389Z"
+     "updatedAt": "2026-12-11T19:50:34.096Z"
     },
     {
      "_links": {
@@ -1437,7 +1437,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
+       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
        "method": "post",
        "title": "Add child of Contract backlog item"
       },
@@ -1514,7 +1514,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-1003ff3a/settings/custom_fields",
+       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -1574,7 +1574,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1003ff3a"
+       "title": "contract-17b9f3ef"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -1635,7 +1635,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T13:46:58.650Z",
+     "createdAt": "2026-12-11T19:50:34.296Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1662,7 +1662,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract backlog item",
-     "updatedAt": "2026-12-06T13:46:58.650Z"
+     "updatedAt": "2026-12-11T19:50:34.296Z"
     }
    ],
    "schemas": {
@@ -2407,7 +2407,7 @@
     "method": "post"
    },
    "customFields": {
-    "href": "/projects/contract-1003ff3a/settings/custom_fields",
+    "href": "/projects/contract-17b9f3ef/settings/custom_fields",
     "title": "Custom fields",
     "type": "text/html"
    },
@@ -2422,49 +2422,49 @@
    },
    "representations": [
     {
-     "href": "/projects/contract-1003ff3a/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
+     "href": "/projects/contract-17b9f3ef/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
      "identifier": "pdf",
      "title": "PDF Table",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
+     "href": "/projects/contract-17b9f3ef/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
      "identifier": "pdf-with-descriptions",
      "title": "PDF Report with images",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
+     "href": "/projects/contract-17b9f3ef/work_packages.pdf?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
      "identifier": "pdf-descr",
      "title": "PDF Report",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-17b9f3ef/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "xls",
      "title": "XLS",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
+     "href": "/projects/contract-17b9f3ef/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
      "identifier": "xls-with-descriptions",
      "title": "XLS with descriptions",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
+     "href": "/projects/contract-17b9f3ef/work_packages.xls?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
      "identifier": "xls-with-relations",
      "title": "XLS with relations",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.csv?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-17b9f3ef/work_packages.csv?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "csv",
      "title": "CSV",
      "type": "text/csv"
     },
     {
-     "href": "/projects/contract-1003ff3a/work_packages.atom?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-17b9f3ef/work_packages.atom?filters=%5B%7B%22sprint%22%3A%7B%22operator%22%3A%22%21%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=50&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "atom",
      "title": "Atom",
      "type": "application/atom+xml"
@@ -2483,6 +2483,6 @@
   "pageSize": 50,
   "total": 7
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 200
 }

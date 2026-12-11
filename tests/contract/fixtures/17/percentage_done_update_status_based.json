@@ -9,6 +9,6 @@
   "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyIsReadOnly",
   "message": "% Complete was attempted to be written but is not writable."
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 422
 }

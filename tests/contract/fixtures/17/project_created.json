@@ -37,7 +37,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1003ff3a"
+      "title": "contract-17b9f3ef"
      },
      "status": {
       "href": null
@@ -63,7 +63,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T13:45:58.030Z",
+    "createdAt": "2026-12-11T19:49:50.018Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -71,22 +71,22 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-1003ff3a",
-    "name": "contract-1003ff3a",
+    "identifier": "contract-17b9f3ef",
+    "name": "contract-17b9f3ef",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T13:47:24.878Z"
+    "updatedAt": "2026-12-11T19:50:53.052Z"
    }
   },
   "_links": {
    "ancestors": [
     {
      "href": "/api/v3/projects/3",
-     "title": "contract-1003ff3a"
+     "title": "contract-17b9f3ef"
     }
    ],
    "categories": {
@@ -113,7 +113,7 @@
    },
    "parent": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1003ff3a"
+    "title": "contract-17b9f3ef"
    },
    "projectStorages": {
     "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
@@ -123,7 +123,7 @@
    },
    "self": {
     "href": "/api/v3/projects/5",
-    "title": "contract-sub-47296709"
+    "title": "contract-sub-ffffc14b"
    },
    "status": {
     "href": null
@@ -149,7 +149,7 @@
   },
   "_type": "Project",
   "active": true,
-  "createdAt": "2026-12-06T13:47:24.847Z",
+  "createdAt": "2026-12-11T19:50:53.028Z",
   "description": {
    "format": "markdown",
    "html": "<p class=\"op-uc-p\">Contract <strong>project</strong></p>\n<p class=\"op-uc-p\">Second paragraph</p>",
@@ -157,16 +157,16 @@
   },
   "favorited": false,
   "id": 5,
-  "identifier": "contract-sub-47296709",
-  "name": "contract-sub-47296709",
+  "identifier": "contract-sub-ffffc14b",
+  "name": "contract-sub-ffffc14b",
   "public": false,
   "statusExplanation": {
    "format": "markdown",
    "html": "",
    "raw": ""
   },
-  "updatedAt": "2026-12-06T13:47:24.878Z"
+  "updatedAt": "2026-12-11T19:50:53.052Z"
  },
- "coreVersion": "17.9.10",
+ "coreVersion": "17.9.11",
  "status": 201
 }

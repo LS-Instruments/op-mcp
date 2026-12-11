@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>op-mcp: OpenProject MCP server for Claude and AI agents</title>
+  <title>op-mcp: agentic project management · OpenProject MCP server</title>
   <meta name="description" content="{{description}}">
   <link rel="canonical" href="{{site_url}}">
   <meta name="color-scheme" content="light dark">
@@ -21,7 +21,7 @@
   <meta property="og:site_name" content="op-mcp">
   <meta property="og:locale" content="en_GB">
   <meta property="og:url" content="{{site_url}}">
-  <meta property="og:title" content="op-mcp: OpenProject MCP server for Claude and AI agents">
+  <meta property="og:title" content="op-mcp: agentic project management · OpenProject MCP server">
   <meta property="og:description" content="{{description}}">
   <meta property="og:image" content="{{site_url}}og-image.png">
   <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="op-mcp: an OpenProject MCP server, a project-management skill and a Claude Code plugin">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="op-mcp: OpenProject MCP server for Claude and AI agents">
+  <meta name="twitter:title" content="op-mcp: agentic project management · OpenProject MCP server">
   <meta name="twitter:description" content="{{description}}">
   <meta name="twitter:image" content="{{site_url}}og-image.png">
   <meta name="twitter:image:alt" content="op-mcp: an OpenProject MCP server, a project-management skill and a Claude Code plugin">
@@ -48,6 +48,7 @@
         <span>op-mcp</span>
       </a>
       <ul>
+        <li><a href="#example">Example</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#skill">Skill</a></li>
         <li><a href="#comparison">Comparison</a></li>
@@ -60,16 +61,20 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="wrap">
-        <p class="eyebrow">OpenProject MCP server · project-management skill · Claude Code plugin</p>
+        <p class="eyebrow">For Claude Desktop and Claude Code · OpenProject MCP server</p>
         <h1 id="hero-title">Agentic project management on OpenProject</h1>
         <p class="lead">
-          op-mcp connects Claude and other AI agents to your OpenProject
-          instance through the Model Context Protocol (MCP). It comes with a
-          skill that teaches the agent a careful way of working: propose the
-          change, wait for your go-ahead, then check what OpenProject did.
+          Let Claude plan, run and report on your OpenProject projects, and
+          show you every change before it makes it.
+        </p>
+        <p>
+          <strong>The connector</strong> gives Claude access to your
+          OpenProject. <strong>The skill</strong> teaches it a careful way of
+          working: propose the change, wait for your go-ahead, then check what
+          OpenProject did.
         </p>
         <p class="actions">
-          <a class="button" href="#quick-start">Quick start</a>
+          <a class="button" href="#quick-start">Set it up in Claude Desktop</a>
           <a class="button button-quiet" href="{{repo_url}}">Source on GitHub</a>
         </p>
         <ul class="facts" aria-label="At a glance">
@@ -83,47 +88,126 @@
 
     <section id="parts" aria-labelledby="parts-title">
       <div class="wrap">
-        <h2 id="parts-title">An OpenProject MCP server, a skill and a plugin</h2>
+        <h2 id="parts-title">Two parts: the connector and the skill</h2>
         <p>
-          op-mcp is one release of three parts that are built and tested
-          together, so an agent gets both the tools and a method for using
-          them.
+          op-mcp is built and tested as one release, so Claude gets both the
+          tools and a method for using them.
         </p>
         <div class="cards">
           <article class="card">
-            <h3>The MCP server</h3>
+            <h3>The connector</h3>
             <p>
-              {{tool_count}} tools over OpenProject's API v3, for any MCP client.
-              It runs on your own computer, started by the client. In Claude
-              Desktop it installs as an extension, with
-              <a href="#desktop-extension">no configuration file</a>.
+              <strong>The connector</strong> gives Claude {{tool_count}} tools
+              for your OpenProject. It runs on your own computer and acts as
+              you, with your API key. In Claude Desktop it installs as an
+              extension, with <a href="#desktop-extension">no configuration
+              file</a>. Technically, it is an MCP server.
             </p>
           </article>
           <article class="card">
-            <h3>The project-management skill</h3>
+            <h3>The skill</h3>
             <p>
-              <code>openproject-project-management</code>, a Claude skill
-              with a working method: change sets before writes, checks after
-              them, and the order of calls that keeps dates right.
+              <strong>The skill</strong>,
+              <code>openproject-project-management</code>, is the working
+              method: change sets before writes, checks after them, and the
+              order of steps that keeps dates right.
             </p>
           </article>
           <article class="card">
             <h3>The Claude Code plugin</h3>
             <p>
-              Installs the server and the skill together, at the same
-              version, so the skill always matches the tools it describes.
-              You enter your OpenProject URL and API key once.
+              Installs <strong>the connector</strong> and
+              <strong>the skill</strong> together in Claude Code, at the same
+              version, so <strong>the skill</strong> always matches the tools
+              it describes.
             </p>
           </article>
         </div>
       </div>
     </section>
 
+    <section id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <h2 id="example-title">See it work</h2>
+        <p>
+          A shortened conversation from a test run of <strong>the
+          skill</strong>, on a test OpenProject with made-up data.
+        </p>
+        <div class="chat">
+          <div class="msg msg-you">
+            <p class="msg-who">You</p>
+            <p>Create a new project called "Website relaunch" and load this plan into it:</p>
+            <pre tabindex="0" role="region" aria-label="The plan given to Claude"><code>Phase A Design:
+- A1 Gather requirements: 2027-03-01 to 2027-03-03. Owner: the customer.
+- A2 Design pages: 3 working days, after A1. Owner: design team.
+Phase B Build:
+- B1 Write test plan: no dates yet. Owner: QA.
+- B2 Build pages: 5 working days, after A2. Owner: web team.
+- B3 Test pages: 3 working days, after B2. Owner: QA.
+Milestone MS1 Launch: fixed on 2027-03-26, after B3.</code></pre>
+          </div>
+          <div class="msg msg-claude">
+            <p class="msg-who">Claude</p>
+            <p>
+              No project named "Website relaunch" exists yet, archived ones
+              included. Nothing has been written yet. Here's what I propose:
+            </p>
+            <div class="table-wrap">
+              <table>
+                <caption>Proposed changes (6 of 14 rows)</caption>
+                <thead>
+                  <tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Item</th><th scope="col">Key fields</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>1</td><td>create project</td><td>Website relaunch</td><td>identifier website-relaunch, private</td></tr>
+                  <tr><td>2</td><td>create</td><td>Phase A Design</td><td>Summary task, gets its dates from its tasks</td></tr>
+                  <tr><td>5</td><td>create</td><td>A2 Design pages</td><td>under Phase A; 2027-03-04 to 03-08</td></tr>
+                  <tr><td>9</td><td>create</td><td>MS1 Launch</td><td>Milestone; 2027-03-26</td></tr>
+                  <tr><td>13</td><td>relate</td><td>MS1 follows B3</td><td>follows</td></tr>
+                  <tr><td>14</td><td>update</td><td>MS1</td><td>pin to 2027-03-26, after the relations</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>What OpenProject will do on its own:</strong> the
+              phases will take their dates from their tasks. Row 13 will move
+              MS1 to 2027-03-19, the day after B3 finishes; row 14 puts it back
+              on 03-26 and keeps it there.
+            </p>
+            <p>Reply to approve, or tell me what to change.</p>
+          </div>
+          <div class="msg msg-you">
+            <p class="msg-who">You</p>
+            <p>Approved.</p>
+          </div>
+          <div class="msg msg-claude">
+            <p class="msg-who">Claude</p>
+            <p>
+              The plan is now in the new project Website relaunch. I read
+              everything back afterwards: all 8 work packages, 4 dependencies
+              and dates match the plan, and MS1 is held on 2027-03-26.
+            </p>
+            <p>
+              <strong>What OpenProject changed on its own</strong> (all
+              expected): the phases now take their dates from their tasks. MS1
+              moved to 2027-03-19 when it was linked to B3; I put it back on
+              2027-03-26 and fixed it there, as planned.
+            </p>
+            <p>
+              <strong>Differences from the plan:</strong> none.
+              <strong>Still to do:</strong> B1 has no dates yet; when you set
+              them, Phase B's span will widen to include them.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="features" aria-labelledby="features-title">
       <div class="wrap">
-        <h2 id="features-title">What an agent can do in OpenProject</h2>
+        <h2 id="features-title">What Claude can do in OpenProject</h2>
         <p>
-          The tools cover {{area_count_words}} areas of OpenProject. The
+          <strong>The connector</strong>'s tools cover {{area_count_words}} areas of OpenProject. The
           <a href="{{docs_url}}/docs/tools.md">tool reference</a> lists every
           tool with its parameters.
         </p>
@@ -141,53 +225,48 @@
               agent doesn't have to find out later.
             </p>
           </article>
-          <article class="card">
-            <h3>Lock versions handled</h3>
-            <p>
-              op-mcp reads the lock version before each update and, on a
-              conflict, reads again and retries once with only the fields
-              being changed. The agent never handles a lock version.
-            </p>
-          </article>
-          <article class="card">
-            <h3>A fixed error contract</h3>
-            <p>
-              A failed call is an MCP error whose message starts with one of
-              {{error_categories}} fixed categories, such as
-              <code>Not found:</code>, <code>Invalid input:</code> or
-              <code>Conflict:</code>, so an agent can tell its own mistake
-              from a missing permission or an unreachable server.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Semantic versioning</h3>
-            <p>
-              Tool names, parameters and how failures are reported follow
-              <a href="{{docs_url}}/docs/versioning.md">semantic versioning</a>:
-              a breaking change comes only with a new major version.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Server instructions</h3>
-            <p>
-              Every MCP client receives short instructions on how OpenProject
-              behaves across tools: how it stores relations, when it
-              reschedules, which dates a new work package inherits and what a
-              delete takes with it.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Version-aware</h3>
-            <p>
-              <code>test_connection</code> reports the OpenProject version,
-              and whether it is supported, to an administrator's API key.
-              With any key, version-gated tools check the instance's API
-              description to see whether it offers them. Sprints need
-              OpenProject 17.3 or later, and older servers get a clear
-              message instead of a raw error.
-            </p>
-          </article>
         </div>
+      </div>
+    </section>
+
+    <section id="same-answers" aria-labelledby="same-answers-title">
+      <div class="wrap">
+        <h2 id="same-answers-title">The same answers in Claude Desktop and Claude Code</h2>
+        <p>
+          Claude Desktop and Claude Code read an answer from <strong>the
+          connector</strong> differently: Desktop hands Claude readable text,
+          Claude Code hands it structured data. op-mcp builds both from one
+          result, and its tests check, for every tool, that the two carry the
+          same facts. Ask the same question in either app, and Claude works
+          from the same facts.
+        </p>
+        <div class="two-forms">
+          <figure>
+            <figcaption>What Claude reads in Claude Desktop</figcaption>
+            <pre tabindex="0" role="region" aria-label="The answer as text"><code>Work Package #45
+Subject: B3 Test pages
+Parent: #39 Phase B Build
+Start Date: 2027-03-16
+Due Date: 2027-03-18
+Scheduling mode: automatic (its dates follow
+  its predecessors and children)</code></pre>
+          </figure>
+          <figure>
+            <figcaption>What Claude reads in Claude Code</figcaption>
+            <pre tabindex="0" role="region" aria-label="The answer as structured data"><code>"id": 45,
+"subject": "B3 Test pages",
+"parent": {"id": 39, "name": "Phase B Build"},
+"start_date": "2027-03-16",
+"due_date": "2027-03-18",
+"schedule_manually": false</code></pre>
+          </figure>
+        </div>
+        <p class="qs-note">
+          An excerpt of one answer, about a task from the example above. How
+          the two forms are built and checked, and the few reviewed
+          exceptions:
+          <a href="{{docs_url}}/docs/adr/0006-text-and-structured-content-parity.md">ADR 0006</a>.
+        </p>
       </div>
     </section>
 
@@ -195,8 +274,9 @@
       <div class="wrap">
         <h2 id="skill-title">A working method, not only tools</h2>
         <p>
-          The project-management skill sits on top of the tools. It sets two
-          hard rules and the routines that follow from them:
+          <strong>The skill</strong> sits on top of <strong>the
+          connector</strong>'s tools. It sets two hard rules and the routines
+          that follow from them:
         </p>
         <ol class="steps">
           <li>
@@ -225,10 +305,9 @@
           </li>
         </ol>
         <p>
-          In Claude Code the plugin brings the skill along. For claude.ai,
-          each release carries the skill as
-          <a href="{{repo_url}}/releases/latest/download/openproject-project-management.zip"><code>openproject-project-management.zip</code></a>
-          to upload; it needs op-mcp's tools in the same chat.
+          In Claude Desktop you upload <strong>the skill</strong> once
+          (<a href="#desktop-skill">how</a>); in Claude Code the plugin brings
+          it along. It needs <strong>the connector</strong> in the same chat.
         </p>
       </div>
     </section>
@@ -280,11 +359,13 @@
             </p>
           </article>
           <article class="card">
-            <h3>Install it your way</h3>
+            <h3>In the Claude you use</h3>
             <p>
-              As a <a href="#desktop-extension">Claude Desktop extension</a>,
-              as a <a href="#quick-start">Claude Code plugin</a> with the
-              skill, or with one command in any other MCP client.
+              In <a href="#desktop-extension">Claude Desktop</a>, with
+              <strong>the connector</strong> as an extension and
+              <strong>the skill</strong> uploaded once; in
+              <a href="#claude-code">Claude Code</a>, as a plugin. Other MCP
+              clients work too (<a href="{{docs_url}}/README.md#installation">README</a>).
             </p>
           </article>
         </div>
@@ -299,8 +380,28 @@
           Enterprise add-on from 17.2, and part of the Community edition since
           18.0. It needs nothing installed, offers 25 tools, and lets each
           person connect as themselves. op-mcp is a companion to it, not a
-          replacement, and the two can be connected side by side.
+          replacement, and the two can be connected side by side. What op-mcp
+          adds:
         </p>
+        <ul class="plain">
+          <li>
+            <strong>Wider coverage:</strong> creating, changing and deleting
+            projects; deleting work packages; memberships, news, attachments,
+            sprints and backlog; richer work-package filters.
+          </li>
+          <li>
+            <strong>The skill</strong>, its working method, and the Claude Code
+            plugin.
+          </li>
+          <li>
+            <strong>A report of what OpenProject rescheduled</strong> after
+            each write.
+          </li>
+          <li>
+            <strong>OpenProject {{before_native}}</strong>, where the Community
+            edition has no MCP server.
+          </li>
+        </ul>
         <div class="table-wrap">
           <table>
             <caption>Which one to use</caption>
@@ -333,79 +434,124 @@
       <div class="wrap">
         <h2 id="quick-start-title">Quick start</h2>
         <p>
-          You need an OpenProject API key (in OpenProject: My account, then
-          Access tokens) and <a href="https://docs.astral.sh/uv/">uv</a>,
-          which also downloads Python {{python}}, the one version op-mcp
-          supports. Replace <code>https://openproject.example.com</code> with
-          your instance's address.
+          In Claude Desktop it takes two parts, about five minutes, and no
+          Python or configuration file: first <strong>the connector</strong>,
+          then <strong>the skill</strong>. Using Claude Code?
+          <a href="#claude-code">Skip to Claude Code</a>.
         </p>
 
-        <h3>Claude Code: the plugin (server and skill)</h3>
-        <pre tabindex="0" role="region" aria-label="Commands: the Claude Code plugin"><code>claude plugin marketplace add LS-Instruments/op-mcp@release
-claude plugin install op-mcp@op-mcp --config openproject_url=https://openproject.example.com
-echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure op-mcp@op-mcp --values-stdin</code></pre>
-        <p>The API key is kept in the system's credential store. Restart Claude Code afterwards.</p>
-
-        <h3>Claude Code: the server alone</h3>
-        <pre tabindex="0" role="region" aria-label="Command: the server alone in Claude Code"><code>claude mcp add -s user openproject \
-  -e OPENPROJECT_URL=https://openproject.example.com \
-  -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --python {{python}} op-mcp=={{version}}</code></pre>
-
-        <h3 id="desktop-extension">Claude Desktop: the extension</h3>
-        <p>
-          Each release comes with a Claude Desktop extension,
-          <code>op-mcp.mcpb</code>. Desktop installs and starts the server
-          itself, asks for the address and the API key in a dialog, and keeps
-          the key in the system's credential store. It needs no config file,
-          and no Python or uv of your own; Cowork sessions use it too.
-        </p>
-        <ol class="steps">
-          <li>
-            Download <a href="{{repo_url}}/releases/latest/download/op-mcp.mcpb"><code>op-mcp.mcpb</code></a>
-            from the latest release.
-          </li>
-          <li>
-            In Claude Desktop, open <strong>Settings</strong>, choose
-            <strong>Desktop app</strong>, scroll down to
-            <strong>Extensions</strong> and click <strong>Manage</strong>.
-            Drag <code>op-mcp.mcpb</code> into that window, then click
-            <strong>Install</strong>. (Double-clicking the file doesn't
-            install it.)
-          </li>
-          <li>
-            Click <strong>Configure</strong> and fill in your OpenProject's
-            address and your API key.
-          </li>
-          <li>Switch the extension on.</li>
-        </ol>
-        <p class="shots-hint">The steps in screenshots (click one to enlarge it):</p>
-        <ul class="shots" aria-label="Screenshots of the install steps">
-          <li>
-            <a href="#shot-1" aria-label="Enlarge screenshot 1: Drag the file into Extensions">
-              <img src="img/desktop-extensions.png" width="853" height="562" loading="lazy" alt="Claude Desktop's Extensions window, with a drop area: Drag .MCPB or .DXT files here to install">
-              <span>1. Drag the file into Extensions</span>
-            </a>
-          </li>
-          <li>
-            <a href="#shot-2" aria-label="Enlarge screenshot 2: Install it">
-              <img src="img/desktop-install.png" width="732" height="693" loading="lazy" alt="The install dialog for OpenProject (op-mcp), with an Install button">
-              <span>2. Install it</span>
-            </a>
-          </li>
-          <li>
-            <a href="#shot-3" aria-label="Enlarge screenshot 3: Fill in the address and the key">
-              <img src="img/desktop-configure.png" width="432" height="336" loading="lazy" alt="The configuration dialog, with the fields OpenProject address and OpenProject API token">
-              <span>3. Fill in the address and the key</span>
-            </a>
-          </li>
-          <li>
-            <a href="#shot-4" aria-label="Enlarge screenshot 4: Switch it on">
-              <img src="img/desktop-enabled.png" width="732" height="783" loading="lazy" alt="The installed extension, switched on">
-              <span>4. Switch it on</span>
-            </a>
-          </li>
-        </ul>
+        <div class="qs-part" id="desktop-extension">
+          <p class="qs-kicker">Claude Desktop · part 1 of 2</p>
+          <h3>Install the connector</h3>
+          <p>
+            <strong>The connector</strong> is op-mcp's Claude Desktop
+            extension, <code>op-mcp.mcpb</code>. Desktop installs and starts
+            it, asks for your OpenProject's address and your API key, and
+            keeps the key in the system's credential store. Cowork sessions use
+            it too.
+          </p>
+          <ol class="howto">
+            <li>
+              <p class="howto-title">Download it</p>
+              <p>
+                Download <a href="{{repo_url}}/releases/latest/download/op-mcp.mcpb"><code>op-mcp.mcpb</code></a>
+                from the latest release.
+              </p>
+            </li>
+            <li>
+              <p class="howto-title">Install it in Claude Desktop</p>
+              <p>
+                Open <strong>Settings</strong>, choose <strong>Desktop
+                app</strong>, scroll down to <strong>Extensions</strong> and
+                click <strong>Manage</strong>. Drag <code>op-mcp.mcpb</code>
+                into that window, then click <strong>Install</strong>.
+                (Double-clicking the file doesn't install it.)
+              </p>
+            <ul class="shots" aria-label="Screenshots: install the connector">
+              <li>
+                <a href="#shot-1" aria-label="Enlarge: Drag the file into Extensions">
+                  <img src="img/desktop-extensions.png" width="853" height="562" loading="lazy" alt="Claude Desktop's Extensions window, with a drop area: Drag .MCPB or .DXT files here to install">
+                  <span>Drag the file into Extensions</span>
+                </a>
+              </li>
+              <li>
+                <a href="#shot-2" aria-label="Enlarge: Install it">
+                  <img src="img/desktop-install.png" width="732" height="693" loading="lazy" alt="The install dialog for OpenProject (op-mcp), with an Install button">
+                  <span>Install it</span>
+                </a>
+              </li>
+            </ul>
+            </li>
+            <li id="api-key">
+              <p class="howto-title">Get your OpenProject API key</p>
+              <p>
+                In OpenProject, click your avatar, then <strong>Account
+                settings</strong> (<strong>My account</strong> before
+                OpenProject 18), then <strong>Access tokens</strong>. Click
+                <strong>+ API token</strong>, give it a name such as
+                "Claude on my computer", and copy the token: OpenProject shows
+                it only once. When it expires, create a new one and enter it in
+                the extension's settings.
+              </p>
+            <ul class="shots" aria-label="Screenshots: get your API key">
+              <li>
+                <a href="#key-1" aria-label="Enlarge: Avatar, then Account settings">
+                  <img src="img/key-account-settings.png" width="313" height="258" loading="lazy" alt="OpenProject's user menu, opened from the avatar, with Account settings marked">
+                  <span>Avatar, then Account settings</span>
+                </a>
+              </li>
+              <li>
+                <a href="#key-2" aria-label="Enlarge: Access tokens, then + API token">
+                  <img src="img/key-access-tokens.png" width="1000" height="548" loading="lazy" alt="OpenProject's Account settings, Access tokens page, with the + API token button marked">
+                  <span>Access tokens, then + API token</span>
+                </a>
+              </li>
+              <li>
+                <a href="#key-3" aria-label="Enlarge: Name it, choose the expiry, Create">
+                  <img src="img/key-create.png" width="513" height="481" loading="lazy" alt="The Create new API token dialog, with the token name Claude on my computer and the Create button marked">
+                  <span>Name it, choose the expiry, Create</span>
+                </a>
+              </li>
+              <li>
+                <a href="#key-4" aria-label="Enlarge: Copy the token">
+                  <img src="img/key-copy.png" width="993" height="410" loading="lazy" alt="The API token has been generated, with the copy button next to the token marked">
+                  <span>Copy the token</span>
+                </a>
+              </li>
+            </ul>
+            </li>
+            <li>
+              <p class="howto-title">Fill in the address and the key</p>
+              <p>
+                Click <strong>Configure</strong> and enter your OpenProject's
+                address, such as <code>https://openproject.example.com</code>,
+                and the API key.
+              </p>
+            <ul class="shots" aria-label="Screenshot: configure the connector">
+              <li>
+                <a href="#shot-3" aria-label="Enlarge: Fill in the address and the key">
+                  <img src="img/desktop-configure.png" width="432" height="336" loading="lazy" alt="The configuration dialog, with the fields OpenProject address and OpenProject API token">
+                  <span>Fill in the address and the key</span>
+                </a>
+              </li>
+            </ul>
+            </li>
+            <li>
+              <p class="howto-title">Switch it on</p>
+              <p>
+                The first start downloads Python and op-mcp's packages, so it
+                takes a while.
+              </p>
+            <ul class="shots" aria-label="Screenshot: the connector switched on">
+              <li>
+                <a href="#shot-4" aria-label="Enlarge: Switch it on">
+                  <img src="img/desktop-enabled.png" width="732" height="783" loading="lazy" alt="The installed extension, switched on">
+                  <span>Switch it on</span>
+                </a>
+              </li>
+            </ul>
+            </li>
+          </ol>
         <div class="lightbox" id="shot-1" aria-label="Screenshot 1 of 4">
           <a class="lightbox-backdrop" href="#desktop-extension" tabindex="-1" aria-hidden="true"></a>
           <figure>
@@ -454,58 +600,197 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
             <a href="#shot-1">Next &rarr;</a>
           </nav>
         </div>
-        <p>
-          The first start downloads Python and op-mcp's packages, so it takes
-          a while. To update, drag the new release's <code>op-mcp.mcpb</code>
-          into the same window. Intel Macs and Linux aren't supported: use
-          the configuration file below.
-        </p>
-        <p>
-          The extension gives Claude the tools, not the project-management
-          skill. Add the skill separately: download
-          <a href="{{repo_url}}/releases/latest/download/openproject-project-management.zip"><code>openproject-project-management.zip</code></a>,
-          then in Claude go to Customize, Skills, and upload it. The skill
-          lives in your Claude account, so it follows you to every computer;
-          the extension is installed on each one.
+        <div class="lightbox" id="key-1" aria-label="Screenshot 1 of 4">
+          <a class="lightbox-backdrop" href="#api-key" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/key-account-settings.png" width="313" height="258" loading="lazy" alt="OpenProject's user menu, opened from the avatar, with Account settings marked">
+            <figcaption>1 of 4: Avatar, then Account settings</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#key-4">&larr; Previous</a>
+            <a href="#api-key">Close</a>
+            <a href="#key-2">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="key-2" aria-label="Screenshot 2 of 4">
+          <a class="lightbox-backdrop" href="#api-key" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/key-access-tokens.png" width="1000" height="548" loading="lazy" alt="OpenProject's Account settings, Access tokens page, with the + API token button marked">
+            <figcaption>2 of 4: Access tokens, then + API token</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#key-1">&larr; Previous</a>
+            <a href="#api-key">Close</a>
+            <a href="#key-3">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="key-3" aria-label="Screenshot 3 of 4">
+          <a class="lightbox-backdrop" href="#api-key" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/key-create.png" width="513" height="481" loading="lazy" alt="The Create new API token dialog, with the token name Claude on my computer and the Create button marked">
+            <figcaption>3 of 4: Name it, choose the expiry, Create</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#key-2">&larr; Previous</a>
+            <a href="#api-key">Close</a>
+            <a href="#key-4">Next &rarr;</a>
+          </nav>
+        </div>
+        <div class="lightbox" id="key-4" aria-label="Screenshot 4 of 4">
+          <a class="lightbox-backdrop" href="#api-key" tabindex="-1" aria-hidden="true"></a>
+          <figure>
+            <img src="img/key-copy.png" width="993" height="410" loading="lazy" alt="The API token has been generated, with the copy button next to the token marked">
+            <figcaption>4 of 4: Copy the token</figcaption>
+          </figure>
+          <nav class="lightbox-nav" aria-label="Screenshots">
+            <a href="#key-3">&larr; Previous</a>
+            <a href="#api-key">Close</a>
+            <a href="#key-1">Next &rarr;</a>
+          </nav>
+        </div>
+          <p class="qs-note">
+            <strong>To update</strong>, drag the new release's
+            <code>op-mcp.mcpb</code> into the same window. On an Intel Mac or
+            Linux, set <strong>the connector</strong> up by hand (see the
+            README, below).
+          </p>
+        </div>
+
+        <div class="qs-part" id="desktop-skill">
+          <p class="qs-kicker">Claude Desktop · part 2 of 2</p>
+          <h3>Add the skill</h3>
+          <p>
+            <strong>The connector</strong> gives Claude the tools;
+            <strong>the skill</strong> gives it the working method. Add it
+            once: it lives in your Claude account and follows you to every
+            computer, while <strong>the connector</strong> is installed on each
+            one.
+          </p>
+          <ol class="howto">
+            <li>
+              <p class="howto-title">Download it</p>
+              <p>
+                Download <a href="{{repo_url}}/releases/latest/download/openproject-project-management.zip"><code>openproject-project-management.zip</code></a>
+                from the latest release.
+              </p>
+            </li>
+            <li>
+              <p class="howto-title">Upload it</p>
+              <p>
+                In Claude, go to <strong>Customize</strong>, then
+                <strong>Skills</strong>, click <strong>+</strong> and upload
+                the zip. <strong>The skill</strong> needs code execution to be
+                turned on.
+              </p>
+            </li>
+            <li>
+              <p class="howto-title">Try it</p>
+              <p>
+                In a new chat, ask: "Which OpenProject projects can I see?"
+                Then give Claude a brief to plan: it shows you the change set
+                and waits for your go-ahead.
+              </p>
+            </li>
+          </ol>
+        </div>
+
+        <p class="qs-more">
+          For every way of installing <strong>the connector</strong> and
+          <strong>the skill</strong> (claude.ai, Claude Desktop configured by
+          hand, any other MCP client, an HTTP server), see the
+          <a href="{{docs_url}}/README.md#installation">README</a>.
         </p>
 
-        <h3>Claude Desktop: by hand</h3>
-        <p>
-          In Settings, Developer, Edit Config, add the server to
-          <code>claude_desktop_config.json</code>, with the full path of
-          <code>uvx</code> (<code>which uvx</code> or <code>where uvx</code>),
-          then quit and reopen Claude Desktop:
-        </p>
-        <pre tabindex="0" role="region" aria-label="claude_desktop_config.json"><code>{
-  "mcpServers": {
-    "openproject": {
-      "command": "/Users/you/.local/bin/uvx",
-      "args": ["--python", "{{python}}", "op-mcp=={{version}}"],
-      "env": {
-        "OPENPROJECT_URL": "https://openproject.example.com",
-        "OPENPROJECT_API_KEY": "your-api-key"
-      }
-    }
-  }
-}</code></pre>
+        <div class="qs-part" id="claude-code">
+          <p class="qs-kicker">Claude Code</p>
+          <h3>The plugin: the connector and the skill together</h3>
+          <p>
+            The plugin needs <a href="https://docs.astral.sh/uv/">uv</a>, which
+            also downloads Python {{python}}, the one version op-mcp
+            supports. In a Claude Code session:
+          </p>
+          <pre tabindex="0" role="region" aria-label="Commands: the Claude Code plugin, in a session"><code>/plugin marketplace add LS-Instruments/op-mcp@release
+/plugin install op-mcp@op-mcp</code></pre>
+          <p>
+            It asks for your OpenProject's address and your
+            <a href="#api-key">API key</a>, and keeps the key in the system's
+            credential store. Restart Claude Code afterwards.
+          </p>
+          <p>
+            Or from a shell, one line at a time. <code>read -rs</code> waits
+            for you to paste the key, without showing it or keeping it in the
+            shell's history:
+          </p>
+          <pre tabindex="0" role="region" aria-label="Commands: the Claude Code plugin, from a shell"><code>claude plugin marketplace add LS-Instruments/op-mcp@release
+claude plugin install op-mcp@op-mcp --config openproject_url=https://openproject.example.com
+read -rs OP_KEY
+printf '{"openproject_api_key": "%s"}' "$OP_KEY" | claude plugin configure op-mcp@op-mcp --values-stdin
+unset OP_KEY</code></pre>
 
-        <h3>Any other MCP client</h3>
+          <h4>The connector alone</h4>
+          <pre tabindex="0" role="region" aria-label="Command: the connector alone in Claude Code"><code>claude mcp add -s user openproject \
+  -e OPENPROJECT_URL=https://openproject.example.com \
+  -e OPENPROJECT_API_KEY=your-api-key \
+  -- uvx --python {{python}} op-mcp=={{version}}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="under-the-hood" aria-labelledby="under-the-hood-title">
+      <div class="wrap">
+        <h2 id="under-the-hood-title">Under the hood</h2>
         <p>
-          Have the client start the server over stdio with this command, and
-          set <code>OPENPROJECT_URL</code> and <code>OPENPROJECT_API_KEY</code>
-          in the environment it gives the server (the server stops at startup
-          without them):
+          For administrators and developers: what <strong>the
+          connector</strong> does so that Claude's work in OpenProject holds.
         </p>
-        <pre tabindex="0" role="region" aria-label="Command: any other MCP client"><code>uvx --python {{python}} op-mcp=={{version}}</code></pre>
-        <p>
-          Or install the <code>op-mcp</code> command, and check it with
-          <code>op-mcp --version</code>:
-        </p>
-        <pre tabindex="0" role="region" aria-label="Command: install op-mcp"><code>uv tool install --python {{python}} op-mcp</code></pre>
-        <p>
-          The <a href="{{docs_url}}/README.md">README</a> covers every
-          setting and troubleshooting.
-        </p>
+        <div class="cards">
+          <article class="card">
+            <h3>Lock versions handled</h3>
+            <p>
+              op-mcp reads the lock version before each update and, on a
+              conflict, reads again and retries once with only the fields
+              being changed. The agent never handles a lock version.
+            </p>
+          </article>
+          <article class="card">
+            <h3>A fixed error contract</h3>
+            <p>
+              A failed call is an MCP error whose message starts with one of
+              {{error_categories}} fixed categories, such as
+              <code>Not found:</code>, <code>Invalid input:</code> or
+              <code>Conflict:</code>, so an agent can tell its own mistake
+              from a missing permission or an unreachable server.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Semantic versioning</h3>
+            <p>
+              Tool names, parameters and how failures are reported follow
+              <a href="{{docs_url}}/docs/versioning.md">semantic versioning</a>:
+              a breaking change comes only with a new major version.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Server instructions</h3>
+            <p>
+              Every MCP client receives short instructions on how OpenProject
+              behaves across tools: how it stores relations, when it
+              reschedules, which dates a new work package inherits and what a
+              delete takes with it.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Version-aware</h3>
+            <p>
+              <code>test_connection</code> reports the OpenProject version,
+              and whether it is supported, to an administrator's API key.
+              With any key, version-gated tools check the instance's API
+              description to see whether it offers them. Sprints need
+              OpenProject 17.3 or later, and older servers get a clear
+              message instead of a raw error.
+            </p>
+          </article>
+        </div>
       </div>
     </section>
 

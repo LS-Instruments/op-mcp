@@ -434,7 +434,9 @@ def test_every_uv_example_pins_the_supported_python(page):
             if re.search(r"\buvx\b|\buv tool (?:install|run)\b", line):
                 assert re.search(rf"--python {re.escape(PYTHON)}(?:\s|$)", line), line
                 commands += 1
-    assert commands >= 4
+    # The site shows one uvx command, Claude Code's; the README has the
+    # others (#531).
+    assert commands >= 1
 
 
 def test_examples_use_placeholder_instances_only(built):
@@ -482,7 +484,9 @@ def _native_table() -> list[tuple[str, str]]:
 def test_the_comparison_table_is_docs_native_mcps(built):
     """Row for row, but for the last, whose majors the build fills in."""
     text = html.unescape((built / "index.html").read_text(encoding="utf-8"))
-    page_rows = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td></tr>", text)
+    # The comparison's own table, not the example conversation's (#523).
+    section = text.split('<section id="comparison"', 1)[1].split("</section>", 1)[0]
+    page_rows = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td></tr>", section)
     doc_rows = _native_table()
     assert len(page_rows) == len(doc_rows) > 1
     assert page_rows[:-1] == doc_rows[:-1]

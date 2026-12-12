@@ -387,7 +387,9 @@ jobs:
   # head, and no ruleset covers it (CONTRIBUTING.md, "Repository settings").
   # Not a required check: it runs on pushes to main only. A failed push (a
   # GitHub outage, two runs racing) leaves the old badge and doesn't turn
-  # main's CI run red; the next push to main writes it again.
+  # main's CI run red; the next push to main writes it again. It needs only
+  # the current era's job, which measures coverage: a failure in the legacy
+  # era doesn't hold the badge back, and "Unit tests" still shows it (#543).
   coverage-badge:
     name: Coverage badge
     needs: test

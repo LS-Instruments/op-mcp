@@ -10,7 +10,10 @@ CONTRIBUTING.md, "Repository settings", says how the files are applied.
 
 import fnmatch
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -127,14 +130,51 @@ def test_unit_tests_reports_both_eras():
         assert jobs[era]["needs"] == "unit-changes"
         assert jobs[era]["if"].startswith("always()")
         assert "strategy" not in jobs[era]
-    (step,) = job["steps"]
-    run = " ".join(step["run"].split())
-    assert '.test.result == "success"' in run
-    assert (
-        '.["test-legacy"].result == "success" or (.["test-legacy"].result == '
-        '"skipped" and .["unit-changes"].outputs.run == "false")'
-    ) in run
+    legacy = jobs["test-legacy"]
+    assert legacy["env"] == jobs["test"]["env"]  # FASTMCP_MCP_CAMELCASE_COMPAT
+    assert legacy["timeout-minutes"] == jobs["test"]["timeout-minutes"]
     assert jobs["coverage-badge"]["needs"] == "test"  # the era with coverage
+
+
+def _needs(gate: str, run: str | None, test: str, legacy: str) -> dict:
+    outputs = {} if run is None else {"run": run}
+    return {
+        "unit-changes": {"result": gate, "outputs": outputs},
+        "test": {"result": test, "outputs": {}},
+        "test-legacy": {"result": legacy, "outputs": {}},
+    }
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, as the runner has")
+@pytest.mark.parametrize(
+    "needs, passes",
+    [
+        (_needs("success", "true", "success", "success"), True),
+        (_needs("success", "false", "success", "skipped"), True),  # docs only
+        (_needs("failure", None, "success", "success"), True),  # gate failed: both ran
+        (_needs("success", "true", "success", "skipped"), False),
+        (_needs("failure", None, "success", "skipped"), False),
+        (_needs("skipped", None, "success", "skipped"), False),
+        (_needs("success", "true", "success", "failure"), False),
+        (_needs("success", "true", "success", "cancelled"), False),
+        (_needs("success", "true", "failure", "success"), False),
+        (_needs("success", "true", "cancelled", "success"), False),
+        (_needs("success", "false", "skipped", "skipped"), False),
+    ],
+)
+def test_unit_tests_passes_only_when_both_eras_did(needs: dict, passes: bool):
+    """Runs the result job's step as GitHub does (bash -e), with
+    toJSON(needs) in RESULTS."""
+    ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
+    (step,) = ci["jobs"]["test-result"]["steps"]
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={"PATH": os.environ["PATH"], "RESULTS": json.dumps(needs)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode == 0) is passes, done.stdout + done.stderr
 
 
 def test_required_checks_come_from_github_actions():

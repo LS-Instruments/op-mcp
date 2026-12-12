@@ -132,8 +132,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   files): run `uv run pytest --docs-only` instead of the two unit-test runs,
   and leave the full suite to CI. It runs the tests that read those files
   (`tests/docs_only.py` finds them), in a few minutes instead of about
-  twenty. CI's *Unit tests* job does the same on a pull request that
-  changes nothing else (#542), and runs everything otherwise.
+  twenty. CI's *Unit tests (current era)* job does the same on a pull
+  request that changes nothing else (#542), and runs everything otherwise.
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
 - A unit test that runs longer than 120 s writes its name to stderr, a
@@ -169,8 +169,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 - To see what a tool change costs in context, run the size report: the
   characters of each tool's `tools/list` entry, its description and schemas,
   and of the server instructions (characters are a proxy for tokens). CI's
-  *Unit tests (current era)* job adds it to the run's summary. It sets no budget yet: the
-  budgets come with #292.
+  *Unit tests (current era)* job adds it to the run's summary. It sets no
+  budget yet: the budgets come with #292.
 
   ```bash
   uv run python -m openproject_mcp.utils.tool_sizes    # Markdown; --json, --era legacy

@@ -40,6 +40,8 @@ CHECKED_DOCS = [
     "CLAUDE.md",
     "README.md",
     "docs/manual-testing.md",
+    "docs/release-candidate-testing.md",
+    ".github/ISSUE_TEMPLATE/release-candidate-test-plan.md",
     "docs/client-check.md",
     "docs/native-mcp.md",
     "docs/http-server.md",

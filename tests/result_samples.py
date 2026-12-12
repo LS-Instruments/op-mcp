@@ -302,9 +302,12 @@ ATTACHMENT = Attachment(
     description="Acceptance test plan",
     author=Ref(id=7602, name="Grace Hopper"),
     created_at=datetime(2026, 11, 26, 12, 16, 5, 168000, tzinfo=UTC),
+    status="uploaded",
 )
 # One with what can be null or empty left so: no description, and an author
-# link without a title (OpenProject sends a user's name as the title).
+# link without a title (OpenProject sends a user's name as the title). It
+# isn't a finished upload (#449): no recording has one, so it is built from
+# the representer here.
 BARE_ATTACHMENT = Attachment(
     id=7603,
     file_name="scan.pdf",
@@ -313,6 +316,7 @@ BARE_ATTACHMENT = Attachment(
     description=None,
     author=Ref(id=7605, name=None),
     created_at=datetime(2026, 10, 9, 7, 5, 0, tzinfo=UTC),
+    status="quarantined",
 )
 # A file whose text is longer than the inline limit: the text is cut.
 CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"

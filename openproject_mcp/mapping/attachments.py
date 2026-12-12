@@ -4,10 +4,10 @@ tools' results.
 OpenProject 15-18 send every attachment's file name, size, content type
 (validated present), description (plain text, "" for none), author link
 (every attachment has an author: a deleted user's are reassigned to
-OpenProject's Deleted user) and createdAt (attachment_representer.rb,
-attachment.rb; every recorded response): the mapping is strict, so an answer
-without one is an "Internal error" (#277, Q6), and the author and the time
-are never null.
+OpenProject's Deleted user), createdAt and status (an enum with a default,
+#449) (attachment_representer.rb, attachment.rb; every recorded response):
+the mapping is strict, so an answer without one is an "Internal error"
+(#277, Q6), and the author, the time and the status are never null.
 """
 
 from typing import Any
@@ -35,6 +35,7 @@ def _fields(attachment: Attachment) -> dict[str, Any]:
         "description": (attachment.get("description") or {}).get("raw") or None,
         "author": ref_of_link(links.get("author")),
         "created_at": timestamp_of(attachment.get("createdAt")),
+        "status": attachment["status"],
     }
 
 

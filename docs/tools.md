@@ -1983,6 +1983,7 @@ Get an attachment's metadata (not its content; see download_attachment).
 | `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
+| `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
 
 ### `list_attachments`
 
@@ -2008,6 +2009,7 @@ content type, description, author and creation time.
 | `items[].author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].created_at` | string (date-time) | When it was uploaded. |
+| `items[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
 | `page` | object | Where these attachments sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -2044,6 +2046,7 @@ Upload a local file as an attachment to a work package.
 | `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
+| `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

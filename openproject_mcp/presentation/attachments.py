@@ -13,8 +13,12 @@ area 2):
   whole list"; "1 attachment" for one, #418) and gives an empty page past
   the end its total, although list_attachments reads the whole list today
   and sends no notice;
+- each attachment's status, on every list line and in every detail, with
+  "(not a finished upload)" after any status but uploaded and scanned
+  (#449);
 - upload_attachment's confirmation gives the new attachment as
-  get_attachment does: its description, author and upload time too;
+  get_attachment does: its description, author, upload time and status
+  too;
 - download_attachment names the attachment's ID and content type, and both
   its lines say, before the file's own text, whether the whole file is
   given: "the whole file", or for cut inline text "the first 5 characters"
@@ -55,6 +59,16 @@ SINGULAR = "attachment"
 # link is never undisclosed, so OpenProject doesn't send one; the wording is
 # versions' for a hidden project.
 HIDDEN_AUTHOR = "hidden (a user you can't see)"
+# The statuses of a finished upload (results.attachments.Attachment.status).
+FINISHED = ("uploaded", "scanned")
+
+
+def _status(status: str) -> str:
+    """An attachment's status, saying when it isn't a finished upload (#449).
+    A value of OpenProject's enum: it holds no line break."""
+    if status in FINISHED:
+        return status
+    return f"{status} (not a finished upload)"
 
 
 def _author(author: Ref, *, listed: bool = False) -> str:
@@ -82,6 +96,7 @@ def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
         text += f"  Description: {description}\n"
     text += f"  Author: {_author(attachment.author, listed=listed)}\n"
     text += f"  Created: {sent_time(attachment.created_at)}\n"
+    text += f"  Status: {_status(attachment.status)}\n"
     return text + "\n"
 
 
@@ -123,6 +138,7 @@ def _(result: UploadedAttachment) -> str:
         text += f"**Description**: {result.description}\n"
     text += f"**Author**: {_author(result.author)}\n"
     text += f"**Created**: {sent_time(result.created_at)}\n"
+    text += f"**Status**: {_status(result.status)}\n"
     return text
 
 

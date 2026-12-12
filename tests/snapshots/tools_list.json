@@ -12662,6 +12662,10 @@
               "size_bytes": {
                 "description": "The file's size, in bytes.",
                 "type": "integer"
+              },
+              "status": {
+                "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+                "type": "string"
               }
             },
             "required": [
@@ -12671,7 +12675,8 @@
               "content_type",
               "description",
               "author",
-              "created_at"
+              "created_at",
+              "status"
             ],
             "type": "object"
           },
@@ -12875,6 +12880,10 @@
         "size_bytes": {
           "description": "The file's size, in bytes.",
           "type": "integer"
+        },
+        "status": {
+          "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+          "type": "string"
         }
       },
       "required": [
@@ -12884,7 +12893,8 @@
         "content_type",
         "description",
         "author",
-        "created_at"
+        "created_at",
+        "status"
       ],
       "type": "object"
     },
@@ -13128,6 +13138,10 @@
         "size_bytes": {
           "description": "The file's size, in bytes.",
           "type": "integer"
+        },
+        "status": {
+          "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+          "type": "string"
         }
       },
       "required": [
@@ -13137,7 +13151,8 @@
         "content_type",
         "description",
         "author",
-        "created_at"
+        "created_at",
+        "status"
       ],
       "type": "object"
     },

@@ -194,6 +194,7 @@ def _attachment(**changes):
         "contentType": "text/plain",
         "description": {"format": "plain", "raw": "Notes"},
         "createdAt": "2026-06-26T12:16:05.168Z",
+        "status": "uploaded",
         "_links": {"author": {"href": "/api/v3/users/5", "title": "Ada Lovelace"}},
     }
     attachment.update(changes)

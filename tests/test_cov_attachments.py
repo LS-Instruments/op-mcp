@@ -3,7 +3,7 @@
 Complements tests/test_attachment_tools.py (input model, text detection,
 download/upload happy paths). The fakes answer as OpenProject 15-18 do: every
 attachment has a file name, size, content type, description (plain text, ""
-for none), author link and createdAt in UTC with milliseconds
+for none), author link, createdAt in UTC with milliseconds and status
 (attachment_representer.rb; tests/contract/fixtures).
 """
 
@@ -11,6 +11,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.attachments import (
@@ -26,6 +27,7 @@ PDF = {
     "contentType": "application/pdf",
     "description": {"format": "plain", "raw": "Monthly report"},
     "createdAt": "2026-11-30T08:00:00.000Z",
+    "status": "uploaded",
     "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
 }
 
@@ -36,7 +38,7 @@ PDF_TEXT = (
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n\n"
 )
 
 
@@ -93,6 +95,7 @@ async def test_list_attachments(tool_text):
         "contentType": "text/plain",
         "description": NO_DESCRIPTION,
         "createdAt": "2026-12-01T09:15:42.517Z",
+        "status": "uploaded",
         "_links": {"author": {"href": "/api/v3/users/4", "title": "Alan Turing"}},
     }
     fake = _Client(elements=[PDF, other])
@@ -102,7 +105,7 @@ async def test_list_attachments(tool_text):
         "✅ **Attachments for Work Package #101 (2):**\n\n"
         + PDF_TEXT
         + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n"
-        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n\n"
+        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n  Status: uploaded\n\n"
         + "\n📄 **Pagination**: Showing 1-2 of 2 attachments total: the whole list\n"
     )
 
@@ -195,7 +198,7 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
     assert result == (
         "✅ Attachment uploaded successfully!\n\n"
         "**ID**: #11\n**File**: report.pdf\n**Size**: 4 bytes\n**Type**: application/pdf\n"
-        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n"
+        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n"
     )
 
 
@@ -252,6 +255,7 @@ DESCRIBED_TEXT = {
     "contentType": "text/markdown",
     "description": {"format": "plain", "raw": "Line one", "html": "<p>Line one</p>"},
     "createdAt": "2026-12-03T17:45:09.001Z",
+    "status": "uploaded",
 }
 # An author link without a title: the text reads "Unknown Author (ID: 9)", the
 # placeholder news uses.
@@ -262,14 +266,14 @@ DESCRIBED_ITEM = (
     "  Size: 7 bytes | Type: text/markdown\n"
     "  Description: Line one\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-12-03T17:45:09.001Z\n\n"
+    "  Created: 2026-12-03T17:45:09.001Z\n  Status: uploaded\n\n"
 )
 UNTITLED_ITEM = (
     "- **report.pdf** (ID: 14)\n"
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Unknown Author (ID: 9)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n\n"
 )
 
 
@@ -322,21 +326,21 @@ async def test_the_detail_text_states_every_fact(tool_text, attachment, item):
             "**ID**: #11\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n",
         ),
         (
             {**DESCRIBED_TEXT, "description": NO_DESCRIPTION},
             "**ID**: #13\n**File**: notes.md\n**Size**: 7 bytes\n"
             "**Type**: text/markdown\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-12-03T17:45:09.001Z\n",
+            "**Created**: 2026-12-03T17:45:09.001Z\n**Status**: uploaded\n",
         ),
         (
             UNTITLED_AUTHOR,
             "**ID**: #14\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Unknown Author (ID: 9)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n",
         ),
     ],
     ids=["described", "without description", "untitled author"],
@@ -505,6 +509,7 @@ HIDDEN_AUTHOR = Attachment(
     description=None,
     author=Ref(id=None, name=None),
     created_at="2026-12-04T06:07:08.009Z",
+    status="uploaded",
 )
 
 
@@ -536,7 +541,7 @@ def test_a_list_prints_its_notices_and_its_warning():
         "- **minutes.txt** (ID: 15)\n"
         "  Size: 3 bytes | Type: text/plain\n"
         "  Author: hidden (a user you can't see)\n"
-        "  Created: 2026-12-04T06:07:08.009Z\n\n"
+        "  Created: 2026-12-04T06:07:08.009Z\n  Status: uploaded\n\n"
         "\n📄 **Pagination**: Showing 1-1 of 3 attachments total\n"
         "\n⚠️ Only some attachments are listed.\n"
     )
@@ -565,6 +570,7 @@ PDF_DATA = {
     "description": "Monthly report",
     "author": {"id": 3, "name": "Ada Lovelace"},
     "created_at": "2026-11-30T08:00:00Z",
+    "status": "uploaded",
 }
 
 
@@ -592,6 +598,7 @@ async def test_a_list_publishes_its_work_package_and_its_attachments(call_tool):
             "description": "Line one",
             "author": {"id": 3, "name": "Ada Lovelace"},
             "created_at": "2026-12-03T17:45:09.001000Z",
+            "status": "uploaded",
         },
     ]
 
@@ -718,3 +725,50 @@ async def test_a_saved_download_publishes_where_it_went(call_tool, tmp_path):
 async def test_delete_publishes_the_id(call_tool):
     result = await call_tool("delete_attachment", {"attachment_id": 11}, _Client())
     assert result.structured_content == {"id": 11}
+
+
+# --- #449: each attachment's status --------------------------------------------
+#
+# Every recorded attachment is "uploaded"; the others are built from the
+# representer (attachment.rb's status enum).
+
+
+@pytest.mark.parametrize("status", ["uploaded", "scanned"])
+async def test_a_finished_upload_states_its_status(tool_text, status):
+    fake = _Client(elements=[{**PDF, "status": status}])
+    text = await tool_text("list_attachments", fake, work_package_id=101)
+    assert f"  Status: {status}\n" in text
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["prepared", "quarantined", "rescan", "import_prepared", "import_failed"],
+)
+async def test_an_attachment_that_isnt_a_finished_upload_says_so(
+    tool_text, call_tool, status
+):
+    """In the list, the detail and the upload's answer, and published (#449):
+    it is listed, never filtered out."""
+    unfinished = {**PDF, "status": status}
+    listed = await tool_text(
+        "list_attachments", _Client(elements=[PDF, unfinished]), work_package_id=101
+    )
+    assert "  Status: uploaded\n" in listed
+    assert f"  Status: {status} (not a finished upload)\n" in listed
+    detail = await tool_text(
+        "get_attachment", _Client(attachment=unfinished), attachment_id=11
+    )
+    assert f"  Status: {status} (not a finished upload)\n" in detail
+    result = await call_tool(
+        "get_attachment", {"attachment_id": 11}, _Client(attachment=unfinished)
+    )
+    assert result.structured_content["status"] == status
+    uploaded = render(attachments_mapping.uploaded_attachment(unfinished))
+    assert f"**Status**: {status} (not a finished upload)\n" in uploaded
+
+
+async def test_an_attachment_without_a_status_is_an_internal_error(tool_text):
+    """OpenProject 15-18 always send it (#449): the mapping is strict."""
+    fake = _Client(attachment={k: v for k, v in PDF.items() if k != "status"})
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text("get_attachment", fake, attachment_id=11)

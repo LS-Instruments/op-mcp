@@ -34,6 +34,13 @@ class Attachment(ResultModel):
     )
     author: Ref = Field(description="Who uploaded it.")
     created_at: datetime = Field(description="When it was uploaded.")
+    status: str = Field(
+        description="Its status in OpenProject. uploaded or scanned: a "
+        "finished upload. Any other is not: prepared (a direct upload not "
+        "finished yet), quarantined (a virus scan found a threat), rescan "
+        "(waiting for another scan), and from OpenProject 18 import_prepared "
+        "and import_failed. OpenProject may add others."
+    )
 
 
 class AttachmentList(ResultModel):

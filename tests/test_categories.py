@@ -242,6 +242,35 @@ async def test_create_work_package_files_it_under_a_category(call_tool):
     assert "**Category**: Optics assembly (ID: 3)\n" in result.content[0].text
 
 
+async def test_a_category_s_default_assignee_on_create_is_reported(call_tool):
+    """OpenProject assigns a new work package without an assignee to its
+    category's default assignee (WorkPackage#default_assign, before_create,
+    15-18): the call didn't ask for it, so the answer lists it among the
+    fields OpenProject set on its own."""
+    answer = {
+        **CATEGORISED,
+        "_links": {**CATEGORISED["_links"], "assignee": ADA},
+    }
+    result = await call_tool(
+        "create_work_package",
+        {"project_id": 98, "subject": "Grind", "type_id": 1, "category_id": 3},
+        _RecordingClient(answer),
+    )
+    assert not result.is_error, result.content[0].text
+    data = result.structured_content
+    assert data["assignee"] == {"id": 5, "name": "Ada Lovelace"}
+    assert data["changes"] == [
+        {
+            "field": "assignee",
+            "before": None,
+            "after": {"id": 5, "name": "Ada Lovelace"},
+        }
+    ]
+    text = result.content[0].text
+    assert "⚠️ Set by OpenProject (not requested):\n" in text
+    assert "  - assignee: Ada Lovelace (ID: 5)\n" in text
+
+
 async def test_create_without_a_category_says_none(tool_text):
     text = await tool_text(
         "create_work_package",
@@ -366,8 +395,8 @@ async def test_list_work_packages_needs_a_project_for_categories(tool_text):
         await tool_text("list_work_packages", client, category_ids=[3])
     assert str(caught.value) == (
         "Invalid input: Failed to list work packages: category_ids needs "
-        "project_id: OpenProject filters by category only within a project "
-        "(see list_categories)"
+        "project_id: OpenProject filters by category only in a project that has "
+        "categories (see list_categories)"
     )
     assert client.filters == []
 

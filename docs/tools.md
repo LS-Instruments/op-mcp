@@ -325,7 +325,7 @@ OpenProject keeps due_date).
 | `status_id` | integer | no | `None` | > 0 | Status to set after creating it (ID; see list_statuses). OpenProject creates work in its type's default status; if the workflow doesn't allow this one, the work package is still created and the answer says so |
 | `priority_id` | integer | no | `None` | > 0 | Priority ID (see list_priorities); omitted: the default priority |
 | `version_id` | integer | no | `None` | > 0 | Version to assign it to (ID; see list_versions) |
-| `category_id` | integer | no | `None` | > 0 | Category to file it under, one of the project's (ID; see list_categories) |
+| `category_id` | integer | no | `None` | > 0 | Category to file it under, one of the project's (ID; see list_categories). Without assignee_id, OpenProject assigns the new work package to the category's default assignee, if it has one |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+) |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
@@ -579,9 +579,11 @@ assignees.
 Categories file a project's work packages into groups (an assembly, a
 component): set one with category_id in create_work_package or
 update_work_package, and filter by them with list_work_packages'
-category_ids. Each project has its own. OpenProject's API only reads
-them: create, rename or delete them in OpenProject's web interface
-(Project settings > Work packages > Categories).
+category_ids. Each project has its own. OpenProject assigns a new work
+package filed under a category to the category's default assignee when
+the call gives no assignee; not on later updates or moves. OpenProject's
+API only reads categories: create, rename or delete them in OpenProject's
+web interface (Project settings > Work packages > Categories).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -594,7 +596,7 @@ them: create, rename or delete them in OpenProject's web interface
 | `items` | array of object | The categories. |
 | `items[].id` | integer | Category ID: what category_id and category_ids take. |
 | `items[].name` | string | Its name, as OpenProject shows it. |
-| `items[].default_assignee` | object or null | Its default assignee, set in the project's settings (a member of the project); null when none is set. |
+| `items[].default_assignee` | object or null | Its default assignee, a member of the project: OpenProject assigns it to a new work package filed under this category when the call gives no assignee; not on later updates or moves. null when none is set. |
 | `items[].default_assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].default_assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `page` | object | Where these categories sit in the whole list. |
@@ -755,7 +757,7 @@ due_within_days, then due_before/due_after.
 | `type_ids` | array of integer | no | `None` | each > 0 | Only these types (IDs; see list_types) |
 | `status_ids` | array of integer | no | `None` | each > 0 | Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only; an empty list means every status |
 | `version_ids` | array of integer | no | `None` | each > 0 | Only these versions (IDs; see list_versions) |
-| `category_ids` | array of integer | no | `None` | each > 0 | Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only within a project |
+| `category_ids` | array of integer | no | `None` | each > 0 | Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only in a project that has categories |
 | `due_before` | string | no | `None` |  | Due on or before this date (YYYY-MM-DD, inclusive). Combines with due_after into a range; ignored when overdue_only or due_within_days is set |
 | `due_after` | string | no | `None` |  | Due on or after this date (YYYY-MM-DD, inclusive). Combines with due_before into a range; ignored when overdue_only or due_within_days is set |
 | `due_within_days` | integer | no | `None` | ≥ 0, ≤ 365 | Due from today up to this many days ahead, both included (0 = due today). Ignored when overdue_only is set |

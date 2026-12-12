@@ -162,8 +162,8 @@ async def list_work_packages(
         IdList,
         Field(
             description="Only these categories (IDs; see list_categories). "
-            "Needs project_id: OpenProject filters by category only within a "
-            "project"
+            "Needs project_id: OpenProject filters by category only in a "
+            "project that has categories"
         ),
     ] = None,
     due_before: Annotated[
@@ -338,11 +338,11 @@ async def list_work_packages(
             {"created_within_days": 7, "sort_by": "-created_at"}
     """
     if category_ids and project_id is None:
-        # OpenProject offers the category filter only in a project's work
-        # package list (its filter schemas, 15-18; #571).
+        # OpenProject offers the category filter only in a project that has
+        # categories (CategoryFilter#available?, 15-18; #571).
         raise InvalidArgument(
             "category_ids needs project_id: OpenProject filters by category "
-            "only within a project (see list_categories)"
+            "only in a project that has categories (see list_categories)"
         )
     today = date.today()
     dated = overdue_only or due_within_days is not None
@@ -588,7 +588,8 @@ async def create_work_package(
         Field(
             gt=0,
             description="Category to file it under, one of the project's (ID; "
-            "see list_categories)",
+            "see list_categories). Without assignee_id, OpenProject assigns the "
+            "new work package to the category's default assignee, if it has one",
         ),
     ] = None,
     parent_id: Annotated[
@@ -1330,9 +1331,11 @@ async def list_categories(
     Categories file a project's work packages into groups (an assembly, a
     component): set one with category_id in create_work_package or
     update_work_package, and filter by them with list_work_packages'
-    category_ids. Each project has its own. OpenProject's API only reads
-    them: create, rename or delete them in OpenProject's web interface
-    (Project settings > Work packages > Categories).
+    category_ids. Each project has its own. OpenProject assigns a new work
+    package filed under a category to the category's default assignee when
+    the call gives no assignee; not on later updates or moves. OpenProject's
+    API only reads categories: create, rename or delete them in OpenProject's
+    web interface (Project settings > Work packages > Categories).
 
     Args:
         project_id: The project whose categories to list

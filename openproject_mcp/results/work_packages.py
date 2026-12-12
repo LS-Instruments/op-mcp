@@ -259,8 +259,10 @@ class WorkPackageCategory(ResultModel):
     id: int = Field(description="Category ID: what category_id and category_ids take.")
     name: str = Field(description="Its name, as OpenProject shows it.")
     default_assignee: Ref | None = Field(
-        description="Its default assignee, set in the project's settings (a "
-        "member of the project); null when none is set."
+        description="Its default assignee, a member of the project: OpenProject "
+        "assigns it to a new work package filed under this category when the "
+        "call gives no assignee; not on later updates or moves. null when none "
+        "is set."
     )
 
 

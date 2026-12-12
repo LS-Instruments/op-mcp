@@ -270,7 +270,7 @@
             }
           ],
           "default": null,
-          "description": "Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only within a project"
+          "description": "Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only in a project that has categories"
         },
         "created_after": {
           "anyOf": [
@@ -1392,7 +1392,7 @@
             }
           ],
           "default": null,
-          "description": "Category to file it under, one of the project's (ID; see list_categories)"
+          "description": "Category to file it under, one of the project's (ID; see list_categories). Without assignee_id, OpenProject assigns the new work package to the category's default assignee, if it has one"
         },
         "custom_fields": {
           "anyOf": [
@@ -5062,7 +5062,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List a project's work package categories, with their IDs and default\nassignees.\n\nCategories file a project's work packages into groups (an assembly, a\ncomponent): set one with category_id in create_work_package or\nupdate_work_package, and filter by them with list_work_packages'\ncategory_ids. Each project has its own. OpenProject's API only reads\nthem: create, rename or delete them in OpenProject's web interface\n(Project settings > Work packages > Categories).\n\nArgs:\n    project_id: The project whose categories to list\n\nReturns:\n    The project's categories, with their IDs",
+    "description": "List a project's work package categories, with their IDs and default\nassignees.\n\nCategories file a project's work packages into groups (an assembly, a\ncomponent): set one with category_id in create_work_package or\nupdate_work_package, and filter by them with list_work_packages'\ncategory_ids. Each project has its own. OpenProject assigns a new work\npackage filed under a category to the category's default assignee when\nthe call gives no assignee; not on later updates or moves. OpenProject's\nAPI only reads categories: create, rename or delete them in OpenProject's\nweb interface (Project settings > Work packages > Categories).\n\nArgs:\n    project_id: The project whose categories to list\n\nReturns:\n    The project's categories, with their IDs",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -5126,7 +5126,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its default assignee, set in the project's settings (a member of the project); null when none is set."
+                "description": "Its default assignee, a member of the project: OpenProject assigns it to a new work package filed under this category when the call gives no assignee; not on later updates or moves. null when none is set."
               },
               "id": {
                 "description": "Category ID: what category_id and category_ids take.",

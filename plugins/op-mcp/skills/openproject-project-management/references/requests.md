@@ -25,10 +25,11 @@ in SKILL.md: propose a change set first, verify after.
   everything filed there."
   `list_categories(project_id)`, `create_work_package(category_id)` or
   `update_work_package(category_id)`, `list_work_packages(project_id,
-  category_ids)`. A category belongs to one project. The connector can't
-  create, rename or delete one: if the category doesn't exist, say so and
-  give the web interface's path (Project settings → Work packages → tab
-  Categories → + Category). A move to another project keeps the category
+  category_ids)`. A category belongs to one project; a new work package
+  created without an assignee gets the category's default assignee. The
+  connector can't create, rename or delete a category: if it doesn't exist,
+  say so and give the web interface's path (Project settings → Work packages →
+  tab Categories → + Category). A move to another project keeps the category
   only where that project has one of the same name; the answer says what
   became of it.
 - "Sprint planning: show unassigned high-priority work in the current sprint

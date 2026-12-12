@@ -5,7 +5,9 @@ import pytest
 from fastmcp.exceptions import ToolError
 from fixtures import hal
 
+from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.services import links
 
 # Work package 5253 as in the issue: a Bug "In development".
 CURRENT = {
@@ -242,6 +244,87 @@ async def test_without_a_move_the_forms_link_is_followed(tool_text, project_id):
     )
 
     assert fake.hrefs == ["/api/v3/work_packages/5253/available_assignees?pageSize=50"]
+
+
+@pytest.mark.parametrize("error", [NotFound(404, "gone"), AuthError(403, "hidden")])
+async def test_a_move_to_a_project_out_of_reach_lists_no_one(tool_text, error):
+    """The form reports the bad project as a validation error; the proposed
+    project's assignees answer 404 or 403, which mustn't fail the preview."""
+    form = _move_form("assignee")
+    form["_embedded"]["validationErrors"] = {
+        "project": {
+            "_type": "Error",
+            "message": "Project can't be blank.",
+            "_embedded": {"details": {"attribute": "project"}},
+        }
+    }
+
+    class _Client(_FormClient):
+        async def get_by_href(self, href):
+            self.hrefs.append(href)
+            raise error
+
+    fake = _Client(form=form)
+
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=999999,
+        fields="assignee",
+    )
+
+    assert fake.hrefs == ["/api/v3/projects/999999/available_assignees?pageSize=50"]
+    assert "Allowed: none" in result
+    assert "Project can't be blank." in result
+
+
+async def test_a_work_package_without_a_project_link_counts_as_moving(tool_text):
+    current = {**CURRENT, "_links": {**CURRENT["_links"], "project": {"href": None}}}
+
+    class _NoProject(_FormClient):
+        async def get_work_package(self, wp_id):
+            return current
+
+        async def get_work_package_form(self, wp_id, changes, current=None):
+            self.form_calls.append((wp_id, dict(changes)))
+            return self.form
+
+    fake = _NoProject(form=_move_form("assignee"))
+
+    await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=98,
+        fields="assignee",
+    )
+
+    assert fake.hrefs == ["/api/v3/projects/98/available_assignees?pageSize=50"]
+
+
+@pytest.mark.parametrize(
+    "href, scope, project_id, expected",
+    [
+        (
+            "/api/v3/work_packages/5/available_assignees",
+            "workspaces",
+            12,
+            "/api/v3/workspaces/12/available_assignees",
+        ),
+        (  # a server under a sub-path, and the query, are kept
+            "/openproject/api/v3/work_packages/5/available_assignees?pageSize=50",
+            "projects",
+            12,
+            "/openproject/api/v3/projects/12/available_assignees?pageSize=50",
+        ),
+        ("/api/v3/projects/3/available_assignees", "projects", 12, None),
+        ("/api/v3/work_packages/5/available_watchers", "projects", 12, None),
+        ("/api/v3/work_packages/5/available_assignees_x", "projects", 12, None),
+    ],
+)
+def test_project_assignees(href, scope, project_id, expected):
+    assert links.project_assignees(href, scope, project_id) == expected
 
 
 async def test_create_form_used_without_work_package(tool_text):

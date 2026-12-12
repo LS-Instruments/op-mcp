@@ -2,7 +2,6 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import json
-import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date
 from typing import Annotated, Any, Literal, cast
@@ -10,6 +9,7 @@ from typing import Annotated, Any, Literal, cast
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
@@ -41,7 +41,7 @@ from openproject_mcp.results.work_packages import (
     WorkPackageTypeList,
 )
 from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
-from openproject_mcp.services import deletion, rescheduling, work_package_refs
+from openproject_mcp.services import deletion, links, rescheduling, work_package_refs
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -1021,14 +1021,6 @@ DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "versi
 ALLOWED_VALUES_LIMIT = wp_mapping.ALLOWED_VALUES_LIMIT
 
 
-# The edit form links the assignee's and the responsible's allowed values to
-# the work package's available_assignees, which answers for the project the
-# work package is in now, also when the form proposes moving it (#511).
-_WORK_PACKAGE_ASSIGNEES = re.compile(
-    r"^/api/v3/work_packages/\d+/available_assignees(?=\?|$)"
-)
-
-
 async def _linked_allowed_values(
     client: Any,
     schema: Mapping[str, Any],
@@ -1039,7 +1031,9 @@ async def _linked_allowed_values(
     """The collections of the requested fields' allowed values that the form
     links rather than gives, by field: the first ALLOWED_VALUES_LIMIT of
     each, read in the order of the fields. With ``moving_to``, the project a
-    move would put the work package in, the assignees are that project's."""
+    move would put the work package in, the assignees are that project's
+    (#511): the form links the ones of the project it is in now."""
+    scope = await compat.project_scope(client) if moving_to is not None else None
     linked: dict[str, Any] = {}
     for field in requested:
         field = wp_mapping.allowed_field(field, schema)
@@ -1049,12 +1043,19 @@ async def _linked_allowed_values(
         href = _linked_href(field_schema)
         if href is None:
             continue
-        if moving_to is not None and _WORK_PACKAGE_ASSIGNEES.match(href):
-            scope = await compat.project_scope(client)
-            href = _WORK_PACKAGE_ASSIGNEES.sub(
-                f"/api/v3/{scope}/{moving_to}/available_assignees", href
-            )
-        linked[field] = await client.get_by_href(href)
+        moved = None
+        if scope is not None and moving_to is not None:
+            moved = links.project_assignees(href, scope, moving_to)
+        if moved is None:
+            linked[field] = await client.get_by_href(href)
+            continue
+        try:
+            linked[field] = await client.get_by_href(moved)
+        except NotFound, AuthError:
+            # A project that doesn't exist, or that the caller can't see:
+            # nobody may be assigned there, and the form's validation errors
+            # say why the move fails.
+            linked[field] = {"total": 0, "_embedded": {"elements": []}}
     return linked
 
 

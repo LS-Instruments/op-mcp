@@ -4,7 +4,12 @@ OpenProject (#511).
 OpenProject's edit form, even when it proposes another project, links the
 assignee's and the responsible's allowed values to the work package's own
 available_assignees, which answers for the project it is in now.
-get_work_package_allowed_values reads the proposed project's instead.
+get_work_package_allowed_values reads the proposed project's instead, and a
+project it can't read (one that doesn't exist) allows no one, beside the
+form's validation error.
+
+The test makes its own two projects, so the session's scratch project keeps
+its members.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_move_assignees.py -m integration -v
 """
@@ -28,10 +33,12 @@ async def test_a_move_lists_the_proposed_projects_assignees(
     openproject_target, openproject_instance, op_tool
 ):
     if openproject_target.source != "docker":
-        pytest.skip("needs the container: it creates a project and users")
+        pytest.skip("needs the container: it creates projects and users")
     admin = openproject_target.client
-    here = openproject_target.project_id
-    other = (await asyncio.to_thread(openproject_instance.create_scratch_project))["id"]
+    here, other = [
+        (await asyncio.to_thread(openproject_instance.create_scratch_project))["id"]
+        for _ in range(2)
+    ]
     roles = (await admin._request("GET", "/roles"))["_embedded"]["elements"]
     role = next((r["id"] for r in roles if r.get("name") == "Member"), None)
     assert role, f"no 'Member' role: {[r.get('name') for r in roles]}"
@@ -50,7 +57,7 @@ async def test_a_move_lists_the_proposed_projects_assignees(
             "create_work_package",
             project_id=here,
             subject="[move-assignees] wp",
-            type_id=openproject_target.type_id,
+            type_id=await asyncio.to_thread(openproject_instance.type_id, here),
         )
     )
     try:
@@ -64,6 +71,12 @@ async def test_a_move_lists_the_proposed_projects_assignees(
             project_id=other,
             fields=fields,
         )
+        nowhere = await op_tool(
+            "get_work_package_allowed_values",
+            work_package_id=wp_id,
+            project_id=999999999,
+            fields="assignee",
+        )
     finally:
         with contextlib.suppress(Exception):
             await op_tool("delete_work_package", work_package_id=wp_id)
@@ -73,3 +86,5 @@ async def test_a_move_lists_the_proposed_projects_assignees(
     assert members[other] not in staying, staying
     assert moving.count(members[other]) == 2, moving
     assert members[here] not in moving, moving
+    assert "Allowed: none" in nowhere, nowhere
+    assert "Validation errors" in nowhere, nowhere

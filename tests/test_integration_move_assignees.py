@@ -1,0 +1,75 @@
+"""A move's allowed assignees are the proposed project's, against a real
+OpenProject (#511).
+
+OpenProject's edit form, even when it proposes another project, links the
+assignee's and the responsible's allowed values to the work package's own
+available_assignees, which answers for the project it is in now.
+get_work_package_allowed_values reads the proposed project's instead.
+
+    OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_move_assignees.py -m integration -v
+"""
+
+import asyncio
+import contextlib
+import re
+
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
+def _id(text: str) -> int:
+    match = re.search(r"#(\d+)", text)
+    assert match, f"could not parse an id from: {text!r}"
+    return int(match.group(1))
+
+
+async def test_a_move_lists_the_proposed_projects_assignees(
+    openproject_target, openproject_instance, op_tool
+):
+    if openproject_target.source != "docker":
+        pytest.skip("needs the container: it creates a project and users")
+    admin = openproject_target.client
+    here = openproject_target.project_id
+    other = (await asyncio.to_thread(openproject_instance.create_scratch_project))["id"]
+    roles = (await admin._request("GET", "/roles"))["_embedded"]["elements"]
+    role = next((r["id"] for r in roles if r.get("name") == "Member"), None)
+    assert role, f"no 'Member' role: {[r.get('name') for r in roles]}"
+    members = {}
+    for project in (here, other):
+        user = await asyncio.to_thread(
+            openproject_instance.create_user_with_token, token=False
+        )
+        await admin.create_membership(
+            {"project_id": project, "user_id": user["id"], "role_ids": [role]}
+        )
+        members[project] = f"{user['name']} (ID: {user['id']})"
+
+    wp_id = _id(
+        await op_tool(
+            "create_work_package",
+            project_id=here,
+            subject="[move-assignees] wp",
+            type_id=openproject_target.type_id,
+        )
+    )
+    try:
+        fields = ["assignee", "responsible"]
+        staying = await op_tool(
+            "get_work_package_allowed_values", work_package_id=wp_id, fields=fields
+        )
+        moving = await op_tool(
+            "get_work_package_allowed_values",
+            work_package_id=wp_id,
+            project_id=other,
+            fields=fields,
+        )
+    finally:
+        with contextlib.suppress(Exception):
+            await op_tool("delete_work_package", work_package_id=wp_id)
+
+    # Each field lists the members of the project the work package would be in.
+    assert staying.count(members[here]) == 2, staying
+    assert members[other] not in staying, staying
+    assert moving.count(members[other]) == 2, moving
+    assert members[here] not in moving, moving

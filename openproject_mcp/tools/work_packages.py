@@ -2,6 +2,7 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import json
+import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date
 from typing import Annotated, Any, Literal, cast
@@ -1020,12 +1021,25 @@ DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "versi
 ALLOWED_VALUES_LIMIT = wp_mapping.ALLOWED_VALUES_LIMIT
 
 
+# The edit form links the assignee's and the responsible's allowed values to
+# the work package's available_assignees, which answers for the project the
+# work package is in now, also when the form proposes moving it (#511).
+_WORK_PACKAGE_ASSIGNEES = re.compile(
+    r"^/api/v3/work_packages/\d+/available_assignees(?=\?|$)"
+)
+
+
 async def _linked_allowed_values(
-    client: Any, schema: Mapping[str, Any], requested: Iterable[str]
+    client: Any,
+    schema: Mapping[str, Any],
+    requested: Iterable[str],
+    *,
+    moving_to: int | None = None,
 ) -> dict[str, Any]:
     """The collections of the requested fields' allowed values that the form
     links rather than gives, by field: the first ALLOWED_VALUES_LIMIT of
-    each, read in the order of the fields."""
+    each, read in the order of the fields. With ``moving_to``, the project a
+    move would put the work package in, the assignees are that project's."""
     linked: dict[str, Any] = {}
     for field in requested:
         field = wp_mapping.allowed_field(field, schema)
@@ -1033,8 +1047,14 @@ async def _linked_allowed_values(
         if not isinstance(field_schema, dict) or field in linked:
             continue
         href = _linked_href(field_schema)
-        if href is not None:
-            linked[field] = await client.get_by_href(href)
+        if href is None:
+            continue
+        if moving_to is not None and _WORK_PACKAGE_ASSIGNEES.match(href):
+            scope = await compat.project_scope(client)
+            href = _WORK_PACKAGE_ASSIGNEES.sub(
+                f"/api/v3/{scope}/{moving_to}/available_assignees", href
+            )
+        linked[field] = await client.get_by_href(href)
     return linked
 
 
@@ -1122,11 +1142,17 @@ async def get_work_package_allowed_values(
 
     current: WorkPackage | None = None
     wp_id: int | None = None
+    moving_to: int | None = None
     if work_package_id is not None:
         if project_id is not None:
             changes["project_id"] = project_id
         wp_id, current = await work_package_refs.fetch(client, work_package_id)
         form = await client.get_work_package_form(wp_id, changes, current=current)
+        project_now = id_of_href(
+            ((current.get("_links") or {}).get("project") or {}).get("href")
+        )
+        if project_id is not None and project_id != project_now:
+            moving_to = project_id
     else:
         assert project_id is not None  # checked above: one of the two is given
         form = await client.get_create_form(
@@ -1143,7 +1169,9 @@ async def get_work_package_allowed_values(
         form,
         current=current,
         requested=requested,
-        linked=await _linked_allowed_values(client, schema, requested),
+        linked=await _linked_allowed_values(
+            client, schema, requested, moving_to=moving_to
+        ),
         work_package_id=wp_id,
         project_id=project_id,
         type_id=type_id,

@@ -173,6 +173,77 @@ async def test_move_preview_sends_project_change(tool_text):
     assert "OpenProject would accept these changes" in result
 
 
+def _move_form(*fields: str) -> dict:
+    """An edit form proposing a move, as OpenProject sends it: the assignee
+    and the responsible still link to the work package's own assignees."""
+    linked = {
+        "allowedValues": {"href": "/api/v3/work_packages/5253/available_assignees"}
+    }
+    return {
+        "_embedded": {
+            "payload": {},
+            "schema": {
+                field: {
+                    "type": "User",
+                    "name": field.title(),
+                    "writable": True,
+                    "_links": linked,
+                }
+                for field in fields
+            },
+        }
+    }
+
+
+async def test_a_move_lists_the_proposed_projects_assignees(tool_text):
+    """The form's link answers for the work package's current project, so a
+    move would list people the proposed project doesn't accept (#511)."""
+    fake = _FormClient(form=_move_form("assignee", "responsible"))
+
+    await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=12,
+        fields=["assignee", "responsible"],
+    )
+
+    assert fake.hrefs == ["/api/v3/projects/12/available_assignees?pageSize=50"] * 2
+
+
+async def test_a_move_on_17_lists_the_proposed_workspaces_assignees(tool_text):
+    class _Client(_FormClient):
+        async def get_api_spec(self):
+            return {"paths": {"/api/v3/workspaces/{id}/work_packages": {}}}
+
+    fake = _Client(form=_move_form("assignee"))
+
+    await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=12,
+        fields="assignee",
+    )
+
+    assert fake.hrefs == ["/api/v3/workspaces/12/available_assignees?pageSize=50"]
+
+
+@pytest.mark.parametrize("project_id", [None, 98])  # no move, or to where it is
+async def test_without_a_move_the_forms_link_is_followed(tool_text, project_id):
+    fake = _FormClient(form=_move_form("assignee"))
+
+    await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=project_id,
+        fields="assignee",
+    )
+
+    assert fake.hrefs == ["/api/v3/work_packages/5253/available_assignees?pageSize=50"]
+
+
 async def test_create_form_used_without_work_package(tool_text):
     fake = _FormClient()
 

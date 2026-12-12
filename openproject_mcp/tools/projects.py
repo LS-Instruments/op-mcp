@@ -9,7 +9,13 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from openproject_mcp.api.errors import AuthError, NotFound, ValidationError
+from openproject_mcp.api.errors import (
+    AuthError,
+    NotFound,
+    OpenProjectAPIError,
+    UnreadableAnswer,
+    ValidationError,
+)
 from openproject_mcp.api.types import JobStatus
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
@@ -466,6 +472,7 @@ async def copy_project(
     target: dict[str, Any] = {"name": name, "identifier": identifier}
     if parent_id is not None:
         target["_links"] = {"parent": {"href": f"/api/v3/projects/{parent_id}"}}
+    look = f"list_projects(name_contains={json.dumps(identifier)})"
     try:
         form = await client.get_project_copy_form(template_id, target)
         options = projects_mapping.copy_options(form)
@@ -474,7 +481,24 @@ async def copy_project(
         copied = _parts_to_copy(copy, [option.part for option in options])
         meta: dict[str, bool] = {o.key: o.part in copied for o in options}
         meta["sendNotifications"] = False
-        job_id = await client.copy_project(template_id, {**target, "_meta": meta})
+        try:
+            job_id = await client.copy_project(template_id, {**target, "_meta": meta})
+        except Exception as e:
+            if isinstance(e, OpenProjectAPIError) and e.status < 500:
+                raise  # refused: no copy started
+            # No answer, a server's failure or an answer without a job: the
+            # copy may have started, since OpenProject copies once before it
+            # queues the job, and a big template can outlast the request.
+            hint = (
+                f"Look for it with {look} before retrying."
+                if isinstance(e, UnreadableAnswer)  # says it may have started
+                else "OpenProject may have started the copy: look for it with "
+                f"{look} before retrying."
+            )
+            why = str(e) or type(e).__name__
+            raise tool_error(
+                e, f"Failed to copy project #{template_id}: {why} {hint}"
+            ) from e
     except (AuthError, ValidationError) as e:
         if not _copy_refused(e, parent_id):
             raise
@@ -482,7 +506,6 @@ async def copy_project(
             e, f"Failed to copy project #{template_id}: {e} {_COPY_PERMISSIONS}"
         ) from e
 
-    look = f"list_projects(name_contains={json.dumps(identifier)})"
     status_at = f"/api/v3/job_statuses/{job_id}"
     # OpenProject has started the copy: a failure from here on says so, and
     # keeps its category (no answer op-mcp couldn't read).

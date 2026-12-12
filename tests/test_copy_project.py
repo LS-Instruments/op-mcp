@@ -515,6 +515,53 @@ async def test_a_template_the_key_cant_see(tool_text):
     )
 
 
+# --- a copy that may have started ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "error, category",
+    [
+        (
+            TransportError("Network error accessing https://op.test: timeout"),
+            "Connection failed",
+        ),
+        (OpenProjectAPIError(502, "Bad Gateway"), "OpenProject server error"),
+    ],
+)
+async def test_a_copy_op_mcp_got_no_answer_to(error, category, tool_text):
+    """OpenProject copies once on its own before it queues the job, so the
+    request can time out, or a proxy fail, after the copy started."""
+    with pytest.raises(ToolError) as caught:
+        await tool_text("copy_project", _Client(copy_error=error), **ARGS)
+    assert str(caught.value) == (
+        f"{category}: Failed to copy project #3: {error} OpenProject may have "
+        "started the copy: look for it with "
+        'list_projects(name_contains="assembly-x") before retrying.'
+    )
+
+
+async def test_an_answer_that_leads_to_no_job(tool_text):
+    """The gateway's own text says the copy may have started."""
+    unreadable = UnreadableAnswer("OpenProject may have started the copy all the same.")
+    with pytest.raises(ToolError) as caught:
+        await tool_text("copy_project", _Client(copy_error=unreadable), **ARGS)
+    assert str(caught.value) == (
+        "Internal error: Failed to copy project #3: OpenProject may have started "
+        "the copy all the same. Look for it with "
+        'list_projects(name_contains="assembly-x") before retrying.'
+    )
+
+
+async def test_a_form_op_mcp_got_no_answer_to_is_no_copy(tool_text):
+    """Only the copy itself may have started one: the form starts nothing."""
+    fake = _Client(form_error=TransportError("Network error: timeout"))
+    with pytest.raises(ToolError) as caught:
+        await tool_text("copy_project", fake, **ARGS)
+    assert str(caught.value) == (
+        "Connection failed: Failed to copy project #3: Network error: timeout"
+    )
+
+
 # --- failures after the copy started -------------------------------------------
 
 

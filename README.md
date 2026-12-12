@@ -367,6 +367,7 @@ uv pip install -e ".[dev]"
 uv sync --extra dev   # once: installs pytest, ruff, mypy, pre-commit
 uv run pytest         # unit tests (network-free)
 uv run pytest --cov   # with coverage; fails below the floor in pyproject.toml
+uv run pytest -n auto # on every core, as CI does (CONTRIBUTING.md, "Checks to run locally")
 ```
 
 #### Integration tests against a disposable OpenProject

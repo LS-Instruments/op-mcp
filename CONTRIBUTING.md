@@ -186,14 +186,15 @@ The same as CI. Run them all once before each push (#447), so what you push
 has passed every check; for a change to docs and the site only,
 `--docs-only` replaces the two `pytest` runs (below). Before each commit, a
 subset is enough: `ruff format`, `ruff check`, `mypy` and the tests the
-change touches (`uv run pytest tests/test_<area>.py ...`), or `--docs-only`.
+change touches (`uv run pytest tests/test_<area>.py ...`, or
+`--testmon`, below), or `--docs-only`.
 
 ```bash
 uv run ruff format .                 # format; CI fails on unformatted code
 uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
-uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
-uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
+uv run pytest -n auto --cov=openproject_mcp      # unit tests; fails below the coverage floor
+uv run pytest -n auto --mcp-era legacy           # again, in the legacy MCP protocol era
 uv run python scripts/schema_compat.py           # output schemas against the last release
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 ```
@@ -204,6 +205,29 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   (`tests/docs_only.py` finds them), in a few minutes instead of about
   twenty. CI's *Unit tests (current era)* job does the same on a pull
   request that changes nothing else (#542), and runs everything otherwise.
+- **`-n auto`** runs the unit tests on every core (pytest-xdist, #584), as
+  CI does: a few minutes for each era instead of about ten. Each worker is a
+  process of its own, and a worker runs whichever tests it is given, in any
+  order, so a test must not depend on another test's state or files: write
+  to its `tmp_path`, take a free port, and leave a module's globals as it
+  found them (the `monkeypatch` fixture restores them). Leave `-n` out to
+  debug a test (`pdb`, `print`), and for the integration tests: each worker
+  would start an OpenProject container of its own.
+- **`--testmon`**, before a commit: only the tests that run code the change
+  touched (pytest-testmon, #584). The first run records which code each test
+  runs, in `.testmondata` (ignored by git), and runs everything; later runs
+  run only the tests whose code changed since:
+
+  ```bash
+  uv run pytest --testmon -n auto
+  ```
+
+  It follows the Python code a test runs in the test's own process, nothing
+  else. It misses a change to a file the tests read (docs, the snapshot,
+  the recorded responses, a workflow) and code that runs in another process
+  (op-mcp over stdio or HTTP in `tests/test_wire_errors.py`, the scripts the
+  tests start): for those, name the tests (`--docs-only` for docs). It
+  doesn't replace the full runs before a push.
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
 - A unit test that runs longer than 120 s writes its name to stderr, a
@@ -215,10 +239,10 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
   handshake. CI runs the suite in both, as two parallel jobs, *Unit tests
-  (current era)* with coverage and *Unit tests (legacy era)*, and *Unit
-  tests*, the required check, reports both (#543). On a pull request that
-  changes only docs and the site, only the docs tests run, in the current
-  era.
+  (current era)* with coverage and *Unit tests (legacy era)*, each on all
+  of its runner's cores, and *Unit tests*, the required check, reports both
+  (#543). On a pull request that changes only docs and the site, only the
+  docs tests run, in the current era.
 - fastmcp's deprecated camelCase aliases (`tool.inputSchema`) are off in the
   tests, and a `FastMCPDeprecationWarning` fails the test that triggers it:
   use the snake_case names (`tool.input_schema`).

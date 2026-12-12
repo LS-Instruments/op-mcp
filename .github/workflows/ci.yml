@@ -96,7 +96,8 @@ jobs:
     runs-on: ubuntu-latest
     # A hung MCP session or subprocess fails the job instead of holding the
     # runner for GitHub's six-hour default. The run with coverage took 12 to
-    # 15 minutes on GitHub's runners in December 2026 (#543).
+    # 15 minutes on GitHub's runners in December 2026 (#543), one test at a
+    # time, before it used the runner's cores (#584).
     timeout-minutes: 25
     env:
       # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
@@ -123,15 +124,17 @@ jobs:
       # A pull request that changes only docs and the site (#542): the tests
       # that read them, in one era, without coverage (a partial run would fall
       # below the floor). The steps below then skip.
+      # Both runs use every core of the runner (pytest-xdist, -n auto, #584);
+      # pytest-cov combines the workers' coverage before the floor applies.
       - name: Run the docs and site tests only
         if: needs.unit-changes.outputs.run == 'false'
-        run: uv run pytest --docs-only -p no:cacheprovider -q
+        run: uv run pytest --docs-only -n auto -p no:cacheprovider -q
 
       - name: Run tests with coverage
         id: coverage
         if: needs.unit-changes.outputs.run != 'false'
         run: >
-          uv run pytest
+          uv run pytest -n auto
           --cov=openproject_mcp
           --cov-report=term-missing:skip-covered
           --cov-report=xml
@@ -177,7 +180,8 @@ jobs:
     needs: unit-changes
     if: always() && needs.unit-changes.outputs.run != 'false'
     runs-on: ubuntu-latest
-    # It took 10 to 13 minutes on GitHub's runners in December 2026 (#543).
+    # It took 10 to 13 minutes on GitHub's runners in December 2026 (#543),
+    # one test at a time, before it used the runner's cores (-n auto, #584).
     timeout-minutes: 25
     env:
       FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in the current era's job (#276)
@@ -195,7 +199,7 @@ jobs:
 
       - name: Run tests in the legacy era (2025-11-25 handshake)
         run: >
-          uv run pytest --mcp-era legacy -p no:cacheprovider -q
+          uv run pytest --mcp-era legacy -n auto -p no:cacheprovider -q
           --ignore=tests/test_release_candidate_script.py
 
   # The required check for both eras (#543), under the name the single job

@@ -264,9 +264,10 @@ jobs:
       # the release pull request's): a candidate is a commit of main plus its
       # version, before its final; a final is a commit of main, after a
       # candidate and with no releasable change since its base (refused by the
-      # release pull request's dry run, a warning when publishing). The
-      # script's docstring has the rules; CONTRIBUTING.md, "Releasing", the
-      # steps.
+      # release pull request's dry run, a warning when publishing). That dry
+      # run also checks the notes name every releasable commit since the
+      # last release (#526). The script's docstring has the rules;
+      # CONTRIBUTING.md, "Releasing", the steps.
       - name: What is released is main, or main plus its version
         env:
           GH_TOKEN: ${{ github.token }}

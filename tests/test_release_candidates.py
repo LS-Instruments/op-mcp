@@ -1132,3 +1132,117 @@ def test_main_fails_closed_on_its_environment(
 def test_main_fails_closed_on_its_arguments(argv, actions_env, capsys):
     assert release_checks.main(argv, gh=FakeGitHub()) == 1
     assert "::error::" in capsys.readouterr().out
+
+
+# The release notes (#526): CHANGELOG.md's section names every commit of a
+# visible type since the last final release.
+
+
+def _changelog(repo: Path, listed: list[str], older: list[str] = ()) -> None:
+    """CHANGELOG.md as release-please writes it: FINAL's section listing these
+    SHAs, above 1.0.0's."""
+
+    def entries(shas):
+        return "".join(
+            f"* an entry ([{s[:7]}](https://github.com/{REPO}/commit/{s}))\n"
+            for s in shas
+        )
+
+    (repo / "CHANGELOG.md").write_text(
+        f"# Changelog\n\n## [{FINAL}](https://example.test) (2026-12-12)\n\n"
+        f"### Bug Fixes\n\n{entries(listed)}\n"
+        f"## [1.0.0](https://example.test) (2026-12-01)\n\n{entries(older)}"
+    )
+    _commit(repo, f"chore: release {FINAL}")
+
+
+def _since_last_release(repo: Path) -> dict[str, str]:
+    """v1.0.0 on the setup commit, then a commit of each kind."""
+    _git(repo, "tag", "v1.0.0")
+    messages = [
+        "fix(news): a",
+        "feat!: b",
+        "build: c",
+        "security: d",
+        "docs: e",
+        "refactor!: f",
+        'Revert "fix: g"',
+        "feature: an unknown type",
+    ]
+    return {m: _commit(repo, m, f"n{i}.txt") for i, m in enumerate(messages)}
+
+
+def test_the_notes_name_every_releasable_commit(repo: Path, capsys):
+    shas = _since_last_release(repo)
+    shown = [shas[m] for m in ("fix(news): a", "feat!: b", "build: c", "security: d")]
+    _changelog(repo, shown)
+    release_checks.check_notes(FINAL)
+    assert "every releasable commit since v1.0.0" in capsys.readouterr().out
+
+
+def test_notes_missing_a_releasable_commit_are_refused(repo: Path):
+    """Only the types release-please-config.json shows count: a hidden type
+    (breaking or not), a revert release-please can't parse and an unknown
+    type have no entry with a SHA."""
+    shas = _since_last_release(repo)
+    _changelog(repo, [shas["fix(news): a"]], older=[shas["build: c"]])
+    with pytest.raises(release_checks.Refused, match="misses 3 releasable") as refused:
+        release_checks.check_notes(FINAL)
+    message = str(refused.value)
+    for subject in ("feat!: b", "build: c", "security: d"):
+        assert subject in message  # build: c is listed under 1.0.0 only
+    for subject in ("fix(news): a", "docs: e", "refactor!: f", "Revert", "unknown"):
+        assert subject not in message
+    assert "commit-search-depth" in message
+
+
+def test_the_notes_count_from_the_newest_final_release(repo: Path):
+    """Not a candidate's tag, and not an older final's."""
+    _git(repo, "tag", "v0.9.0")
+    old = _commit(repo, "fix: before 1.0.0", "old.txt")
+    _git(repo, "tag", "v1.0.0")
+    new = _commit(repo, "fix: after 1.0.0", "new.txt")
+    _git(repo, "tag", f"v{RC}")
+    _changelog(repo, [new])
+    release_checks.check_notes(FINAL)
+    assert release_checks.previous_final(FINAL) == "v1.0.0"
+    assert old not in release_checks.changelog_section(FINAL)
+
+
+def test_without_an_earlier_release_the_notes_are_not_compared(repo: Path, capsys):
+    _commit(repo, "fix: a", "a.txt")
+    release_checks.check_notes(FINAL)
+    assert "no earlier final release" in capsys.readouterr().out
+
+
+def test_notes_without_the_versions_section_are_refused(repo: Path):
+    _git(repo, "tag", "v1.0.0")
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## [1.0.0](x)\n")
+    _commit(repo, "chore: release")
+    with pytest.raises(release_checks.Refused, match=f"no section for {FINAL}"):
+        release_checks.check_notes(FINAL)
+
+
+def test_the_release_pull_request_dry_run_checks_the_notes(repo: Path):
+    _git(repo, "tag", "v1.0.0")
+    fix = _commit(repo, "fix: before the candidate", "a.txt")
+    _candidate(repo, RC)
+    _git(repo, "switch", "-q", "main")
+    _changelog(repo, [])
+    _publish_main(repo)
+    with pytest.raises(release_checks.Refused, match="misses 1 releasable") as refused:
+        _check_final(_published(f"v{RC}"))
+    assert fix[:12] in str(refused.value)
+    # When publishing, the notes are the tag's already: not checked again.
+    _check_final(_published(f"v{RC}", final=True), publish=True)
+
+
+def test_the_visible_types_are_release_please_configs():
+    assert release_checks.visible_types(ROOT / "release-please-config.json") == {
+        "feat",
+        "fix",
+        "security",
+        "perf",
+        "revert",
+        "build",
+    }

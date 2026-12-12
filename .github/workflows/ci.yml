@@ -66,8 +66,30 @@ jobs:
         run: uv run python scripts/plugin_constraints.py --check
 
   # One supported Python (#207): the one in .python-version, which uv reads.
+  # Does this pull request change anything but docs and the site (#542)? If
+  # not, "Unit tests" runs only the tests that read them (tests/docs_only.py:
+  # the patterns are its DOCS_ONLY_PATTERNS, and tests/test_docs_only.py
+  # checks they agree). Anything but a pull request runs the full suite.
+  unit-changes:
+    name: Unit test changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      outside: true
+      patterns: |
+        ^docs/
+        ^landing/
+        \.md$
+        ^tests/test_(build_site|docs_links)\.py$
+
   test:
     name: Unit tests
+    needs: unit-changes
+    # A required check: it reports even when "Unit test changes" failed, and
+    # then runs the full suite (only an explicit "false" narrows it).
+    if: always()
     runs-on: ubuntu-latest
     # A hung MCP session or subprocess fails the job instead of holding the
     # runner for GitHub's six-hour default. The two runs took about 15
@@ -97,8 +119,16 @@ jobs:
       # Unit tests are network-free; the live smoke tests skip themselves
       # without OPENPROJECT_SMOKE=1 and real credentials. Fails below the
       # coverage floor in pyproject.toml ([tool.coverage.report] fail_under).
+      # A pull request that changes only docs and the site (#542): the tests
+      # that read them, in one era, without coverage (a partial run would fall
+      # below the floor). The steps below then skip.
+      - name: Run the docs and site tests only
+        if: needs.unit-changes.outputs.run == 'false'
+        run: uv run pytest --docs-only -p no:cacheprovider -q
+
       - name: Run tests with coverage
         id: coverage
+        if: needs.unit-changes.outputs.run != 'false'
         run: >
           uv run pytest
           --cov=openproject_mcp
@@ -106,6 +136,7 @@ jobs:
           --cov-report=xml
 
       - name: Upload coverage report
+        if: steps.coverage.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: coverage-xml

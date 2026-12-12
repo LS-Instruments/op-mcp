@@ -136,7 +136,9 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 ## Tests
 
 - The unit tests need no network. Run the checks in CONTRIBUTING.md before
-  every commit.
+  every commit. For a change to docs and the site only, run
+  `uv run pytest --docs-only` instead of the full suite, and leave the rest
+  to CI (#542).
 - `.claude/settings.json` denies Claude's file tools access to `.env`, and
   its hook formats each edited Python file with ruff and reports what
   `ruff check` still finds. It needs uv; it doesn't replace the checks.

@@ -17,10 +17,13 @@ files (its .env holds the OpenProject API key) or overwrite them. So:
 
 A path the caller got wrong raises an exception, never an error built here:
 ``InvalidArgument`` ("Invalid input"), ``MissingPath`` ("Not found"),
-``RefusedPath`` ("Access denied"), ``FileSystemFault`` ("Internal error").
-The tool's registration words each one like the tool's other errors,
-"<category>: Failed to upload attachment: <why>" (#440, #460), and the why
-says how to fix the call where the caller can.
+``RefusedPath`` ("Access denied"), ``FileSystemFault`` ("Internal error";
+``PathLoop`` for a symbolic link loop, not logged as a fault of the server).
+So does a files directory the server can't use: ``SetupUnavailable``
+("Unavailable") or ``FileSystemFault``. The tool's registration words each
+one like the tool's other errors, "<category>: Failed to upload attachment:
+<why>" (#440, #460, #472), and the why says how to fix the call where the
+caller can.
 """
 
 import contextlib
@@ -34,7 +37,7 @@ from fastmcp.server.dependencies import get_context, get_http_request
 
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.settings import files_dir_outside_a_request
-from openproject_mcp.tool_errors import INTERNAL_ERROR, UNAVAILABLE, failure
+from openproject_mcp.tool_errors import CallersFault, SetupUnavailable
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
 # The lifespan context's entry for the server's OP_MCP_FILES_DIR (server.py).
@@ -53,6 +56,12 @@ class RefusedPath(PermissionError):
 
 class FileSystemFault(RuntimeError):
     """A filesystem error that changing the path won't fix: "Internal error"."""
+
+
+class PathLoop(FileSystemFault, CallersFault):
+    """A symbolic link loop in the caller's path. It stays "Internal error"
+    (a move to "Invalid input" would be breaking, #472), but the message says
+    how to fix the call, and it isn't logged as a fault of the server."""
 
 
 def over_network() -> bool:
@@ -74,10 +83,11 @@ def _files_dir_setting() -> Path | None:
         return files_dir_outside_a_request()
     lifespan = context.lifespan_context
     if not isinstance(lifespan, dict) or FILES_DIR_KEY not in lifespan:
-        raise failure(
-            INTERNAL_ERROR,
+        # Raised, not built as the tool's error: the registration words it
+        # like the tool's other errors, "Internal error: Failed to ..." (#472).
+        raise FileSystemFault(
             f"the server's {FILES_DIR_ENV} is unknown, so no files can be read or "
-            "written",
+            "written"
         )
     value: Path | None = lifespan[FILES_DIR_KEY]
     return value
@@ -89,10 +99,9 @@ def _files_dir() -> Path | None:
         return None
     base = value.expanduser()
     if not base.is_dir():
-        raise failure(
-            UNAVAILABLE,
+        raise SetupUnavailable(
             f"{FILES_DIR_ENV} is set on the server but is not a directory, so no "
-            "files can be read or written",
+            "files can be read or written"
         )
     return base.resolve()
 
@@ -191,6 +200,10 @@ def _os_failure(
         code = errno.EISDIR
     elif isinstance(exc, NotADirectoryError):
         code = errno.ENOTDIR
+    if code == errno.ELOOP:
+        return PathLoop(
+            f"{name!r}: the path has a symbolic link loop; pass a path without one"
+        )
     mistake = _PATH_MISTAKES.get(code) if code is not None else None
     if mistake is not None:
         # Quoted like the NUL and lone-surrogate messages (_candidate).
@@ -232,6 +245,12 @@ def target(user_path: str, default_name: str) -> Path:
     # none of the caller's business (#460).
     _check_inside(directory, user_path, base, network)
     if name is None:
+        if directory.exists():
+            # "file.txt/": pathlib drops the "/", so it named the file (#472).
+            raise MissingPath(
+                f"no directory at {user_path!r}: it is a file; pass a directory, "
+                "or the file's path without the trailing slash"
+            )
         raise MissingPath(
             f"no directory at {user_path!r}; pass an existing directory, or the "
             "path of a file in one"

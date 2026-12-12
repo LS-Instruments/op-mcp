@@ -1736,10 +1736,9 @@ still open, and doesn't say so: check them first with list_work_packages
 rename keeps the version's ID and its work packages. A narrower sharing
 makes OpenProject remove the version from the work packages of projects
 it no longer reaches: the answer lists them (those the API key can see).
-The version's
-wiki page can't be set through the API: it is the "Wiki page" field on
-the version's edit page in OpenProject. Needs the "Manage versions"
-permission in the version's project.
+The version's wiki page can't be set through the API: it is the "Wiki
+page" field on the version's edit page in OpenProject. Needs the "Manage
+versions" permission in the version's project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

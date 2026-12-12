@@ -40,18 +40,22 @@ ask, don't try other values on your own. Verify from the other side:
 
 **Narrowing the sharing** (towards `none`, in the order above) makes
 OpenProject remove the version from every work package in a project the new
-sharing no longer reaches, without asking. Before proposing it:
+sharing no longer reaches, without asking. The version's own project never
+loses it. Before proposing it:
 
 1. List the version's work packages in every project:
    `list_work_packages(version_ids=[<id>], active_only=false)`, without
-   `project_id`.
+   `project_id`. It answers a page at a time: follow the next page's
+   `offset` until the list is whole.
 2. In the change set, under the sharing change, name each one in a project
    the new sharing won't reach (ID, subject, project): they lose the
    version. With none, say so.
 3. After the change, `update_version`'s answer lists the work packages
    OpenProject removed the version from: compare them with the change set
    and report them. If it says the version had too many work packages to
-   check, list them again as in step 1.
+   check, list them again as in step 1. Both lists hold only the work
+   packages the API key can see: say so when the user may have work the
+   key can't see.
 
 ## Close or lock a version
 

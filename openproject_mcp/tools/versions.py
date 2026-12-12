@@ -247,10 +247,9 @@ async def update_version(
     rename keeps the version's ID and its work packages. A narrower sharing
     makes OpenProject remove the version from the work packages of projects
     it no longer reaches: the answer lists them (those the API key can see).
-    The version's
-    wiki page can't be set through the API: it is the "Wiki page" field on
-    the version's edit page in OpenProject. Needs the "Manage versions"
-    permission in the version's project.
+    The version's wiki page can't be set through the API: it is the "Wiki
+    page" field on the version's edit page in OpenProject. Needs the "Manage
+    versions" permission in the version's project.
     """
     data: dict[str, Any] = {}
     if name is not None:
@@ -302,18 +301,25 @@ async def update_version(
     # An answer with no version: the change may be made all the same (#431).
     require_updated(result, f"updated version #{version_id}", check)
 
+    # A request that fails here keeps its category (it is no answer op-mcp
+    # couldn't read): the error says the version was updated all the same.
     try:
         unlinked = await version_queries.unlinked(client, watch)
+    except Exception as e:
+        why = str(e) or type(e).__name__
+        raise tool_error(
+            e,
+            f"Failed to update version #{version_id}: OpenProject updated it, "
+            f"but op-mcp couldn't check which work packages lost it ({why}). "
+            f"List them with list_work_packages (version_ids=[{version_id}]) "
+            "before retrying.",
+        ) from e
+    try:
         return versions_mapping.updated_version(
             result, unlinked, unlinked_checked=watch is None or watch.checked
         )
     except Exception as e:
-        raise after_write(
-            e,
-            f"updated version #{version_id}",
-            f"{check}, and its work packages with list_work_packages "
-            f"(version_ids=[{version_id}]),",
-        ) from e
+        raise after_write(e, f"updated version #{version_id}", check) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE, failing="delete version #{version_id}")

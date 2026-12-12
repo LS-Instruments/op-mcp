@@ -316,6 +316,17 @@ def _cleared_version(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _defined_elsewhere(bodies: Bodies, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """The version before a narrowing change, shared with descendants. The
+    recorded work packages are in the version's own project, which a sharing
+    change never takes it from: here it is defined by another project, so
+    that they are the subproject's work packages the change unlinks."""
+    version = copy.deepcopy(bodies["update_version"])
+    version["sharing"] = "descendants"
+    version["_links"]["definingProject"] = {"href": "/api/v3/projects/7999"}
+    return version
+
+
 # A work-package query that finds none: after a narrower sharing, every
 # work package update_version watched has lost the version.
 NO_WORK_PACKAGES = {
@@ -1078,12 +1089,14 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ResultCase(
         "update_version",
         {
-            "get_version": "version_updated",
             "update_version": "version_updated_cleared",
             "get_all_work_packages": "work_packages_collection",
         },
         _cleared_version,
-        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        fixed={
+            "get_version": _defined_elsewhere,
+            "get_work_packages": NO_WORK_PACKAGES,
+        },
         label="narrowed sharing",
     ),
     ResultCase(

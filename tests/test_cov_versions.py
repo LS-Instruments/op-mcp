@@ -2,7 +2,9 @@
 gateway (openproject_mcp/api/versions.py). Network-free."""
 
 import json
+import re
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 from aioresponses import aioresponses
@@ -11,7 +13,7 @@ from fixtures.hal import VERSIONS, collection
 from pydantic import ValidationError
 from tool_args import validate_args
 
-from openproject_mcp.api.errors import ErrorDetail, OpenProjectAPIError
+from openproject_mcp.api.errors import ErrorDetail, OpenProjectAPIError, TransportError
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page
@@ -830,8 +832,7 @@ async def test_an_unreadable_update_answer_says_the_change_was_made(tool_text):
         "Internal error: OpenProject updated version #190, but op-mcp "
     )
     assert message.endswith(
-        "Check it with get_version (version_id=190), and its work packages "
-        "with list_work_packages (version_ids=[190]), before retrying."
+        "Check it with get_version (version_id=190) before retrying."
     )
 
 
@@ -866,14 +867,15 @@ async def test_a_narrower_sharing_reports_the_work_packages_it_unlinked(call_too
     )
     version_filter = {"version": {"operator": "=", "values": ["190"]}}
     every_status = {"status": {"operator": "*", "values": []}}
+    other_projects = {"project": {"operator": "!", "values": ["98"]}}
     assert fake.calls == [
         ("get", 190),
-        ("all work packages", [version_filter, every_status], 1000),
+        ("all work packages", [version_filter, every_status, other_projects], 1000),
         ("update", 190, {"sharing": "none"}),
         (
             "work packages",
             [
-                {"id": {"operator": "=", "values": ["301", "302", "303"]}},
+                {"id": {"operator": "=", "values": ["302", "303"]}},
                 version_filter,
                 every_status,
             ],
@@ -992,8 +994,7 @@ async def test_a_chunk_refused_for_a_deleted_work_package_is_read_one_by_one(
         "update_version", {"version_id": 190, "sharing": "none"}, fake
     )
     assert [c for c in fake.calls if c[0] == "work packages"] == [
-        ("work packages", [301, 302, 303]),
-        ("work packages", [301]),
+        ("work packages", [302, 303]),
         ("work packages", [302]),
         ("work packages", [303]),
     ]
@@ -1003,19 +1004,56 @@ async def test_a_chunk_refused_for_a_deleted_work_package_is_read_one_by_one(
     ] == [302]
 
 
-async def test_a_failed_check_after_the_change_says_it_was_made(tool_text):
+@pytest.mark.parametrize(
+    "error,category",
+    [
+        (OpenProjectAPIError(500, "API Error 500: boom"), "OpenProject server error"),
+        (TransportError("Network error: connection reset"), "Connection failed"),
+    ],
+    ids=["server error", "connection"],
+)
+async def test_a_failed_check_after_the_change_keeps_its_category(
+    tool_text, error, category
+):
+    """A request that fails after the PATCH is no internal error: it keeps
+    its own category, and the message says the version was updated."""
+
     class Failing(FakeClient):
         async def get_work_packages(self, filters=None, page_size=None, **kwargs):
-            raise OpenProjectAPIError(500, "API Error 500: boom")
+            raise error
 
     fake = Failing(response=CLEARED_ROUND, current=ROUND, before=[SUB_WP])
     with pytest.raises(ToolError) as caught:
         await tool_text("update_version", fake, version_id=190, sharing="none")
     message = str(caught.value)
     assert message.startswith(
-        "Internal error: OpenProject updated version #190, but op-mcp "
+        f"{category}: Failed to update version #190: OpenProject updated it, but "
+        "op-mcp couldn't check which work packages lost it ("
     ), message
-    assert "list_work_packages (version_ids=[190])" in message
+    assert message.endswith(
+        "). List them with list_work_packages (version_ids=[190]) before retrying."
+    ), message
+
+
+async def test_the_version_s_own_project_is_not_watched(call_tool):
+    """OpenProject takes the version only from work packages of other
+    projects (having_version_from_other_project): one of its own project
+    that left the version meanwhile is not reported, nor read again."""
+    fake = FakeClient(
+        response=CLEARED_ROUND,
+        current=ROUND,  # defined by project 98
+        before=[OWN_WP, SUB_WP],
+        still=[],  # OWN_WP left the version through another change
+    )
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": "none"}, fake
+    )
+    assert [
+        item["work_package"]["id"]
+        for item in result.structured_content["unlinked_work_packages"]
+    ] == [302]
+    reads = [c for c in fake.calls if c[0] == "work packages"]
+    assert [f["id"]["values"] for f in reads[0][1] if "id" in f] == [["302"]]
 
 
 @pytest.mark.parametrize(
@@ -1261,3 +1299,59 @@ async def test_a_version_in_use_keeps_openprojects_reason(
         "cannot be deleted as it has work packages attached to it. "
         "[PropertyConstraintViolation, attribute: base]"
     ), text
+
+
+# --- get_all_work_packages (openproject_mcp/api/work_packages.py), which
+# update_version's sharing check reads with --------------------------------------
+
+
+async def test_gateway_get_all_work_packages_reads_every_page(client, http):
+    filters = json.dumps([{"version": {"operator": "=", "values": ["190"]}}])
+    first = [{"id": n} for n in range(1, 101)]
+    http.get(
+        re.compile(rf"{API}/work_packages\?.*offset=1&.*"),
+        payload={**collection(first), "total": 101},
+    )
+    http.get(
+        re.compile(rf"{API}/work_packages\?.*offset=2&.*"),
+        payload={**collection([{"id": 101}]), "total": 101},
+    )
+    result = await client.get_all_work_packages(filters)
+    assert [wp["id"] for wp in result["_embedded"]["elements"]] == list(range(1, 102))
+    assert (result["total"], result["count"]) == (101, 101)
+    queries = []
+    for _, url, _ in _calls(http):
+        path, query = url.split("?", 1)
+        assert path == f"{API}/work_packages"
+        queries.append(parse_qs(query))
+    # The filters travel quoted, as the JSON they are, with each page's
+    # 1-based offset and pages of 100.
+    assert queries == [
+        {"filters": [filters], "offset": ["1"], "pageSize": ["100"]},
+        {"filters": [filters], "offset": ["2"], "pageSize": ["100"]},
+    ]
+
+
+async def test_gateway_get_all_work_packages_stops_at_its_cap(client, http):
+    http.get(
+        re.compile(rf"{API}/work_packages.*"),
+        payload={**collection([{"id": 1}, {"id": 2}, {"id": 3}]), "total": 5},
+    )
+    result = await client.get_all_work_packages(None, max_items=2)
+    assert [wp["id"] for wp in result["_embedded"]["elements"]] == [1, 2]
+    # count below total: the cap cut the list.
+    assert (result["total"], result["count"]) == (5, 2)
+    ((_, url, _),) = _calls(http)
+    assert url == f"{API}/work_packages?offset=1&pageSize=100"
+
+
+def test_the_texts_name_the_services_limit():
+    """The limit the text and the published description name is the one
+    the service applies (services/versions.py, MAX_CHECKED)."""
+    from openproject_mcp.presentation import versions as presentation
+    from openproject_mcp.results.versions import UpdatedVersion
+    from openproject_mcp.services.versions import MAX_CHECKED
+
+    limit = f"more than {MAX_CHECKED} work packages"
+    assert limit in presentation.UNCHECKED
+    assert limit in UpdatedVersion.model_fields["unlinked_checked"].description

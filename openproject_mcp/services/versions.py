@@ -5,12 +5,14 @@ When a version's sharing becomes less broad, OpenProject removes the version
 from every work package in a project the new sharing no longer reaches
 (``Versions::UpdateService#after_perform`` calls
 ``WorkPackage.update_versions_from_sharing_change``; v18.0.1). The PATCH
-answer doesn't say so. So update_version reads the version's work packages
-before a narrowing change (``watch_sharing``) and, after it, which of them
-no longer have it (``unlinked``).
+answer doesn't say so. It only touches work packages of other projects
+than the version's own (``having_version_from_other_project``). So
+update_version reads the version's work packages in other projects before a
+narrowing change (``watch_sharing``) and, after it, which of them no longer
+have it (``unlinked``).
 
-Only filters that exist on every supported version (15-18) are used:
-``version``, ``id`` and ``status``.
+The filters are ``version``, ``id``, ``status`` and ``project`` (``!``, not
+the version's project), on every supported version (15-18).
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -20,6 +22,7 @@ from typing import Any, cast
 from openproject_mcp.api.errors import ValidationError
 from openproject_mcp.api.types import WorkPackage
 from openproject_mcp.services.filters import Filter, encode, status, where
+from openproject_mcp.services.links import id_of_href
 
 # OpenProject's sharing values, from the narrowest to the broadest
 # (Version::VERSION_SHARINGS): a change to an earlier one narrows.
@@ -46,6 +49,14 @@ def in_version(version_id: int) -> list[Filter]:
     return [where("version", "=", [version_id]), status(False)]
 
 
+def in_version_elsewhere(version_id: int, project_id: int | None) -> list[Filter]:
+    """The version's work packages in other projects than ``project_id``,
+    its own (all of them when it is unknown), in any status."""
+    if project_id is None:
+        return in_version(version_id)
+    return [*in_version(version_id), where("project", "!", [project_id])]
+
+
 def in_version_among(version_id: int, ids: Sequence[int]) -> list[Filter]:
     """Which of these work packages are in the version, in any status."""
     return [where("id", "=", ids), *in_version(version_id)]
@@ -53,9 +64,9 @@ def in_version_among(version_id: int, ids: Sequence[int]) -> list[Filter]:
 
 @dataclass(frozen=True)
 class SharingWatch:
-    """The version's work packages before a narrowing change of its
-    sharing; ``checked`` is false when there were more than MAX_CHECKED,
-    which op-mcp doesn't compare."""
+    """The version's work packages in other projects before a narrowing
+    change of its sharing; ``checked`` is false when there were more than
+    MAX_CHECKED, which op-mcp doesn't compare."""
 
     version_id: int
     work_packages: Mapping[int, WorkPackage]
@@ -66,6 +77,11 @@ def _elements(result: Mapping[str, Any]) -> list[dict[str, Any]]:
     return list((result.get("_embedded") or {}).get("elements") or [])
 
 
+def _project_id(work_package: Mapping[str, Any]) -> int | None:
+    links = work_package.get("_links") or {}
+    return id_of_href((links.get("project") or {}).get("href"))
+
+
 def _chunks(ids: Sequence[int]) -> Iterator[list[int]]:
     for start in range(0, len(ids), CHUNK):
         yield list(ids[start : start + CHUNK])
@@ -74,15 +90,18 @@ def _chunks(ids: Sequence[int]) -> Iterator[list[int]]:
 async def watch_sharing(
     client: Any, version_id: int, sharing: str | None
 ) -> SharingWatch | None:
-    """Before update_version writes: the version's work packages, when the
-    call changes its sharing to a narrower one; None otherwise."""
+    """Before update_version writes: the version's work packages in other
+    projects than its own, when the call changes its sharing to a narrower
+    one; None otherwise. Those of its own project never lose it."""
     if sharing is None:
         return None
     current = await client.get_version(version_id)
     if not narrows(current.get("sharing"), sharing):
         return None
+    links = current.get("_links") or {}
+    own = id_of_href((links.get("definingProject") or {}).get("href"))
     result = await client.get_all_work_packages(
-        encode(in_version(version_id)), MAX_CHECKED
+        encode(in_version_elsewhere(version_id, own)), MAX_CHECKED
     )
     elements = _elements(result)
     total = result.get("total")
@@ -90,7 +109,7 @@ async def watch_sharing(
     work_packages = {
         wp["id"]: cast(WorkPackage, wp)
         for wp in elements
-        if isinstance(wp.get("id"), int)
+        if isinstance(wp.get("id"), int) and (own is None or _project_id(wp) != own)
     }
     return SharingWatch(version_id, work_packages if checked else {}, checked)
 
@@ -99,7 +118,7 @@ async def unlinked(client: Any, watch: SharingWatch | None) -> list[WorkPackage]
     """After update_version wrote: the watched work packages that no longer
     have the version, as they were before. One request per CHUNK work
     packages; a chunk OpenProject refuses (an ``id`` filter naming a work
-    package deleted in the meantime: 400 on 17.9) is read one by one, and a
+    package deleted in the meantime: 400 on 15-18) is read one by one, and a
     work package that is gone isn't listed."""
     if watch is None or not watch.work_packages:
         return []

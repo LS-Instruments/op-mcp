@@ -407,8 +407,9 @@ Findings, each with file and line and a concrete failure scenario:
 Then two reports, which aren't findings and aren't sent for verification
 (#447):
 
-- **Checked and passed**: the rules above that apply to the change and that
-  it meets, one line each, so the author knows what was covered.
+- **Checked and passed**: the review rules above that apply to the change
+  and that it meets, one line each, so the author knows what was covered
+  (not the CI checks, which you don't run).
 - **Semver**: whether the change is breaking, and whether the commit types
   in the log say so.
 

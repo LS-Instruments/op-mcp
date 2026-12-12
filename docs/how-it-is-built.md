@@ -43,8 +43,8 @@ worktree, on a branch named after its issue. The repository gives them what a ne
 contributor would need: [CLAUDE.md](../CLAUDE.md) with the rules for agents,
 and `/add-tool` (`.claude/commands/add-tool.md`), the end-to-end recipe for
 a new tool. The unit tests need no network and no OpenProject: an agent runs
-the ones a change touches before each commit, and every check before each
-push. Integration tests run against a disposable OpenProject container.
+ruff, mypy and the tests a change touches before each commit, and every
+check before each push. Integration tests run against a disposable OpenProject container.
 
 ## 3. Review
 

@@ -131,17 +131,19 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
   architecture decision records. Verify each finding
   before acting on it (ENGINEERING.md, "Engineering practices" 4).
 - How reviews run (#447, decided by the maintainers on 2026-12-11):
-  - A review of a diff that touches any path above includes the
-    `mcp-reviewer` lens, and gives it the commit log as well as the diff.
+  - A review of a diff that touches anything the bullet above lists
+    includes the `mcp-reviewer` lens, and gives it the commit log as well as
+    the diff.
   - Its "Checked and passed" list and its semver verdict are reports, not
     findings: keep them, but don't send them for verification.
   - Depth by kind of change. A mechanical or pattern-following change, or
-    docs: one full round, then a narrow check of the fixes before merging.
-    Code that releases or publishes, and security-sensitive code: full
-    depth, its safety lens, and as many rounds as it takes.
+    docs: one full round, then a narrow check before merging. Code that
+    releases or publishes, and security-sensitive code: full depth, a
+    security and safety lens, and as many rounds as it takes. Other changes:
+    as before.
   - A finding gets a second verifier only when the first says it is real; it
-    stands only if both do. A verifier reproduces it with the tests it
-    touches, not the full suite.
+    stands only if both do. A verifier reproduces a finding with the tests
+    that cover it, not the full suite.
 - `tests/test_docs_links.py` fails if an agent or command named here is
   renamed or deleted: update this file in the same change.
 

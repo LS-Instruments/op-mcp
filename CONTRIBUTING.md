@@ -118,11 +118,11 @@ an issue to a release, and where a maintainer has to act.
 
 ## Checks to run locally
 
-The same as CI. Run them all, in both MCP protocol eras, once before each
-push (#447): what you push has passed every check. Before each commit, a
+The same as CI. Run them all once before each push (#447), so what you push
+has passed every check; for a change to docs and the site only,
+`--docs-only` replaces the two `pytest` runs (below). Before each commit, a
 subset is enough: `ruff format`, `ruff check`, `mypy` and the tests the
-change touches (`uv run pytest tests/test_<area>.py ...`), or `--docs-only`
-for a change to docs and the site (below).
+change touches (`uv run pytest tests/test_<area>.py ...`), or `--docs-only`.
 
 ```bash
 uv run ruff format .                 # format; CI fails on unformatted code

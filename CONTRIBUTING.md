@@ -1329,7 +1329,13 @@ unsigned (`--no-signed`).
    It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
    (fetched from the repository's URL) or that `main` has releasable changes
    beyond (publish would refuse it), a candidate whose tag or GitHub release,
-   or whose final's, exists already, or below a candidate tagged already, and
+   or whose final's, exists already, or below a candidate tagged already;
+   an earlier candidate of the same version still a draft release (#590:
+   one that won't be published leaves no draft behind; for `2.1.0rc2` with
+   `v2.1.0rc1` a draft, it names the command that deletes the draft and
+   keeps its tag,
+   `gh release delete v2.1.0rc1 -R LS-Instruments/op-mcp --yes`, or says to
+   wait while a Release run on it is in progress); and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or prepare the next number;
    it offers deleting that branch only once nothing uses it, never while a

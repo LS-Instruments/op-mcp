@@ -716,6 +716,7 @@ async def test_get_work_package_publishes_the_work_package(call_tool):
             {"id": 3, "name": "Sprint 12"},
             {"id": 4, "name": "Release 3"},
         ],
+        "category": None,
         "start_date": "2026-11-01",
         "due_date": "2026-11-30",
         "is_milestone": False,

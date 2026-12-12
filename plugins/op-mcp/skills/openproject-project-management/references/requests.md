@@ -21,6 +21,16 @@ in SKILL.md: propose a change set first, verify after.
   `create_version`, `search_work_packages`,
   `update_work_package(version_id)`. OpenProject has no tags, so match on the
   subject, the type or another filter.
+- "File the new bracket work in `<project>` under *`<category>`*, then show me
+  everything filed there."
+  `list_categories(project_id)`, `create_work_package(category_id)` or
+  `update_work_package(category_id)`, `list_work_packages(project_id,
+  category_ids)`. A category belongs to one project. The connector can't
+  create, rename or delete one: if the category doesn't exist, say so and
+  give the web interface's path (Project settings → Work packages → tab
+  Categories → + Category). A move to another project keeps the category
+  only where that project has one of the same name; the answer says what
+  became of it.
 - "Sprint planning: show unassigned high-priority work in the current sprint
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,

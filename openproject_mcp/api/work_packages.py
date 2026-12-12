@@ -144,6 +144,12 @@ class WorkPackagesGateway(Transport):
             payload["_links"]["parent"] = {
                 "href": f"/api/v3/work_packages/{data['parent_id']}"
             }
+        if "category_id" in data:
+            if "_links" not in payload:
+                payload["_links"] = {}
+            payload["_links"]["category"] = {
+                "href": f"/api/v3/categories/{data['category_id']}"
+            }
 
         # Add date fields (ISO 8601 format: YYYY-MM-DD)
         if "startDate" in data:
@@ -178,7 +184,8 @@ class WorkPackagesGateway(Transport):
 
         Args:
             data: Fields keyed as the tools use them (subject, type_id,
-                status_id, project_id, startDate, customFieldN, ...)
+                status_id, category_id, project_id, startDate, customFieldN,
+                ...)
 
         Returns:
             Dict: Request body (plain attributes plus ``_links``)
@@ -192,6 +199,7 @@ class WorkPackagesGateway(Transport):
             "priority_id": ("priority", "priorities"),
             "assignee_id": ("assignee", "users"),
             "version_id": ("version", "versions"),
+            "category_id": ("category", "categories"),
             # Setting the project moves the work package to another project.
             "project_id": ("project", "projects"),
         }

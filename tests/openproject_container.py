@@ -195,6 +195,29 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def create_categories(self, project_id: int, *names: str) -> dict[str, int]:
+        """Give a project work package categories, by name; returns name ->
+        ID (#57).
+
+        OpenProject 15-18 only read categories through the API (#571), so
+        this writes them inside the container, in one rails runner.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("creating categories needs the container")
+        ruby = f"project = Project.find({int(project_id)}); " + "".join(
+            f"c = Category.create!(project: project, name: {json.dumps(name)}); "
+            'puts "CATEGORY=#{c.id}"; '
+            for name in names
+        )
+        result = rails_runner(self.container, ruby)
+        ids = [int(i) for i in re.findall(r"^CATEGORY=(\d+)$", result.stdout, re.M)]
+        if len(ids) != len(names):
+            raise OpenProjectHarnessError(
+                f"could not create categories {names} in project {project_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+        return dict(zip(names, ids, strict=True))
+
     def expire_api_tokens(self, user_id: int) -> bool:
         """Give the user's API tokens an expiry date two days in the past (#285).
 

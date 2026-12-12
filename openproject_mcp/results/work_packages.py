@@ -3,7 +3,7 @@ search_work_packages and get_work_package (tools/work_packages.py), and
 list_work_package_children (tools/hierarchy.py); and of the reference lists
 and activities: list_types, list_statuses, list_priorities,
 list_work_package_activities and get_work_package_allowed_values (#277
-area 7).
+area 7), and list_categories (#57).
 
 ``WorkPackageItem`` is a work package as a list shows it, shared by every
 list of work packages (hierarchy's children, results/hierarchy.py, and the
@@ -193,6 +193,10 @@ class WorkPackage(ResultModel):
         "most, or several from OpenProject 17.7 on, where the instance allows "
         "several; [] for none."
     )
+    category: Ref | None = Field(
+        description="Its category, one of its project's (see list_categories); "
+        "null when it has none."
+    )
     start_date: date | None = Field(
         description="When it starts; a milestone's one date; null when not set."
     )
@@ -246,6 +250,25 @@ class WorkPackageTypeList(ResultModel):
 
     items: list[WorkPackageType] = Field(description="The types.")
     page: Page = Field(description="Where these types sit in the whole list.")
+    notices: list[Notice] = Field(description="What to know about this answer.")
+
+
+class WorkPackageCategory(ResultModel):
+    """A project's work package category, as list_categories shows it."""
+
+    id: int = Field(description="Category ID: what category_id and category_ids take.")
+    name: str = Field(description="Its name, as OpenProject shows it.")
+    default_assignee: Ref | None = Field(
+        description="Its default assignee, set in the project's settings (a "
+        "member of the project); null when none is set."
+    )
+
+
+class WorkPackageCategoryList(ResultModel):
+    """The categories of a project that list_categories found."""
+
+    items: list[WorkPackageCategory] = Field(description="The categories.")
+    page: Page = Field(description="Where these categories sit in the whole list.")
     notices: list[Notice] = Field(description="What to know about this answer.")
 
 
@@ -576,13 +599,14 @@ class UpdatedWorkPackage(WorkPackage):
     changes: list[FieldChange] = Field(
         description="The fields OpenProject changed on its own, which the call "
         "didn't set, among those op-mcp compares: status, type, priority, "
-        "assignee, responsible, versions, observed_in_versions, project, "
-        "parent, start_date, due_date, date, percentage_done and "
+        "assignee, responsible, category, versions, observed_in_versions, "
+        "project, parent, start_date, due_date, date, percentage_done and "
         "schedule_manually. A type change can reset the status, a status "
         "change can recompute percentage_done, a move to another project can "
-        "drop the versions it can't use; [] for none. Other fields, such as "
-        "category, Work, Remaining work and duration, are not compared (a "
-        "percentage_done change can adjust Remaining work). "
+        "drop the versions it can't use and changes the category: to the "
+        "target project's category of the same name, or to none; [] for "
+        "none. Other fields, such as Work, Remaining work and duration, are "
+        "not compared (a percentage_done change can adjust Remaining work). "
         "get_work_package_allowed_values gives a field's value now and which "
         "values are allowed; its fields parameter takes OpenProject's API "
         "names (startDate, percentageDone, ...; see field)."

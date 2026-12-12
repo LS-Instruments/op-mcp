@@ -312,8 +312,8 @@ per pull request.
    - Before each commit: `uv run ruff format .`, `uv run ruff check .`,
      `uv run mypy` and the tests the change touches.
    - Before pushing: every check in "Checks to run locally", including
-     `uv run pytest --cov=openproject_mcp` (fails below the coverage floor,
-     `fail_under` in `pyproject.toml`; integration tests skip themselves),
+     `uv run pytest -n auto --cov=openproject_mcp` (fails below the coverage
+     floor, `fail_under` in `pyproject.toml`; integration tests skip themselves),
      the legacy MCP era and `scripts/schema_compat.py` (#447).
 
 8. **Commit** with Conventional Commits: a new tool or a new optional

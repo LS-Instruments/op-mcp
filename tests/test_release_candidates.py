@@ -714,10 +714,14 @@ def _publish_main(repo: Path) -> None:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A copy of the release setup on main, the checkout as the cwd."""
     config = tmp_path / "gitconfig"
+    # No maintenance in the background after a commit: a detached `git
+    # maintenance` may still hold a lock when the test's next git command
+    # runs, more likely while other tests load the machine (#584).
     config.write_text(
         "[user]\n\tname = Test\n\temail = test@example.com\n"
         "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
         "[init]\n\tdefaultBranch = main\n"
+        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")

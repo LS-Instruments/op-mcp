@@ -79,8 +79,14 @@ def test_ci_runs_the_docs_tests_alone_only_on_a_docs_only_pull_request():
     assert docs["if"] == "needs.unit-changes.outputs.run == 'false'"
     assert "--docs-only" in docs["run"]
     # Anything but an explicit "false" (a failed gate too) runs everything.
+    # The parity check runs alone first (#584), and the rest after it, even
+    # when it failed.
+    parity = steps["Run the parity check alone"]
+    assert parity["if"] == "needs.unit-changes.outputs.run != 'false'"
     full = steps["Run tests with coverage"]
-    assert full["if"] == "needs.unit-changes.outputs.run != 'false'"
+    assert full["if"] == (
+        "${{ !cancelled() && needs.unit-changes.outputs.run != 'false' }}"
+    )
     assert (
         "steps.coverage.outcome != 'skipped'" in steps["Upload coverage report"]["if"]
     )

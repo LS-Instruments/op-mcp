@@ -49,6 +49,11 @@ dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=5.0.0",
+    # The unit tests on every core, in CI and locally (`-n auto`, #584).
+    "pytest-xdist>=3.8",
+    # Before a commit, only the tests the change reaches (`--testmon`;
+    # CONTRIBUTING.md, "Checks to run locally", #584).
+    "pytest-testmon>=2.4.1",
     # The cap is reviewed at the horizon check (#263), by 2027-07 at the
     # latest (ADR 0001, decision 7).
     "ruff>=0.17,<0.18",  # cap: #263, review 2027-07

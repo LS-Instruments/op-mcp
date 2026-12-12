@@ -92,13 +92,32 @@ from openproject_mcp.version import __version__
 # GitHub's runners with #277's areas 1-7 (#494), past the first guard of
 # 30 s. Reviewed then (#277): the run stays one leaf per path pattern, as
 # ADR 0006 Q6 decides, with room for the areas still to come. Past this,
-# the bound on what it changes needs a review again (ADR 0006, Q6).
+# the bound on what it changes needs a review again (ADR 0006, Q6). It is
+# clock time with the runner to itself: CI runs this test alone, before the
+# rest of the suite runs in parallel (#584).
 PULL_REQUEST_BUDGET_SECONDS = 90
 
 
 @pytest.fixture
 def every_leaf(request) -> bool:
     return request.config.getoption("--parity-leaves") == "every"
+
+
+@pytest.fixture
+def budgeted(request, every_leaf) -> bool:
+    """Whether the run holds the check to its budget, which is clock time
+    with the machine to itself (#584): not on every leaf; not on a
+    pytest-xdist worker (``-n``), where the other workers share the cores
+    (beside three of them on GitHub's runner it took 115 s of CPU time); not
+    under pytest-testmon (``--testmon``), whose tracing makes it about four
+    times slower. CI runs the check alone first (ci.yml), so the budget
+    holds there."""
+    config = request.config
+    parallel = hasattr(config, "workerinput")
+    traced = config.pluginmanager.has_plugin("TestmonCollect") or bool(
+        config.getoption("testmon", default=False)
+    )
+    return not every_leaf and not parallel and not traced
 
 
 # --- the result table ---------------------------------------------------------------
@@ -133,7 +152,7 @@ def test_cases_of_one_tool_are_told_apart():
 # --- the check -----------------------------------------------------------------------
 
 
-async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
+async def test_the_text_and_the_json_carry_the_same_facts(every_leaf, budgeted):
     """ADR 0006: every published fact is in the text and the text holds no
     fact the JSON lacks, except as EXEMPT allows; what GAPS lists is missing
     today. A finding neither lists fails, and so does an entry nothing
@@ -151,7 +170,7 @@ async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
     problems = compare(findings, EXEMPT, GAPS)
     assert problems == [], "\n".join(problems)
     assert stats.changed > 0
-    if not every_leaf:
+    if budgeted:
         assert stats.seconds < PULL_REQUEST_BUDGET_SECONDS, str(stats)
 
 

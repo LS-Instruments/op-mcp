@@ -38,6 +38,16 @@ test, checked out with a clean working tree:
 - pushes the commit to the branch `rc/X.Y.ZrcN` and starts the dry run
   there; every push sends only the ref it names (`--no-follow-tags`), and
   unsigned (`--no-signed`: GitHub takes no signed pushes).
+- opens the candidate's test-plan issue from
+  .github/ISSUE_TEMPLATE/release-candidate-test-plan.md (#515), in the
+  release's milestone and on the roadmap project at Todo, linking the
+  previous candidate's plan. The one this checkout opened
+  (`.release/X.Y.ZrcN/test-plan.url`), or an open one on GitHub with the
+  same title, is reused. Any failure there, a Ctrl-C included, stops that
+  step only: the candidate stays prepared, and the summary (stdout) says
+  what is left, with the `gh issue create` command once the body is written
+  (`.release/X.Y.ZrcN/test-plan.md`). A failed lookup opens nothing: it
+  can't tell there is no plan already.
 
 Until that push, a failure or an interruption (Ctrl-C) undoes
 set_version.py's edits: the checkout goes back to the base, on its branch if
@@ -1743,6 +1753,8 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
         remains = _prepare_interrupted(rc, commit, stage, commands)
         print(f"release_candidate: {remains}", file=sys.stderr)
         raise
+    print("Opening the test plan's issue ...")
+    plan, planned = _test_plan(ctx, rc, top)
     print(
         "\n".join(
             [
@@ -1759,10 +1771,248 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
                 f"The unit tests installed {rc.version} in this checkout's .venv: "
                 "when you leave the version commit (once it is published, or to "
                 f"drop it), run {_shown(RESYNC)}",
+                plan,
+                *(
+                    [
+                        "Record the tests there, once it is published, and link it "
+                        "from the release pull request "
+                        "(docs/release-candidate-testing.md)."
+                    ]
+                    if planned
+                    else []
+                ),
             ]
         )
     )
     return 0
+
+
+# --- the test plan's issue (#515) ---------------------------------------------
+
+PLAN_TEMPLATE = Path(".github/ISSUE_TEMPLATE/release-candidate-test-plan.md")
+PLAN_LABEL = "area:testing"  # the template's labels:, which gh doesn't read
+# The "op-mcp roadmap" project and the statuses CLAUDE.md ("Tracking work")
+# names; tests/test_release_candidate_script.py checks they are CLAUDE.md's.
+PROJECT = ["1", "--owner", "LS-Instruments"]
+PROJECT_ID = "PVT_kwDOAhi8X84BuQXx"
+STATUS_FIELD = "PVTSSF_lADOAhi8X84BuQXxzhsVuek"
+PROJECT_TODO = "f75ad846"
+ISSUE_TODO = "IS_kgAD"  # the issue's own status
+SET_STATUS = (
+    "mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s})"
+    "{issue{number}}}"
+)
+
+
+class _PlanStopped(Exception):
+    """A step of the test plan's issue failed: why, said in its summary."""
+
+
+def _fill(text: str, values: dict[str, str]) -> str:
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", value)
+    return text
+
+
+def _plan_template(top: Path) -> tuple[str, str] | None:
+    """The template's title and body, its front matter dropped."""
+    try:
+        text = (top / PLAN_TEMPLATE).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.match(r"---\n(.*?)\n---\n+(.*)", text, re.S)
+    title = match and re.search(r'^title: "?(.*?)"?$', match[1], re.M)
+    if not match or not title:
+        return None
+    return title[1], match[2]
+
+
+def _plan_gh(ctx: Context, what: str, command: list[str]) -> str:
+    """Runs a gh step of the plan; a failure or a Ctrl-C stops the plan, so
+    nothing after it runs on a half-known state."""
+    status, out, err = _attempt(ctx, command)
+    if status:
+        why = (err or out).strip().splitlines()
+        raise _PlanStopped(f"{what} failed" + (f" ({why[-1]})" if why else ""))
+    return out
+
+
+def _plan_issue(ctx: Context, title: str, state: str) -> dict[str, object] | None:
+    """The issue titled exactly `title`, in `state` (open or all); None when
+    there is none. A failed lookup stops the plan: it can't tell."""
+    out = _plan_gh(
+        ctx,
+        f"Looking for the issue {title!r}",
+        [
+            "gh", "issue", "list", "-R", REPO, "--state", state,
+            "--search", f'"{title}" in:title', "--json", "number,title,url",
+        ],
+    )  # fmt: skip
+    found = json.loads(out or "[]")
+    if not isinstance(found, list):
+        raise _PlanStopped(f"Looking for the issue {title!r} gave {out[:80]!r}")
+    exact = [i for i in found if isinstance(i, dict) and i.get("title") == title]
+    return exact[0] if exact else None
+
+
+def _last_release(ctx: Context, rc: Candidate) -> str:
+    """The newest final release before rc's, from GitHub's tags (a clone's
+    can be stale); a placeholder if there is none."""
+    out = _plan_gh(
+        ctx,
+        "Listing the release tags",
+        ["gh", "api", "--paginate", f"repos/{REPO}/git/matching-refs/tags/v",
+         "--jq", ".[].ref"],
+    )  # fmt: skip
+    target = checks.FINAL.fullmatch(rc.final)
+    earlier = []
+    for ref in out.split():
+        match = checks.FINAL.fullmatch(ref.removeprefix("refs/tags/v"))
+        if match and target and _numbers(match) < _numbers(target):
+            earlier.append((_numbers(match), match[0]))
+    return max(earlier)[1] if earlier else "the last release"
+
+
+def _numbers(match: re.Match[str]) -> tuple[int, ...]:
+    return tuple(int(n) for n in match.groups()[:3])
+
+
+def _milestone(ctx: Context, rc: Candidate) -> str | None:
+    """The open milestone of rc's release: titled X.Y.Z, or "X.Y.Z: ..."."""
+    out = _plan_gh(
+        ctx,
+        "Listing the milestones",
+        ["gh", "api", "--paginate", f"repos/{REPO}/milestones", "--jq", ".[].title"],
+    )
+    for title in out.splitlines():
+        if title == rc.final or title.startswith(f"{rc.final}:"):
+            return title
+    return None
+
+
+def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, bool]:
+    """Opens the candidate's test-plan issue from the template, or finds the
+    one this checkout opened, or the open one on GitHub: the summary's lines,
+    and whether the issue is there. Runs after the push, so nothing here
+    undoes the prepared candidate: a failure, a Ctrl-C included, stops this
+    step, and its lines (stdout, with the rest of the summary) say what is
+    left to do."""
+    template = _plan_template(top)
+    if template is None:
+        return (
+            f"No test-plan template at {PLAN_TEMPLATE}: open the plan's issue by "
+            "hand (docs/release-candidate-testing.md).",
+            False,
+        )
+    title_template, body_template = template
+    title = _fill(title_template, {"version": rc.version, "final": rc.final})
+    body = rc.folder / "test-plan.md"
+    opened = rc.folder / "test-plan.url"  # the issue this checkout opened
+    create = [
+        "gh", "issue", "create", "-R", REPO, "--title", title,
+        "--body-file", str(body), "--label", PLAN_LABEL,
+    ]  # fmt: skip
+    try:
+        if opened.is_file() and (url := opened.read_text().strip()):
+            return f"The test plan, opened by an earlier run: {url}", True
+        if found := _plan_issue(ctx, title, "open"):
+            return f"The test plan, already open: {found.get('url')}", True
+        previous_plan = ""
+        if rc.number > 1:
+            previous = f"{rc.final}rc{rc.number - 1}"
+            before = _plan_issue(
+                ctx, _fill(title_template, {"version": previous}), "all"
+            )
+            if before:
+                previous_plan = (
+                    f"Follows {previous}'s plan, #{before.get('number')}: re-run "
+                    "what the fix touches, plus sections 1 and 2."
+                )
+        values = {
+            "version": rc.version,
+            "final": rc.final,
+            "previous": _last_release(ctx, rc),
+            "previous_plan": previous_plan,
+        }
+        body.parent.mkdir(parents=True, exist_ok=True)
+        body.write_text(_fill(body_template, values), encoding="utf-8")
+        milestone = _milestone(ctx, rc)
+        if milestone:
+            create += ["--milestone", milestone]
+        out = _plan_gh(ctx, "Opening the test plan's issue", create)
+        url = out.strip().splitlines()[-1] if out.strip() else ""
+        if not url.startswith("https://"):
+            raise _PlanStopped(f"Opening the test plan's issue gave {out[:80]!r}")
+    except (_PlanStopped, OSError, ValueError, KeyboardInterrupt) as stopped:
+        why = "interrupted" if isinstance(stopped, KeyboardInterrupt) else stopped
+        written = body.is_file()
+        return (
+            f"The test plan's issue isn't opened: {why}. "
+            + (
+                f"Open it with:\n  {_shown(create)}"
+                if written
+                else "Open it by hand (docs/release-candidate-testing.md)."
+            ),
+            False,
+        )
+    lines = [f"The test plan: {url}"]
+    with contextlib.suppress(OSError):
+        opened.write_text(url + "\n")
+    if not milestone:
+        lines.append(f"  No open milestone {rc.final} was found: set it by hand.")
+    if missing := _on_the_roadmap(ctx, url):
+        lines.append(f"  {missing}")
+    return "\n".join(lines), True
+
+
+def _on_the_roadmap(ctx: Context, url: str) -> str:
+    """Adds the issue to the roadmap project at Todo and sets its own status
+    to Todo; what is left to do by hand, or ""."""
+    todo = 'at Todo, and its own status to Todo (CLAUDE.md, "Tracking work")'
+    try:
+        out = _plan_gh(
+            ctx,
+            "Adding it to the roadmap project",
+            ["gh", "project", "item-add", *PROJECT, "--url", url, "--format", "json"],
+        )
+        item = json.loads(out).get("id")
+        if not item:
+            raise _PlanStopped(f"Adding it to the roadmap project gave {out[:80]!r}")
+    except (_PlanStopped, ValueError, AttributeError, KeyboardInterrupt) as why:
+        return f"{_why(why)}: add it to the roadmap project {todo} by hand."
+    try:
+        _plan_gh(
+            ctx,
+            "Setting its project status",
+            [
+                "gh", "project", "item-edit", "--project-id", PROJECT_ID, "--id",
+                item, "--field-id", STATUS_FIELD,
+                "--single-select-option-id", PROJECT_TODO,
+            ],
+        )  # fmt: skip
+    except (_PlanStopped, KeyboardInterrupt) as why:
+        return f"{_why(why)}: it is on the roadmap project; set it {todo} by hand."
+    try:
+        node = _plan_gh(
+            ctx,
+            "Reading the issue",
+            ["gh", "issue", "view", url, "--json", "id", "-q", ".id"],
+        ).strip()
+        _plan_gh(
+            ctx,
+            "Setting the issue's own status",
+            [
+                "gh", "api", "graphql", "-f", f"query={SET_STATUS}",
+                "-f", f"i={node}", "-f", f"s={ISSUE_TODO}",
+            ],
+        )  # fmt: skip
+    except (_PlanStopped, KeyboardInterrupt) as why:
+        return f"{_why(why)}: it is on the roadmap at Todo; set its own status to Todo by hand."
+    return ""
+
+
+def _why(stopped: BaseException) -> str:
+    return "Interrupted" if isinstance(stopped, KeyboardInterrupt) else str(stopped)
 
 
 # --- publish -----------------------------------------------------------------

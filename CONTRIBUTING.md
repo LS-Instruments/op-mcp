@@ -1229,7 +1229,10 @@ unsigned (`--no-signed`).
    `.release/2.1.0rc1/notes.md` (both git-ignored; an existing notes file is
    kept): edit it. Then it pushes the commit to `rc/2.1.0rc1` and starts the
    dry run there (by-hand step 1, and step 2 up to the dry run: `publish`
-   checks that it passed). A failure or an interruption (Ctrl-C) before that
+   checks that it passed). Then it opens the candidate's test-plan issue
+   (step 4 below,
+   [docs/release-candidate-testing.md](docs/release-candidate-testing.md)),
+   or reuses the open one; if it can't, it says what is left to do. A failure or an interruption (Ctrl-C) before that
    push undoes the version and says so: the checkout is back at its `main`
    commit, on its branch if it was on one, without the version or its state
    (a version commit already made is left on no branch, named; one made on a
@@ -1357,7 +1360,11 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
    a draft. If the run refuses the candidate, delete its draft (release-please
    reads the releases) and make the next number.
 
-4. **Test it** in Claude Desktop, Claude Code and claude.ai:
+4. **Test it** with the release-candidate test plan,
+   [docs/release-candidate-testing.md](docs/release-candidate-testing.md):
+   `prepare` opens its tracking issue from the template (#515), and the
+   results are recorded there. It covers what follows, in Claude Desktop,
+   Claude Code and claude.ai:
    - **Claude Code:** start it as `MCP_PROTOCOL_NEGOTIATION=auto claude`;
      without it, Claude Code can skip asking a stdio server about a newer
      protocol revision for up to seven days (ADR 0001). The server:

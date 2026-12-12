@@ -7,12 +7,16 @@ from every work package in a project the new sharing no longer reaches
 ``WorkPackage.update_versions_from_sharing_change``; v18.0.1). The PATCH
 answer doesn't say so. It only touches work packages of other projects
 than the version's own (``having_version_from_other_project``). So
-update_version reads the version's work packages in other projects before a
-narrowing change (``watch_sharing``) and, after it, which of them no longer
-have it (``unlinked``).
+update_version reads the version's work packages before a narrowing change
+(``watch_sharing``), keeps those of other projects, and after it reads
+which of them no longer have it (``unlinked``).
 
-The filters are ``version``, ``id``, ``status`` and ``project`` (``!``, not
-the version's project), on every supported version (15-18).
+Only filters that exist on every supported version (15-18) are used:
+``version``, ``id`` and ``status``. Not ``project`` with ``!``: it follows
+the query's subprojects setting, so it left out the own project's
+subprojects too (16.6), where a narrowing to none takes the version from
+work packages. Its own project's work packages are left out here, by their
+project link.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -27,9 +31,10 @@ from openproject_mcp.services.links import id_of_href
 # OpenProject's sharing values, from the narrowest to the broadest
 # (Version::VERSION_SHARINGS): a change to an earlier one narrows.
 SHARINGS = ("none", "descendants", "hierarchy", "tree", "system")
-# The most work packages of a version op-mcp compares before and after a
-# narrowing change; past it, it doesn't check (presentation/versions.py names
-# the number).
+# The most work packages of a version, in all projects (its own included),
+# op-mcp reads before a narrowing change; past it, it doesn't check
+# (presentation/versions.py and the unlinked_checked description name the
+# number).
 MAX_CHECKED = 1000
 # IDs per request in an ``id`` filter, which travels in the URL.
 CHUNK = 50
@@ -49,14 +54,6 @@ def in_version(version_id: int) -> list[Filter]:
     return [where("version", "=", [version_id]), status(False)]
 
 
-def in_version_elsewhere(version_id: int, project_id: int | None) -> list[Filter]:
-    """The version's work packages in other projects than ``project_id``,
-    its own (all of them when it is unknown), in any status."""
-    if project_id is None:
-        return in_version(version_id)
-    return [*in_version(version_id), where("project", "!", [project_id])]
-
-
 def in_version_among(version_id: int, ids: Sequence[int]) -> list[Filter]:
     """Which of these work packages are in the version, in any status."""
     return [where("id", "=", ids), *in_version(version_id)]
@@ -65,8 +62,9 @@ def in_version_among(version_id: int, ids: Sequence[int]) -> list[Filter]:
 @dataclass(frozen=True)
 class SharingWatch:
     """The version's work packages in other projects before a narrowing
-    change of its sharing; ``checked`` is false when there were more than
-    MAX_CHECKED, which op-mcp doesn't compare."""
+    change of its sharing; ``checked`` is false when the version had more
+    than MAX_CHECKED work packages in all (its own project's included),
+    which op-mcp doesn't compare."""
 
     version_id: int
     work_packages: Mapping[int, WorkPackage]
@@ -101,7 +99,7 @@ async def watch_sharing(
     links = current.get("_links") or {}
     own = id_of_href((links.get("definingProject") or {}).get("href"))
     result = await client.get_all_work_packages(
-        encode(in_version_elsewhere(version_id, own)), MAX_CHECKED
+        encode(in_version(version_id)), MAX_CHECKED
     )
     elements = _elements(result)
     total = result.get("total")

@@ -867,10 +867,10 @@ async def test_a_narrower_sharing_reports_the_work_packages_it_unlinked(call_too
     )
     version_filter = {"version": {"operator": "=", "values": ["190"]}}
     every_status = {"status": {"operator": "*", "values": []}}
-    other_projects = {"project": {"operator": "!", "values": ["98"]}}
     assert fake.calls == [
         ("get", 190),
-        ("all work packages", [version_filter, every_status, other_projects], 1000),
+        # Every project: a project filter would leave out the subprojects.
+        ("all work packages", [version_filter, every_status], 1000),
         ("update", 190, {"sharing": "none"}),
         (
             "work packages",

@@ -144,8 +144,11 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
-  handshake. CI's *Unit tests* job runs the suite in both (on a pull request
-  that changes only docs and the site, only the docs tests, in one).
+  handshake. CI runs the suite in both, as two parallel jobs, *Unit tests
+  (current era)* with coverage and *Unit tests (legacy era)*, and *Unit
+  tests*, the required check, reports both (#543). On a pull request that
+  changes only docs and the site, only the docs tests run, in the current
+  era.
 - fastmcp's deprecated camelCase aliases (`tool.inputSchema`) are off in the
   tests, and a `FastMCPDeprecationWarning` fails the test that triggers it:
   use the snake_case names (`tool.input_schema`).
@@ -166,7 +169,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 - To see what a tool change costs in context, run the size report: the
   characters of each tool's `tools/list` entry, its description and schemas,
   and of the server instructions (characters are a proxy for tokens). CI's
-  *Unit tests* job adds it to the run's summary. It sets no budget yet: the
+  *Unit tests (current era)* job adds it to the run's summary. It sets no budget yet: the
   budgets come with #292.
 
   ```bash

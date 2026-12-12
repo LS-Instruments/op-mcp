@@ -84,19 +84,20 @@ jobs:
         \.md$
         ^tests/test_(build_site|docs_links)\.py$
 
+  # The suite runs in the two MCP protocol eras as parallel jobs (#543), and
+  # "Unit tests" below, the required check, reports both. This one is the
+  # current era (the in-memory client's auto mode, 2026-07-28), with
+  # coverage. It runs even when "Unit test changes" failed, and then runs the
+  # full suite (only an explicit "false" narrows it).
   test:
-    name: Unit tests
+    name: Unit tests (current era)
     needs: unit-changes
-    # A required check: it reports even when "Unit test changes" failed, and
-    # then runs the full suite (only an explicit "false" narrows it).
     if: always()
     runs-on: ubuntu-latest
     # A hung MCP session or subprocess fails the job instead of holding the
-    # runner for GitHub's six-hour default. The two runs took about 15
-    # minutes on GitHub's runners when the release-candidate script's tests
-    # (#457) came in, and 20 to 28 with #277's text tests: one run with
-    # coverage took 14 minutes on its own (#501).
-    timeout-minutes: 40
+    # runner for GitHub's six-hour default. The run with coverage took 12 to
+    # 15 minutes on GitHub's runners in December 2026 (#543).
+    timeout-minutes: 25
     env:
       # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
       # beside input_schema) off, so code that reads them fails now rather
@@ -157,26 +158,72 @@ jobs:
           path: coverage-badge.json
           retention-days: 1
 
-      # The run above is in the current protocol era (the in-memory client's
-      # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
-      # initialize handshake that older clients use (#276). It runs when the
-      # first one failed too, so one job reports both, but not when setup
-      # failed and the first one never ran. The release-candidate script's
-      # tests (#457) drive git and a fake gh, not MCP, so the first run is
-      # enough for them.
-      - name: Run tests in the legacy era (2025-11-25 handshake)
-        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
-        run: >
-          uv run pytest --mcp-era legacy -p no:cacheprovider -q
-          --ignore=tests/test_release_candidate_script.py
-
       # The size of tools/list, tool by tool, in the run's summary (#322). It
       # measures only, so it never fails the job: the budgets come with #292.
-      # Like the legacy-era run, it is skipped when setup failed.
+      # It runs when the tests failed too, but not when setup failed.
       - name: Report the size of tools/list
         if: (success() || failure()) && steps.coverage.outcome != 'skipped'
         continue-on-error: true
         run: uv run python -m openproject_mcp.utils.tool_sizes >> "$GITHUB_STEP_SUMMARY"
+
+  # The suite in the legacy era, the 2025-11-25 initialize handshake that
+  # older clients use (#276), beside the current era's job (#543). Without
+  # coverage: the current era's run measures it. Skipped only on a pull
+  # request that changes docs and the site alone (#542), where the current
+  # era's job runs their tests. The release-candidate script's tests (#457)
+  # drive git and a fake gh, not MCP, so the current era is enough for them.
+  test-legacy:
+    name: Unit tests (legacy era)
+    needs: unit-changes
+    if: always() && needs.unit-changes.outputs.run != 'false'
+    runs-on: ubuntu-latest
+    # It took 10 to 13 minutes on GitHub's runners in December 2026 (#543).
+    timeout-minutes: 25
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in the current era's job (#276)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Run tests in the legacy era (2025-11-25 handshake)
+        run: >
+          uv run pytest --mcp-era legacy -p no:cacheprovider -q
+          --ignore=tests/test_release_candidate_script.py
+
+  # The required check for both eras (#543), under the name the single job
+  # had, so the ruleset (.github/rulesets/main.json) is unchanged. Like
+  # "Claude Desktop extension result", it always reports. It passes when both
+  # jobs passed, or when the legacy one was skipped because the gate found a
+  # docs-only pull request; it fails when either failed or was cancelled. The
+  # gate's own result doesn't count: when it fails, both jobs run the full
+  # suite instead.
+  test-result:
+    name: Unit tests
+    needs:
+      - unit-changes
+      - test
+      - test-legacy
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both eras passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e '.test.result == "success"' <<<"$RESULTS" >/dev/null
+          jq -e '.["test-legacy"].result == "success"
+            or (.["test-legacy"].result == "skipped"
+                and .["unit-changes"].outputs.run == "false")' <<<"$RESULTS" >/dev/null
 
   docker:
     name: Docker image

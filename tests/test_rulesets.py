@@ -87,6 +87,8 @@ def test_a_result_job_needs_every_job_of_its_workflow(context: str):
     others -= {"conformance"}  # ci.yml's "MCP conformance": informational for now
     others -= {"coverage-badge"}  # ci.yml's badge: on main only, after the tests
     others -= {"unit-changes"}  # ci.yml's gate of "Unit tests", which reports itself
+    if path.name == "ci.yml":
+        others -= {"test", "test-legacy"}  # the two eras: "Unit tests" reports them
     assert set(job["needs"]) == others, path.name
 
 
@@ -106,6 +108,33 @@ def test_the_extension_job_is_required_through_its_result_job():
     assert set(job["needs"]) == {"bundle-changes", "bundle"}
     (step,) = job["steps"]
     assert 'all(.[]; .result == "success" or .result == "skipped")' in step["run"]
+
+
+def test_unit_tests_reports_both_eras():
+    """The suite runs in the two MCP eras as parallel jobs (#543); "Unit
+    tests", the required check, needs both. A skipped legacy era passes only
+    when the gate found a docs-only pull request (#542), and the gate's own
+    failure doesn't fail it: both eras then run the full suite."""
+    ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
+    jobs = ci["jobs"]
+    assert "Unit tests" in REQUIRED
+    path, _, job = _jobs_named("Unit tests")[0]
+    assert path.name == "ci.yml"
+    assert job == jobs["test-result"]
+    assert set(job["needs"]) == {"unit-changes", "test", "test-legacy"}
+    for era in ("test", "test-legacy"):
+        assert jobs[era]["name"] not in REQUIRED
+        assert jobs[era]["needs"] == "unit-changes"
+        assert jobs[era]["if"].startswith("always()")
+        assert "strategy" not in jobs[era]
+    (step,) = job["steps"]
+    run = " ".join(step["run"].split())
+    assert '.test.result == "success"' in run
+    assert (
+        '.["test-legacy"].result == "success" or (.["test-legacy"].result == '
+        '"skipped" and .["unit-changes"].outputs.run == "false")'
+    ) in run
+    assert jobs["coverage-badge"]["needs"] == "test"  # the era with coverage
 
 
 def test_required_checks_come_from_github_actions():

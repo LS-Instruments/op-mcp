@@ -83,3 +83,11 @@ def test_readme_pins_the_current_version():
 def test_tags_are_plain_versions():
     """release.yml checks the tag is exactly v<version>."""
     assert _config()["include-component-in-tag"] is False
+
+
+def test_release_please_reads_every_commit_of_a_release():
+    """release-please reads only `commit-search-depth` commits back from main
+    (default 500). 2.0.0 had 958 since 1.1.0, and its notes lost the 42
+    oldest releasable ones (#526). scripts/release_checks.py checks the notes
+    on the release pull request; this keeps the depth far above a release."""
+    assert _config()["commit-search-depth"] >= 2000

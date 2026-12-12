@@ -956,12 +956,16 @@ on their own.
    git push
    ```
 
-   Do it last: whenever something releasable lands on `main`, release-please
-   rewrites the branch and drops the commit, and the checks fail again. A
-   commit that changes `uv.lock` without changing the notes (a `ci` or
-   `test` one) leaves the branch alone, but the merged release would then
-   hold another lock than the one pinned: if one landed after you pinned,
-   update the branch with `main` and pin again. The release build checks the
+   Do it last: any push to `main` can make release-please rewrite the
+   branch, which drops the commit, and the checks fail again (#526). It
+   rewrites the branch whenever the notes it generates change. A releasable
+   commit changes them; in 2.0.0 a `docs` merge did too, by moving
+   release-please's commit window (`commit-search-depth`, below). **Once the
+   release pull request is prepared (notes edited, pins pushed), merge
+   nothing to `main` until it is merged.** A commit that changes `uv.lock`
+   and still leaves the branch alone would make the merged release hold
+   another lock than the one pinned: if one landed after you pinned, update
+   the branch with `main` and pin again. The release build checks the
    pins against the tag's `uv.lock` and leaves a release whose pins differ
    as a draft (step 6), which spends the version. Your push also starts the
    pull request's checks.
@@ -981,6 +985,15 @@ on their own.
    editor's "Update CHANGELOG.md" included, counts as a releasable change
    (below), and the release pull request then needs a new release
    candidate.
+
+   The release pull request's dry run (`scripts/release_checks.py`) refuses
+   notes that miss a commit: `CHANGELOG.md`'s section must name, by its SHA,
+   every commit since the last release whose type has a visible section
+   (`feat`, `fix`, `security`, `perf`, `revert`, `build`). release-please
+   reads only `commit-search-depth` commits back from `main`
+   (`release-please-config.json`, 5000; the default, 500, cut 42 entries
+   from 2.0.0's notes). If it lists some, add each entry, in
+   release-please's form, to `CHANGELOG.md` and to the description.
 5. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
@@ -1142,7 +1155,11 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
     `!`, no `BREAKING CHANGE:` footer). The run that publishes the final only
     warns about these: its tag exists by then, and refusing would lose the
     version. So re-run the release pull request's check right before merging
-    (step 5 above).
+    (step 5 above);
+  - in the release pull request's dry run, notes that miss a commit: the
+    `CHANGELOG.md` section of `X.Y.Z` must name, by its SHA, every commit
+    since the last final release whose type has a visible section in
+    `release-please-config.json` (#526, step 4 above).
 
   These checks catch mistakes; they don't limit who can publish: a run on a
   tag uses the tag's own copy of the workflow and of the script. Write

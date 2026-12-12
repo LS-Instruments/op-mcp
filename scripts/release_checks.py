@@ -46,12 +46,21 @@ history still fails that run: it decides nothing, and re-running the failed
 jobs once the cause is fixed loses nothing.
 A dry run of a version already released checks nothing.
 
+The release pull request's dry run also checks its notes (#526): the
+`CHANGELOG.md` section of X.Y.Z must name every commit since the last final
+release whose type has a visible section in release-please-config.json
+(Features, Bug Fixes, ...), by its SHA. release-please reads only its
+`commit-search-depth` commits back from `main`, and a release with more
+commits than that lost its oldest entries silently (2.0.0 lost 42). With no
+earlier final release there is nothing to compare, and it checks nothing.
+
 These checks catch mistakes; they don't limit who can publish: a run on a tag
 uses the tag's own workflow file and this script from the tag.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -264,12 +273,63 @@ def with_version(parent: str, version: str) -> str:
         shutil.rmtree(where, ignore_errors=True)
 
 
+def previous_final(version: str) -> str | None:
+    """The newest final release tag in HEAD's history, other than vVERSION."""
+    tags = []
+    for tag in _git("tag", "--merged", "HEAD", "--list", "v*").split():
+        match = FINAL.fullmatch(tag.removeprefix("v"))
+        if match and tag != f"v{version}":
+            tags.append((tuple(int(n) for n in match.groups()), tag))
+    return max(tags)[1] if tags else None
+
+
+def visible_types(config: Path = Path("release-please-config.json")) -> set[str]:
+    """The commit types release-please-config.json shows in the changelog."""
+    sections = json.loads(config.read_text(encoding="utf-8"))["changelog-sections"]
+    return {s["type"].lower() for s in sections if not s.get("hidden")}
+
+
+def changelog_section(version: str, changelog: Path = Path("CHANGELOG.md")) -> str:
+    text = changelog.read_text(encoding="utf-8")
+    match = re.search(rf"^## \[{re.escape(version)}\].*?(?=^## |\Z)", text, re.M | re.S)
+    if not match:
+        raise Refused(f"CHANGELOG.md has no section for {version}.")
+    return match.group(0)
+
+
+def check_notes(version: str) -> None:
+    """Every commit of a visible type since the last final release is in the
+    CHANGELOG.md section of `version` (#526)."""
+    previous = previous_final(version)
+    if previous is None:
+        print(f"{version}: no earlier final release, no notes to compare.")
+        return
+    section = changelog_section(version)
+    shown = visible_types()
+    log = _git("log", "--no-merges", "--format=%H%x1f%s", f"{previous}..HEAD")
+    missing = []
+    for line in log.splitlines():
+        sha, _, subject = line.partition("\x1f")
+        match = SUBJECT.match(subject)
+        if match and match["type"].lower() in shown and sha not in section:
+            missing.append(f"{sha[:12]} {subject}")
+    if missing:
+        raise Refused(
+            f"CHANGELOG.md's {version} section misses {len(missing)} "
+            f"releasable commit(s) since {previous}: add them there and in the "
+            f"release pull request's description (CONTRIBUTING.md, Releasing, "
+            f"step 4), and check commit-search-depth:\n" + "\n".join(missing)
+        )
+    print(f"{version}: the notes name every releasable commit since {previous}.")
+
+
 def check_final(version: str, *, publish: bool, repo: str, gh: Gh) -> None:
     if not publish:
         if tag_exists(repo, f"v{version}", gh):
             print(f"{version} is released already: a dry run, nothing to check.")
             return
         # The release pull request: what merging it now would release.
+        check_notes(version)
         _check_candidate_covers(version, repo=repo, gh=gh, also=MAIN)
         return
     if not is_ancestor("HEAD", MAIN):

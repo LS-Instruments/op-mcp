@@ -38,8 +38,8 @@ from collections.abc import Callable
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
-    one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
@@ -94,13 +94,13 @@ def _item(membership: MembershipItem) -> str:
     item's own ID in every other list, and member and membership IDs
     overlap."""
     text = (
-        f"- **{one_line(_name(membership.member))}** "
+        f"- **{list_value(_name(membership.member))}** "
         f"(member ID: {_id(membership.member)}, kind: {membership.member_kind}), "
         f"membership ID: {membership.id}\n"
-        f"  Project: {_project(membership.project, one_line)}\n"
+        f"  Project: {_project(membership.project, list_value)}\n"
     )
     if membership.roles:
-        text += f"  Roles: {_roles(membership.roles, one_line)}\n"
+        text += f"  Roles: {_roles(membership.roles, list_value)}\n"
     return text + "\n"
 
 

@@ -56,6 +56,13 @@ a confirmation (``LISTED_PARTS``: a write's lists of changes, a delete's
 work packages and relations, a write's rescheduling report, #423), whose
 values are compared the same way. The rest of a detail and a confirmation is
 compared exactly: they print a value as OpenProject sent it.
+
+In those same places a value may be JSON-quoted (maintainers' decision D6 on
+#463, under ADR 0006 Q4, with #419 as the precedent): a list quotes a name
+that holds ``**``, a backtick or ``(ID:`` (``presentation.common.list_value``),
+so it can't read as another entry. ``sample_findings`` reads every JSON
+string in a list's text back (``quoted_values``) and finds a value there
+too; the ellipsis check allows the closing quote between a value and "...".
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
@@ -69,6 +76,7 @@ What no check can see, whether a fact reads right, is left to review.
 import copy
 import enum
 import inspect
+import json
 import re
 import time
 import types
@@ -661,6 +669,23 @@ def layout(value: str) -> str:
     return " ".join(value.split())
 
 
+def quoted_values(text: str) -> set[str]:
+    """Every value ``text`` prints as a JSON string, decoded: a list may
+    JSON-quote a value (maintainers' decision D6 on #463). Each double quote
+    is tried as the start of one, so a stray quote elsewhere on the line
+    can't pair with a quoted value's and hide it; what else decodes is never
+    equal to a whole value by chance."""
+    decoder = json.JSONDecoder()
+    found: set[str] = set()
+    for quote in re.finditer('"', text):
+        try:
+            value, _ = decoder.raw_decode(text, quote.start())
+        except ValueError:
+            continue
+        found.add(value)
+    return found
+
+
 def _abridged(text: str, value: str) -> bool:
     """Whether the text shows ``value`` shortened, with an ellipsis after it."""
     return any(
@@ -688,14 +713,16 @@ def sample_findings(
     In a list, and in the items of a list inside a detail or a confirmation
     (``listed_at``), a string and the text are compared with their
     whitespace collapsed (``layout``), so a list may join a value's lines,
-    and a value of whitespace only may print nothing; the rest of a detail
-    or a confirmation must print the value exactly (#419)."""
+    and a value of whitespace only may print nothing, and a string may be
+    printed JSON-quoted (``quoted_values``, #463); the rest of a detail or a
+    confirmation must print the value exactly (#419)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
         rendered = render(sample)
         joined = layout(rendered)
+        quoted = {layout(value) for value in quoted_values(rendered)}
         for path, value in leaves(sample.model_dump(mode="json")):
             listed = listed_at(sample, path)
             text = joined if listed else rendered
@@ -716,6 +743,8 @@ def sample_findings(
             else:
                 spelled = layout(value) if listed else value
             evidence = f"sample {type(sample).__name__}: {where} = {value!r}"
+            if listed and isinstance(value, str) and spelled in quoted:
+                continue
             if spelled in text:
                 if path[-1] == "id" and not _labelled(text, int(value)):
                     effect = UNLABELLED
@@ -906,8 +935,9 @@ def ellipsis_findings(
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
     print those (a link's title). In a list (``listed_at``) a value's words
-    may be parted by any whitespace, its lines joined or not (#419); an
-    ellipsis on the next line still doesn't count."""
+    may be parted by any whitespace, its lines joined or not (#419), and its
+    closing quote may come before the ellipsis, as a JSON-quoted value's
+    does (#463); an ellipsis on the next line still doesn't count."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
@@ -918,7 +948,7 @@ def ellipsis_findings(
             if len(layout(value) if listed else value) < 4:
                 continue
             if listed:
-                whole = r"\s+".join(map(re.escape, value.split()))
+                whole = r"\s+".join(map(re.escape, value.split())) + '"?'
             else:
                 whole = re.escape(value)
             if re.search(whole + _AFTER, text):

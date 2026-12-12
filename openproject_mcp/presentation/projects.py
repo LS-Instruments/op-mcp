@@ -41,6 +41,7 @@ from the timestamps in the form OpenProject sends them (``sent_time``;
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -68,8 +69,9 @@ NARROW = "Narrow it with name_contains to find a specific project."
 
 
 def _label(project: ProjectItem) -> str:
-    """One-line project label: bold name, then its ID, identifier and kind."""
-    label = f"**{project.name}** (ID: {project.id}"
+    """One-line project label: bold name, as a list prints it
+    (``list_value``, #463), then its ID, identifier and kind."""
+    label = f"**{list_value(project.name)}** (ID: {project.id}"
     if project.identifier:
         label += f", identifier: {project.identifier}"
     return label + f", kind: {project.kind})"
@@ -79,9 +81,10 @@ def _status(project: ProjectItem) -> str:
     return "Active" if project.active else "Inactive"
 
 
-def _parent(project: ProjectItem) -> str | None:
+def _parent(project: ProjectItem, *, listed: bool = False) -> str | None:
     """The parent by name, ID and kind ("Launch (ID: 2, kind: program)"),
-    "hidden" for one the API key can't see, None for none."""
+    "hidden" for one the API key can't see, None for none; ``listed``, its
+    name as a list prints it (``list_value``, #463)."""
     parent = project.parent
     if parent is None:
         return None
@@ -91,6 +94,8 @@ def _parent(project: ProjectItem) -> str | None:
     if project.parent_kind is not None:
         about.append(f"kind: {project.parent_kind}")
     name = parent.name or "Unknown"
+    if listed:
+        name = list_value(name)
     return f"{name} ({', '.join(about)})" if about else name
 
 
@@ -111,7 +116,7 @@ def _item(
     list."""
     text = f"{prefix}- {_label(project)}\n"
     text += f"{prefix}  Status: {_status(project)}\n"
-    parent = _parent(project)
+    parent = _parent(project, listed=True)
     if parent is not None:
         unlisted = unlisted_parent and parent != HIDDEN_PARENT
         text += f"{prefix}  Parent: {parent}{' (not in this list)' * unlisted}\n"

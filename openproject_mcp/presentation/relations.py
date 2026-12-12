@@ -27,6 +27,7 @@ area 9):
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -58,7 +59,7 @@ def _ends(relation: Relation, from_label: str, to_label: str, *, listed: bool) -
         if ref.id is not None:
             subject = ref.name
             if listed and subject:
-                subject = one_line(subject)
+                subject = list_value(subject)
             lines += f"{label}: {subject or 'Unknown'} (#{ref.id})\n"
     return lines
 

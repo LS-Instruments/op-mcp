@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.api.errors import AuthError
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
@@ -158,7 +159,12 @@ async def create_time_entry(
     if user_id is not None:
         data["user_id"] = user_id
 
-    result = await client.create_time_entry(data)
+    try:
+        result = await client.create_time_entry(data)
+    except AuthError as e:
+        if user_id is None or not e.has("MissingPermission"):
+            raise
+        raise _logging_for_another_user(e, user_id) from e
     wp_id = data["work_package_id"]
     entry_id = require_created(
         result,
@@ -177,6 +183,29 @@ async def create_time_entry(
             f"logged time entry #{entry_id} on work package #{wp_id}",
             f"Look for it with list_time_entries (work_package_id={wp_id})",
         ) from e
+
+
+def _logging_for_another_user(error: AuthError, user_id: int) -> AuthError:
+    """The 403 for logging another user's time, with its likely causes (#512).
+
+    OpenProject answers MissingPermission when the target user isn't a
+    member of the project (seen on 17.9.8), and when the API key's user
+    lacks "Log time" or "Log time for other users" there; the answer doesn't
+    say which. The generic hint, about the caller's permissions alone, can
+    point at the wrong user (an admin's key, say).
+    """
+    answer = str(error).split("\n\n", 1)[0]
+    return AuthError(
+        error.status,
+        f"{answer}\n\n"
+        "Access denied. With user_id, OpenProject answers this way for either "
+        f"of two causes: user #{user_id} isn't a member of the work package's "
+        "project with a role that may log time (see list_memberships; add one "
+        "with create_membership), or the API key's user lacks 'Log time' or "
+        "'Log time for other users' in that project (a project admin grants "
+        "them through the user's role).",
+        error.details,
+    )
 
 
 @AREA.tool(annotations=None)

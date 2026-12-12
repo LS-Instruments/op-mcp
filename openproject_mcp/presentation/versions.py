@@ -6,14 +6,19 @@ published reference; a project the API key can't see, whose reference has
 neither (``{id: null, name: null}``), as hidden; and, in a list, the notices,
 the safety limit's warning and the footer, which says when the list is
 whole and gives an empty page past the end its total, although
-list_versions reads the whole list today and sends no notice. The
-confirmation of create_version names the project as the list does.
+list_versions reads the whole list today and sends no notice. get_version,
+and the confirmations of create_version and update_version, print the same
+fields as one version's detail, naming the project as the list does.
+
+update_version's answer also lists the work packages OpenProject took the
+version from after a narrower sharing, each subject and project name as a
+list prints it (``list_value``), or says that it didn't check them.
 
 A list prints each name and description on one line, its lines joined with
 single spaces, so a line break in either can't start a line that reads as
 another version (#423: OpenProject 15-18 keep line breaks in both); a
-description of whitespace only gets no line there. create_version's
-confirmation prints them as OpenProject sent them.
+description of whitespace only gets no line there. A detail prints them as
+OpenProject sent them.
 """
 
 from openproject_mcp.presentation.base import render
@@ -25,7 +30,13 @@ from openproject_mcp.presentation.common import (
     truncation_warning,
 )
 from openproject_mcp.results import Ref
-from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UpdatedVersion,
+    Version,
+    VersionList,
+)
 
 NOUN = "versions"
 SINGULAR = "version"
@@ -73,6 +84,7 @@ def _(result: VersionList) -> str:
         if version.due_date:
             text += f"  End: {version.due_date}\n"
         text += f"  Status: {version.status}\n"
+        text += f"  Sharing: {version.sharing}\n"
         project = _project(version.project, listed=True)
         if project:
             text += f"  Project: {project}\n"
@@ -80,19 +92,73 @@ def _(result: VersionList) -> str:
     return text + footer + notices_block(result.notices)
 
 
-@render.register
-def _(result: CreatedVersion) -> str:
-    text = "✅ Version created successfully!\n\n"
-    text += f"**Name**: {result.name}\n"
-    text += f"**ID**: #{result.id}\n"
-    project = _project(result.project)
+def _detail(version: Version) -> str:
+    """One version's fields, as get_version and the confirmations print
+    them: a field that is not set gets no line."""
+    text = f"**Name**: {version.name}\n"
+    text += f"**ID**: #{version.id}\n"
+    project = _project(version.project)
     if project:
         text += f"**Project**: {project}\n"
-    if result.description:
-        text += f"**Description**: {result.description}\n"
-    if result.start_date:
-        text += f"**Start Date**: {result.start_date}\n"
-    if result.due_date:
-        text += f"**End Date**: {result.due_date}\n"
-    text += f"**Status**: {result.status}\n"
+    if version.description:
+        text += f"**Description**: {version.description}\n"
+    if version.start_date:
+        text += f"**Start Date**: {version.start_date}\n"
+    if version.due_date:
+        text += f"**End Date**: {version.due_date}\n"
+    text += f"**Status**: {version.status}\n"
+    text += f"**Sharing**: {version.sharing}\n"
     return text
+
+
+@render.register
+def _(result: Version) -> str:
+    return f"✅ **Version #{result.id}**\n\n" + _detail(result)
+
+
+@render.register
+def _(result: CreatedVersion) -> str:
+    return "✅ Version created successfully!\n\n" + _detail(result)
+
+
+# The service's limit (services/versions.py, MAX_CHECKED).
+UNCHECKED = (
+    "\n⚠️ The sharing was narrowed, but the version has more than 1000 work "
+    "packages, too many to check which ones OpenProject removed it from: "
+    "list them with list_work_packages (version_ids=[{id}]).\n"
+)
+
+
+def _unlinked(version: UpdatedVersion) -> str:
+    """The work packages the narrower sharing took the version from, each
+    subject and project name as a list prints it (``list_value``: on one
+    line, #423; quoted when it could read as list syntax, #463); nothing
+    when there are none."""
+    if not version.unlinked_work_packages:
+        return ""
+    count = len(version.unlinked_work_packages)
+    noun = "work package" if count == 1 else "work packages"
+    text = (
+        f"\n⚠️ OpenProject removed this version from {count} {noun} in "
+        "projects its new sharing doesn't reach:\n"
+    )
+    for unlinked in version.unlinked_work_packages:
+        subject = list_value(unlinked.work_package.name or "")
+        subject = f" {subject}" if subject else ""
+        project = _project(unlinked.project, listed=True)
+        text += f"  - #{unlinked.work_package.id}{subject} (Project: {project})\n"
+    return text
+
+
+@render.register
+def _(result: UpdatedVersion) -> str:
+    text = f"✅ Version #{result.id} updated successfully!\n\n" + _detail(result)
+    text += _unlinked(result)
+    if not result.unlinked_checked:
+        text += UNCHECKED.format(id=result.id)
+    return text
+
+
+@render.register
+def _(result: DeletedVersion) -> str:
+    return f"✅ Version #{result.id} has been permanently deleted."

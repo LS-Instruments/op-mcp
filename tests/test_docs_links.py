@@ -53,6 +53,7 @@ CHECKED_DOCS = [
     "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
     "plugins/op-mcp/skills/openproject-project-management/references/requests.md",
     "plugins/op-mcp/skills/openproject-project-management/references/reporting.md",
+    "plugins/op-mcp/skills/openproject-project-management/references/versions.md",
     "docs/how-it-is-built.md",
 ]
 

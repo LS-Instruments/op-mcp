@@ -106,6 +106,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "get_all_work_packages": _all_pages,
 }
 
 
@@ -279,9 +280,61 @@ def _created_version(*, minimal: bool) -> Callable[[Bodies], dict[str, Any]]:
             "start_date": version["startDate"],
             "due_date": version["endDate"],
             "status": version["status"],
+            "sharing": version["sharing"],
         }
 
     return arguments
+
+
+def _version_id(method: str) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {"version_id": bodies[method]["id"]}
+
+
+def _updated_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update: renamed, with every other field set."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "name": version["name"],
+        "description": version["description"]["raw"],
+        "start_date": version["startDate"],
+        "due_date": version["endDate"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+    }
+
+
+def _cleared_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update that emptied the dates and the description, and
+    set the status and the sharing back."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+        "clear": ["start_date", "due_date", "description"],
+    }
+
+
+def _defined_elsewhere(bodies: Bodies, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """The version before a narrowing change, shared with descendants. The
+    recorded work packages are in the version's own project, which a sharing
+    change never takes it from: here it is defined by another project, so
+    that they are the subproject's work packages the change unlinks."""
+    version = copy.deepcopy(bodies["update_version"])
+    version["sharing"] = "descendants"
+    version["_links"]["definingProject"] = {"href": "/api/v3/projects/7999"}
+    return version
+
+
+# A work-package query that finds none: after a narrower sharing, every
+# work package update_version watched has lost the version.
+NO_WORK_PACKAGES = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "_embedded": {"elements": []},
+}
 
 
 # --- attachments ------------------------------------------------------------------
@@ -1006,6 +1059,50 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"create_version": "version_created_minimal"},
         _created_version(minimal=True),
         label="name only",
+    ),
+    ResultCase("get_version", {"get_version": "version"}, _version_id("get_version")),
+    # update_version reads the version first when the call gives a sharing,
+    # and after a narrower one which of its work packages lost it (#58):
+    # here, every one the recorded collection holds.
+    ResultCase(
+        "update_version",
+        {
+            "get_version": "version",
+            "update_version": "version_updated",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _updated_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        label="every field",
+    ),
+    ResultCase(
+        "update_version",
+        {
+            "get_version": "version",
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _cleared_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        label="cleared",
+    ),
+    ResultCase(
+        "update_version",
+        {
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _cleared_version,
+        fixed={
+            "get_version": _defined_elsewhere,
+            "get_work_packages": NO_WORK_PACKAGES,
+        },
+        label="narrowed sharing",
+    ),
+    ResultCase(
+        "delete_version",
+        arguments=lambda bodies: {"version_id": 7},
+        fixed={"delete_version": True},
     ),
     # connection: an admin's key (the version reported), a member's (not
     # reported), and the System user's

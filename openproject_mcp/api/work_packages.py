@@ -65,6 +65,28 @@ class WorkPackagesGateway(Transport):
 
         return cast(Collection[WorkPackage], normalize_collection(result))
 
+    async def get_all_work_packages(
+        self, filters: str | None = None, max_items: int = 1000
+    ) -> Collection[WorkPackage]:
+        """
+        Every work package matching ``filters``, across all projects the API
+        key can see, at most ``max_items`` (``count`` below ``total`` when the
+        cap cut the list).
+
+        Args:
+            filters: JSON-encoded filter string
+            max_items: Safety cap on the number of work packages read
+
+        Returns:
+            Dict: A collection of the work packages read
+        """
+        endpoint = "/work_packages"
+        if filters:
+            endpoint += f"?filters={quote(filters)}"
+        return cast(
+            Collection[WorkPackage], await self._get_all_pages(endpoint, max_items)
+        )
+
     async def get_work_package(self, work_package_id: int | str) -> WorkPackage:
         """
         Retrieve a specific work package by ID.

@@ -128,6 +128,7 @@ def list_filters(
     priority_ids: Sequence[int] | None = None,
     type_ids: Sequence[int] | None = None,
     version_ids: Sequence[int] | None = None,
+    category_ids: Sequence[int] | None = None,
     due_before: str | None = None,
     due_after: str | None = None,
     due_within_days: int | None = None,
@@ -192,6 +193,8 @@ def list_filters(
             any_of("priority", priority_ids),
             any_of("type", type_ids),
             any_of("version", version_ids),
+            # "category" takes =, !, * and !* on 15-18 (#571); "=" here.
+            any_of("category", category_ids),
             due_filter,
             # ">t-" N = "less than N days ago" (OpenProject rejects "<t" here)
             where("createdAt", ">t-", [created_within_days])

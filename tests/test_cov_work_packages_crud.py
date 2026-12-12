@@ -229,6 +229,7 @@ async def test_create_sends_all_fields(tool_text):
         "**Assignee**: Ada Lovelace (ID: 3)\n"
         "**Parent**: #50 Optics\n"
         "**Version**: Release 2 (ID: 181)\n"
+        "**Category**: none\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
         "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
@@ -276,6 +277,7 @@ async def test_create_minimal(tool_text):
         "**Assignee**: Unassigned\n"
         "**Parent**: none (top-level, or one you can't see)\n"
         "**Version**: none\n"
+        "**Category**: none\n"
         "**Start Date**: not set\n"
         "**Due Date**: not set\n"
         "**Scheduling mode**: automatic (its dates follow its predecessors and "
@@ -727,6 +729,7 @@ async def test_update_output_lists_resulting_fields(tool_text):
         "**Assignee**: Ada Lovelace (ID: 3)\n"
         "**Parent**: none (top-level, or one you can't see)\n"
         "**Version**: none\n"
+        "**Category**: none\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
         "**Scheduling mode**: automatic (its dates follow its predecessors and "
@@ -743,7 +746,7 @@ NOTHING_TO_UPDATE = (
     "Invalid input: Failed to update work package: no field to update: pass at "
     "least one of subject, description, type_id, status_id, priority_id, "
     "assignee_id, start_date, due_date, percentage_done, version_id, "
-    "schedule_manually, parent_id, project_id, custom_fields, clear"
+    "category_id, schedule_manually, parent_id, project_id, custom_fields, clear"
 )
 
 
@@ -853,6 +856,7 @@ CLEARS = {
     "assignee": ("assignee_id", {"_links": {"assignee": {"href": None}}}),
     "parent": ("parent_id", {"_links": {"parent": {"href": None}}}),
     "version": ("version_id", {"_links": {"version": {"href": None}}}),
+    "category": ("category_id", {"_links": {"category": {"href": None}}}),
     "start_date": ("startDate", {"startDate": None}),
     "due_date": ("dueDate", {"dueDate": None}),
     "description": ("description", {"description": {"raw": ""}}),
@@ -863,6 +867,7 @@ SETS = {
     "assignee": {"assignee_id": 3},
     "parent": {"parent_id": 50},
     "version": {"version_id": 181},
+    "category": {"category_id": 2},
     "start_date": {"start_date": "2026-11-02"},
     "due_date": {"due_date": "2026-11-20"},
     "description": {"description": "D"},
@@ -907,6 +912,7 @@ async def test_clear_everything_at_once(tool_text):
         "_links": {
             "assignee": {"href": None},
             "version": {"href": None},
+            "category": {"href": None},
             "parent": {"href": None},
         },
         "description": {"raw": ""},
@@ -1056,6 +1062,7 @@ async def test_clear_schema_lists_the_clearable_fields():
         "assignee",
         "parent",
         "version",
+        "category",
         "start_date",
         "due_date",
         "description",

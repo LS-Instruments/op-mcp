@@ -232,6 +232,7 @@ async def test_every_id_list_parameter_names_itself_in_the_error(mcp_session, cl
         ("create_membership", "role_ids"),
         ("list_backlog_work_packages", "priority_ids"),
         ("list_backlog_work_packages", "type_ids"),
+        ("list_work_packages", "category_ids"),
         ("list_work_packages", "priority_ids"),
         ("list_work_packages", "status_ids"),
         ("list_work_packages", "type_ids"),

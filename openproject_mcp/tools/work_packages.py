@@ -1,5 +1,6 @@
 """Work package tools: find, read, create, update and delete work packages,
-comment on them, and list the types, statuses and priorities they use."""
+comment on them, and list the types, categories, statuses and priorities
+they use."""
 
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -33,6 +34,7 @@ from openproject_mcp.results.work_packages import (
     DeletedWorkPackage,
     UpdatedWorkPackage,
     WorkPackageActivityList,
+    WorkPackageCategoryList,
     WorkPackageComment,
     WorkPackageList,
     WorkPackagePriorityList,
@@ -85,12 +87,19 @@ SortBy = Literal[
 
 # update_work_package's clear values -> the update data key set to None.
 ClearableField = Literal[
-    "assignee", "parent", "version", "start_date", "due_date", "description"
+    "assignee",
+    "parent",
+    "version",
+    "category",
+    "start_date",
+    "due_date",
+    "description",
 ]
 _CLEARED_KEYS: dict[str, str] = {
     "assignee": "assignee_id",
     "parent": "parent_id",
     "version": "version_id",
+    "category": "category_id",
     "start_date": "startDate",
     "due_date": "dueDate",
     "description": "description",
@@ -148,6 +157,14 @@ async def list_work_packages(
     ] = None,
     version_ids: Annotated[
         IdList, Field(description="Only these versions (IDs; see list_versions)")
+    ] = None,
+    category_ids: Annotated[
+        IdList,
+        Field(
+            description="Only these categories (IDs; see list_categories). "
+            "Needs project_id: OpenProject filters by category only in a "
+            "project that has categories"
+        ),
     ] = None,
     due_before: Annotated[
         str | None,
@@ -274,9 +291,10 @@ async def list_work_packages(
 
     The one tool for finding work packages: overdue work (overdue_only), work
     due soon (due_within_days), unassigned work (unassigned_only), recent work
-    (created_within_days), by priority/type/status/version (IDs from
-    list_priorities, list_types, list_statuses, list_versions), nearly done
-    (percentage_done_min), and more. Results are paged: offset/page_size.
+    (created_within_days), by priority/type/status/version/category (IDs
+    from list_priorities, list_types, list_statuses, list_versions,
+    list_categories), nearly done (percentage_done_min), and more. Results
+    are paged: offset/page_size.
 
     Args:
         project_id: Only this project and its subprojects (ID)
@@ -290,6 +308,7 @@ async def list_work_packages(
         status_ids: Status IDs, as a list (replaces active_only, and the
             open-only condition of overdue_only; [] means every status)
         version_ids: Version IDs, as a list
+        category_ids: Category IDs, as a list
         due_before: Due on or before this date (YYYY-MM-DD)
         due_after: Due on or after this date (YYYY-MM-DD)
         due_within_days: Due from today up to N days ahead (0 = today)
@@ -318,6 +337,13 @@ async def list_work_packages(
         Created this week, newest first:
             {"created_within_days": 7, "sort_by": "-created_at"}
     """
+    if category_ids and project_id is None:
+        # OpenProject offers the category filter only in a project that has
+        # categories (CategoryFilter#available?, 15-18; #571).
+        raise InvalidArgument(
+            "category_ids needs project_id: OpenProject filters by category "
+            "only in a project that has categories (see list_categories)"
+        )
     today = date.today()
     dated = overdue_only or due_within_days is not None
     parent = (
@@ -337,6 +363,7 @@ async def list_work_packages(
             priority_ids=priority_ids,
             type_ids=type_ids,
             version_ids=version_ids,
+            category_ids=category_ids,
             due_before=due_before,
             due_after=due_after,
             due_within_days=due_within_days,
@@ -556,6 +583,15 @@ async def create_work_package(
         int | None,
         Field(gt=0, description="Version to assign it to (ID; see list_versions)"),
     ] = None,
+    category_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Category to file it under, one of the project's (ID; "
+            "see list_categories). Without assignee_id, OpenProject assigns the "
+            "new work package to the category's default assignee, if it has one",
+        ),
+    ] = None,
     parent_id: Annotated[
         OptionalWorkPackageRef,
         Field(
@@ -598,6 +634,7 @@ async def create_work_package(
         status_id: Status to set right after creating it (see the parameter).
         priority_id: Priority ID.
         version_id: Version ID.
+        category_id: Category ID.
         parent_id: Parent work package ID.
         custom_fields: Custom field values (see the parameter).
 
@@ -621,6 +658,8 @@ async def create_work_package(
         data["assignee_id"] = assignee_id
     if version_id:
         data["version_id"] = version_id
+    if category_id:
+        data["category_id"] = category_id
 
     # Add date fields (use camelCase for API)
     if start_date:
@@ -744,6 +783,14 @@ async def update_work_package(
         int | None,
         Field(gt=0, description="Version/milestone ID to assign work package to"),
     ] = None,
+    category_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="New category, one of its project's (ID; see "
+            "list_categories; to remove it, use clear=['category'])",
+        ),
+    ] = None,
     schedule_manually: Annotated[
         bool | None,
         Field(
@@ -766,9 +813,9 @@ async def update_work_package(
     clear: Annotated[
         list[ClearableField] | None,
         Field(
-            description="Fields to empty: assignee, parent, version, start_date, "
-            "due_date, description. (A parameter left out or null is left "
-            "unchanged; it never clears.)",
+            description="Fields to empty: assignee, parent, version, category, "
+            "start_date, due_date, description. (A parameter left out or null "
+            "is left unchanged; it never clears.)",
         ),
     ] = None,
     project_id: Annotated[
@@ -777,8 +824,10 @@ async def update_work_package(
             gt=0,
             description="Move the work package to this project. OpenProject "
             "may reject the move (422, e.g. for custom fields that aren't valid "
-            "there) or adjust the type or status to fit the target project; the "
-            "answer lists any such changes. Preview with "
+            "there) or adjust the type or status to fit the target project, and "
+            "it changes the category to the target project's category of the "
+            "same name, or else empties it; the answer lists any such changes. "
+            "Preview with "
             "get_work_package_allowed_values(work_package_id, project_id=...).",
         ),
     ] = None,
@@ -805,14 +854,16 @@ async def update_work_package(
     Args:
         work_package_id: Work package to update.
         subject, description, type_id, status_id, priority_id, assignee_id,
-        start_date, due_date, percentage_done, version_id, schedule_manually,
-        parent_id, custom_fields:
+        start_date, due_date, percentage_done, version_id, category_id,
+        schedule_manually, parent_id, custom_fields:
         Optional fields; only provided values are applied.
         clear: Fields to empty.
         project_id: Moves the work package to another project (same work
         package ID; relations and comments are kept). Its child work packages
         move with it and stay attached. The version is cleared if it is not
-        available in the target project; check the response.
+        available in the target project, and the category is replaced by the
+        target project's category of the same name, or cleared if it has
+        none; check the response.
 
     Note:
         Whether percentage_done can be written depends on the instance's
@@ -848,6 +899,8 @@ async def update_work_package(
         data["percentage_done"] = percentage_done
     if version_id is not None:
         data["version_id"] = version_id
+    if category_id is not None:
+        data["category_id"] = category_id
     if schedule_manually is not None:
         data["schedule_manually"] = schedule_manually
     if project_id is not None:
@@ -888,6 +941,7 @@ async def update_work_package(
             "due_date",
             "percentage_done",
             "version_id",
+            "category_id",
             "schedule_manually",
             "parent_id",
             "project_id",
@@ -1259,6 +1313,39 @@ async def list_types(
     scope = await compat.project_scope(client) if project_id else "projects"
     result = await client.get_types(project_id, scope=scope)
     return wp_mapping.type_list(result)
+
+
+@AREA.tool(annotations=READ_ONLY, failing="list categories of project #{project_id}")
+async def list_categories(
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0, description="Project whose categories to list (ID; see list_projects)"
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> WorkPackageCategoryList:
+    """List a project's work package categories, with their IDs and default
+    assignees.
+
+    Categories file a project's work packages into groups (an assembly, a
+    component): set one with category_id in create_work_package or
+    update_work_package, and filter by them with list_work_packages'
+    category_ids. Each project has its own. OpenProject assigns a new work
+    package filed under a category to the category's default assignee when
+    the call gives no assignee; not on later updates or moves. OpenProject's
+    API only reads categories: create, rename or delete them in OpenProject's
+    web interface (Project settings > Work packages > Categories).
+
+    Args:
+        project_id: The project whose categories to list
+
+    Returns:
+        The project's categories, with their IDs
+    """
+    scope = await compat.project_scope(client)
+    result = await client.get_categories(project_id, scope=scope)
+    return wp_mapping.category_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")

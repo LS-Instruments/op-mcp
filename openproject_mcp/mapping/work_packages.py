@@ -33,6 +33,11 @@ resource by ID is null (decision 3). The schema's own entries (``_links``,
 ``_dependencies``) are no fields: asking for one gives the unknown_field
 notice (decision 4).
 
+A work package's category is read from its link, a category's default
+assignee too: OpenProject 15-18 leave the link out when none is set (#57,
+#571). A move to another project changes the category on its own (to the
+target project's of the same name, or none), so an update compares it.
+
 The writes (#277 area 8) map OpenProject's answer as get_work_package's
 work package, as strictly, and add what the call set and what OpenProject
 did on its own: the fields it filled in on a create (``created_changes``)
@@ -51,6 +56,7 @@ from typing import Any, Literal
 from openproject_mcp import compat
 from openproject_mcp.api.types import (
     Activity,
+    Category,
     Collection,
     Priority,
     Status,
@@ -82,6 +88,8 @@ from openproject_mcp.results.work_packages import (
     UpdatedWorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageCategory,
+    WorkPackageCategoryList,
     WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
@@ -332,6 +340,7 @@ def work_package(wp: WorkPackage) -> WorkPackageResult:
         assignee=fields["assignee"],
         parent=fields["parent"],
         versions=version_refs(links),
+        category=ref_of_link(links.get("category")),
         start_date=fields["start_date"],
         due_date=fields["due_date"],
         is_milestone=fields["is_milestone"],
@@ -367,6 +376,25 @@ def type_list(result: Collection[WorkPackageType]) -> WorkPackageTypeList:
     page."""
     items = [work_package_type(item) for item in _all(result)]
     return WorkPackageTypeList(items=items, page=page_of_list(items), notices=[])
+
+
+def category(item: Category) -> WorkPackageCategory:
+    """A category: OpenProject 15-18 send its ID and name, and link its
+    default assignee only when one is set (category_representer.rb; every
+    recorded list, #571)."""
+    links = item.get("_links") or {}
+    return WorkPackageCategory(
+        id=item["id"],
+        name=item["name"],
+        default_assignee=ref_of_link(links.get("defaultAssignee")),
+    )
+
+
+def category_list(result: Collection[Category]) -> WorkPackageCategoryList:
+    """The categories list_categories read: the whole list, which OpenProject
+    doesn't page."""
+    items = [category(item) for item in _all(result)]
+    return WorkPackageCategoryList(items=items, page=page_of_list(items), notices=[])
 
 
 def status(item: Status) -> WorkPackageStatus:
@@ -902,7 +930,7 @@ def _field_change(api_name: str, before: FieldValue, after: FieldValue) -> Field
 _CREATE_DEFAULT_LINKS = {
     "assignee": "assignee_id",
     "responsible": None,
-    "category": None,
+    "category": "category_id",
 }
 
 
@@ -942,6 +970,9 @@ _TRACKED_LINK_FIELDS = {
     "priority": "priority_id",
     "assignee": "assignee_id",
     "responsible": None,
+    # A move to another project relinks the category to the target's of the
+    # same name, or empties it, without a warning (15-18, #571).
+    "category": "category_id",
     "version": "version_id",
     # OpenProject 17.7+ also has a list of target versions; from 17.8 it
     # replaces `version` while the work_package_multiple_versions setting is

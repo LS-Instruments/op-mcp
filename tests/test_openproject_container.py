@@ -75,6 +75,35 @@ def test_backdate_work_package_fails_when_nothing_changed(monkeypatch):
         oc.OpenProjectInstance("http://x", "k").backdate_work_package(7, 10)
 
 
+def test_create_categories_runs_rails_once_and_returns_their_ids(monkeypatch):
+    calls = []
+
+    def fake_docker(*args, check=True, timeout=600):
+        calls.append(args)
+        return subprocess.CompletedProcess(
+            ["docker", *args], 0, stdout="CATEGORY=11\nCATEGORY=12\n", stderr=""
+        )
+
+    monkeypatch.setattr(oc, "_docker", fake_docker)
+    instance = oc.OpenProjectInstance("http://x", "k", container="c")
+    assert instance.create_categories(5, "Assembly", "Spare part") == {
+        "Assembly": 11,
+        "Spare part": 12,
+    }
+    (args,) = calls
+    assert "Project.find(5)" in args[-1]
+    assert 'name: "Spare part"' in args[-1]
+
+
+def test_create_categories_fails_when_one_is_missing(monkeypatch):
+    _fake_logs(monkeypatch, "CATEGORY=11\n")
+    instance = oc.OpenProjectInstance("http://x", "k", container="c")
+    with pytest.raises(oc.OpenProjectHarnessError, match="could not create"):
+        instance.create_categories(5, "Assembly", "Spare part")
+    with pytest.raises(oc.OpenProjectHarnessError, match="needs the container"):
+        oc.OpenProjectInstance("http://x", "k").create_categories(5, "Assembly")
+
+
 def _fake_rails(monkeypatch, stdout):
     calls = []
 

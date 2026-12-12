@@ -109,6 +109,8 @@ from openproject_mcp.results.work_packages import (
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageCategory,
+    WorkPackageCategoryList,
     WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
@@ -504,6 +506,7 @@ WORK_PACKAGE = WorkPackage(
     assignee=Ref(id=8626, name="Grace Hopper"),
     parent=Ref(id=8627, name="Laser bench"),
     versions=[Ref(id=8628, name="Sprint 12"), Ref(id=8629, name="Release 3")],
+    category=Ref(id=8648, name="Optics assembly"),
     start_date=date(2026, 11, 2),
     due_date=date(2026, 11, 20),
     is_milestone=False,
@@ -527,6 +530,7 @@ BARE_WORK_PACKAGE = WorkPackage(
     assignee=None,
     parent=None,
     versions=[],
+    category=None,
     start_date=None,
     due_date=None,
     is_milestone=False,
@@ -583,6 +587,15 @@ WORK_PACKAGE_PRIORITY = WorkPackagePriority(
 )
 RETIRED_PRIORITY = WorkPackagePriority(
     id=8709, name="Someday", position=8710, is_default=False, is_active=False
+)
+# A category with a default assignee, one without, and one whose default
+# assignee the API key can't name.
+WORK_PACKAGE_CATEGORY = WorkPackageCategory(
+    id=8750, name="Optics assembly", default_assignee=Ref(id=8751, name="Ada Lovelace")
+)
+BARE_CATEGORY = WorkPackageCategory(id=8752, name="Spare\nparts", default_assignee=None)
+UNNAMED_ASSIGNEE_CATEGORY = WorkPackageCategory(
+    id=8753, name="Mounts", default_assignee=Ref(id=8754, name=None)
 )
 # A comment and more than three changes, all of which the text prints; an
 # internal comment of several lines, longer than 1.x's list showed, which
@@ -1047,6 +1060,7 @@ WRITTEN_FIELDS = {
     "assignee": Ref(id=8106, name="Grace Hopper"),
     "parent": Ref(id=8107, name="Lens bench"),
     "versions": [Ref(id=8108, name="Sprint 14"), Ref(id=8109, name=None)],
+    "category": Ref(id=8190, name="Lens assembly"),
     "lock_version": 8110,
 }
 CREATED_WORK_PACKAGE = CreatedWorkPackage(
@@ -1182,6 +1196,11 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
             field="parent",
             before=Ref(id=8138, name="Old\nbench"),
             after=None,
+        ),
+        FieldChange(
+            field="category",
+            before=Ref(id=8191, name="Lens assembly"),
+            after=Ref(id=8190, name="Lens assembly"),
         ),
         FieldChange(
             field="due_date",
@@ -2046,6 +2065,13 @@ SAMPLES: list[ResultModel] = [
         notices=[],
     ),
     WorkPackageTypeList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WORK_PACKAGE_CATEGORY,
+    WorkPackageCategoryList(
+        items=[WORK_PACKAGE_CATEGORY, BARE_CATEGORY, UNNAMED_ASSIGNEE_CATEGORY],
+        page=_work_package_page(3, 3),
+        notices=[],
+    ),
+    WorkPackageCategoryList(items=[], page=_work_package_page(0, 0), notices=[]),
     WORK_PACKAGE_STATUS,
     WorkPackageStatusList(
         items=[WORK_PACKAGE_STATUS, CLOSED_STATUS],

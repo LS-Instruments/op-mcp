@@ -229,7 +229,7 @@ class Stats:
         )
         return (
             f"{self.runs} tool runs for {self.changed} changes, {self.nulls} null "
-            f"leaves left as they are, in {self.seconds:.2f} s{missing}"
+            f"leaves left as they are, in {self.seconds:.2f} s of CPU time{missing}"
         )
 
 
@@ -582,7 +582,10 @@ async def differential(
     and record each change that moves one form only, or makes the tool
     raise."""
     stats = Stats()
-    started = time.perf_counter()
+    # The time this process spent on the CPU, not on the clock: the budget
+    # measures the check's work, and a run that shares the machine (pytest-xdist's
+    # workers, #584) would stretch the clock time alone.
+    started = time.process_time()
     tools = tools or tools_by_name()
     versions = list(versions)
     for case in cases:
@@ -650,7 +653,7 @@ async def differential(
                     await base.check(findings, source, variant, bodies, arguments)
                     stats.runs += 1
                     stats.changed += 1
-    stats.seconds = time.perf_counter() - started
+    stats.seconds = time.process_time() - started
     return stats
 
 

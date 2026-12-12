@@ -92,13 +92,25 @@ from openproject_mcp.version import __version__
 # GitHub's runners with #277's areas 1-7 (#494), past the first guard of
 # 30 s. Reviewed then (#277): the run stays one leaf per path pattern, as
 # ADR 0006 Q6 decides, with room for the areas still to come. Past this,
-# the bound on what it changes needs a review again (ADR 0006, Q6).
+# the bound on what it changes needs a review again (ADR 0006, Q6). Measured
+# in CPU time since the unit tests run in parallel (#584): beside three other
+# workers the clock time stretched past the budget, the work didn't (about
+# 25 s of CPU time locally, December 2026).
 PULL_REQUEST_BUDGET_SECONDS = 90
 
 
 @pytest.fixture
 def every_leaf(request) -> bool:
     return request.config.getoption("--parity-leaves") == "every"
+
+
+@pytest.fixture
+def budgeted(request, every_leaf) -> bool:
+    """Whether the run holds the check to its budget: not on every leaf, and
+    not under pytest-testmon (``--testmon``, CONTRIBUTING.md), whose tracing
+    makes the same work take about four times the CPU time (#584)."""
+    traced = request.config.pluginmanager.has_plugin("TestmonCollect")
+    return not every_leaf and not traced
 
 
 # --- the result table ---------------------------------------------------------------
@@ -133,7 +145,7 @@ def test_cases_of_one_tool_are_told_apart():
 # --- the check -----------------------------------------------------------------------
 
 
-async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
+async def test_the_text_and_the_json_carry_the_same_facts(every_leaf, budgeted):
     """ADR 0006: every published fact is in the text and the text holds no
     fact the JSON lacks, except as EXEMPT allows; what GAPS lists is missing
     today. A finding neither lists fails, and so does an entry nothing
@@ -151,7 +163,7 @@ async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
     problems = compare(findings, EXEMPT, GAPS)
     assert problems == [], "\n".join(problems)
     assert stats.changed > 0
-    if not every_leaf:
+    if budgeted:
         assert stats.seconds < PULL_REQUEST_BUDGET_SECONDS, str(stats)
 
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.1](https://github.com/LS-Instruments/op-mcp/compare/v2.0.0...v2.0.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **time_entries:** a refused entry for another user names both likely causes ([3556cbb](https://github.com/LS-Instruments/op-mcp/commit/3556cbb17e0b21872dcea646957fd4af711c3ecf))
+* **work_packages:** a move to a project out of reach still previews ([661b2ce](https://github.com/LS-Instruments/op-mcp/commit/661b2ce895d138d48f30fbaad4d1f5ca90703966))
+* **work_packages:** a move's allowed assignees are the proposed project's ([314b6d6](https://github.com/LS-Instruments/op-mcp/commit/314b6d60d30ad129c51836f6f1d9d5a1d046b63f))
+
 ## [2.0.0](https://github.com/LS-Instruments/op-mcp/compare/v1.1.0...v2.0.0) (2026-12-10)
 
 Upgrading from 1.x: [docs/upgrading-to-2.md](docs/upgrading-to-2.md) lists every change a 1.x setup may notice.

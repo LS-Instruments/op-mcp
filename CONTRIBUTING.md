@@ -73,6 +73,70 @@ an issue to a release, and where a maintainer has to act.
   The unit tests need no OpenProject and no `.env`. Copy `env_example.txt` to
   `.env` only to run the server or the live tests against a real instance.
 
+## Working through a release milestone
+
+*For the team that develops op-mcp.* Planning and running a milestone is
+the team's job. **Contributing from outside the team?** None of this is
+needed: open an issue or a pull request on your own initiative, as
+[Before you start](#before-you-start) and [Workflow](#workflow) say, and the
+team fits it into a milestone.
+
+The team works through every release milestone in the same six steps, in
+this order (#579, decided by the maintainers on 2026-12-12; 2.1.0 was the
+first). Steps 1–3 happen before any of its work is built. A patch milestone
+takes the same steps; its step 3 covers only the endpoints its fixes use
+that haven't been checked yet.
+
+1. **Groom it.** Re-check every open issue in the milestone against the
+   current code and against what merged since it was filed. Each issue then
+   either:
+   - is still right: say so in a dated comment;
+   - needed changes: update its body (the *Done when* list, the decisions,
+     the endpoints it uses) and say what changed in a dated comment;
+   - doesn't fit the release's theme, its semver level or its size: move it
+     to another milestone, or to the backlog (no milestone, label
+     `backlog`), with a comment saying why;
+   - is done, a duplicate or no longer wanted: close it, saying which.
+
+   Fold in what real use turned up, for example the gaps found in a user's
+   session. File new issues for what isn't tracked yet, with no private
+   details (see [Secrets](#secrets) and CLAUDE.md's
+   [Public repository](CLAUDE.md#public-repository) rule). Label
+   `needs-adr` what needs a decision record, and update the milestone's
+   description.
+2. **Close every decision first.** Collect the open questions of the whole
+   milestone and ask the maintainers in one batch: each question in plain
+   words, with a small example, the options and what each one means, and a
+   recommendation. Record each answer on its issue, with the date. An issue
+   whose decision or decision record is still open doesn't start.
+3. **Check against a live OpenProject.** One `P0` issue checks the endpoints
+   the milestone builds on, on every supported major
+   ([compatibility.md](docs/compatibility.md)), with an admin key and a
+   non-admin one. Locally, run one OpenProject container at a time; the
+   other majors can run on CI. Its results go:
+   - on each issue they concern, as a comment;
+   - into recorded fixtures: extend `tests/contract/record_fixtures.py` and
+     record every major as "Recorded responses" under [Tests](#tests) says.
+
+   A result that contradicts an issue's design is settled on that issue
+   first, as a decision if it needs one.
+4. **Plan the order.** Group the issues into tracks that don't change the
+   same code, and put in each track the small fixes that touch the same
+   files. Put first what the release candidate needs. Write the order in the
+   milestone's description.
+5. **Build it.** One issue, one pull request, following
+   [Workflow](#workflow):
+   - keep each issue's status current;
+   - review as [CLAUDE.md](CLAUDE.md) ("Reviewing") says;
+   - merge once it is reviewed and the checks are green.
+6. **Release it.** Follow [Releasing](#releasing):
+   - the release candidate, tested with
+     [the test plan](docs/release-candidate-testing.md);
+   - the release;
+   - the checks after it: PyPI, the container image and the GitHub
+     release are there; every issue of the milestone is closed and shows
+     Done; the milestone is closed.
+
 ## Workflow
 
 1. **One change per pull request.** A bug fix, a refactoring, or one new API
@@ -399,7 +463,11 @@ instructions and the skill point at neither form alone: no JSON field path
   the value exactly (maintainers' decision of 2026-12-06 on #419). A list
   joins the lines of every value OpenProject lets hold a line break, such
   as a name, title, subject, description, comment or change text
-  (`one_line`, #423). It also
+  (`one_line`, #423). A list value may be JSON-quoted: a list prints a
+  name, subject or title next to an ID or other fields through
+  `list_value`, which quotes one that holds `**`, a backtick or `(ID:`, so
+  it can't read as another entry, and the check reads a quoted value back
+  (maintainers' decision D6 on #463, with #419 as the precedent). It also
   sets each published boolean of the samples to its other values, null
   included where the field may be null: the text must change with it, so
   a fact the tool works out, such as test_connection's `supported`, is

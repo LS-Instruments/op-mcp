@@ -7,9 +7,11 @@ checked, also next to the ones that moved; that the check stopped at its
 limit, or that nothing was checked when it failed, with where to look
 instead (``unchecked``, worded for each kind of write); each change by its
 published field name (start_date, due_date, date, schedule_manually), the
-scheduling mode as true or false. Each moved work package's subject is on
-one line (``one_line``): the report is a bullet list (#423), so a line break
-in a subject can't start a line that reads as another work package.
+scheduling mode as true or false. Each moved work package's subject is
+printed as a list prints a name (``list_value``): the report is a bullet
+list, so it is on one line, and a line break in a subject can't start a line
+that reads as another work package (#423), and it is quoted when it could
+read as list syntax (#463).
 
 The limits it names are the service's, ``MAX_WORK_PACKAGES`` and
 ``MAX_ROUNDS``.
@@ -17,7 +19,7 @@ The limits it names are the service's, ``MAX_WORK_PACKAGES`` and
 
 from datetime import date
 
-from openproject_mcp.presentation.common import one_line
+from openproject_mcp.presentation.common import list_value
 from openproject_mcp.results.rescheduling import (
     RescheduledWorkPackage,
     Rescheduling,
@@ -68,7 +70,7 @@ def _moved(moved: RescheduledWorkPackage) -> str:
     # The subject on one line: the report is a bullet list (#423), whose
     # items' whitespace is layout (#419); no subject, or one of whitespace
     # only, leaves the ID alone.
-    subject = one_line(moved.work_package.name or "")
+    subject = list_value(moved.work_package.name or "")
     subject = f" {subject}" if subject else ""
     changes = ", ".join(_published_change(change) for change in moved.changes)
     return f"  - #{moved.work_package.id}{subject}: {changes}\n"

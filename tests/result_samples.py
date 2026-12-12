@@ -238,10 +238,11 @@ BLANK_SUMMARY_NEWS = NewsItem(
     created_at_text=LONG_SPACED_NEWS.created_at_text,
 )
 
-# versions
+# versions. A name with ``**``, which a list quotes (``list_value``, #463)
+# and a detail prints as sent, so the parity check sees both.
 VERSION = Version(
     id=7401,
-    name="Release 2.0",
+    name="Release **2.0**",
     description="The second major release",
     start_date=date(2027, 1, 4),
     due_date=date(2027, 3, 31),
@@ -435,11 +436,12 @@ def _membership_item(membership: Membership) -> MembershipItem:
 
 
 # work packages (#277 area 5). A percentage below 100 isn't found by value:
-# the samples that publish one give 100.
+# the samples that publish one give 100. The first subject holds "(ID:",
+# which a list quotes (``list_value``, #463).
 WORK_PACKAGE_ITEM = WorkPackageItem(
     id=8601,
     display_id="OPT-8601",
-    subject="Align the interferometer",
+    subject="Align the interferometer (ID: see bench log)",
     type=Ref(id=8602, name="Task"),
     status=Ref(id=8603, name="In progress"),
     priority=Ref(id=8604, name="High"),
@@ -670,7 +672,11 @@ VERSIONS_FIELD = AllowedField(
     current=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     proposed=[Ref(id=8721, name="Sprint 87"), Ref(id=8722, name=None)],
     changed=False,
-    allowed_values=[Ref(id=8744, name="Sprint 89"), Ref(id=8745, name=None)],
+    # A name holding "(ID:", which the Allowed line quotes (#463).
+    allowed_values=[
+        Ref(id=8744, name="Sprint 89 (ID: next)"),
+        Ref(id=8745, name=None),
+    ],
     allowed_total=8739,
 )
 HIDDEN_VERSION_FIELD = AllowedField(
@@ -883,7 +889,7 @@ PROJECT = Project(
     name="Platform web",
     kind="project",
     active=True,
-    parent=Ref(id=8502, name="Platform"),
+    parent=Ref(id=8502, name="Platform `core`"),
     parent_kind="project",
     description="The **web** front end of the platform, from the login page "
     "to the account settings: 8503 words of goals.\n\nSecond paragraph.",
@@ -963,12 +969,13 @@ def _project_item(project: Project) -> ProjectItem:
 # portfolio isn't listed), the top-level one, the one with a hidden parent
 # and a top-level portfolio. No name holds a kind's word ("programme",
 # "portfolio"): the sample check finds a value anywhere in the text, so such
-# a name would hide a kind the text leaves out.
+# a name would hide a kind the text leaves out. The parent's name holds a
+# backtick, which a list quotes (``list_value``, #463).
 PROJECT_ITEMS = [
     ProjectItem(
         id=8502,
         identifier="platform-8502",
-        name="Platform",
+        name="Platform `core`",
         kind="project",
         active=True,
         parent=None,

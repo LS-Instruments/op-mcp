@@ -7,7 +7,8 @@ Network-free.
   guard it (ADR 0006, Q8; #277 area 7): the lines a flag adds, the headings
   and footers in the singular for one, an activity's kind, its user (named,
   unnamed, hidden or none), its whole comment and every change, and the
-  report's values whole and as sent, a hidden one as hidden, a link that
+  report's values whole and as sent (its Allowed lines as a list prints
+  them, on one line, #463), a hidden one as hidden, a link that
   names no resource as none, and the schema's own _links as an unknown
   field.
 - The structured content: what each tool publishes, the proposed changes
@@ -23,6 +24,8 @@ from fixtures import hal
 from openproject_mcp.tools import work_packages as wp
 
 BROKEN = "Line\nbreak\r\nname"
+# BROKEN on an Allowed line, which prints a name as a list does (#463).
+JOINED = "Line break name"
 
 
 def _collection(elements):
@@ -922,7 +925,8 @@ async def test_an_existing_work_packages_null_parent_reads_as_get_work_package_r
 async def test_the_allowed_values_state_each_value_whole(tool_text):
     """The report states each field's value whole and as sent (a detail, not
     a list: #419), a reference with its ID, an allowed value's ID labelled
-    ("New (ID: 1)"), the proposed changes it publishes, the notices and the
+    ("New (ID: 1)") and its name on one line (the Allowed line is a list,
+    #463), the proposed changes it publishes, the notices and the
     validation errors."""
     text = await tool_text(
         "get_work_package_allowed_values",
@@ -941,7 +945,7 @@ async def test_the_allowed_values_state_each_value_whole(tool_text):
         "**Status** (`status`): In development (ID: 3) → **New (ID: 1)** after "
         "the change (allowed statuses below are the transitions from the saved "
         "status; re-check after the update)\n"
-        f"  Allowed (2): New (ID: 1), {BROKEN} (ID: 2)\n"
+        f"  Allowed (2): New (ID: 1), {JOINED} (ID: 2)\n"
         "**Type** (`type`): Bug (ID: 7) → **Task (ID: 1)** after the change\n"
         "  Allowed (2): Task (ID: 1), Bug (ID: 7)\n"
         "**Priority** (`priority`): Normal (ID: 8)\n"
@@ -999,13 +1003,13 @@ async def test_the_allowed_values_state_each_value_whole(tool_text):
             WITHOUT_ERRORS,
             {"work_package_id": 5253, "fields": ["status"]},
             "✅ Allowed values for work package #5253\n",
-            "  Allowed (2): New (ID: 1), Line\nbreak\r\nname (ID: 2)\n",
+            f"  Allowed (2): New (ID: 1), {JOINED} (ID: 2)\n",
         ),
         (
             WITHOUT_ERRORS,
             {"project_id": 98, "fields": ["status"]},
             "✅ Allowed values for a new work package in project #98\n",
-            "  Allowed (2): New (ID: 1), Line\nbreak\r\nname (ID: 2)\n",
+            f"  Allowed (2): New (ID: 1), {JOINED} (ID: 2)\n",
         ),
         (
             NO_SUBJECT,

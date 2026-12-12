@@ -23,6 +23,7 @@ OpenProject sent them.
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -44,14 +45,17 @@ SINGULAR = "version"
 HIDDEN_PROJECT = "hidden (a project you can't see)"
 
 
-def _project(project: Ref | None) -> str | None:
+def _project(project: Ref | None, *, listed: bool = False) -> str | None:
     """The defining project: its name and ID ("Platform (ID: 7402)"), "hidden"
-    for one the API key can't see, None for none."""
+    for one the API key can't see, None for none; ``listed``, its name as a
+    list prints it (``list_value``, #463)."""
     if project is None:
         return None
     if project.id is None and project.name is None:
         return HIDDEN_PROJECT
     name = project.name or "Unknown Project"
+    if listed:
+        name = list_value(name)
     return name if project.id is None else f"{name} (ID: {project.id})"
 
 
@@ -72,7 +76,7 @@ def _(result: VersionList) -> str:
     )
     text += truncation_warning(result.page, NOUN)
     for version in result.items:
-        text += f"**{one_line(version.name)}** (ID: {version.id})\n"
+        text += f"**{list_value(version.name)}** (ID: {version.id})\n"
         if version.description and (description := one_line(version.description)):
             text += f"  Description: {description}\n"
         if version.start_date:
@@ -81,7 +85,7 @@ def _(result: VersionList) -> str:
             text += f"  End: {version.due_date}\n"
         text += f"  Status: {version.status}\n"
         text += f"  Sharing: {version.sharing}\n"
-        project = _project(version.project)
+        project = _project(version.project, listed=True)
         if project:
             text += f"  Project: {project}\n"
         text += "\n"

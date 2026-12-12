@@ -32,6 +32,7 @@ keeps them until their line is rewritten.
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -58,10 +59,16 @@ def _name(link: SentLink | None, unknown: str) -> str:
     return link.title if link is not None and link.title is not None else unknown
 
 
-def _reference(link: SentLink | None, ref: Ref | None, unknown: str) -> str:
+def _reference(
+    link: SentLink | None, ref: Ref | None, unknown: str, *, listed: bool = False
+) -> str:
     """A project or author: its name, and its ID when the reference has one
-    ("Platform (ID: 7302)")."""
+    ("Platform (ID: 7302)"); ``listed``, the name as a list prints it
+    (``list_value``: on one line, #423, quoted when it could read as list
+    syntax, #463)."""
     name = _name(link, unknown)
+    if listed:
+        name = list_value(name)
     return f"{name} (ID: {ref.id})" if ref is not None and ref.id is not None else name
 
 
@@ -113,9 +120,13 @@ def _(result: NewsList) -> str:
     text = f"📰 News List ({count} item{'s' if count != 1 else ''}):\n\n"
     text += truncation_warning(result.page, NOUN)
     for news in result.items:
-        project = _reference(news.project_link, news.project, "Unknown Project")
-        author = one_line(_reference(news.author_link, news.author, "Unknown Author"))
-        text += f"**{one_line(news.title)}** (ID: {news.id})\n"
+        project = _reference(
+            news.project_link, news.project, "Unknown Project", listed=True
+        )
+        author = _reference(
+            news.author_link, news.author, "Unknown Author", listed=True
+        )
+        text += f"**{list_value(news.title)}** (ID: {news.id})\n"
         text += f"   📁 Project: {project}\n"
         text += f"   👤 Author: {author}\n"
         text += f"   📅 Created: {_date(news.created_at_text)}\n"

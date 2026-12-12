@@ -37,8 +37,8 @@ from collections.abc import Sequence
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
-    one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
@@ -72,25 +72,30 @@ HIDDEN_PROJECT = "hidden (a project you can't see)"
 _SCAN_CAPPED = "scan_capped"
 
 
-def _project(project: Ref) -> str:
+def _project(project: Ref, *, listed: bool) -> str:
     """The defining project: its name and ID ("Optics lab (ID: 7)"), "hidden
     (a project you can't see)" when the API key can't see it. A project's
-    name holds no line break: OpenProject squishes it (#423)."""
+    name holds no line break: OpenProject squishes it (#423); ``listed``,
+    a list quotes one that could read as list syntax (``list_value``,
+    #463)."""
     if project.id is None and project.name is None:
         return HIDDEN_PROJECT
     name = project.name or "Unknown Project"
+    if listed:
+        name = list_value(name)
     return name if project.id is None else f"{name} (ID: {project.id})"
 
 
 def sprint_lines(sprint: SprintItem, *, listed: bool = False) -> str:
     """A sprint's lines: its name, ID and status, its defining project, and
-    its dates when it has any; ``listed``, in list_sprints, with its name
-    on one line (#423)."""
-    name = one_line(sprint.name) if listed else sprint.name
+    its dates when it has any; ``listed``, in list_sprints, with its names
+    as a list prints them (``list_value``: on one line, #423, and quoted
+    when they could read as list syntax, #463)."""
+    name = list_value(sprint.name) if listed else sprint.name
     icon = _ICONS.get(sprint.status, "❓")
     text = f"{icon} **{name}** (ID: {sprint.id})\n"
     text += f"  Status: {sprint.status}\n"
-    text += f"  Project: {_project(sprint.project)}\n"
+    text += f"  Project: {_project(sprint.project, listed=listed)}\n"
     # A sprint in planning, or a completed one, may lack either date (#357).
     # No dates: no line. One date: the other is "not set".
     start, finish = sprint.start_date, sprint.due_date

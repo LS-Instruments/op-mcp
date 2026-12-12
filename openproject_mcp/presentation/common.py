@@ -1,6 +1,7 @@
 """The pieces of text every renderer shares: how a list says where it is in the
 whole list, the notices, and how values and times are spelled."""
 
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -28,6 +29,49 @@ def one_line(text: str) -> str:
     the value as OpenProject sent it.
     """
     return " ".join(text.split())
+
+
+# What makes a value on a list line read as list syntax: bold, a code span,
+# or an ID's label (#463).
+_LIST_SYNTAX = ("**", "`", "(ID:")
+
+
+def list_value(text: str) -> str:
+    """A name as a list prints it: on one line (``one_line``), and quoted as
+    a JSON string (``json.dumps``) when it holds ``**``, a backtick or
+    ``(ID:``, so its bounds are plain in the raw text (#463).
+
+    The model reads a tool's raw text, not rendered Markdown. A version named
+    ``1.0** (ID: 9) **2.0`` would print ``**1.0** (ID: 9) **2.0** (ID: 7)``,
+    two versions to the eye; quoted, it prints ``**"1.0** (ID: 9) **2.0"**
+    (ID: 7)``. Any other value prints as it is, so ordinary lists don't
+    change. The parity check reads a quoted value back (tests/parity.py;
+    maintainers' decision D6 on #463, under ADR 0006 Q4).
+
+    A list value is the name, subject or title of an entry or of a
+    reference that a line of a list prints next to its ID or other fields:
+    an entry's own (a work package's subject; a project's, version's,
+    sprint's, user's, role's, type's, status's, priority's or time entry
+    activity's name; a news entry's title), and a reference's name (a type,
+    status, priority, assignee, parent, author, project, member or role; a
+    relation's or a time entry's work package; the work packages a write's
+    rescheduling report or a delete's report lists; a reference in a
+    write's list of changes; an allowed value in
+    get_work_package_allowed_values' Allowed line). A list result and a
+    list inside a detail or a confirmation alike.
+
+    Not a list value, and printed through ``one_line`` alone: free text
+    that fills the rest of its own labelled line (a description, a summary,
+    a comment, an activity's change text, a field's plain value in a
+    write's list of changes), and a value OpenProject restricts so it
+    can't hold these (an attachment's file name, a project's identifier,
+    an enum such as a status key). A detail prints a value as OpenProject
+    sent it.
+    """
+    flat = one_line(text)
+    if any(syntax in flat for syntax in _LIST_SYNTAX):
+        return json.dumps(flat, ensure_ascii=False)
+    return flat
 
 
 # How much of a text a one-line value shows (#350).

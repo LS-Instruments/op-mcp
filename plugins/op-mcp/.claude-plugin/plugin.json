@@ -1,6 +1,6 @@
 {
   "name": "op-mcp",
-  "version": "2.0.0",
+  "version": "2.0.1rc1",
   "description": "Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it. Installs the op-mcp connector (projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints) and the project-management skill, which proposes changes before writing them and verifies them after.",
   "author": {
     "name": "LS Instruments AG",

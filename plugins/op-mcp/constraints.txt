@@ -3,13 +3,13 @@
 # The op-mcp version this plugin runs: the release it ships with, so the
 # skill always matches the tools it describes. Release-please updates it
 # with the version.
-op-mcp==2.0.0  # x-release-please-version
+op-mcp==2.0.1rc1  # x-release-please-version
 
 # Its dependencies, at the versions in that release's uv.lock: the same
 # versions as the Docker image (ADR 0001, decision 7). Written by
 # scripts/plugin_constraints.py on the release pull request (CONTRIBUTING.md,
 # "Releasing"); don't edit them by hand.
-# Dependencies pinned for op-mcp 2.0.0, from uv.lock:
+# Dependencies pinned for op-mcp 2.0.1rc1, from uv.lock:
 aiofile==3.12.3
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5

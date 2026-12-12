@@ -93,10 +93,10 @@ from openproject_mcp.results.work_packages import (
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
+    DroppedCustomField,
     FieldChange,
     FieldError,
     FieldValue,
-    HiddenCustomField,
     RemovedRelation,
     UpdatedWorkPackage,
     WorkPackage,
@@ -763,16 +763,16 @@ def _(result: AllowedValuesReport) -> str:
 # didn't store, reads as it is now; the custom fields the call set, whole;
 # the notices where each note stands; what OpenProject set or changed on its
 # own, each field by its published name (start_date, versions, ...), a
-# value the API key can't see as hidden; the custom fields a move or a type
-# change hid, with their values before it (#568); what it rescheduled
-# (presentation/rescheduling.py). A delete lists every descendant deleted,
-# kept and left unchecked, and every relation removed; a comment gives its
-# kind, its whole text, its user's ID and the changes OpenProject recorded
-# in the same activity.
+# value the API key can't see as hidden; the custom fields a move hid or a
+# type change removed, with their values before it (#568); what it
+# rescheduled (presentation/rescheduling.py). A delete lists every
+# descendant deleted, kept and left unchecked, and every relation removed; a
+# comment gives its kind, its whole text, its user's ID and the changes
+# OpenProject recorded in the same activity.
 #
-# The lists inside a confirmation (the changes, the hidden custom fields, a
-# delete's work packages and relations, a comment's changes) print each
-# value on one line (#423):
+# The lists inside a confirmation (the changes, the hidden and removed
+# custom fields, a delete's work packages and relations, a comment's
+# changes) print each value on one line (#423):
 # whitespace in a list's items is layout (#419), which the parity check
 # applies to them too (tests/parity.py, ``LISTED_PARTS``). The rest prints
 # each value as OpenProject sent it.
@@ -843,17 +843,29 @@ def _custom_fields(fields: Sequence[CustomFieldValue]) -> str:
     return text
 
 
-def _hidden_fields(fields: Sequence[HiddenCustomField]) -> str:
-    """The custom fields a move or a type change hid (#568), one per line:
-    each by its name (``list_value``) and key, or by its key alone, and its
-    value before the call, on one line, as the list of changes prints one."""
+# What a move and a type change did with the custom fields the work
+# package's new project or type doesn't use (#568): a move alone hides them,
+# a type change deletes their values.
+_HIDDEN_FIELDS = (
+    "\n⚠️ Custom fields hidden by the move (the target project doesn't use "
+    "them; OpenProject keeps each value, and it comes back if the field is "
+    "enabled there):\n"
+)
+_REMOVED_FIELDS = (
+    "\n⚠️ Custom fields removed by the type change (the new type doesn't use "
+    "them there; OpenProject deleted these values, which only the work "
+    "package's activity still shows):\n"
+)
+
+
+def _dropped_fields(heading: str, fields: Sequence[DroppedCustomField]) -> str:
+    """Custom fields a move hid or a type change removed (#568), under
+    ``heading``, one per line: each by its name (``list_value``) and key, or
+    by its key alone, and its value before the call, on one line, as the
+    list of changes prints one."""
     if not fields:
         return ""
-    text = (
-        "\n⚠️ Custom fields hidden by OpenProject (the work package's project "
-        "or type doesn't use them now; OpenProject keeps each value, and it "
-        "comes back if the field is enabled there):\n"
-    )
+    text = heading
     for field in fields:
         label = (
             f"**{list_value(field.name)}** (`{field.key}`)"
@@ -963,7 +975,8 @@ def _(result: UpdatedWorkPackage) -> str:
             "Check these are acceptable; use get_work_package_allowed_values "
             "to see which values are allowed now.\n"
         )
-    text += _hidden_fields(result.custom_fields_hidden)
+    text += _dropped_fields(_HIDDEN_FIELDS, result.custom_fields_hidden)
+    text += _dropped_fields(_REMOVED_FIELDS, result.custom_fields_removed)
     return text + _rescheduled(result.rescheduled)
 
 

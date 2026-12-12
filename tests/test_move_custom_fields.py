@@ -1,14 +1,17 @@
-"""A move's or a type change's answer names the custom fields it hid (#568).
-Network-free.
+"""A move's answer names the custom fields it hid, a type change's those it
+removed (#568). Network-free.
 
 What OpenProject 15-18 do (the live checks of #571; the recorded move,
-``work_package_moved_dropping``): a work package moved to a project, or
-changed to a type, that doesn't use one of its custom fields keeps its ID,
-and the answer leaves that field's key out, not null. OpenProject keeps the
-value: it comes back if the field is enabled there. update_work_package
-compares the custom fields before and after, names each one hidden from the
-schema of the project and type the work package had, and gives its value
-before the move.
+``work_package_moved_dropping``; WorkPackages::UpdateService in the 15.5.1
+and 18.0.1 source): a work package moved to a project, or changed to a
+type, that doesn't use one of its custom fields keeps its ID, and the
+answer leaves that field's key out, not null. A move alone hides the field:
+OpenProject keeps the value, which comes back if the field is enabled
+there. A type change, with a move or not, deletes the value
+(reset_custom_values!). update_work_package compares the custom fields
+before and after, lists each one dropped as hidden or removed, names it
+from the schema of the project and type the work package had, and gives its
+value before the call.
 """
 
 import copy
@@ -25,14 +28,25 @@ from result_cases import (
     tools_by_name,
 )
 
-from openproject_mcp.api.errors import AuthError, NotFound
+from openproject_mcp.api.errors import (
+    AuthError,
+    NotFound,
+    ServerError,
+    TransportError,
+    UnreadableAnswer,
+)
 from openproject_mcp.mapping import work_packages as wp_mapping
 from openproject_mcp.presentation import render
 
 HIDDEN_NOTE = (
-    "\n⚠️ Custom fields hidden by OpenProject (the work package's project or "
-    "type doesn't use them now; OpenProject keeps each value, and it comes "
-    "back if the field is enabled there):\n"
+    "\n⚠️ Custom fields hidden by the move (the target project doesn't use "
+    "them; OpenProject keeps each value, and it comes back if the field is "
+    "enabled there):\n"
+)
+REMOVED_NOTE = (
+    "\n⚠️ Custom fields removed by the type change (the new type doesn't use "
+    "them there; OpenProject deleted these values, which only the work "
+    "package's activity still shows):\n"
 )
 
 
@@ -81,7 +95,8 @@ async def test_a_move_names_the_custom_field_it_hid(version):
     # Named from the schema of the project and type it had.
     assert read == [old["_links"]["schema"]["href"]]
     assert (HIDDEN_NOTE + f"  - **{name}** (`{key}`): Contract value\n") in text, text
-    assert data["custom_fields_set"] == []
+    assert data["custom_fields_set"] == data["custom_fields_removed"] == []
+    assert "removed by the type change" not in text
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -91,12 +106,26 @@ async def test_a_move_that_hides_nothing_reads_no_schema(version):
     old = load(version, "work_package_with_category")
     new = load(version, "work_package_moved_category")
     text, data = await _move(old, new, NOTHING_MOVES)
-    assert data["custom_fields_hidden"] == []
+    assert data["custom_fields_hidden"] == data["custom_fields_removed"] == []
     assert "Custom fields hidden" not in text
+    assert "Custom fields removed" not in text
 
 
-@pytest.mark.parametrize("error", [NotFound(404, "gone"), AuthError(403, "hidden")])
+@pytest.mark.parametrize(
+    "error",
+    [
+        NotFound(404, "gone"),
+        AuthError(403, "hidden"),
+        ServerError(502, "Bad Gateway"),
+        TransportError("Request timed out"),
+        UnreadableAnswer("not JSON"),
+        ValueError("Unexpected API link: x"),
+    ],
+    ids=lambda error: type(error).__name__,
+)
 async def test_a_schema_it_can_t_read_leaves_the_field_named_by_its_key(error):
+    """The names are optional: a schema that can't be read, for whatever
+    reason, doesn't fail an update OpenProject made."""
     old = load("18", "work_package_with_custom_field")
     new = load("18", "work_package_moved_dropping")
 
@@ -153,7 +182,7 @@ BEFORE = _wp(
 
 def test_every_kind_of_value_hidden_is_listed_in_the_order_of_its_number():
     after = _wp(project=PROJECT_B, links={"customFields": {"href": "/x"}})
-    assert wp_mapping.hidden_custom_fields(BEFORE, after, set()) == [
+    assert wp_mapping.dropped_custom_fields(BEFORE, after, set()) == [
         "customField2",
         "customField3",
         "customField4",
@@ -175,6 +204,7 @@ def test_every_kind_of_value_hidden_is_listed_in_the_order_of_its_number():
         {"key": "customField10", "name": "Notes", "value": "Two\nlines"},
         {"key": "customField11", "name": None, "value": "Yes"},
     ]
+    assert updated.custom_fields_removed == []
     assert render(updated).endswith(
         HIDDEN_NOTE + "  - **Lens type** (`customField2`): Lens\n"
         "  - **customField3**: Ada Lovelace (ID: 5)\n"
@@ -184,19 +214,68 @@ def test_every_kind_of_value_hidden_is_listed_in_the_order_of_its_number():
     )
 
 
-def test_a_type_change_hides_a_field_too():
+def _updated(after, requested, names=None):
+    return wp_mapping.updated_work_package(
+        copy.deepcopy(BEFORE),
+        after,
+        dict.fromkeys(requested, 4),
+        set(requested),
+        rescheduled=None,
+        custom_field_names=names,
+    )
+
+
+def test_a_type_change_removes_the_fields_the_new_type_doesn_t_use():
+    """OpenProject deletes the values: the answer says removed, never that
+    they are kept or come back."""
     after = _wp(type_=BUG, customField2="Lens")
-    assert wp_mapping.hidden_custom_fields(BEFORE, after, {"type_id"}) == [
+    updated = _updated(after, ["type_id"], {"customField10": "Notes"})
+    assert updated.custom_fields_hidden == []
+    assert [f.model_dump() for f in updated.custom_fields_removed] == [
+        {"key": "customField3", "name": None, "value": "Ada Lovelace (ID: 5)"},
+        {"key": "customField4", "name": None, "value": "Ada Lovelace (ID: 5)"},
+        {"key": "customField10", "name": "Notes", "value": "Two\nlines"},
+        {"key": "customField11", "name": None, "value": "Yes"},
+    ]
+    text = render(updated)
+    assert text.endswith(
+        REMOVED_NOTE + "  - **customField3**: Ada Lovelace (ID: 5)\n"
+        "  - **customField4**: Ada Lovelace (ID: 5)\n"
+        "  - **Notes** (`customField10`): Two lines\n"
+        "  - **customField11**: Yes\n"
+    )
+    assert "hidden" not in text.split("**Lock Version**")[-1]
+    assert "comes back" not in text and "keeps" not in text
+
+
+def test_a_move_with_a_type_change_removes_too():
+    """With the type changed, OpenProject resets the custom values whether or
+    not the project changed as well."""
+    after = _wp(project=PROJECT_B, type_=BUG)
+    updated = _updated(after, ["project_id", "type_id"])
+    assert updated.custom_fields_hidden == []
+    assert [f.key for f in updated.custom_fields_removed] == [
+        "customField2",
         "customField3",
         "customField4",
         "customField10",
         "customField11",
     ]
+    assert REMOVED_NOTE in render(updated)
+
+
+def test_a_type_change_openproject_made_itself_removes_too():
+    """The type compared, not the call's arguments: a type changed without
+    type_id (a status change, say) counts the same."""
+    after = _wp(type_=BUG)
+    updated = _updated(after, ["status_id"])
+    assert updated.custom_fields_hidden == []
+    assert len(updated.custom_fields_removed) == 5
 
 
 def test_a_field_kept_or_set_by_the_call_isn_t_hidden():
     after = _wp(project=PROJECT_B, customField2=None, customField10="Kept")
-    hidden = wp_mapping.hidden_custom_fields(
+    hidden = wp_mapping.dropped_custom_fields(
         BEFORE, after, {"project_id", "customField3", "customField4"}
     )
     assert hidden == ["customField11"]
@@ -204,8 +283,10 @@ def test_a_field_kept_or_set_by_the_call_isn_t_hidden():
 
 def test_without_a_move_or_a_type_change_nothing_is_hidden():
     """A field missing from the answer of an update that changed neither the
-    project nor the type isn't one OpenProject hid."""
-    assert wp_mapping.hidden_custom_fields(BEFORE, _wp(), {"subject"}) == []
+    project nor the type isn't one OpenProject hid or removed."""
+    assert wp_mapping.dropped_custom_fields(BEFORE, _wp(), {"subject"}) == []
+    updated = _updated(_wp(), ["subject"])
+    assert updated.custom_fields_hidden == updated.custom_fields_removed == []
 
 
 def test_a_name_comes_from_the_schema_where_it_has_one():

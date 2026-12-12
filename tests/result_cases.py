@@ -732,7 +732,8 @@ NOTHING_MOVES = {
 def custom_field_schema(bodies: Bodies, href: str) -> dict[str, Any]:
     """The schema of the work package an update read before it
     (``get_work_package``), as far as an update reads it: the name of each
-    of its custom fields, for those a move hid (#568). No recording has a
+    of its custom fields, for those a move hid or a type change removed
+    (#568). No recording has a
     work package schema with a custom field: the names are made up, in the
     shape every form's schema gives a field (``name``)."""
     before = bodies["get_work_package"]
@@ -748,7 +749,7 @@ def custom_field_schema(bodies: Bodies, href: str) -> dict[str, Any]:
 
 
 # What an update reads: nothing moves, and the schema names the custom fields
-# a move hid.
+# a move hid or a type change removed.
 UPDATE_READS = {**NOTHING_MOVES, "get_by_href": custom_field_schema}
 
 

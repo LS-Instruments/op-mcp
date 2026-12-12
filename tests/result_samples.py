@@ -2358,6 +2358,25 @@ SAMPLES: list[ResultModel] = [
     *COPY_PARTS,
     PROJECT_COPY,
     RUNNING_COPY,
+    # A copy that kept the template's parent, none being asked for (#61).
+    ProjectCopy(
+        template_id=8618,
+        finished=True,
+        project=PROJECT,
+        job_id="5d1c8619-0000-4000-8000-000000008619",
+        job_status="success",
+        job_message=None,
+        parts=COPY_PARTS[:2],
+        errors=[],
+        notices=[
+            Notice(
+                code="parent_inherited",
+                field="parent_id",
+                message="OpenProject put the copy under project #8502, the "
+                "template's parent (sample 8620).",
+            )
+        ],
+    ),
     # Nothing copied, nothing left out: a form that offers no part.
     ProjectCopy(
         template_id=8613,

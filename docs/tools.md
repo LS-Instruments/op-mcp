@@ -126,6 +126,10 @@ member comes out unassigned. A copy still running after the wait is
 reported with how to check on it later; a copy that failed is an error
 that names the copy job's status.
 
+Without parent_id, the copy keeps the template's parent, or goes to
+the top level if the template has none or the API key may not create
+subprojects in it.
+
 Needs the permission "Copy projects" in the template and, with
 parent_id, "Create subprojects" in the parent.
 
@@ -134,7 +138,7 @@ parent_id, "Create subprojects" in the parent.
 | `template_id` | integer | yes |  | > 0 | ID of the project to copy, the template (see list_projects) |
 | `name` | string | yes |  | min length 1, max length 255 | The new project's name (need not be unique) |
 | `identifier` | string | yes |  | min length 1, max length 100 | The new project's unique identifier, used in its URLs (same rules as in create_project) |
-| `parent_id` | integer | no | `None` | > 0 | Make the copy a subproject of this project (ID). Omit for OpenProject's default; the answer gives the parent the copy got. |
+| `parent_id` | integer | no | `None` | > 0 | Make the copy a subproject of this project (ID). Omit to keep the template's parent (top level if the template has none, or if the API key may not create subprojects in its parent); the answer gives the parent the copy got. |
 | `copy` | array of string | no | `None` |  | The parts to copy, such as work_packages, members, categories, versions, wiki, queries, boards. Omit to copy every part the server offers; [] copies none of them, only the project itself. A part the server doesn't offer is refused, with the list of those it does. |
 
 **Output** (`structuredContent`; every field is always present):

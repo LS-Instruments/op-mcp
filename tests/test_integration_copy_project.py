@@ -6,7 +6,8 @@ project back, under the parent asked for and with the identifier asked
 for; the parts the copy form offers depend on the major (phases from 16,
 sprints and backlog buckets from 17), and each is counted; a copy of every
 part brings the template's work packages along, one of none brings none;
-and a part the server doesn't offer is refused before anything is copied.
+a copy without a parent keeps the template's; and a part the server doesn't
+offer is refused before anything is copied.
 
 Over MCP, so the SDK client validates each result against the tool's listed
 output schema (ADR 0002).
@@ -148,6 +149,38 @@ async def test_a_copy_under_a_parent(openproject_target, template, copies, call)
         "Build",
         "Specify",
     ]
+
+
+async def test_a_copy_keeps_the_template_s_parent(
+    openproject_instance, template, copies, call
+):
+    """Without parent_id, OpenProject keeps the template's parent, here for
+    an admin key, which may create subprojects anywhere (#61)."""
+    _, parent_id = template
+    child = f"mcp-copy-child-{secrets.token_hex(4)}"
+    inner = openproject_instance.request(
+        "POST",
+        "/projects",
+        {
+            "name": child,
+            "identifier": child,
+            "_links": {"parent": {"href": f"/api/v3/projects/{parent_id}"}},
+        },
+    )
+    copies.append(inner["id"])
+    identifier = f"mcp-kept-{secrets.token_hex(4)}"
+    _, copied = await call(
+        "copy_project",
+        template_id=inner["id"],
+        name=identifier,
+        identifier=identifier,
+        copy=[],
+    )
+    if copied["project"] is not None:
+        copies.insert(0, copied["project"]["id"])
+    assert copied["finished"] is True
+    assert copied["project"]["parent"]["id"] == parent_id
+    assert "parent_inherited" in [n["code"] for n in copied["notices"]]
 
 
 async def test_a_copy_of_no_part(openproject_target, template, copies, call):

@@ -256,8 +256,9 @@ def copy_notices(
     waited: float,
 ) -> list[Notice]:
     """What to know about a copy: what a part left out takes with it, a
-    parent other than the one asked for (read back), and, for a copy that
-    still runs, how to check on it later."""
+    parent other than the one asked for, or the template's when none was
+    (read back), and, for a copy that still runs, how to check on it
+    later."""
     notices = [
         Notice(
             code=_LEFT_OUT[option.part][0],
@@ -269,27 +270,42 @@ def copy_notices(
         and option.part not in copied
         and option.in_template != 0
     ]
-    if project is not None and parent_id is not None:
-        parent = ref_of_link(project["_links"]["parent"])
-        if parent is None or parent.id != parent_id:
-            got = (
-                "at the top level"
-                if parent is None
-                else (
-                    f"under project #{parent.id}"
-                    if parent.id is not None
-                    else "under a project the API key can't see"
-                )
+    parent = None if project is None else ref_of_link(project["_links"]["parent"])
+    got = (
+        "at the top level"
+        if parent is None
+        else (
+            f"under project #{parent.id}"
+            if parent.id is not None
+            else "under a project the API key can't see"
+        )
+    )
+    if project is not None and parent_id is None and parent is not None:
+        # Without a parent, OpenProject keeps the template's, when the key
+        # may create subprojects in it (#61): a copy can land under a
+        # parent the caller never named.
+        notices.append(
+            Notice(
+                code="parent_inherited",
+                field="parent_id",
+                message=f"OpenProject put the copy {got}, the template's "
+                "parent: without parent_id, a copy keeps the template's "
+                "parent. Move it with update_project if needed.",
             )
-            notices.append(
-                Notice(
-                    code="parent_not_applied",
-                    field="parent_id",
-                    message=f"OpenProject put the copy {got}, not under project "
-                    f"#{parent_id} as asked. Move it with update_project if "
-                    "needed.",
-                )
+        )
+    if (
+        project is not None
+        and parent_id is not None
+        and (parent is None or parent.id != parent_id)
+    ):
+        notices.append(
+            Notice(
+                code="parent_not_applied",
+                field="parent_id",
+                message=f"OpenProject put the copy {got}, not under project "
+                f"#{parent_id} as asked. Move it with update_project if needed.",
             )
+        )
     if project is None:
         notices.append(
             Notice(

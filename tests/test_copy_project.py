@@ -41,6 +41,13 @@ def _recorded(version, name):
     return json.loads((CONTRACT / version / f"{name}.json").read_text())["body"]
 
 
+def _top_level():
+    """The recorded copy, at the top level: the recorded one has a parent."""
+    project = _recorded("18", "project_copied")
+    project["_links"]["parent"] = {"href": None}
+    return project
+
+
 def _with_count(form, key, text):
     """The form, with the description of option ``key`` counting ``text``."""
     form = copying.deepcopy(form)
@@ -257,7 +264,7 @@ async def test_only_the_parts_asked_for(call_tool):
     form = _with_count(
         _recorded("18", "project_copy_form"), "copyMembers", "3 objects of this type"
     )
-    fake = _Client(form=form)
+    fake = _Client(form=form, project=_top_level())
     result = await call_tool(
         "copy_project",
         {
@@ -287,7 +294,7 @@ async def test_only_the_parts_asked_for(call_tool):
 
 
 async def test_none_of_the_parts(call_tool):
-    fake = _Client()
+    fake = _Client(project=_top_level())
     result = await call_tool("copy_project", {**ARGS, "copy": []}, fake)
     [(_, _, payload)] = fake.sent("copy")
     assert not any(payload["_meta"].values())
@@ -432,15 +439,47 @@ async def test_a_parent_other_than_the_one_asked_for(call_tool):
 
 
 async def test_no_parent_where_one_was_asked_for(call_tool):
-    project = _recorded("18", "project_copied")
-    project["_links"]["parent"] = {"href": None}
     result = await call_tool(
-        "copy_project", {**ARGS, "parent_id": 5}, _Client(project=project)
+        "copy_project", {**ARGS, "parent_id": 5}, _Client(project=_top_level())
     )
     [notice] = result.structured_content["notices"]
     assert notice["message"].startswith(
         "OpenProject put the copy at the top level, not under project #5"
     )
+
+
+async def test_the_template_s_parent_without_parent_id(call_tool):
+    """OpenProject keeps the template's parent when none is given, if the
+    key may create subprojects there (#61): the recorded copy has one."""
+    fake = _Client()
+    result = await call_tool("copy_project", ARGS, fake)
+    [(_, _, payload)] = fake.sent("copy")
+    assert "_links" not in payload
+    assert result.structured_content["project"]["parent"]["id"] == 5
+    [notice] = result.structured_content["notices"]
+    assert notice["code"] == "parent_inherited"
+    assert notice["field"] == "parent_id"
+    assert (
+        "⚠️ OpenProject put the copy under project #5, the template's parent: "
+        "without parent_id, a copy keeps the template's parent. Move it with "
+        "update_project if needed."
+    ) in result.content[0].text
+
+
+async def test_a_parent_the_key_cant_see_without_parent_id(call_tool):
+    project = _recorded("18", "project_copied")
+    project["_links"]["parent"] = {"href": "urn:openproject-org:api:v3:undisclosed"}
+    result = await call_tool("copy_project", ARGS, _Client(project=project))
+    [notice] = result.structured_content["notices"]
+    assert notice["message"].startswith(
+        "OpenProject put the copy under a project the API key can't see, the "
+        "template's parent"
+    )
+
+
+async def test_no_notice_for_a_top_level_copy_without_parent_id(call_tool):
+    result = await call_tool("copy_project", ARGS, _Client(project=_top_level()))
+    assert result.structured_content["notices"] == []
 
 
 # --- refusals -----------------------------------------------------------------

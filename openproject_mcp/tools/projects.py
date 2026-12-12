@@ -436,7 +436,9 @@ async def copy_project(
         Field(
             gt=0,
             description="Make the copy a subproject of this project (ID). Omit "
-            "for OpenProject's default; the answer gives the parent the copy got.",
+            "to keep the template's parent (top level if the template has "
+            "none, or if the API key may not create subprojects in its "
+            "parent); the answer gives the parent the copy got.",
         ),
     ] = None,
     copy: Annotated[
@@ -461,6 +463,10 @@ async def copy_project(
     member comes out unassigned. A copy still running after the wait is
     reported with how to check on it later; a copy that failed is an error
     that names the copy job's status.
+
+    Without parent_id, the copy keeps the template's parent, or goes to
+    the top level if the template has none or the API key may not create
+    subprojects in it.
 
     Needs the permission "Copy projects" in the template and, with
     parent_id, "Create subprojects" in the parent.

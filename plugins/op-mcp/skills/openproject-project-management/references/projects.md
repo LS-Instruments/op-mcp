@@ -19,9 +19,12 @@ rules in SKILL.md: propose a change set first, verify after.
    assigned to a member of the template comes out unassigned, and
    OpenProject doesn't say so.
 3. **Propose** it as one change-set row: the template (ID and name), the new
-   name and identifier, the parent (`parent_id`, only for a subproject), and
-   the parts copied and left out. Copying needs the permission "Copy
-   projects" in the template, and "Create subprojects" in the parent.
+   name and identifier, the parent, and the parts copied and left out.
+   Without `parent_id`, the copy keeps the template's parent (top level if
+   the template has none, or if you may not create subprojects in its
+   parent): give `parent_id` to put it elsewhere. Copying needs the
+   permission "Copy projects" in the template, and "Create subprojects" in
+   the parent.
 4. **After approval**, run `copy_project(template_id, name, identifier,
    parent_id, copy)`. It waits up to a minute for OpenProject's copy, then
    reads the new project back.

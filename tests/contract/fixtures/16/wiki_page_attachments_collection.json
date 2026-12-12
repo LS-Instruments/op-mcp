@@ -1,0 +1,60 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "container": {
+       "href": "/api/v3/wiki_pages/4",
+       "title": "Contract report"
+      },
+      "delete": {
+       "href": "/api/v3/attachments/3",
+       "method": "delete"
+      },
+      "downloadLocation": {
+       "href": "/api/v3/attachments/3/content"
+      },
+      "self": {
+       "href": "/api/v3/attachments/3",
+       "title": "contract-report.md"
+      },
+      "staticDownloadLocation": {
+       "href": "/api/v3/attachments/3/content"
+      }
+     },
+     "_type": "Attachment",
+     "contentType": "text/plain",
+     "createdAt": "2026-12-12T17:13:14.370Z",
+     "description": {
+      "format": "plain",
+      "html": "<p>Contract attachment description</p>",
+      "raw": "Contract attachment description"
+     },
+     "digest": {
+      "algorithm": "md5",
+      "hash": "c0d34f54a45bd7999d1271555e47fe4b"
+     },
+     "fileName": "contract-report.md",
+     "fileSize": 18,
+     "id": 3,
+     "status": "uploaded"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/wiki_pages/4/attachments"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "total": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

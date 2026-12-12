@@ -1,0 +1,109 @@
+{
+ "body": {
+  "_embedded": {
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/4/lock",
+      "method": "post",
+      "title": "Set lock on admin"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "showUser": {
+      "href": "/users/4",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/4",
+      "method": "patch",
+      "title": "Update admin"
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-12T17:11:53.811Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
+    "status": "active",
+    "updatedAt": "2026-12-12T17:11:53.811Z"
+   },
+   "container": {
+    "_links": {
+     "addAttachment": {
+      "href": "/api/v3/wiki_pages/4/attachments",
+      "method": "post"
+     },
+     "attachments": {
+      "href": "/api/v3/wiki_pages/4/attachments"
+     },
+     "project": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-5420510d"
+     },
+     "self": {
+      "href": "/api/v3/wiki_pages/4"
+     }
+    },
+    "_type": "WikiPage",
+    "id": 4,
+    "title": "Contract report"
+   }
+  },
+  "_links": {
+   "author": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "container": {
+    "href": "/api/v3/wiki_pages/4",
+    "title": "Contract report"
+   },
+   "delete": {
+    "href": "/api/v3/attachments/3",
+    "method": "delete"
+   },
+   "downloadLocation": {
+    "href": "/api/v3/attachments/3/content"
+   },
+   "self": {
+    "href": "/api/v3/attachments/3",
+    "title": "contract-report.md"
+   },
+   "staticDownloadLocation": {
+    "href": "/api/v3/attachments/3/content"
+   }
+  },
+  "_type": "Attachment",
+  "contentType": "text/plain",
+  "createdAt": "2026-12-12T17:13:14.370Z",
+  "description": {
+   "format": "plain",
+   "html": "<p>Contract attachment description</p>",
+   "raw": "Contract attachment description"
+  },
+  "digest": {
+   "algorithm": "md5",
+   "hash": "c0d34f54a45bd7999d1271555e47fe4b"
+  },
+  "fileName": "contract-report.md",
+  "fileSize": 18,
+  "id": 3,
+  "status": "uploaded"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

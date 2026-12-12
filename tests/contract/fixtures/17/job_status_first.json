@@ -1,0 +1,18 @@
+{
+ "body": {
+  "_links": {
+   "self": {
+    "href": "/api/v3/job_statuses/916e22e5-ae1a-45f7-ad3e-d5611adf603c"
+   }
+  },
+  "_type": "JobStatus",
+  "jobId": "916e22e5-ae1a-45f7-ad3e-d5611adf603c",
+  "message": null,
+  "payload": {
+   "title": "Copy project"
+  },
+  "status": "in_process"
+ },
+ "coreVersion": "17.9.11",
+ "status": 200
+}

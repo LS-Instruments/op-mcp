@@ -1,0 +1,172 @@
+{
+ "body": {
+  "_embedded": {
+   "parent": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/30/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/30/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/30/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/30",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/30/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2230%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2230%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/30",
+      "title": "contract-copy-parent-078d627f"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/30/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/30/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/30",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/30/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/30/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-12T17:10:22.812Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 30,
+    "identifier": "contract-copy-parent-078d627f",
+    "name": "contract-copy-parent-078d627f",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-12T17:10:23.019Z"
+   }
+  },
+  "_links": {
+   "ancestors": [
+    {
+     "href": "/api/v3/projects/30",
+     "title": "contract-copy-parent-078d627f"
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/workspaces/31/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/workspaces/31/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/workspaces/31/work_packages",
+    "method": "post"
+   },
+   "delete": {
+    "href": "/api/v3/projects/31",
+    "method": "delete"
+   },
+   "favor": {
+    "href": "/api/v3/workspaces/31/favorite",
+    "method": "post"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2231%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "/api/v3/projects/30",
+    "title": "contract-copy-parent-078d627f"
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2231%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/31",
+    "title": "contract-copy-375a8521"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/workspaces/31/types"
+   },
+   "update": {
+    "href": "/api/v3/projects/31/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/projects/31",
+    "method": "patch"
+   },
+   "versions": {
+    "href": "/api/v3/workspaces/31/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/workspaces/31/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-12T17:10:23.000Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "favorited": false,
+  "id": 31,
+  "identifier": "contract-copy-375a8521",
+  "name": "contract-copy-375a8521",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-12T17:10:23.019Z"
+ },
+ "coreVersion": "17.9.11",
+ "status": 200
+}

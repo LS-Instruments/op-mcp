@@ -54,6 +54,7 @@ def test_upload_input_defaults():
     )
     assert model.model_dump() == {
         "work_package_id": 1024,
+        "wiki_page_id": None,
         "file_path": "/tmp/report.pdf",
         "file_name": None,
         "description": "Monthly report",

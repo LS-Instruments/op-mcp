@@ -137,6 +137,37 @@ that haven't been checked yet.
      release are there; every issue of the milestone is closed and shows
      Done; the milestone is closed.
 
+## Reporting progress
+
+*For every contributor,* inside the team or not (#593, decided by the
+maintainers on 2026-12-13). When others wait on your work, report it the same
+way wherever you write: in issue and pull request comments, in chat, and in
+the reports of tools and agents that work for you. Keep it short and plain,
+and cover:
+
+- **what is done,** with what you checked (for example "the tag exists, the
+  prerelease is created", "CI passed on OpenProject 15–18");
+- **what is still running,** and how that shows (for example "PyPI still
+  shows the previous version");
+- **a rough time to finish,** from timings seen before (a CI run, a review
+  round, a release). In a long piece of work, give it for each item and for
+  the whole goal;
+- **what happens next,** and what the reader can do then.
+
+For work with several items, such as a milestone or a batch of pull
+requests, add a short block with one line per item: a text progress bar, the
+percentage, and what is left with its time. End with a line for the whole
+goal:
+
+```text
+#61  copy from template    ███████░░░  70%  review fixes (~30 min), CI, merge
+#568 move hides fields     █████░░░░░  50%  review (~15 min), then CI
+2.1.0 overall              ████░░░░░░  15 of 37 closed; ~9 h of work left
+```
+
+A bar shows how far along an item is, not when it finishes: the times say
+that. When nothing moved, say "no change" and still give the times.
+
 ## Workflow
 
 1. **One change per pull request.** A bug fix, a refactoring, or one new API

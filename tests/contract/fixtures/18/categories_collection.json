@@ -1,0 +1,48 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-d0929252"
+      },
+      "self": {
+       "href": "/api/v3/categories/3",
+       "title": "Contract assembly"
+      }
+     },
+     "_type": "Category",
+     "id": 3,
+     "name": "Contract assembly"
+    },
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-d0929252"
+      },
+      "self": {
+       "href": "/api/v3/categories/4",
+       "title": "Contract spare part"
+      }
+     },
+     "_type": "Category",
+     "id": 4,
+     "name": "Contract spare part"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/workspaces/contract-d0929252/categories"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "18.0.2",
+ "status": 200
+}

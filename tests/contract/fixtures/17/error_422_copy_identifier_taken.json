@@ -1,0 +1,14 @@
+{
+ "body": {
+  "_embedded": {
+   "details": {
+    "attribute": "identifier"
+   }
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+  "message": "Identifier has already been taken."
+ },
+ "coreVersion": "17.9.11",
+ "status": 422
+}

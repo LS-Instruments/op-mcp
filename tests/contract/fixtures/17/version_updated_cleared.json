@@ -1,0 +1,130 @@
+{
+ "body": {
+  "_embedded": {
+   "definingProject": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/28/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/28/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/28/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/28",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/28/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2228%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2228%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/28",
+      "title": "contract-d62c6d6e"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/28/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/28/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/28",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/28/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/28/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-12T17:10:06.528Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 28,
+    "identifier": "contract-d62c6d6e",
+    "name": "contract-d62c6d6e",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-12T17:10:06.547Z"
+   }
+  },
+  "_links": {
+   "availableInProjects": {
+    "href": "/api/v3/versions/17/workspaces"
+   },
+   "definingProject": {
+    "href": "/api/v3/projects/28",
+    "title": "contract-d62c6d6e"
+   },
+   "delete": {
+    "href": "/api/v3/versions/17",
+    "method": "delete"
+   },
+   "schema": {
+    "href": "/api/v3/versions/schema"
+   },
+   "self": {
+    "href": "/api/v3/versions/17",
+    "title": "Contract round 2"
+   },
+   "update": {
+    "href": "/api/v3/versions/17/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/versions/17",
+    "method": "patch"
+   }
+  },
+  "_type": "Version",
+  "createdAt": "2026-12-12T17:10:06.650Z",
+  "description": {
+   "format": "plain",
+   "html": "",
+   "raw": ""
+  },
+  "endDate": null,
+  "id": 17,
+  "name": "Contract round 2",
+  "sharing": "none",
+  "startDate": null,
+  "status": "open",
+  "updatedAt": "2026-12-12T17:10:06.742Z"
+ },
+ "coreVersion": "17.9.11",
+ "status": 200
+}

@@ -1,0 +1,162 @@
+{
+ "body": {
+  "_embedded": {
+   "parent": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/5/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/5/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/5/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/5",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/5",
+      "title": "contract-copy-parent-3a6610b1"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/5/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/5/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/5",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/5/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/5/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-12T17:13:00.962Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 5,
+    "identifier": "contract-copy-parent-3a6610b1",
+    "name": "contract-copy-parent-3a6610b1",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-12T17:13:01.462Z"
+   }
+  },
+  "_links": {
+   "ancestors": [
+    {
+     "href": "/api/v3/projects/5",
+     "title": "contract-copy-parent-3a6610b1"
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/projects/6/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/projects/6/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/projects/6/work_packages",
+    "method": "post"
+   },
+   "delete": {
+    "href": "/api/v3/projects/6",
+    "method": "delete"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "/api/v3/projects/5",
+    "title": "contract-copy-parent-3a6610b1"
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/projects/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/6",
+    "title": "contract-copy-87491cf0"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/projects/6/types"
+   },
+   "update": {
+    "href": "/api/v3/projects/6/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/projects/6",
+    "method": "patch"
+   },
+   "versions": {
+    "href": "/api/v3/projects/6/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/projects/6/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-12T17:13:01.423Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "id": 6,
+  "identifier": "contract-copy-87491cf0",
+  "name": "contract-copy-87491cf0",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-12T17:13:01.462Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

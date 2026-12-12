@@ -16,6 +16,7 @@ import json
 import re
 import secrets
 import sys
+import time
 import traceback
 import urllib.error
 import urllib.request
@@ -81,8 +82,10 @@ def upload_attachment(
     data: bytes,
     description: str | None = None,
     content_type: str = "text/plain",
+    container: str = "work_packages",
 ):
-    """Upload like the client does: multipart with a metadata and a file part."""
+    """Upload like the client does: multipart with a metadata and a file part,
+    to a work package or, with ``container="wiki_pages"``, a wiki page."""
     metadata: dict[str, Any] = {"fileName": name}
     if description:
         metadata["description"] = {"raw": description}
@@ -103,7 +106,7 @@ def upload_attachment(
     status, _, _, raw = _send(
         instance,
         "POST",
-        f"{instance.url}/api/v3/work_packages/{wp_id}/attachments",
+        f"{instance.url}/api/v3/{container}/{wp_id}/attachments",
         body,
         f"multipart/form-data; boundary={boundary}",
     )
@@ -269,6 +272,7 @@ def record(image: str) -> Path:
         areas.run("sprints", record_sprints, instance, save, pid, links, scope)
         areas.run("relations", record_relations, instance, save, links)
         areas.run("projects", record_projects, instance, save, pid, member)
+        record_2_1_areas(areas, instance, save, pid, links, scope)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -1378,6 +1382,314 @@ def record_time_entries(instance, save, project_id: int, wp_id: int) -> None:
     save(
         "time_entry_deleted",
         *instance.call("DELETE", f"/time_entries/{entry['id']}"),
+    )
+
+
+# --- #571: 2.1.0's areas (versions, categories, project copy, wiki pages) --
+#
+# Categories, wiki pages and work package custom fields can't be created
+# through the API on 15-18, so one rails runner per recorder creates them.
+
+
+def record_2_1_areas(areas: Areas, instance, save, pid: int, links: dict, scope: str):
+    """The responses #58, #57, #568, #61 and #539 build on (#571)."""
+    areas.run("version lifecycle", record_version_lifecycle, instance, save, pid, links)
+    areas.run("categories", record_categories, instance, save, pid, links, scope)
+    areas.run("project copy", record_project_copy, instance, save, pid)
+    areas.run("wiki pages", record_wiki_pages, instance, save, pid)
+
+
+def rails_json(instance, ruby: str) -> dict[str, Any]:
+    """Run Ruby in the container; it prints one ``JSON=`` line, returned parsed."""
+    result = oc.rails_runner(instance.container, ruby)
+    match = re.search(r"^JSON=(.*)$", result.stdout, re.M)
+    if not match:
+        raise RuntimeError(
+            f"rails runner: {result.stdout[-500:]} {result.stderr[-500:]}"
+        )
+    return json.loads(match.group(1))
+
+
+# Makes a work package custom field available to one project's work packages
+# of one type. 15-17 activate it per project (custom_fields_projects); 15-16
+# add it to the type, 17 to the type's variant (a has_and_belongs_to_many).
+# 18 has no per-project activation: its type_variants goes through the form
+# configurations and is read-only, and a project's type uses a variant whose
+# form configuration lists its fields, so the project gets its own variant,
+# copied from the type's default one, with the field added.
+RUBY_ENABLE_CUSTOM_FIELD = """
+def enable_custom_field(project, cf, type)
+  admin = User.find_by(login: 'admin')
+  if cf.respond_to?(:types)
+    cf.types << type unless cf.types.include?(type)
+    cf.projects << project unless cf.projects.include?(project)
+    cf.save!
+  elsif cf.class.reflect_on_association(:type_variants)&.macro == :has_and_belongs_to_many
+    variant = ProjectType.find_by(project: project, type: type)&.variant || type.default_variant
+    cf.type_variants << variant unless cf.type_variants.include?(variant)
+    cf.projects << project unless cf.projects.include?(project)
+    cf.save!
+  else
+    link = ProjectType.find_by(project: project, type: type)
+    variant = link&.variant
+    if variant.nil? || variant.is_default_variant?
+      base = type.default_variant
+      label = "Contract #{project.identifier}"
+      form = FormConfigurations::CreateService.new(user: admin)
+        .call(name: FormConfiguration.available_name(label), copy_from_id: base.form_configuration_id).result
+      flow = Workflows::CreateService.new(user: admin)
+        .call(name: Workflow.available_name(label), copy_from_id: base.workflow_id).result
+      variant = WorkPackageTypes::CreateVariantService.new(user: admin, type: type)
+        .call(variant_name: label, project_id: project.id, form_configuration_id: form.id, workflow_id: flow.id).result
+      link ||= ProjectType.new(project: project, type: type)
+      link.variant = variant
+      link.save!
+    end
+    form = variant.form_configuration
+    form.custom_field_ids = form.custom_field_ids + [cf.id]
+    form.save!
+  end
+end
+"""
+
+
+def record_version_lifecycle(instance, save, pid: int, links: dict) -> None:
+    """get_version, update_version and delete_version (#58): a version read,
+    its edit form, renamed with every field set, its fields cleared, refused
+    for deletion while a work package uses it, and an unused one deleted."""
+    defining = {"definingProject": {"href": f"/api/v3/projects/{pid}"}}
+    status, version = instance.call(
+        "POST", "/versions", {"name": "Contract round", "_links": defining}
+    )
+    assert status == 201, version
+    vid = version["id"]
+    save("version", *instance.call("GET", f"/versions/{vid}"))
+    save(
+        "version_form",
+        *instance.call("POST", f"/versions/{vid}/form", {"name": "Contract round 2"}),
+    )
+    save(
+        "version_updated",
+        *instance.call(
+            "PATCH",
+            f"/versions/{vid}",
+            {
+                "name": "Contract round 2",
+                "description": {"raw": "Contract **round**"},
+                "startDate": "2026-01-05",
+                "endDate": "2026-02-27",
+                "status": "locked",
+                "sharing": "descendants",
+            },
+        ),
+    )
+    save(
+        "version_updated_cleared",
+        *instance.call(
+            "PATCH",
+            f"/versions/{vid}",
+            {
+                "description": {"raw": ""},
+                "startDate": None,
+                "endDate": None,
+                "status": "open",
+                "sharing": "none",
+            },
+        ),
+    )
+    status, sample = instance.call(
+        "POST", "/work_packages", {"subject": "Contract in round", "_links": links}
+    )
+    assert status == 201, sample
+    status, planned = instance.call(
+        "PATCH",
+        f"/work_packages/{sample['id']}",
+        {
+            "lockVersion": sample["lockVersion"],
+            "_links": version_links(sample, version),
+        },
+    )
+    assert status == 200, planned
+    save("error_422_version_in_use", *instance.call("DELETE", f"/versions/{vid}"))
+    status, spare = instance.call(
+        "POST", "/versions", {"name": "Contract spare", "_links": defining}
+    )
+    assert status == 201, spare
+    save("version_deleted", *instance.call("DELETE", f"/versions/{spare['id']}"))
+
+
+def record_categories(instance, save, pid: int, links: dict, scope: str) -> None:
+    """list_categories and a work package's category (#57); what a move does
+    with the category and with a custom field the target lacks (#568).
+
+    Another project gets a category of the same name as one of the scratch
+    project's, and none like the other: a move relinks the first and empties
+    the second. A custom field is available in the scratch project only."""
+    target = instance.create_scratch_project(prefix="contract-target")
+    type_id = int(links["type"]["href"].rsplit("/", 1)[1])
+    seeded = rails_json(
+        instance,
+        RUBY_ENABLE_CUSTOM_FIELD
+        + f"""
+source = Project.find({int(pid)}); target = Project.find({int(target["id"])})
+kept = Category.create!(project: source, name: 'Contract assembly')
+dropped = Category.create!(project: source, name: 'Contract spare part')
+Category.create!(project: target, name: 'Contract assembly')
+cf = WorkPackageCustomField.create!(name: 'Contract text {secrets.token_hex(3)}', field_format: 'string', is_for_all: false)
+enable_custom_field(source, cf, Type.find({type_id}))
+puts 'JSON=' + {{kept: kept.id, dropped: dropped.id, cf: cf.id}}.to_json
+""",
+    )
+    save("categories_collection", *instance.call("GET", f"/{scope}/{pid}/categories"))
+    save("category", *instance.call("GET", f"/categories/{seeded['kept']}"))
+
+    def create(category: int, **fields: Any) -> dict[str, Any]:
+        body = {
+            "subject": "Contract categorised",
+            "_links": {**links, "category": {"href": f"/api/v3/categories/{category}"}},
+            **fields,
+        }
+        status, work_package = instance.call("POST", "/work_packages", body)
+        assert status == 201, work_package
+        return work_package
+
+    def move(work_package: dict[str, Any]):
+        return instance.call(
+            "PATCH",
+            f"/work_packages/{work_package['id']}",
+            {
+                "lockVersion": work_package["lockVersion"],
+                "_links": {"project": {"href": f"/api/v3/projects/{target['id']}"}},
+            },
+        )
+
+    kept = create(seeded["kept"])
+    save("work_package_with_category", 201, kept)
+    filters = json.dumps(
+        [{"category": {"operator": "=", "values": [str(seeded["kept"])]}}]
+    )
+    save(
+        "work_packages_by_category",
+        *instance.call(
+            "GET", f"/{scope}/{pid}/work_packages?pageSize=5&filters={quote(filters)}"
+        ),
+    )
+    custom_field = f"customField{seeded['cf']}"
+    dropped = create(seeded["dropped"], **{custom_field: "Contract value"})
+    save("work_package_with_custom_field", 201, dropped)
+    save("work_package_moved_category", *move(kept))
+    save("work_package_moved_dropping", *move(dropped))
+
+
+def _send_no_redirect(instance, method: str, path: str, body: dict[str, Any]):
+    """(status, Location, body text) of an API call, without following a
+    redirect: the copy answers 303 to its job status."""
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    req = urllib.request.Request(
+        f"{instance.url}/api/v3{path}", data=json.dumps(body).encode(), method=method
+    )
+    token = base64.b64encode(f"apikey:{instance.api_key}".encode()).decode()
+    req.add_header("Authorization", f"Basic {token}")
+    req.add_header("Content-Type", "application/json")
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(req, timeout=60) as resp:
+            return resp.status, resp.headers.get("Location"), resp.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get("Location"), exc.read().decode()
+
+
+def _poll_job(instance, path: str, timeout: float = 120.0) -> tuple[Any, ...]:
+    """The first and the last answer of a job status, polled until it ends."""
+    first = last = instance.call("GET", path)
+    deadline = time.monotonic() + timeout
+    while (
+        last[0] == 200
+        and last[1].get("status") in ("in_queue", "in_process")
+        and time.monotonic() < deadline
+    ):
+        time.sleep(0.3)
+        last = instance.call("GET", path)
+    return first, last
+
+
+def record_project_copy(instance, save, pid: int) -> None:
+    """copy_project (#61): the copy form with its _meta options, the 303 to
+    the job status, the job while it runs and once it ends, the copy, and the
+    refusals: an identifier taken (422) and an unknown job (404).
+
+    The scratch project holds work packages, versions and, after the
+    categories area, categories, so the form counts something in each."""
+    tag = secrets.token_hex(4)
+    parent = instance.create_scratch_project(prefix="contract-copy-parent")
+    body = {
+        "name": f"contract-copy-{tag}",
+        "identifier": f"contract-copy-{tag}",
+        "_links": {"parent": {"href": f"/api/v3/projects/{parent['id']}"}},
+        "_meta": {"copyMembers": False, "sendNotifications": False},
+    }
+    save(
+        "project_copy_form", *instance.call("POST", f"/projects/{pid}/copy/form", body)
+    )
+    status, location, text = _send_no_redirect(
+        instance, "POST", f"/projects/{pid}/copy", body
+    )
+    save("project_copy_started", status, {"location": location, "body": text})
+    assert status == 303 and location, (status, text)
+    first, last = _poll_job(instance, api_path(location))
+    save("job_status_first", *first)
+    save("job_status_ended", *last)
+    project = ((last[1].get("payload") or {}).get("_links") or {}).get("project")
+    if project:
+        save("project_copied", *instance.call("GET", api_path(project["href"])))
+    status, _, text = _send_no_redirect(
+        instance, "POST", f"/projects/{pid}/copy", {**body, "name": "Duplicate"}
+    )
+    save("error_422_copy_identifier_taken", status, json.loads(text))
+    save(
+        "error_404_job_status",
+        *instance.call("GET", "/job_statuses/00000000-0000-0000-0000-000000000000"),
+    )
+
+
+def record_wiki_pages(instance, save, pid: int) -> None:
+    """get_wiki_page and upload_attachment(wiki_page_id=...) (#539): a wiki
+    page (made in the container: the API can't), a file attached to it, the
+    attachment read back, and the page's attachments."""
+    page = rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)})
+project.enabled_module_names = (project.enabled_module_names + ['wiki']).uniq
+project.save!
+wiki = project.reload.wiki || Wiki.create!(project: project, start_page: 'Wiki')
+page = WikiPage.create!(wiki: wiki, title: 'Contract report', text: 'Contract **report**', author: User.find_by(login: 'admin'))
+puts 'JSON=' + {{id: page.id}}.to_json
+""",
+    )
+    save("wiki_page", *instance.call("GET", f"/wiki_pages/{page['id']}"))
+    status, attachment = upload_attachment(
+        instance,
+        page["id"],
+        "contract-report.md",
+        b"# Contract report\n",
+        description=ATTACHMENT_DESCRIPTION,
+        content_type="text/markdown",
+        container="wiki_pages",
+    )
+    save("wiki_page_attachment_uploaded", status, attachment)
+    assert status == 201, attachment
+    save(
+        "wiki_page_attachment",
+        *instance.call("GET", f"/attachments/{attachment['id']}"),
+    )
+    save(
+        "wiki_page_attachments_collection",
+        *instance.call("GET", f"/wiki_pages/{page['id']}/attachments"),
     )
 
 

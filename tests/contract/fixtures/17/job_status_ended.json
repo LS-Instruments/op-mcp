@@ -1,0 +1,25 @@
+{
+ "body": {
+  "_links": {
+   "self": {
+    "href": "/api/v3/job_statuses/916e22e5-ae1a-45f7-ad3e-d5611adf603c"
+   }
+  },
+  "_type": "JobStatus",
+  "jobId": "916e22e5-ae1a-45f7-ad3e-d5611adf603c",
+  "message": "Created project contract-copy-375a8521",
+  "payload": {
+   "_links": {
+    "project": {
+     "href": "/api/v3/projects/31",
+     "title": "contract-copy-375a8521"
+    }
+   },
+   "redirect": "http://127.0.0.1:61290/projects/contract-copy-375a8521",
+   "title": "Copy project"
+  },
+  "status": "success"
+ },
+ "coreVersion": "17.9.11",
+ "status": 200
+}

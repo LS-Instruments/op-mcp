@@ -1,0 +1,8 @@
+{
+ "body": {
+  "body": "An alternate resource is located at /api/v3/job_statuses/b88948f6-d657-4f8a-b06a-cde1f663c81b.",
+  "location": "/api/v3/job_statuses/b88948f6-d657-4f8a-b06a-cde1f663c81b"
+ },
+ "coreVersion": "15.5.1",
+ "status": 303
+}

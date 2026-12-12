@@ -1,0 +1,502 @@
+{
+ "body": {
+  "_embedded": {
+   "payload": {
+    "_links": {
+     "parent": {
+      "href": "/api/v3/projects/5",
+      "title": "contract-copy-parent-3a6610b1"
+     },
+     "status": {
+      "href": null
+     }
+    },
+    "_meta": {
+     "copyBoards": true,
+     "copyCategories": true,
+     "copyFileLinks": true,
+     "copyForums": true,
+     "copyMembers": false,
+     "copyOverview": true,
+     "copyPhases": true,
+     "copyQueries": true,
+     "copyStorageProjectFolders": true,
+     "copyStorages": true,
+     "copyVersions": true,
+     "copyWiki": true,
+     "copyWikiPageAttachments": true,
+     "copyWorkPackageAttachments": true,
+     "copyWorkPackageShares": true,
+     "copyWorkPackages": true,
+     "sendNotifications": false
+    },
+    "active": true,
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "identifier": "contract-copy-87491cf0",
+    "name": "contract-copy-87491cf0",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    }
+   },
+   "schema": {
+    "_attributeGroups": [],
+    "_dependencies": [],
+    "_links": {},
+    "_type": "Schema",
+    "active": {
+     "hasDefault": false,
+     "name": "Active",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyBoards": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Boards",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyCategories": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">2 objects of this type</p>",
+      "raw": "2 objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages: categories",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyFileLinks": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages: file links",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyForums": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Forums",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyMembers": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Project members",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyOverview": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Project overview",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyPhases": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Project life cycle",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyQueries": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages: saved views",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyStorageProjectFolders": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "File storages: Project folders",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyStorages": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "File storages",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyVersions": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">One object of this type</p>",
+      "raw": "One object of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Versions",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyWiki": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Wiki pages",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyWikiPageAttachments": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Wiki pages: attachments",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyWorkPackageAttachments": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages: attachments",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyWorkPackageShares": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
+      "raw": "No objects of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages: shares",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "copyWorkPackages": {
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">One object of this type</p>",
+      "raw": "One object of this type"
+     },
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Work packages",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "createdAt": {
+     "hasDefault": false,
+     "name": "Created on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "description": {
+     "hasDefault": false,
+     "name": "Description",
+     "options": {},
+     "required": false,
+     "type": "Formattable",
+     "writable": true
+    },
+    "id": {
+     "hasDefault": false,
+     "name": "ID",
+     "options": {},
+     "required": true,
+     "type": "Integer",
+     "writable": false
+    },
+    "identifier": {
+     "hasDefault": true,
+     "maxLength": 100,
+     "minLength": 1,
+     "name": "Identifier",
+     "options": {},
+     "required": true,
+     "type": "String",
+     "writable": true
+    },
+    "name": {
+     "hasDefault": false,
+     "maxLength": 255,
+     "minLength": 1,
+     "name": "Name",
+     "options": {},
+     "required": true,
+     "type": "String",
+     "writable": true
+    },
+    "parent": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/projects/available_parent_projects?of=3"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Subproject of",
+     "required": false,
+     "type": "Project",
+     "writable": true
+    },
+    "public": {
+     "hasDefault": false,
+     "name": "Public",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "sendNotifications": {
+     "hasDefault": true,
+     "location": "_meta",
+     "name": "Send email notifications during the project copy",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "status": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/on_track",
+          "title": "On track"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "on_track",
+        "name": "On track"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/at_risk",
+          "title": "At risk"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "at_risk",
+        "name": "At risk"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/off_track",
+          "title": "Off track"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "off_track",
+        "name": "Off track"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/not_started",
+          "title": "Not started"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "not_started",
+        "name": "Not started"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/finished",
+          "title": "Finished"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "finished",
+        "name": "Finished"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/project_statuses/discontinued",
+          "title": "Discontinued"
+         }
+        },
+        "_type": "ProjectStatus",
+        "id": "discontinued",
+        "name": "Discontinued"
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/project_statuses/on_track",
+        "title": "On track"
+       },
+       {
+        "href": "/api/v3/project_statuses/at_risk",
+        "title": "At risk"
+       },
+       {
+        "href": "/api/v3/project_statuses/off_track",
+        "title": "Off track"
+       },
+       {
+        "href": "/api/v3/project_statuses/not_started",
+        "title": "Not started"
+       },
+       {
+        "href": "/api/v3/project_statuses/finished",
+        "title": "Finished"
+       },
+       {
+        "href": "/api/v3/project_statuses/discontinued",
+        "title": "Discontinued"
+       }
+      ]
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Project status",
+     "required": false,
+     "type": "ProjectStatus",
+     "writable": true
+    },
+    "statusExplanation": {
+     "hasDefault": false,
+     "name": "Project status description",
+     "options": {},
+     "required": false,
+     "type": "Formattable",
+     "writable": true
+    },
+    "updatedAt": {
+     "hasDefault": false,
+     "name": "Updated on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    }
+   },
+   "validationErrors": {}
+  },
+  "_links": {
+   "commit": {
+    "href": "/api/v3/projects/3/copy",
+    "method": "post"
+   },
+   "self": {
+    "href": "/api/v3/projects/3/copy/form",
+    "method": "post"
+   },
+   "validate": {
+    "href": "/api/v3/projects/3/copy/form",
+    "method": "post"
+   }
+  },
+  "_type": "Form"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

@@ -73,3 +73,16 @@ async def test_clients_receive_the_instructions(monkeypatch, mode):
     async with Client(server.mcp, mode=mode) as client:
         instructions = client.instructions
     assert instructions == INSTRUCTIONS
+
+
+def test_the_instructions_fit_claude_codes_cutoff():
+    """Claude Code keeps only the first 4,096 characters of the instructions
+    (#567): past that, the last lines never reach the model. 2.0.0 shipped at
+    4,275, cutting the error categories and the check_permissions hint."""
+    from openproject_mcp.utils.tool_sizes import INSTRUCTIONS_CUTOFF
+
+    assert len(INSTRUCTIONS) <= INSTRUCTIONS_CUTOFF, (
+        f"{len(INSTRUCTIONS):,} characters: Claude Code drops everything past "
+        f"{INSTRUCTIONS_CUTOFF:,}. Shorten them."
+    )
+    assert INSTRUCTIONS.rstrip().endswith("whether it is an admin.")

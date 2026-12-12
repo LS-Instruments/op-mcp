@@ -43,8 +43,9 @@ every fact too (ADR 0006, #277 area 7):
   decision 1), its user's ID ("Ada Lovelace (ID: 3)"), its whole comment
   and every change;
 - the report gives each value whole and as sent, with a reference's ID
-  ("New (ID: 1)", an allowed value's too), a value the API key can't see as
-  hidden, and the changes the call proposed, which it publishes
+  ("New (ID: 1)", an allowed value's too, whose name the Allowed line
+  prints as a list does, ``list_value``, #463), a value the API key can't
+  see as hidden, and the changes the call proposed, which it publishes
   (decision 2); a null that isn't "not set" is worded apart from "none":
   costsByType, which links a summary on OpenProject 15-16 (decision 3), and
   an existing work package's parent, which 17.9.8 sends as null for one the
@@ -585,16 +586,21 @@ def _(result: WorkPackageActivityList) -> str:
     return text + footer + notices_block(result.notices)
 
 
-def _reference(ref: Ref) -> str:
+def _reference(ref: Ref, *, listed: bool = False) -> str:
     """A linked value as a detail prints it, its name as sent: "Ada (ID: 5)",
     "Unknown (ID: 5)" without a name, the name alone without an ID, and
     "hidden (a value you can't see)" where OpenProject says the API key
-    can't see it (the undisclosed link)."""
+    can't see it (the undisclosed link). ``listed``, in a field's list of
+    allowed values, with its name as a list prints it (``list_value``: on
+    one line, quoted when it could read as another entry, #463)."""
     if ref.id is None and ref.name is None:
         return HIDDEN_VALUE
+    name = ref.name
+    if listed and name:
+        name = list_value(name)
     if ref.id is None:
-        return ref.name or "Unknown"
-    return f"{ref.name or 'Unknown'} (ID: {ref.id})"
+        return name or "Unknown"
+    return f"{name or 'Unknown'} (ID: {ref.id})"
 
 
 def _value(value: FieldValue) -> str:
@@ -634,9 +640,10 @@ def _field_value(field: AllowedField, value: FieldValue, *, current: bool) -> st
 
 def _allowed_value(value: AllowedValue) -> str:
     """An allowed value: a reference with its ID labelled ("New (ID: 1)"),
-    a plain value as it reads."""
+    its name as a list prints it, since the line lists the values an agent
+    picks an ID from (``list_value``, #463); a plain value as it reads."""
     if isinstance(value, Ref):
-        return _reference(value)
+        return _reference(value, listed=True)
     return display_value(value)
 
 

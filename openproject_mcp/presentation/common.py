@@ -56,8 +56,9 @@ def list_value(text: str) -> str:
     status, priority, assignee, parent, author, project, member or role; a
     relation's or a time entry's work package; the work packages a write's
     rescheduling report or a delete's report lists; a reference in a
-    write's list of changes). A list result and a bullet list inside a
-    detail or a confirmation alike.
+    write's list of changes; an allowed value in
+    get_work_package_allowed_values' Allowed line). A list result and a
+    list inside a detail or a confirmation alike.
 
     Not a list value, and printed through ``one_line`` alone: free text
     that fills the rest of its own labelled line (a description, a summary,

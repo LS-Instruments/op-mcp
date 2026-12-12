@@ -1174,6 +1174,25 @@ def test_a_list_that_quotes_another_value_leaves_the_value_out():
     assert findings.keys() == {("list_quoted", "items[].name", NOT_IN_TEXT)}
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        # JSON escapes the quote: the value isn't in the text even as a part.
+        'Say "hi" plainly',
+        # Nothing to escape: the value is found inside its own quotes but
+        # for the rule.
+        "Ada Lovelace",
+    ],
+)
+def test_a_list_that_quotes_a_value_without_list_syntax_leaves_it_out(name):
+    """Only a value ``list_value`` quotes may print quoted; a list that
+    quotes any other has a gap (#463)."""
+    findings = Findings()
+    sample = _quoted_list("quoted", name=name)
+    sample_findings(findings, [sample], {_QuotedList: ["list_quoted"]})
+    assert findings.keys() == {("list_quoted", "items[].name", NOT_IN_TEXT)}
+
+
 def test_a_detail_that_quotes_a_value_leaves_the_value_out():
     """A detail is compared exactly: quoted, the value is not in its text
     (#463)."""

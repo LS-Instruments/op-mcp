@@ -680,10 +680,14 @@ def _assignee_link(title):
     return {"assignee": {"href": "/api/v3/users/5", "title": title}}
 
 
-async def test_allowed_values_print_values_as_sent(tool_text):
-    """The allowed-values report is a detail, not a list: it prints a value
-    and an allowed value as OpenProject sent them, line breaks included, as
-    get_work_package prints a subject (#419; #277 area 7)."""
+async def test_allowed_values_print_a_value_as_sent_and_join_an_allowed_one(
+    tool_text,
+):
+    """The allowed-values report is a detail: it prints a field's value as
+    OpenProject sent it, line breaks included, as get_work_package prints a
+    subject (#419; #277 area 7). Its Allowed line is a list, where an agent
+    picks an ID: it prints each allowed value's name as a list does, on one
+    line (``list_value``, #463)."""
     current = {"id": 483, "lockVersion": 1, "_links": _assignee_link(BROKEN)}
     form = {
         "_embedded": {
@@ -703,7 +707,7 @@ async def test_allowed_values_print_values_as_sent(tool_text):
         "get_work_package_allowed_values", fake, work_package_id=483, fields="assignee"
     )
     assert f"**Assignee** (`assignee`): {BROKEN} (ID: 5)\n" in text, text
-    assert f"  Allowed (1): {BROKEN} (ID: 5)\n" in text, text
+    assert f"  Allowed (1): {FLAT} (ID: 5)\n" in text, text
 
 
 # A write's confirmation prints the work package's own fields as sent, as

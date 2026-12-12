@@ -53,8 +53,9 @@ value with its whitespace collapsed (``" ".join(value.split())``), so a list
 may print a value's lines joined with spaces, as Q2 lets it give a timestamp
 as its date. The same holds for the items of a bullet list inside a detail or
 a confirmation (``LISTED_PARTS``: a write's lists of changes, a delete's
-work packages and relations, a write's rescheduling report, #423), whose
-values are compared the same way. The rest of a detail and a confirmation is
+work packages and relations, a write's rescheduling report, #423; a field's
+allowed values in get_work_package_allowed_values, #463), whose values are
+compared the same way. The rest of a detail and a confirmation is
 compared exactly: they print a value as OpenProject sent it.
 
 In those same places a value may be JSON-quoted (maintainers' decision D6 on
@@ -62,7 +63,9 @@ In those same places a value may be JSON-quoted (maintainers' decision D6 on
 that holds ``**``, a backtick or ``(ID:`` (``presentation.common.list_value``),
 so it can't read as another entry. ``sample_findings`` reads every JSON
 string in a list's text back (``quoted_values``) and finds a value there
-too; the ellipsis check allows the closing quote between a value and "...".
+too, but only a value ``list_value`` quotes (``quoted_in_a_list``): any
+other must print unquoted, as before; the ellipsis check allows the closing
+quote between a value and "...".
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
@@ -104,6 +107,7 @@ from openproject_mcp.presentation import (
     render,
     truncation_warning,
 )
+from openproject_mcp.presentation.common import list_value, one_line
 from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
@@ -114,6 +118,7 @@ from openproject_mcp.results.sprints import (
     SprintWorkPackageList,
 )
 from openproject_mcp.results.work_packages import (
+    AllowedField,
     CreatedWorkPackage,
     Deletion,
     UpdatedWorkPackage,
@@ -259,7 +264,10 @@ def is_list(model: type[ResultModel]) -> bool:
 # on its own, a delete's descendants deleted, kept and left unchecked and
 # its relations removed, and the changes of a comment's activity, one per
 # line (#423; #277 area 8). A write's rescheduling report lists the work
-# packages that moved, one per line (#423, point 3; #277 area 9).
+# packages that moved, one per line (#423, point 3; #277 area 9). The
+# allowed-values report lists a field's allowed values on its Allowed line,
+# where an agent picks an ID, so it prints their names as a list does
+# (``list_value``, #463).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -270,6 +278,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Deletion, "kept_unchecked"),
         (WorkPackageComment, "details"),
         (Rescheduling, "work_packages"),
+        (AllowedField, "allowed_values"),
     }
 )
 
@@ -686,6 +695,19 @@ def quoted_values(text: str) -> set[str]:
     return found
 
 
+def quoted_in_a_list(value: str) -> bool:
+    """Whether a list prints ``value`` JSON-quoted (``list_value``): only
+    such a value may be found quoted (#463). Any other must print as it is,
+    so a list that quotes it has a gap."""
+    return list_value(value) != one_line(value)
+
+
+def _unquoted(text: str, value: str) -> str:
+    """``text`` without ``value``'s JSON-quoted spelling, so a value a list
+    must print as it is isn't found inside its own quotes."""
+    return text.replace(json.dumps(value, ensure_ascii=False), "\0")
+
+
 def _abridged(text: str, value: str) -> bool:
     """Whether the text shows ``value`` shortened, with an ellipsis after it."""
     return any(
@@ -713,9 +735,11 @@ def sample_findings(
     In a list, and in the items of a list inside a detail or a confirmation
     (``listed_at``), a string and the text are compared with their
     whitespace collapsed (``layout``), so a list may join a value's lines,
-    and a value of whitespace only may print nothing, and a string may be
-    printed JSON-quoted (``quoted_values``, #463); the rest of a detail or a
-    confirmation must print the value exactly (#419)."""
+    and a value of whitespace only may print nothing, and a string
+    ``list_value`` quotes may be printed JSON-quoted (``quoted_values``,
+    ``quoted_in_a_list``, #463), while any other string must print
+    unquoted; the rest of a detail or a confirmation must print the value
+    exactly (#419)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
@@ -743,8 +767,12 @@ def sample_findings(
             else:
                 spelled = layout(value) if listed else value
             evidence = f"sample {type(sample).__name__}: {where} = {value!r}"
-            if listed and isinstance(value, str) and spelled in quoted:
-                continue
+            if listed and isinstance(value, str):
+                if quoted_in_a_list(value):
+                    if spelled in quoted:
+                        continue
+                else:
+                    text = _unquoted(text, spelled)
             if spelled in text:
                 if path[-1] == "id" and not _labelled(text, int(value)):
                     effect = UNLABELLED

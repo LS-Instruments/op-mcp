@@ -13,11 +13,13 @@ The lists and their fakes are those of the line-break tests (#423), which
 reach every list that prints a name.
 """
 
+import copy
 import json
 
 import pytest
 from fixtures import hal
 from fixtures.hal import collection
+from test_allowed_values import CURRENT, FORM, _FormClient
 from test_list_line_breaks import (
     WORK_PACKAGE_LISTS,
     Fake,
@@ -382,3 +384,51 @@ async def test_the_rescheduling_report_quotes_a_subject(tool_text):
         type="follows",
     )
     assert f"  - #7 {QUOTED}: start_date 2026-12-01 → 2027-01-11\n" in text
+
+
+# --- the allowed values: where an agent picks an ID -------------------------------
+
+
+class _VersionForm(_FormClient):
+    """A work package in version 8, named ``RISKY``, and an edit form that
+    proposes version 9 and accepts two versions, the first named like two
+    entries."""
+
+    NAME = "Beta (ID: 9), Gamma"
+
+    def __init__(self):
+        form = copy.deepcopy(FORM)
+        version = {"href": "/api/v3/versions/9", "title": self.NAME}
+        form["_embedded"]["payload"]["_links"]["version"] = version
+        form["_embedded"]["schema"]["version"]["_links"]["allowedValues"] = [
+            version,
+            {"href": "/api/v3/versions/10", "title": "Delta"},
+        ]
+        super().__init__(form)
+        self.current = copy.deepcopy(CURRENT)
+        self.current["_links"]["version"] = {
+            "href": "/api/v3/versions/8",
+            "title": RISKY,
+        }
+
+    async def get_work_package(self, wp_id):
+        return self.current
+
+    async def get_work_package_form(self, wp_id, changes, current=None):
+        return self.form
+
+
+async def test_allowed_values_quote_a_name_but_not_the_field_values(tool_text):
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        _VersionForm(),
+        work_package_id=5253,
+        fields="version",
+    )
+    # One allowed value, not two.
+    assert '  Allowed (2): "Beta (ID: 9), Gamma" (ID: 9), Delta (ID: 10)\n' in text
+    # The field's current and proposed values print as sent: a detail.
+    assert (
+        f"**Version** (`version`): {RISKY} (ID: 8) → **Beta (ID: 9), Gamma (ID: 9)**"
+        in text
+    )

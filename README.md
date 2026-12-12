@@ -482,7 +482,7 @@ LOG_LEVEL=DEBUG
 
 - **No projects found**: Ensure your API user has project view permissions
 - **SSL errors**: May occur with self-signed certificates or proxy SSL interception
-- **Timeout errors**: Increase timeout or check network connectivity
+- **Timeout errors** (`Connection failed: … Network error accessing …: TimeoutError`): op-mcp waits 30 s for an API call and 120 s for an attachment; neither is a setting. Check the network and the server's load. A response whose body turns malformed after its headers (a bad chunk or trailer, from a proxy in between, say) also ends this way, after the full wait: aiohttp, op-mcp's HTTP client, notices the error but doesn't end the read ([#464](https://github.com/LS-Instruments/op-mcp/issues/464)).
 
 ## Security Considerations
 

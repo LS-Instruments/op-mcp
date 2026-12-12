@@ -277,6 +277,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
         (UpdatedWorkPackage, "changes"),
+        (UpdatedWorkPackage, "custom_fields_hidden"),
         (Deletion, "descendants"),
         (Deletion, "relations"),
         (Deletion, "kept"),

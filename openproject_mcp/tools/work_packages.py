@@ -823,10 +823,12 @@ async def update_work_package(
         Field(
             gt=0,
             description="Move the work package to this project. OpenProject "
-            "may reject the move (422, e.g. for custom fields that aren't valid "
-            "there) or adjust the type or status to fit the target project, and "
-            "it changes the category to the target project's category of the "
-            "same name, or else empties it; the answer lists any such changes. "
+            "may reject the move (422, e.g. on OpenProject 15 for a custom field "
+            "the target requires) or adjust the type or status to fit the target "
+            "project. It changes the category to the target project's category "
+            "of the same name, or else empties it, and hides the custom fields "
+            "the target doesn't use (their values are kept); the answer lists "
+            "any such changes. "
             "Preview with "
             "get_work_package_allowed_values(work_package_id, project_id=...).",
         ),
@@ -848,8 +850,9 @@ async def update_work_package(
     it in clear. The answer shows every field as it is now, as
     get_work_package does; fields OpenProject changes on its own as a
     consequence (e.g. a type change resetting the status) are listed
-    separately. A milestone has a single date: change it by passing
-    start_date and due_date as the same day.
+    separately, and so are the custom fields a move or a type change hides
+    (OpenProject keeps their values). A milestone has a single date: change
+    it by passing start_date and due_date as the same day.
 
     Args:
         work_package_id: Work package to update.
@@ -863,7 +866,9 @@ async def update_work_package(
         move with it and stay attached. The version is cleared if it is not
         available in the target project, and the category is replaced by the
         target project's category of the same name, or cleared if it has
-        none; check the response.
+        none. A custom field the target project doesn't use is hidden, not
+        deleted: OpenProject keeps its value, which comes back if the field
+        is enabled there. Check the response.
 
     Note:
         Whether percentage_done can be written depends on the instance's
@@ -1001,6 +1006,7 @@ async def update_work_package(
     # Other work packages OpenProject moved as a consequence (#176).
     moved = await rescheduling.outcome(client, knock_on, {wp_id})
     try:
+        names = await _hidden_field_names(client, current, result, requested_keys)
         return wp_mapping.updated_work_package(
             current,
             result,
@@ -1008,9 +1014,33 @@ async def update_work_package(
             requested_keys,
             rescheduled=moved,
             percentage_done_skipped=skipped,
+            custom_field_names=names,
         )
     except Exception as e:
         raise after_write(e, f"updated work package #{wp_id}", check) from e
+
+
+async def _hidden_field_names(
+    client: Any,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    requested: set[str],
+) -> dict[str, str]:
+    """The names of the custom fields an update hid
+    (``wp_mapping.hidden_custom_fields``, #568), by key, read only when it
+    hid one: from the schema of the project and type the work package had,
+    as its new ones don't have them. {} when it hid none, and when that
+    schema can't be read (the answer then names the fields by key)."""
+    keys = wp_mapping.hidden_custom_fields(before, after, requested)
+    schema_link = (before.get("_links") or {}).get("schema")
+    href = schema_link.get("href") if isinstance(schema_link, Mapping) else None
+    if not keys or not href:
+        return {}
+    try:
+        schema = await client.get_by_href(href)
+    except NotFound, AuthError:
+        return {}
+    return wp_mapping.custom_field_names(schema, keys)
 
 
 # The API attributes a rejected milestone date change is reported on: the

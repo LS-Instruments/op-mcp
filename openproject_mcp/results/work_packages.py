@@ -48,8 +48,11 @@ OpenProject set or changed on its own (``FieldChange``, typed as
 (results/rescheduling.py) and the notices beside it (#277, Q23 (a)). A
 change names its field as the work package's own fields do, snake_case, with
 one name, ``versions``, on every major, as ``rescheduled`` names its fields
-(#277 area 8, decision 1). ``DeletedWorkPackage`` publishes what went with a
-deleted work package and what OpenProject kept (``Deletion``), and
+(#277 area 8, decision 1). An update also lists the custom fields
+OpenProject hid because the new project or type doesn't use them
+(``HiddenCustomField``, #568): OpenProject's answer leaves their keys out,
+not null, and keeps their values. ``DeletedWorkPackage`` publishes what went
+with a deleted work package and what OpenProject kept (``Deletion``), and
 ``WorkPackageComment`` the comment posted, as an activity. They hide no
 value: their text states what they publish (ADR 0006; #277 area 8, the
 parity text pull request removed ``fields_given`` and a change's
@@ -568,6 +571,26 @@ class CustomFieldValue(ResultModel):
     )
 
 
+class HiddenCustomField(ResultModel):
+    """A custom field that had a value before the call and that OpenProject
+    no longer shows: the work package's new project or type doesn't use it
+    (#568)."""
+
+    key: str = Field(
+        description="The custom field, as the custom_fields parameter names it "
+        "('customField3')."
+    )
+    name: str | None = Field(
+        description="Its name, from the schema of the work package's former "
+        "project and type; null when op-mcp couldn't read it there."
+    )
+    value: str = Field(
+        description="Its value before the call, in the form custom_fields_set "
+        "gives a value. OpenProject keeps it, but no longer shows it: it comes "
+        "back if the field is enabled for the work package's project and type."
+    )
+
+
 class CreatedWorkPackage(WorkPackage):
     """The work package create_work_package created, as OpenProject stored
     it, with what OpenProject did that the call didn't ask for."""
@@ -612,6 +635,13 @@ class UpdatedWorkPackage(WorkPackage):
         "get_work_package_allowed_values gives a field's value now and which "
         "values are allowed; its fields parameter takes OpenProject's API "
         "names (startDate, percentageDone, ...; see field)."
+    )
+    custom_fields_hidden: list[HiddenCustomField] = Field(
+        description="The custom fields that had a value and that OpenProject "
+        "hid because the work package's new project or type doesn't use them: "
+        "after a move to another project, or a type change. Each value is "
+        "kept, not deleted, and comes back if the field is enabled there; [] "
+        "for none. A field the call set is in custom_fields_set instead."
     )
     rescheduled: Rescheduling | None = Field(
         description="The other work packages OpenProject rescheduled on its "

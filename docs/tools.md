@@ -880,8 +880,9 @@ other fields. Only the fields you pass are changed; to empty a field, name
 it in clear. The answer shows every field as it is now, as
 get_work_package does; fields OpenProject changes on its own as a
 consequence (e.g. a type change resetting the status) are listed
-separately. A milestone has a single date: change it by passing
-start_date and due_date as the same day.
+separately, and so are the custom fields a move or a type change hides
+(OpenProject keeps their values). A milestone has a single date: change
+it by passing start_date and due_date as the same day.
 
 Note:
 Whether percentage_done can be written depends on the instance's
@@ -911,7 +912,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. From OpenProject 15 on, a predecessor added later switches it back to automatic: set it after adding the relations. |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `category`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, category, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
-| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project, and it changes the category to the target project's category of the same name, or else empties it; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
+| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. on OpenProject 15 for a custom field the target requires) or adjust the type or status to fit the target project. It changes the category to the target project's category of the same name, or else empties it, and hides the custom fields the target doesn't use (their values are kept); the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
 **Output** (`structuredContent`; every field is always present):
@@ -967,6 +968,10 @@ it shows "(read-only)" when % Complete can't be written.
 | `changes[].after` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the call, in the same form as before; null when it is not set now. |
 | `changes[].after.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `changes[].after.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `custom_fields_hidden` | array of object | The custom fields that had a value and that OpenProject hid because the work package's new project or type doesn't use them: after a move to another project, or a type change. Each value is kept, not deleted, and comes back if the field is enabled there; [] for none. A field the call set is in custom_fields_set instead. |
+| `custom_fields_hidden[].key` | string | The custom field, as the custom_fields parameter names it ('customField3'). |
+| `custom_fields_hidden[].name` | string or null | Its name, from the schema of the work package's former project and type; null when op-mcp couldn't read it there. |
+| `custom_fields_hidden[].value` | string | Its value before the call, in the form custom_fields_set gives a value. OpenProject keeps it, but no longer shows it: it comes back if the field is enabled for the work package's project and type. |
 | `rescheduled` | object or null | The other work packages OpenProject rescheduled on its own; null when the call changed nothing that schedules (dates, scheduling mode, parent, type), for which op-mcp doesn't check. |
 | `rescheduled.work_packages` | array of object | The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error). |
 | `rescheduled.work_packages[].work_package` | object | The work package, named by its subject after the write. |

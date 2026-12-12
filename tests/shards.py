@@ -47,6 +47,8 @@ SECONDS = {
     "tests/test_integration_relations.py": 15,
     "tests/test_integration_sorted_lists.py": 14,
     "tests/test_integration_output_polish.py": 13,
+    # Estimated, not measured yet: two projects and a rails runner (#568).
+    "tests/test_integration_move_custom_fields.py": 12,
 }
 DEFAULT_SECONDS = 3.0
 

@@ -72,6 +72,20 @@ CATEGORIES = (
 )
 
 
+class SetupUnavailable(RuntimeError):
+    """Something of the server's own setup that a call needs is missing right
+    now, such as the directory OP_MCP_FILES_DIR names (#472): "Unavailable".
+    The server's operator can fix it, not the caller."""
+
+
+class CallersFault:
+    """Mixed into an exception that stays an "Internal error", since moving it
+    to another category would be breaking (docs/versioning.md), although the
+    call caused it and another call avoids it: a symbolic link loop in a path
+    the caller gave (#472). Its ``OpError`` is logged at DEBUG, not as a
+    fault of the server."""
+
+
 def category_of(exc: BaseException) -> str:
     """The category for an exception a tool could not handle.
 
@@ -97,7 +111,7 @@ def category_of(exc: BaseException) -> str:
         return ACCESS_DENIED
     if isinstance(exc, Conflict):
         return CONFLICT
-    if isinstance(exc, FeatureUnavailable):
+    if isinstance(exc, FeatureUnavailable | SetupUnavailable):
         return UNAVAILABLE
     if isinstance(exc, TransportError):
         return CONNECTION_FAILED
@@ -114,18 +128,27 @@ class OpError(ToolError):
     fastmcp 4 logs each failed call at the error's ``log_level``. Only an
     internal error is a fault of the server; the others are answers the client
     handles (an unknown ID, a refused request), so they are logged at DEBUG
-    and don't read as faults in the operator's log (#262).
+    and don't read as faults in the operator's log (#262). ``server_fault``
+    False logs an internal error the call caused at DEBUG too
+    (``CallersFault``, #472).
     """
 
-    def __init__(self, category: str, message: str) -> None:
-        level = logging.ERROR if category == INTERNAL_ERROR else logging.DEBUG
+    def __init__(
+        self, category: str, message: str, *, server_fault: bool | None = None
+    ) -> None:
+        if server_fault is None:
+            server_fault = category == INTERNAL_ERROR
+        level = logging.ERROR if server_fault else logging.DEBUG
         super().__init__(f"{category}: {message}", log_level=level)
         self.category = category
 
 
-def failure(category: str, message: str) -> OpError:
-    """The error for a failure of kind ``category``, explained by ``message``."""
-    return OpError(category, message)
+def failure(
+    category: str, message: str, *, server_fault: bool | None = None
+) -> OpError:
+    """The error for a failure of kind ``category``, explained by ``message``;
+    ``server_fault`` as ``OpError`` takes it."""
+    return OpError(category, message, server_fault=server_fault)
 
 
 def after_write(exc: BaseException, done: str, check: str) -> OpError:
@@ -244,7 +267,11 @@ def tool_error(exc: BaseException, message: str | None = None) -> ToolError:
     the exception's text) is the explanation. A ToolError passes unchanged."""
     if isinstance(exc, ToolError):
         return exc
-    return failure(category_of(exc), message or str(exc) or type(exc).__name__)
+    return failure(
+        category_of(exc),
+        message or str(exc) or type(exc).__name__,
+        server_fault=False if isinstance(exc, CallersFault) else None,
+    )
 
 
 def raised_by_tool(exc: BaseException) -> BaseException:
@@ -272,7 +299,11 @@ def to_tool_error(exc: BaseException, context: str | None = None) -> OpError:
     if isinstance(raised, OpError):
         return raised
     text = str(raised) or type(raised).__name__
-    return failure(category_of(raised), f"{context}: {text}" if context else text)
+    return failure(
+        category_of(raised),
+        f"{context}: {text}" if context else text,
+        server_fault=False if isinstance(raised, CallersFault) else None,
+    )
 
 
 class ErrorCategories(Middleware):

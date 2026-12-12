@@ -13,8 +13,18 @@ area 2):
   whole list"; "1 attachment" for one, #418) and gives an empty page past
   the end its total, although list_attachments reads the whole list today
   and sends no notice;
+- each attachment's status, on every list line and in every detail, with
+  "(not a finished upload)" after any status but uploaded and scanned
+  (#449);
+- what each attachment is attached to: its container's kind as the
+  published value, its ID and its name ("wiki_page #4 Contract report",
+  "meeting #5 Weekly"), "(one you can't see)" for a container without
+  either, and "nothing" when there is no container link (#539);
+- get_wiki_page gives the page's ID, title and project, by name and ID,
+  then each attachment as get_attachment does, or "none";
 - upload_attachment's confirmation gives the new attachment as
-  get_attachment does: its description, author and upload time too;
+  get_attachment does: its description, author, upload time and status
+  too;
 - download_attachment names the attachment's ID and content type, and both
   its lines say, before the file's own text, whether the whole file is
   given: "the whole file", or for cut inline text "the first 5 characters"
@@ -47,6 +57,7 @@ from openproject_mcp.results.attachments import (
     DeletedAttachment,
     DownloadedAttachment,
     UploadedAttachment,
+    WikiPage,
 )
 
 NOUN = "attachments"
@@ -55,6 +66,16 @@ SINGULAR = "attachment"
 # link is never undisclosed, so OpenProject doesn't send one; the wording is
 # versions' for a hidden project.
 HIDDEN_AUTHOR = "hidden (a user you can't see)"
+# The statuses of a finished upload (results.attachments.Attachment.status).
+FINISHED = ("uploaded", "scanned")
+
+
+def _status(status: str) -> str:
+    """An attachment's status, saying when it isn't a finished upload (#449).
+    A value of OpenProject's enum: it holds no line break."""
+    if status in FINISHED:
+        return status
+    return f"{status} (not a finished upload)"
 
 
 def _author(author: Ref, *, listed: bool = False) -> str:
@@ -70,6 +91,23 @@ def _author(author: Ref, *, listed: bool = False) -> str:
     return name if author.id is None else f"{name} (ID: {author.id})"
 
 
+def _container(attachment: Attachment, *, listed: bool = False) -> str:
+    """What the attachment is attached to: its container's kind as the
+    published value, its ID and its name ("wiki_page #4 Contract report");
+    ``listed``, the name as a list prints it (``list_value``)."""
+    container = attachment.container
+    if container is None:
+        return "nothing"
+    kind = attachment.container_kind or "unknown"
+    if container.id is None and container.name is None:
+        return f"{kind} (one you can't see)"
+    name = container.name
+    if name is not None and listed:
+        name = list_value(name)
+    parts = [kind, None if container.id is None else f"#{container.id}", name]
+    return " ".join(part for part in parts if part is not None)
+
+
 def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
     """An attachment as a list item, as list_attachments and get_attachment
     show it; ``listed``, in a list, with its description and author name on
@@ -82,6 +120,8 @@ def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
         text += f"  Description: {description}\n"
     text += f"  Author: {_author(attachment.author, listed=listed)}\n"
     text += f"  Created: {sent_time(attachment.created_at)}\n"
+    text += f"  Status: {_status(attachment.status)}\n"
+    text += f"  Attached to: {_container(attachment, listed=listed)}\n"
     return text + "\n"
 
 
@@ -113,6 +153,21 @@ def _(result: Attachment) -> str:
 
 
 @render.register
+def _(result: WikiPage) -> str:
+    project = result.project
+    name = project.name or "Unknown Project"
+    text = f"✅ **Wiki page #{result.id}: {result.title}**\n\n"
+    text += "Project: " + (name if project.id is None else f"{name} (ID: {project.id})")
+    if not result.attachments:
+        return text + "\nAttachments: none\n"
+    # A bullet list, as list_attachments prints one: a line break in a
+    # description can't start another item (#423).
+    text += f"\n\n**Attachments ({len(result.attachments)}):**\n\n"
+    items = (_attachment(item, listed=True) for item in result.attachments)
+    return text + "".join(items)
+
+
+@render.register
 def _(result: UploadedAttachment) -> str:
     text = "✅ Attachment uploaded successfully!\n\n"
     text += f"**ID**: #{result.id}\n"
@@ -123,6 +178,8 @@ def _(result: UploadedAttachment) -> str:
         text += f"**Description**: {result.description}\n"
     text += f"**Author**: {_author(result.author)}\n"
     text += f"**Created**: {sent_time(result.created_at)}\n"
+    text += f"**Status**: {_status(result.status)}\n"
+    text += f"**Attached to**: {_container(result)}\n"
     return text
 
 

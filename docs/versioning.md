@@ -120,9 +120,13 @@ success. A web page, such as a file storage's sign-in page, where
 `download_attachment` was redirected to the file is "Internal error" too,
 whatever its status (#421; 1.x returned the page as the file, or reported an
 error status as OpenProject's; an error from the storage that isn't a page
-keeps its status's category). Until 2.0.0 some of those faults
-read "Invalid input" (op-mcp reported every Python `ValueError` that way);
-2.0.0 reports them as "Internal error", a documented breaking change (#275).
+keeps its status's category). A symbolic link loop in the caller's path to
+`upload_attachment` or `download_attachment` is "Internal error" too until
+3.0, though the caller's to fix: its message says so, and op-mcp logs it at
+debug level as the caller's fault (#472); 3.0 moves it to "Invalid input"
+(#587). Until 2.0.0 some of those faults read "Invalid input" (op-mcp
+reported every Python `ValueError` that way); 2.0.0 reports them as
+"Internal error", a documented breaking change (#275).
 
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on

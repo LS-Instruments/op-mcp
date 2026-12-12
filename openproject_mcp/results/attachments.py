@@ -4,6 +4,13 @@ No hidden fields: the text prints only what the payload carries. The author
 is the link's title, which is the reference's name (a user link is never
 undisclosed), and createdAt is printed from the timestamp in the form
 OpenProject sends it (#277, Q2).
+
+What an attachment is attached to was left out of 2.0 (#277, Q15: adding it
+later is minor). It is published since 2.1 as Q15's option (c), decided on
+#539: ``container``, a reference, and ``container_kind``, a vocabulary
+string (``work_package``, ``wiki_page``, and every other kind OpenProject
+links), so that no container is dropped. An attachment already on a wiki
+page is how a user finds the page's ID (#539).
 """
 
 from datetime import datetime
@@ -13,11 +20,9 @@ from pydantic import Field
 from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
-# What an attachment is attached to isn't published (#277, Q15).
 class Attachment(ResultModel):
-    """An attachment: its metadata, not its content (see download_attachment).
-    What it is attached to (a work package, a wiki page, a meeting...) isn't
-    included."""
+    """An attachment: its metadata, not its content (see download_attachment),
+    and what it is attached to."""
 
     id: int = Field(
         description="Attachment ID: what get_attachment, download_attachment and "
@@ -34,6 +39,27 @@ class Attachment(ResultModel):
     )
     author: Ref = Field(description="Who uploaded it.")
     created_at: datetime = Field(description="When it was uploaded.")
+    status: str = Field(
+        description="Its status in OpenProject. uploaded or scanned: a "
+        "finished upload. Any other is not: prepared (a direct upload not "
+        "finished yet), quarantined (a virus scan found a threat), rescan "
+        "(waiting for another scan), and from OpenProject 18 import_prepared "
+        "and import_failed. OpenProject may add others."
+    )
+    container: Ref | None = Field(
+        description="What it is attached to (its kind is container_kind); "
+        "null when OpenProject gives no container link. The ID of a wiki_page "
+        "container is what get_wiki_page and upload_attachment take as "
+        "wiki_page_id; of a work_package one, what they take as "
+        "work_package_id."
+    )
+    container_kind: str | None = Field(
+        description="What kind of item the container is: work_package, "
+        "wiki_page, news, forum_message, document, budget, meeting, activity "
+        "or grid; unknown for a container the API key's user can't see. "
+        "OpenProject may add others, published by the name of their API "
+        "path. Null when container is null."
+    )
 
 
 class AttachmentList(ResultModel):
@@ -45,6 +71,21 @@ class AttachmentList(ResultModel):
     items: list[Attachment] = Field(description="The attachments.")
     page: Page = Field(description="Where these attachments sit in the whole list.")
     notices: list[Notice] = Field(description="What to know about this answer.")
+
+
+class WikiPage(ResultModel):
+    """A wiki page, as get_wiki_page reads it: its title, its project and the
+    files attached to it. OpenProject's API gives no page text."""
+
+    id: int = Field(
+        description="Wiki page ID: what get_wiki_page and upload_attachment "
+        "take as wiki_page_id."
+    )
+    title: str = Field(description="The page's title.")
+    project: Ref = Field(description="The project whose wiki holds the page.")
+    attachments: list[Attachment] = Field(
+        description="Every file attached to the page; [] when it has none."
+    )
 
 
 class UploadedAttachment(Attachment):

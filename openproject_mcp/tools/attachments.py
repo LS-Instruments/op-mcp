@@ -1,19 +1,26 @@
-"""Attachment management tools (list, get, download, upload, delete)."""
+"""Attachment management tools (list, get, download, upload, delete), for
+work packages and wiki pages, and get_wiki_page (#539)."""
 
 import json
 import mimetypes
 import re
-from typing import Annotated, cast
+from typing import Annotated
 
 from pydantic import Field
 
 from openproject_mcp import local_files
-from openproject_mcp.api.types import Attachment, Collection
+from openproject_mcp.api.errors import NotFound
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import attachments as attachments_mapping
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
+from openproject_mcp.params import (
+    ADDITIVE,
+    DESTRUCTIVE,
+    READ_ONLY,
+    OptionalWorkPackageRef,
+    WorkPackageRef,
+)
 from openproject_mcp.registry import Area
 from openproject_mcp.results.attachments import Attachment as AttachmentResult
 from openproject_mcp.results.attachments import (
@@ -21,11 +28,31 @@ from openproject_mcp.results.attachments import (
     DeletedAttachment,
     DownloadedAttachment,
     UploadedAttachment,
+    WikiPage,
 )
 from openproject_mcp.services import work_package_refs
-from openproject_mcp.tool_errors import after_write, require_created
+from openproject_mcp.tool_errors import after_write, require_created, tool_error
 
 AREA = Area("attachments", "Attachments")
+
+# Where a user finds a wiki page's numeric ID: its web address uses the
+# page's name, and the API can't list a wiki's pages or look a name up. The
+# Watch item of the page's menu links /wiki_pages/<id>/watch on OpenProject
+# 15-18, and an attachment's container link names the page (#571).
+WIKI_PAGE_ID_HELP = (
+    "A wiki page's address shows its name, not its ID. To find the ID: on the "
+    "page in OpenProject, open the ⋯ (More) menu, right-click Watch (or "
+    "Unwatch) and copy the link; the number after /wiki_pages/ is the ID. "
+    "For a page that already has a file attached, get_attachment on that "
+    "file gives its container (kind wiki_page), whose ID is the page's ID."
+)
+
+# OpenProject answers 404 for a page the API key's user can't see, a page in
+# a project they aren't a member of included, not 403 (#571).
+WIKI_PAGE_NOT_FOUND_HINT = (
+    "A wiki page in a project the API key's user is not a member of answers "
+    "this way too."
+)
 
 # Characters an HTTP header can't hold; aiohttp refuses them in the file name
 # of an upload with a ValueError (#275).
@@ -75,30 +102,62 @@ async def list_attachments(
     client: OpenProjectClient = CLIENT,
 ) -> AttachmentList:
     """List the attachments of a work package: ID, file name, size in bytes,
-    content type, description, author and creation time."""
+    content type, description, author, creation time and status. For a wiki
+    page's attachments, see get_wiki_page."""
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.list_work_package_attachments(wp_id)
-    return attachments_mapping.attachment_list(
-        cast(Collection[Attachment], result), wp_id
-    )
+    return attachments_mapping.attachment_list(result, wp_id)
+
+
+@AREA.tool(annotations=READ_ONLY, failing="get wiki page #{wiki_page_id}")
+async def get_wiki_page(
+    wiki_page_id: Annotated[
+        int,
+        Field(gt=0, description="Wiki page ID. " + WIKI_PAGE_ID_HELP),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> WikiPage:
+    """Get a wiki page by its ID: its title, its project and the files
+    attached to it (ID, file name, size, content type, description, author,
+    creation time and status of each).
+
+    OpenProject's API doesn't give a page's text, and can't list a wiki's
+    pages or find one by its name. To attach a file to the page, use
+    upload_attachment with wiki_page_id; get_attachment, download_attachment
+    and delete_attachment take the IDs of its files.
+    """
+    try:
+        page = await client.get_wiki_page(wiki_page_id)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to get wiki page #{wiki_page_id}: {e} {WIKI_PAGE_NOT_FOUND_HINT}",
+        ) from e
+    return attachments_mapping.wiki_page(page)
 
 
 @AREA.tool(annotations=READ_ONLY)
 async def get_attachment(
     attachment_id: Annotated[
-        int, Field(gt=0, description="Attachment ID (see list_attachments)")
+        int,
+        Field(
+            gt=0, description="Attachment ID (see list_attachments or get_wiki_page)"
+        ),
     ],
     client: OpenProjectClient = CLIENT,
 ) -> AttachmentResult:
     """Get an attachment's metadata (not its content; see download_attachment)."""
     att = await client.get_attachment(attachment_id)
-    return attachments_mapping.attachment(cast(Attachment, att))
+    return attachments_mapping.attachment(att)
 
 
 @AREA.tool(annotations=None)
 async def download_attachment(
     attachment_id: Annotated[
-        int, Field(gt=0, description="Attachment ID (see list_attachments)")
+        int,
+        Field(
+            gt=0, description="Attachment ID (see list_attachments or get_wiki_page)"
+        ),
     ],
     save_path: Annotated[
         str | None,
@@ -168,13 +227,6 @@ async def download_attachment(
 
 @AREA.tool(annotations=ADDITIVE)
 async def upload_attachment(
-    work_package_id: Annotated[
-        WorkPackageRef,
-        Field(
-            description="The work package to attach the file to: its ID, or a "
-            "project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
-        ),
-    ],
     file_path: Annotated[
         str,
         Field(
@@ -188,6 +240,22 @@ async def upload_attachment(
             min_length=1,
         ),
     ],
+    work_package_id: Annotated[
+        OptionalWorkPackageRef,
+        Field(
+            description="The work package to attach the file to: its ID, or a "
+            "project-based ID such as 'PROJ-42' (OpenProject 17.4+). Give "
+            "exactly one of work_package_id and wiki_page_id."
+        ),
+    ] = None,
+    wiki_page_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="The wiki page to attach the file to: its ID. Give "
+            "exactly one of work_package_id and wiki_page_id. " + WIKI_PAGE_ID_HELP,
+        ),
+    ] = None,
     file_name: Annotated[
         str | None,
         Field(
@@ -201,15 +269,29 @@ async def upload_attachment(
     ] = None,
     client: OpenProjectClient = CLIENT,
 ) -> UploadedAttachment:
-    """Upload a local file as an attachment to a work package.
+    """Upload a local file as an attachment to a work package or a wiki page.
+
+    OpenProject detects the stored content type itself: a Markdown file is
+    stored as text/plain.
 
     Example:
         {
-            "work_package_id": 1024,
             "file_path": "/path/to/report.pdf",
+            "work_package_id": 1024,
             "description": "Monthly report"
         }
     """
+    if work_package_id is not None and wiki_page_id is not None:
+        raise InvalidArgument(
+            "pass work_package_id or wiki_page_id, not both: a file is attached "
+            "to one of them"
+        )
+    if work_package_id is None and wiki_page_id is None:
+        raise InvalidArgument(
+            "work_package_id or wiki_page_id is required: pass the work package "
+            "or the wiki page to attach the file to"
+        )
+
     path = local_files.resolve(file_path)  # "~/report.pdf" (#117), #137
     content = local_files.read(path, file_path)
 
@@ -217,29 +299,45 @@ async def upload_attachment(
     _check_file_name(file_name)
     content_type, _ = mimetypes.guess_type(file_name)
 
-    wp_id = await work_package_refs.resolve(client, work_package_id)
-    result = await client.upload_attachment(
-        work_package_id=wp_id,
-        file_content=content,
-        file_name=file_name,
-        description=description,
-        content_type=content_type,
-    )
+    if wiki_page_id is not None:
+        target = f"wiki page #{wiki_page_id}"
+        look = f"Look for it with get_wiki_page (wiki_page_id={wiki_page_id})"
+        try:
+            result = await client.upload_wiki_page_attachment(
+                wiki_page_id=wiki_page_id,
+                file_content=content,
+                file_name=file_name,
+                description=description,
+                content_type=content_type,
+            )
+        except NotFound as e:
+            raise tool_error(
+                e, f"Failed to upload attachment: {e} {WIKI_PAGE_NOT_FOUND_HINT}"
+            ) from e
+    else:
+        wp_id = await work_package_refs.resolve(client, work_package_id)
+        target = f"work package #{wp_id}"
+        look = f"Look for it with list_attachments (work_package_id={wp_id})"
+        result = await client.upload_attachment(
+            work_package_id=wp_id,
+            file_content=content,
+            file_name=file_name,
+            description=description,
+            content_type=content_type,
+        )
     attachment_id = require_created(
-        result,
-        f"attached {json.dumps(file_name)} to work package #{wp_id}",
-        f"Look for it with list_attachments (work_package_id={wp_id})",
+        result, f"attached {json.dumps(file_name)} to {target}", look
     )
 
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has created the attachment by then.
     try:
-        return attachments_mapping.uploaded_attachment(cast(Attachment, result))
+        return attachments_mapping.uploaded_attachment(result)
     except Exception as e:
         # Say that it was uploaded, so that a retry doesn't upload it twice.
         raise after_write(
             e,
-            f"uploaded attachment #{attachment_id} to work package #{wp_id}",
+            f"uploaded attachment #{attachment_id} to {target}",
             f"Check it with get_attachment (attachment_id={attachment_id})",
         ) from e
 

@@ -12923,7 +12923,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the attachments of a work package: ID, file name, size in bytes,\ncontent type, description, author and creation time.",
+    "description": "List the attachments of a work package: ID, file name, size in bytes,\ncontent type, description, author, creation time and status. For a wiki\npage's attachments, see get_wiki_page.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -12956,7 +12956,7 @@
         "items": {
           "description": "The attachments.",
           "items": {
-            "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
+            "description": "An attachment: its metadata, not its content (see download_attachment),\nand what it is attached to.",
             "properties": {
               "author": {
                 "description": "Who uploaded it.",
@@ -12990,6 +12990,57 @@
                 ],
                 "type": "object"
               },
+              "container": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id."
+              },
+              "container_kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null."
+              },
               "content_type": {
                 "description": "The file's media type, as OpenProject detected it (text/plain, application/pdf...).",
                 "type": "string"
@@ -13021,6 +13072,10 @@
               "size_bytes": {
                 "description": "The file's size, in bytes.",
                 "type": "integer"
+              },
+              "status": {
+                "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+                "type": "string"
               }
             },
             "required": [
@@ -13030,7 +13085,10 @@
               "content_type",
               "description",
               "author",
-              "created_at"
+              "created_at",
+              "status",
+              "container",
+              "container_kind"
             ],
             "type": "object"
           },
@@ -13150,6 +13208,232 @@
       "readOnlyHint": true,
       "title": null
     },
+    "description": "Get a wiki page by its ID: its title, its project and the files\nattached to it (ID, file name, size, content type, description, author,\ncreation time and status of each).\n\nOpenProject's API doesn't give a page's text, and can't list a wiki's\npages or find one by its name. To attach a file to the page, use\nupload_attachment with wiki_page_id; get_attachment, download_attachment\nand delete_attachment take the IDs of its files.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "wiki_page_id": {
+          "description": "Wiki page ID. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file gives its container (kind wiki_page), whose ID is the page's ID.",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wiki_page_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_wiki_page",
+    "outputSchema": {
+      "description": "A wiki page, as get_wiki_page reads it: its title, its project and the\nfiles attached to it. OpenProject's API gives no page text.",
+      "properties": {
+        "attachments": {
+          "description": "Every file attached to the page; [] when it has none.",
+          "items": {
+            "description": "An attachment: its metadata, not its content (see download_attachment),\nand what it is attached to.",
+            "properties": {
+              "author": {
+                "description": "Who uploaded it.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "container": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id."
+              },
+              "container_kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null."
+              },
+              "content_type": {
+                "description": "The file's media type, as OpenProject detected it (text/plain, application/pdf...).",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When it was uploaded.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its description, as plain text; null when it has none."
+              },
+              "file_name": {
+                "description": "The file's name.",
+                "type": "string"
+              },
+              "id": {
+                "description": "Attachment ID: what get_attachment, download_attachment and delete_attachment take as attachment_id.",
+                "type": "integer"
+              },
+              "size_bytes": {
+                "description": "The file's size, in bytes.",
+                "type": "integer"
+              },
+              "status": {
+                "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_name",
+              "size_bytes",
+              "content_type",
+              "description",
+              "author",
+              "created_at",
+              "status",
+              "container",
+              "container_kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Wiki page ID: what get_wiki_page and upload_attachment take as wiki_page_id.",
+          "type": "integer"
+        },
+        "project": {
+          "description": "The project whose wiki holds the page.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "description": "The page's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "project",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "title": "Get Wiki Page"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
     "description": "Get an attachment's metadata (not its content; see download_attachment).",
     "execution": null,
     "icons": null,
@@ -13157,7 +13441,7 @@
       "additionalProperties": false,
       "properties": {
         "attachment_id": {
-          "description": "Attachment ID (see list_attachments)",
+          "description": "Attachment ID (see list_attachments or get_wiki_page)",
           "exclusiveMinimum": 0,
           "type": "integer"
         }
@@ -13169,7 +13453,7 @@
     },
     "name": "get_attachment",
     "outputSchema": {
-      "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
+      "description": "An attachment: its metadata, not its content (see download_attachment),\nand what it is attached to.",
       "properties": {
         "author": {
           "description": "Who uploaded it.",
@@ -13203,6 +13487,57 @@
           ],
           "type": "object"
         },
+        "container": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id."
+        },
+        "container_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null."
+        },
         "content_type": {
           "description": "The file's media type, as OpenProject detected it (text/plain, application/pdf...).",
           "type": "string"
@@ -13234,6 +13569,10 @@
         "size_bytes": {
           "description": "The file's size, in bytes.",
           "type": "integer"
+        },
+        "status": {
+          "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+          "type": "string"
         }
       },
       "required": [
@@ -13243,7 +13582,10 @@
         "content_type",
         "description",
         "author",
-        "created_at"
+        "created_at",
+        "status",
+        "container",
+        "container_kind"
       ],
       "type": "object"
     },
@@ -13263,7 +13605,7 @@
       "additionalProperties": false,
       "properties": {
         "attachment_id": {
-          "description": "Attachment ID (see list_attachments)",
+          "description": "Attachment ID (see list_attachments or get_wiki_page)",
           "exclusiveMinimum": 0,
           "type": "integer"
         },
@@ -13364,7 +13706,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Upload a local file as an attachment to a work package.\n\nExample:\n    {\n        \"work_package_id\": 1024,\n        \"file_path\": \"/path/to/report.pdf\",\n        \"description\": \"Monthly report\"\n    }",
+    "description": "Upload a local file as an attachment to a work package or a wiki page.\n\nOpenProject detects the stored content type itself: a Markdown file is\nstored as text/plain.\n\nExample:\n    {\n        \"file_path\": \"/path/to/report.pdf\",\n        \"work_package_id\": 1024,\n        \"description\": \"Monthly report\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -13399,6 +13741,19 @@
           "minLength": 1,
           "type": "string"
         },
+        "wiki_page_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The wiki page to attach the file to: its ID. Give exactly one of work_package_id and wiki_page_id. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file gives its container (kind wiki_page), whose ID is the page's ID."
+        },
         "work_package_id": {
           "anyOf": [
             {
@@ -13409,13 +13764,16 @@
               "maxLength": 120,
               "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
               "type": "string"
+            },
+            {
+              "type": "null"
             }
           ],
-          "description": "The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+          "default": null,
+          "description": "The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Give exactly one of work_package_id and wiki_page_id."
         }
       },
       "required": [
-        "work_package_id",
         "file_path"
       ],
       "type": "object"
@@ -13456,6 +13814,57 @@
           ],
           "type": "object"
         },
+        "container": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id."
+        },
+        "container_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null."
+        },
         "content_type": {
           "description": "The file's media type, as OpenProject detected it (text/plain, application/pdf...).",
           "type": "string"
@@ -13487,6 +13896,10 @@
         "size_bytes": {
           "description": "The file's size, in bytes.",
           "type": "integer"
+        },
+        "status": {
+          "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
+          "type": "string"
         }
       },
       "required": [
@@ -13496,7 +13909,10 @@
         "content_type",
         "description",
         "author",
-        "created_at"
+        "created_at",
+        "status",
+        "container",
+        "container_kind"
       ],
       "type": "object"
     },

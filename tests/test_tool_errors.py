@@ -41,6 +41,7 @@ def _pydantic_error() -> PydanticValidationError:
         (OpenProjectAPIError(500, "boom"), te.SERVER_ERROR),
         (OpenProjectAPIError(418, "teapot"), te.OPENPROJECT_ERROR),
         (FeatureUnavailable("too old"), te.UNAVAILABLE),
+        (te.SetupUnavailable("OP_MCP_FILES_DIR is gone"), te.UNAVAILABLE),
         (TransportError("refused"), te.CONNECTION_FAILED),
         # Only the caller's own mistakes are Invalid input (#275): a value
         # op-mcp checked, or a request OpenProject refused (400/422 above).
@@ -158,6 +159,24 @@ def test_an_op_error_carries_its_category_and_log_level(category, level):
     assert str(error) == f"{category}: Failed to do it: details"
     assert error.category == category
     assert logging.getLevelName(error.log_level) == level
+
+
+def test_an_internal_error_the_call_caused_is_not_logged_as_a_server_fault():
+    """A ``CallersFault`` keeps its category, but its OpError is logged at
+    DEBUG (#472), whether the registration or a tool words it."""
+    import logging
+
+    class Loop(RuntimeError, te.CallersFault):
+        pass
+
+    for error in (
+        te.to_tool_error(Loop("'a': loop"), "Failed to do it"),
+        te.tool_error(Loop("'a': loop")),
+    ):
+        assert error.category == te.INTERNAL_ERROR
+        assert logging.getLevelName(error.log_level) == "DEBUG"
+    plain = te.to_tool_error(RuntimeError("a bug"), "Failed to do it")
+    assert logging.getLevelName(plain.log_level) == "ERROR"
 
 
 def test_after_a_write_the_error_says_it_happened():

@@ -5,7 +5,6 @@ import logging
 
 import pytest
 from fastmcp import Client
-from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context
 from pydantic import SecretStr
 
@@ -121,7 +120,8 @@ def test_a_call_whose_server_has_no_files_dir_entry_fails_closed(monkeypatch):
         lifespan_context: dict = {"clients": object()}
 
     monkeypatch.setattr(local_files, "get_context", lambda: _Context())
-    with pytest.raises(ToolError, match=r"^Internal error: .*OP_MCP_FILES_DIR"):
+    # An "Internal error" once the tool's registration words it (#472).
+    with pytest.raises(local_files.FileSystemFault, match="OP_MCP_FILES_DIR"):
         local_files.resolve("x.txt")
 
 

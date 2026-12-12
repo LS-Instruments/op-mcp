@@ -95,6 +95,14 @@ class Fake:
         self.meanwhile: dict[str, Callable[[], None]] = {}
         self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
         self.release_notes: dict[str, str] = {}  # tag -> the text gh read
+        # The test plan's issue (#515): GitHub's issues, milestones and the
+        # roadmap project. self.fail also takes "issue create", "issue list",
+        # "milestones", "item-add" and "item-edit"; self.interrupt "issue
+        # create", "issue list" and "milestones".
+        self.issues: list[dict] = []
+        self.milestones = ["2.0.0: platform", "2.1.0: API expansion I"]
+        self.project: dict[str, str] = {}  # issue URL -> its status option
+        self.issue_status: dict[str, str] = {}  # node id -> its own status
 
     def remote_has(self, ref: str) -> str | None:
         done = subprocess.run(
@@ -151,6 +159,69 @@ class Fake:
             raise KeyboardInterrupt
         return done.returncode, done.stdout, done.stderr
 
+    def _planning(self, args: list[str]) -> tuple[int, str, str]:
+        if args[:2] == ["issue", "list"]:
+            if "issue list" in self.interrupt:
+                raise KeyboardInterrupt
+            if "issue list" in self.fail:
+                return 1, "", "HTTP 502"
+            state = args[args.index("--state") + 1]
+            words = args[args.index("--search") + 1].split('"')[1]
+            found = [
+                {k: i[k] for k in ("number", "title", "url")}
+                for i in self.issues
+                if words in i["title"] and (state == "all" or i["state"] == state)
+            ]
+            return 0, json.dumps(found), ""
+        if args[:2] == ["issue", "create"]:
+            if "issue create" in self.interrupt:
+                raise KeyboardInterrupt
+            if "issue create" in self.fail:
+                return 1, "", "HTTP 502"
+            number = 900 + len(self.issues)
+            url = f"https://github.com/{REPO}/issues/{number}"
+            body = Path(args[args.index("--body-file") + 1]).read_text()
+            milestone = (
+                args[args.index("--milestone") + 1] if "--milestone" in args else None
+            )
+            self.issues.append(
+                {
+                    "number": number,
+                    "title": args[args.index("--title") + 1],
+                    "url": url,
+                    "state": "open",
+                    "body": body,
+                    "milestone": milestone,
+                    "label": args[args.index("--label") + 1],
+                }
+            )
+            return 0, f"Creating issue\n{url}\n", ""
+        if args[:2] == ["issue", "view"]:
+            return 0, f"node-{args[2].rsplit('/', 1)[-1]}\n", ""
+        if args[0] == "api" and f"repos/{REPO}/milestones" in args:
+            if "milestones" in self.interrupt:
+                raise KeyboardInterrupt
+            if "milestones" in self.fail:
+                return 1, "", "HTTP 502"
+            return 0, "".join(f"{m}\n" for m in self.milestones), ""
+        if args[0] == "project" and args[1] in self.fail:
+            return 1, "", "error: your token lacks the project scope"
+        if args[:2] == ["project", "item-add"]:
+            url = args[args.index("--url") + 1]
+            self.project[url] = ""
+            return 0, json.dumps({"id": f"item:{url}"}), ""
+        if args[:2] == ["project", "item-edit"]:
+            url = args[args.index("--id") + 1].removeprefix("item:")
+            self.project[url] = args[args.index("--single-select-option-id") + 1]
+            return 0, "", ""
+        if args[:2] == ["api", "graphql"]:
+            fields = dict(
+                a.split("=", 1) for a in args if "=" in a and a[:2] in ("i=", "s=")
+            )
+            self.issue_status[fields["i"]] = fields["s"]
+            return 0, "{}", ""
+        raise AssertionError(f"unexpected gh call {args}")
+
     @staticmethod
     def _local_step(args: list[str]) -> str | None:
         if args[0] == sys.executable:
@@ -191,6 +262,12 @@ class Fake:
             if tag not in self.releases:
                 return 0, "", ""
             return 0, ("draft\n" if self.releases[tag] else "published\n"), ""
+        if (
+            args[0] in ("issue", "project")
+            or args[:2] == ["api", "graphql"]
+            or (args[0] == "api" and f"repos/{REPO}/milestones" in args)
+        ):
+            return self._planning(args)
         if args[:2] == ["run", "list"]:
             if "run list" in self.fail:
                 return 1, "", "HTTP 502"
@@ -1165,6 +1242,212 @@ def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert f"gh workflow run release.yml --ref rc/{RC} -R {REPO}" in err
+
+
+# --- the test plan's issue (#515) ---------------------------------------------
+
+PLAN = ".github/ISSUE_TEMPLATE/release-candidate-test-plan.md"
+PLAN_TITLE = f"test: release-candidate test plan for {RC}"
+
+
+@pytest.fixture
+def planned(world):
+    """The world with the test plan's template committed on main."""
+    root, fake = world
+    template = root / PLAN
+    template.parent.mkdir(parents=True)
+    template.write_text((ROOT / PLAN).read_text())
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "docs: the test plan")
+    _git(root, "push", "-q", str(fake.remote), "main")
+    return root, fake
+
+
+def _plan(fake: Fake, root: Path, version: str = RC) -> str:
+    """_test_plan alone, as prepare runs it once the candidate is pushed."""
+    text, _ = script._test_plan(_ctx(fake), script.candidate(version, root), root)
+    return text
+
+
+def _created(fake: Fake) -> list[list[str]]:
+    return [c for c in fake.log if c[:3] == ["gh", "issue", "create"]]
+
+
+def test_prepare_opens_the_test_plan_from_the_template(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (issue,) = fake.issues
+    assert issue["title"] == PLAN_TITLE
+    assert issue["milestone"] == "2.0.0: platform"
+    assert issue["label"] == "area:testing"
+    body = issue["body"]
+    assert "{{" not in body
+    assert not body.startswith("---") and "title:" not in body
+    assert f"op-mcp=={RC}" in body
+    assert f"Upgrade from {BASE}" in body  # the last final release, from GitHub
+    assert "Follows" not in body  # rc1: no earlier plan
+    # On the roadmap at Todo, and the issue's own status mirrored.
+    assert fake.project == {issue["url"]: script.PROJECT_TODO}
+    assert fake.issue_status == {"node-900": script.ISSUE_TODO}
+    out = capsys.readouterr().out
+    assert f"The test plan: {issue['url']}" in out
+    assert "link it from the release pull request" in out
+    # The body and the issue are kept with the candidate's state, git-ignored.
+    state = root / ".release" / RC
+    assert (state / "test-plan.md").read_text() == body
+    assert (state / "test-plan.url").read_text() == issue["url"] + "\n"
+
+
+def test_a_second_run_reuses_the_issue_it_opened(planned):
+    """Not only through GitHub's search, which can lag behind a new issue."""
+    root, fake = planned
+    first = _plan(fake, root)
+    fake.issues[0]["title"] = "renamed meanwhile"  # the search can't find it
+    assert _plan(fake, root) == (
+        f"The test plan, opened by an earlier run: {fake.issues[0]['url']}"
+    )
+    assert len(_created(fake)) == 1
+    assert first.startswith("The test plan: ")
+
+
+def test_an_open_plan_on_github_is_reused(planned, capsys):
+    root, fake = planned
+    url = f"https://github.com/{REPO}/issues/77"
+    fake.issues.append({"number": 77, "title": PLAN_TITLE, "url": url, "state": "open"})
+    assert _prepare(fake) == 0
+    assert _created(fake) == []
+    assert f"The test plan, already open: {url}" in capsys.readouterr().out
+
+
+def test_an_issue_whose_title_only_starts_the_same_is_not_reused(planned):
+    """rc1's search also finds rc10's plan: the title must match exactly."""
+    root, fake = planned
+    fake.issues.append(
+        {"number": 5, "title": PLAN_TITLE + "0", "url": "u", "state": "open"}
+    )
+    assert _plan(fake, root).startswith("The test plan: ")
+    assert len(_created(fake)) == 1
+
+
+def test_the_next_candidate_links_the_previous_plan(planned):
+    root, fake = planned
+    earlier = "test: release-candidate test plan for 2.0.0rc1"
+    fake.issues.append({"number": 514, "title": earlier, "url": "u", "state": "closed"})
+    assert _plan(fake, root, "2.0.0rc2").startswith("The test plan: ")
+    (plan,) = [i for i in fake.issues if i["title"].endswith("2.0.0rc2")]
+    assert "Follows 2.0.0rc1's plan, #514: re-run what the fix touches" in plan["body"]
+
+
+def test_without_an_earlier_release_the_plan_says_so(planned):
+    root, fake = planned
+    _plan(fake, root, "0.1.0rc1")
+    (plan,) = fake.issues
+    assert "Upgrade from the last release" in plan["body"]
+
+
+def test_no_milestone_is_named_not_fatal(planned, capsys):
+    root, fake = planned
+    fake.milestones = ["2.1.0: API expansion I"]
+    assert _prepare(fake) == 0
+    (issue,) = fake.issues
+    assert issue["milestone"] is None
+    assert "No open milestone 2.0.0 was found: set it by hand." in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    "step, left",
+    [
+        ("item-add", "add it to the roadmap project at Todo"),
+        ("item-edit", "it is on the roadmap project; set it at Todo"),
+    ],
+)
+def test_a_failed_project_step_says_what_is_left(planned, step, left):
+    root, fake = planned
+    fake.fail.add(step)
+    summary = _plan(fake, root)
+    assert len(fake.issues) == 1  # the issue is opened all the same
+    assert fake.issue_status == {}
+    assert "(error: your token lacks the project scope)" in summary
+    assert left in summary
+
+
+@pytest.mark.parametrize("how", ["fail", "interrupt"])
+def test_a_failed_issue_names_the_command_and_keeps_the_candidate(planned, how, capsys):
+    root, fake = planned
+    getattr(fake, how).add("issue create")
+    assert _prepare(fake) == 0  # the candidate is prepared all the same
+    assert fake.issues == []
+    out = capsys.readouterr().out
+    assert f"Prepared {RC}" in out
+    assert (
+        "The test plan's issue isn't opened: Opening the test plan's issue failed ("
+        in out
+    )
+    assert "Open it with:\n  gh issue create -R LS-Instruments/op-mcp" in out
+    assert str(root / ".release" / RC / "test-plan.md") in out
+    assert "Record the tests there" not in out
+
+
+@pytest.mark.parametrize(
+    "how, step",
+    [
+        ("fail", "issue list"),
+        ("interrupt", "issue list"),
+        ("fail", "milestones"),
+        ("interrupt", "milestones"),
+    ],
+)
+def test_a_lookup_that_fails_opens_no_issue(planned, how, step):
+    """A failed search can't tell there is no open plan: opening one could
+    make a second. A Ctrl-C stops the step too, not only the call."""
+    root, fake = planned
+    getattr(fake, how).add(step)
+    summary = _plan(fake, root)
+    assert _created(fake) == []
+    assert summary.startswith("The test plan's issue isn't opened: ")
+    assert "failed (" in summary
+
+
+def test_a_body_that_cant_be_written_opens_no_issue(planned):
+    root, fake = planned
+    (root / ".release" / RC / "test-plan.md").mkdir(parents=True)
+    summary = _plan(fake, root)
+    assert _created(fake) == []
+    assert summary.startswith("The test plan's issue isn't opened: ")
+    assert summary.endswith("Open it by hand (docs/release-candidate-testing.md).")
+
+
+def test_without_the_template_prepare_says_to_open_it_by_hand(world, capsys):
+    root, fake = world
+    assert _prepare(fake) == 0
+    assert fake.issues == []
+    assert f"No test-plan template at {PLAN}" in capsys.readouterr().out
+
+
+def test_the_template_fills_every_placeholder():
+    title, body = script._plan_template(ROOT)
+    values = {"version": "a", "final": "b", "previous": "c", "previous_plan": "d"}
+    assert "{{" not in script._fill(title, values) + script._fill(body, values)
+
+
+def test_the_template_labels_what_prepare_labels():
+    front = (ROOT / PLAN).read_text().split("---")[1]
+    assert f"labels: {script.PLAN_LABEL}" in front
+
+
+def test_the_project_ids_are_claude_mds():
+    """The ids CLAUDE.md ("Tracking work") gives for the roadmap project and
+    the issue statuses: if one is recreated, both change together."""
+    claude = (ROOT / "CLAUDE.md").read_text()
+    for value in (
+        script.PROJECT_ID,
+        script.STATUS_FIELD,
+        script.PROJECT_TODO,
+        script.ISSUE_TODO,
+    ):
+        assert value in claude
 
 
 # --- publish -------------------------------------------------------------------

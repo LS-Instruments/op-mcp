@@ -6,7 +6,8 @@ assignee's and the responsible's allowed values to the work package's own
 available_assignees, which answers for the project it is in now.
 get_work_package_allowed_values reads the proposed project's instead, and a
 project it can't read (one that doesn't exist) allows no one, beside the
-form's validation error.
+form's validation error. (On OpenProject 15.5 and 16.6 the form itself
+fails on such a project, with a 500.)
 
 The test makes its own two projects, so the session's scratch project keeps
 its members.
@@ -19,6 +20,7 @@ import contextlib
 import re
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 pytestmark = pytest.mark.integration
 
@@ -71,12 +73,21 @@ async def test_a_move_lists_the_proposed_projects_assignees(
             project_id=other,
             fields=fields,
         )
-        nowhere = await op_tool(
-            "get_work_package_allowed_values",
-            work_package_id=wp_id,
-            project_id=999999999,
-            fields="assignee",
-        )
+        try:
+            nowhere: str | None = await op_tool(
+                "get_work_package_allowed_values",
+                work_package_id=wp_id,
+                project_id=999999999,
+                fields="assignee",
+            )
+        except ToolError as e:
+            # On OpenProject 15.5 and 16.6 the form itself fails for a project
+            # that doesn't exist (500, "undefined method 'identifier' for
+            # nil"), before op-mcp reads any assignees: their own error, as
+            # before #511.
+            assert str(e).startswith("OpenProject server error: "), e
+            assert "undefined method 'identifier' for nil" in str(e), e
+            nowhere = None
     finally:
         with contextlib.suppress(Exception):
             await op_tool("delete_work_package", work_package_id=wp_id)
@@ -86,5 +97,6 @@ async def test_a_move_lists_the_proposed_projects_assignees(
     assert members[other] not in staying, staying
     assert moving.count(members[other]) == 2, moving
     assert members[here] not in moving, moving
-    assert "Allowed: none" in nowhere, nowhere
-    assert "Validation errors" in nowhere, nowhere
+    if nowhere is not None:
+        assert "Allowed: none" in nowhere, nowhere
+        assert "Validation errors" in nowhere, nowhere

@@ -33,8 +33,8 @@ Relations and scheduling
 - OpenProject stores the reverse types (precedes, blocked, duplicated, \
 partof, required) as their counterpart, with the two work packages swapped: \
 "A precedes B" is read back as "B follows A", "A blocked B" as "B blocks A". \
-The relation tools give each relation's two work packages as OpenProject stored them, from and to: take \
-the direction from those.
+Relation tools that return a relation give its two work packages as \
+OpenProject stored them, from and to: take the direction from those.
 - A new predecessor moves its successor after it, and work packages further \
 down the chain can move too. This happens even when the successor had \
 dates and was scheduled manually: it switches to automatic scheduling. A \
@@ -56,9 +56,9 @@ Dates and hierarchy
 start_date or due_date; in update_work_package pass start_date and due_date \
 as the same day.
 - A work package whose parent the API key can't see comes without a \
-parent: lists show no Parent line, no_parent_only keeps it, and \
-get_work_package reads its parent as "none (top-level, or one you can't \
-see)".
+parent: work-package lists show no Parent line, no_parent_only keeps it, \
+and get_work_package reads its parent as "none (top-level, or one you \
+can't see)".
 
 Deleting
 - delete_work_package also deletes the work package's descendants, their \

@@ -33,7 +33,7 @@ IDs
 - A work package can also be named by a project-based ID such as 'PROJ-42' (OpenProject 17.4+): pass it as given, in its case, without looking up the numeric ID first.
 
 Relations and scheduling
-- OpenProject stores the reverse types (precedes, blocked, duplicated, partof, required) as their counterpart, with the two work packages swapped: "A precedes B" is read back as "B follows A", "A blocked B" as "B blocks A". The relation tools give each relation's two work packages as OpenProject stored them, from and to: take the direction from those.
+- OpenProject stores the reverse types (precedes, blocked, duplicated, partof, required) as their counterpart, with the two work packages swapped: "A precedes B" is read back as "B follows A", "A blocked B" as "B blocks A". Relation tools that return a relation give its two work packages as OpenProject stored them, from and to: take the direction from those.
 - A new predecessor moves its successor after it, and work packages further down the chain can move too. This happens even when the successor had dates and was scheduled manually: it switches to automatic scheduling. A successor without dates gets a start date but no due date.
 - update_work_package(schedule_manually=true) pins a work package's dates, but a predecessor added later switches it back to automatic. Set it after adding the relations.
 - Removing a work package's last predecessor can switch it back to manual scheduling: it keeps its dates and stops moving with the chain.
@@ -43,7 +43,7 @@ Dates and hierarchy
 - A child created without dates gets its parent's current dates.
 - A parent scheduled automatically takes its dates from its children.
 - A milestone has a single date. In create_work_package give it as start_date or due_date; in update_work_package pass start_date and due_date as the same day.
-- A work package whose parent the API key can't see comes without a parent: lists show no Parent line, no_parent_only keeps it, and get_work_package reads its parent as "none (top-level, or one you can't see)".
+- A work package whose parent the API key can't see comes without a parent: work-package lists show no Parent line, no_parent_only keeps it, and get_work_package reads its parent as "none (top-level, or one you can't see)".
 
 Deleting
 - delete_work_package also deletes the work package's descendants, their relations and the time logged on them. From OpenProject 17.7 on, descendants in projects where the API key may not delete work packages are kept, without their parent. Nothing deleted through these tools can be restored.

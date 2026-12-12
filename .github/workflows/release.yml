@@ -17,7 +17,9 @@ name: Release
 #      its uv.lock takes it from);
 #   4. moves the `release` branch, which the Claude Code plugin is installed
 #      from, to the tag (#185);
-#   5. and makes the GitHub release public, last.
+#   5. and makes the GitHub release public, last;
+#   6. then, for a final release, starts the site's deploy (pages.yml), which
+#      builds the page from the latest published release (#590).
 #
 # If a check or a publish job fails, the release stays a draft. Fix the cause
 # and re-run the failed jobs, or run this workflow on the tag (Actions →
@@ -36,7 +38,9 @@ name: Release
 # publishes a release without its bundle.
 #
 # Publishing runs in this workflow because the tag and release release-please
-# creates with GITHUB_TOKEN cannot trigger another workflow.
+# creates with GITHUB_TOKEN cannot trigger another workflow. Of the events
+# that token causes, only workflow_dispatch and repository_dispatch start a
+# run: step 6 uses workflow_dispatch.
 #
 # Release candidates X.Y.ZrcN (#286) are cut with scripts/release_candidate.py
 # (#457): `prepare`, by an agent or a maintainer, makes one version commit
@@ -794,6 +798,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      kind: ${{ steps.kind.outputs.kind }}  # deploy-site's
     steps:
       # Again from the version, against the build's answer and the tag: the
       # steps below decide by this, and anything unexpected stops here,
@@ -903,6 +909,40 @@ jobs:
               ;;
           esac
 
+  # The site (pages.yml) shows the latest published release. GitHub starts no
+  # workflow for the `release: published` event this run's token causes, but
+  # workflow_dispatch is an exception, so this job starts pages.yml on main
+  # once the release is public (#590). A final release only: a candidate is a
+  # prerelease, never the latest release the site is built from, and a dry
+  # run publishes nothing. Starting it failing only warns: the release is
+  # public by then, and pages.yml's nightly run deploys a site that differs
+  # from a build of the latest release. The REST call rather than `gh
+  # workflow run`, which may read the workflow file: actions: write is all
+  # this job holds.
+  deploy-site:
+    name: Deploy the site
+    needs: [plan, make-public]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.plan.outputs.publish == 'true' &&
+      needs.plan.result == 'success' && needs.make-public.result == 'success' &&
+      needs.make-public.outputs.kind == 'final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # start pages.yml; nothing else
+    steps:
+      - name: Start the Pages workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" \
+            -f ref=main --silent; then
+            echo "Started pages.yml on main: the site deploys the new release."
+          else
+            echo "::warning::Couldn't start pages.yml: the site shows the new release after its nightly run, or run it by hand (gh workflow run pages.yml --ref main -R $GITHUB_REPOSITORY)."
+          fi
+
   # The required check on main (#309): every job passed or was skipped. A
   # push skips the dry-run jobs and, without a release, the publishing ones;
   # a pull request that doesn't change the release setup skips all but the
@@ -924,6 +964,7 @@ jobs:
       - bundle-verify
       - bundle-attest
       - make-public
+      - deploy-site
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

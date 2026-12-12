@@ -58,6 +58,26 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   "Pull request linked to issue" workflow then moves the closed issue back
   to In Progress. After a release, check its issues are still Done.
 
+## Working through a milestone
+
+- This is the work of the team that develops op-mcp. Do it only when a
+  maintainer asks you to take on a milestone; for a contributor from outside the team, help
+  with their own issue or pull request instead.
+- Work through every release milestone as CONTRIBUTING.md says ("Working
+  through a release milestone"): groom it, close every decision, run the
+  live checks, plan the order, then build and release it. Don't start its
+  features before the first three are done (#579).
+- **Ask the decisions in one batch,** with the question tool where the client
+  has one, following "Asking and reporting". Record each answer on its issue.
+- **Then work end to end:**
+  - take the recommended option for anything still small, and record it on
+    the issue;
+  - merge green pull requests;
+  - ask again only about something that changes the plan a lot.
+
+  The limits in "Merging and releasing" and "Architecture decisions" still
+  hold.
+
 ## Merging and releasing
 
 - Merge pull requests with a merge commit and an **empty body**:

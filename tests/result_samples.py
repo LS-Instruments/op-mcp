@@ -88,6 +88,7 @@ from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserLi
 from openproject_mcp.results.versions import (
     CreatedVersion,
     DeletedVersion,
+    UnlinkedWorkPackage,
     UpdatedVersion,
     Version,
     VersionList,
@@ -1579,8 +1580,33 @@ SAMPLES: list[ResultModel] = [
     ),
     CreatedVersion(**VERSION.model_dump()),
     CreatedVersion(**BARE_VERSION.model_dump()),
-    UpdatedVersion(**VERSION.model_dump()),
-    UpdatedVersion(**BARE_VERSION.model_dump()),
+    # The sharing narrowed to none: OpenProject took the version from two
+    # work packages of a subproject, one of whose subjects has a line break,
+    # and one of a project the API key sees without its name.
+    UpdatedVersion(
+        **{**VERSION.model_dump(), "sharing": "none"},
+        unlinked_work_packages=[
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7407, name="Budget\nround 2"),
+                project=Ref(id=7408, name="Platform budget"),
+            ),
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7409, name=None),
+                project=Ref(id=None, name=None),
+            ),
+        ],
+        unlinked_checked=True,
+    ),
+    UnlinkedWorkPackage(
+        work_package=Ref(id=7410, name="Spend"),
+        project=Ref(id=7411, name="Platform budget"),
+    ),
+    # Too many work packages to compare after a narrowing.
+    UpdatedVersion(
+        **BARE_VERSION.model_dump(),
+        unlinked_work_packages=[],
+        unlinked_checked=False,
+    ),
     DeletedVersion(id=7406),
     # connection: a supported version; a newer one, with the System user's
     # key; one that can't be read; and a key OpenProject doesn't tell its

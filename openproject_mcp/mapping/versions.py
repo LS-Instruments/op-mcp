@@ -1,9 +1,9 @@
 """Versions (``api.types.Version``) as the versions tools' results."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from openproject_mcp.api.types import Collection, Version
+from openproject_mcp.api.types import Collection, Version, WorkPackage
 from openproject_mcp.mapping.base import (
     date_of,
     page_of_list,
@@ -14,6 +14,7 @@ from openproject_mcp.results.base import Ref
 from openproject_mcp.results.versions import (
     CreatedVersion,
     DeletedVersion,
+    UnlinkedWorkPackage,
     UpdatedVersion,
     VersionList,
 )
@@ -79,9 +80,32 @@ def created_version(version: Version) -> CreatedVersion:
     return CreatedVersion(**_fields(version))
 
 
-def updated_version(version: Version) -> UpdatedVersion:
-    """The version update_version changed, as OpenProject returned it."""
-    return UpdatedVersion(**_fields(version))
+def unlinked_work_package(work_package: WorkPackage) -> UnlinkedWorkPackage:
+    """A work package the narrower sharing took the version from, as it
+    was before the change. Its project is one the API key can see, as the
+    work package is; a link without one reads as hidden."""
+    links = work_package.get("_links") or {}
+    project = ref_of_link(links.get("project")) or Ref(id=None, name=None)
+    return UnlinkedWorkPackage(
+        work_package=Ref(
+            id=work_package["id"], name=work_package.get("subject") or None
+        ),
+        project=project,
+    )
+
+
+def updated_version(
+    version: Version,
+    unlinked: Sequence[WorkPackage] = (),
+    unlinked_checked: bool = True,
+) -> UpdatedVersion:
+    """The version update_version changed, as OpenProject returned it, with
+    the work packages the change took it from."""
+    return UpdatedVersion(
+        **_fields(version),
+        unlinked_work_packages=[unlinked_work_package(wp) for wp in unlinked],
+        unlinked_checked=unlinked_checked,
+    )
 
 
 def deleted_version(version_id: int) -> DeletedVersion:

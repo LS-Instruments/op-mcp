@@ -11300,7 +11300,7 @@
       }
     },
     "annotations": null,
-    "description": "Change a version (milestone, release): rename it, change its\ndescription, dates, status or sharing. Only the fields you pass change;\nto empty one, name it in clear. At least one change is needed.\n\nOpenProject closes a version even while some of its work packages are\nstill open, and doesn't say so: check them first with list_work_packages\n(version_ids). A locked or closed version takes no new work packages. A\nrename keeps the version's ID and its work packages. The version's\nwiki page can't be set through the API: it is the \"Wiki page\" field on\nthe version's edit page in OpenProject. Needs the \"Manage versions\"\npermission in the version's project.",
+    "description": "Change a version (milestone, release): rename it, change its\ndescription, dates, status or sharing. Only the fields you pass change;\nto empty one, name it in clear. At least one change is needed.\n\nOpenProject closes a version even while some of its work packages are\nstill open, and doesn't say so: check them first with list_work_packages\n(version_ids). A locked or closed version takes no new work packages. A\nrename keeps the version's ID and its work packages. A narrower sharing\nmakes OpenProject remove the version from the work packages of projects\nit no longer reaches: the answer lists them (those the API key can see).\nThe version's\nwiki page can't be set through the API: it is the \"Wiki page\" field on\nthe version's edit page in OpenProject. Needs the \"Manage versions\"\npermission in the version's project.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -11425,7 +11425,7 @@
     },
     "name": "update_version",
     "outputSchema": {
-      "description": "The version update_version changed, as OpenProject stored it.",
+      "description": "The version update_version changed, as OpenProject stored it, with\nthe work packages OpenProject took it from on its own.",
       "properties": {
         "description": {
           "anyOf": [
@@ -11517,6 +11517,88 @@
         "status": {
           "description": "open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments).",
           "type": "string"
+        },
+        "unlinked_checked": {
+          "description": "false when the call narrowed the sharing but the version had more than 1000 work packages, too many for op-mcp to compare: list them with list_work_packages to see which lost the version. true otherwise.",
+          "type": "boolean"
+        },
+        "unlinked_work_packages": {
+          "description": "The work packages OpenProject removed the version from because the narrower sharing no longer reaches their projects. [] when it removed none, when the call didn't narrow the sharing (only a narrowing does this), or when op-mcp didn't check (unlinked_checked). Only work packages the API key can see are checked.",
+          "items": {
+            "description": "A work package OpenProject took the version from, because the\nversion's narrower sharing no longer reaches its project.",
+            "properties": {
+              "project": {
+                "description": "Its project, which the version is no longer shared with.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "work_package": {
+                "description": "The work package, named by its subject before the change.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "work_package",
+              "project"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -11527,7 +11609,9 @@
         "due_date",
         "status",
         "sharing",
-        "project"
+        "project",
+        "unlinked_work_packages",
+        "unlinked_checked"
       ],
       "type": "object"
     },

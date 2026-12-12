@@ -105,6 +105,7 @@ from openproject_mcp.results.sprints import (
     SprintList,
     SprintWorkPackageList,
 )
+from openproject_mcp.results.versions import UpdatedVersion
 from openproject_mcp.results.work_packages import (
     CreatedWorkPackage,
     Deletion,
@@ -252,6 +253,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # its relations removed, and the changes of a comment's activity, one per
 # line (#423; #277 area 8). A write's rescheduling report lists the work
 # packages that moved, one per line (#423, point 3; #277 area 9).
+# update_version lists the work packages a narrower sharing took the version
+# from, one per line (#58).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -262,6 +265,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Deletion, "kept_unchecked"),
         (WorkPackageComment, "details"),
         (Rescheduling, "work_packages"),
+        (UpdatedVersion, "unlinked_work_packages"),
     }
 )
 

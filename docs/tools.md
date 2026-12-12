@@ -1733,7 +1733,10 @@ to empty one, name it in clear. At least one change is needed.
 OpenProject closes a version even while some of its work packages are
 still open, and doesn't say so: check them first with list_work_packages
 (version_ids). A locked or closed version takes no new work packages. A
-rename keeps the version's ID and its work packages. The version's
+rename keeps the version's ID and its work packages. A narrower sharing
+makes OpenProject remove the version from the work packages of projects
+it no longer reaches: the answer lists them (those the API key can see).
+The version's
 wiki page can't be set through the API: it is the "Wiki page" field on
 the version's edit page in OpenProject. Needs the "Manage versions"
 permission in the version's project.
@@ -1763,6 +1766,14 @@ permission in the version's project.
 | `project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send. |
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `unlinked_work_packages` | array of object | The work packages OpenProject removed the version from because the narrower sharing no longer reaches their projects. [] when it removed none, when the call didn't narrow the sharing (only a narrowing does this), or when op-mcp didn't check (unlinked_checked). Only work packages the API key can see are checked. |
+| `unlinked_work_packages[].work_package` | object | The work package, named by its subject before the change. |
+| `unlinked_work_packages[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `unlinked_work_packages[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `unlinked_work_packages[].project` | object | Its project, which the version is no longer shared with. |
+| `unlinked_work_packages[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `unlinked_work_packages[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `unlinked_checked` | boolean | false when the call narrowed the sharing but the version had more than 1000 work packages, too many for op-mcp to compare: list them with list_work_packages to see which lost the version. true otherwise. |
 
 ## News
 

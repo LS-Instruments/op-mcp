@@ -59,8 +59,36 @@ class CreatedVersion(Version):
     """The version create_version created, as OpenProject returned it."""
 
 
+class UnlinkedWorkPackage(ResultModel):
+    """A work package OpenProject took the version from, because the
+    version's narrower sharing no longer reaches its project."""
+
+    work_package: Ref = Field(
+        description="The work package, named by its subject before the change."
+    )
+    project: Ref = Field(
+        description="Its project, which the version is no longer shared with."
+    )
+
+
 class UpdatedVersion(Version):
-    """The version update_version changed, as OpenProject stored it."""
+    """The version update_version changed, as OpenProject stored it, with
+    the work packages OpenProject took it from on its own."""
+
+    unlinked_work_packages: list[UnlinkedWorkPackage] = Field(
+        description="The work packages OpenProject removed the version from "
+        "because the narrower sharing no longer reaches their projects. [] "
+        "when it removed none, when the call didn't narrow the sharing (only "
+        "a narrowing does this), or when op-mcp didn't check "
+        "(unlinked_checked). Only work packages the API key can see are "
+        "checked."
+    )
+    unlinked_checked: bool = Field(
+        description="false when the call narrowed the sharing but the "
+        "version had more than 1000 work packages, too many for op-mcp to "
+        "compare: list them with list_work_packages to see which lost the "
+        "version. true otherwise."
+    )
 
 
 class DeletedVersion(ResultModel):

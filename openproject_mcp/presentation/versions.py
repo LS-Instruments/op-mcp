@@ -10,6 +10,10 @@ list_versions reads the whole list today and sends no notice. get_version,
 and the confirmations of create_version and update_version, print the same
 fields as one version's detail, naming the project as the list does.
 
+update_version's answer also lists the work packages OpenProject took the
+version from after a narrower sharing, each subject on one line, or says
+that it didn't check them.
+
 A list prints each name and description on one line, its lines joined with
 single spaces, so a line break in either can't start a line that reads as
 another version (#423: OpenProject 15-18 keep line breaks in both); a
@@ -113,9 +117,40 @@ def _(result: CreatedVersion) -> str:
     return "✅ Version created successfully!\n\n" + _detail(result)
 
 
+# The service's limit (services/versions.py, MAX_CHECKED).
+UNCHECKED = (
+    "\n⚠️ The sharing was narrowed, but the version has more than 1000 work "
+    "packages, too many to check which ones OpenProject removed it from: "
+    "list them with list_work_packages (version_ids=[{id}]).\n"
+)
+
+
+def _unlinked(version: UpdatedVersion) -> str:
+    """The work packages the narrower sharing took the version from, each
+    subject on one line (#423); nothing when there are none."""
+    if not version.unlinked_work_packages:
+        return ""
+    count = len(version.unlinked_work_packages)
+    noun = "work package" if count == 1 else "work packages"
+    text = (
+        f"\n⚠️ OpenProject removed this version from {count} {noun} in "
+        "projects its new sharing doesn't reach:\n"
+    )
+    for unlinked in version.unlinked_work_packages:
+        subject = one_line(unlinked.work_package.name or "")
+        subject = f" {subject}" if subject else ""
+        project = _project(unlinked.project)
+        text += f"  - #{unlinked.work_package.id}{subject} (Project: {project})\n"
+    return text
+
+
 @render.register
 def _(result: UpdatedVersion) -> str:
-    return f"✅ Version #{result.id} updated successfully!\n\n" + _detail(result)
+    text = f"✅ Version #{result.id} updated successfully!\n\n" + _detail(result)
+    text += _unlinked(result)
+    if not result.unlinked_checked:
+        text += UNCHECKED.format(id=result.id)
+    return text
 
 
 @render.register

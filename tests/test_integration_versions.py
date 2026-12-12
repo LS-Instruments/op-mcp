@@ -7,7 +7,9 @@ an empty description clear them; every sharing value is accepted from an
 administrator, and a value the key's user may not set fails with the rule;
 closing isn't refused while work packages are open; OpenProject refuses to
 delete a version in use and deletes an unused one; a subproject sees a
-version shared with descendants, and doesn't see one that isn't shared.
+version shared with descendants, and doesn't see one that isn't shared;
+and a narrower sharing takes the version from a subproject's work package,
+which update_version's answer lists.
 
 Over MCP, so the SDK client validates each result against the tool's listed
 output schema (ADR 0002).
@@ -304,3 +306,69 @@ async def test_a_subproject_sees_a_version_shared_with_descendants(
             # Gone before the next test: deletions that overlap can archive
             # projects nobody deleted (#334).
             openproject_instance.wait_until_deleted(sub["id"])
+
+
+async def test_a_narrower_sharing_reports_the_work_packages_it_unlinked(
+    openproject_instance, openproject_target, call, new_version
+):
+    """descendants -> none takes the version from a subproject's work
+    package (Versions::UpdateService#after_perform), not from one of the
+    version's own project; the answer lists the first, and the work package
+    has really lost it (#58)."""
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (reads the subproject's types)")
+    identifier = f"mcp-ver-{secrets.token_hex(4)}"
+    _, sub = await call(
+        "create_project",
+        name=identifier,
+        identifier=identifier,
+        parent_id=openproject_target.project_id,
+    )
+    work: list[int] = []
+    try:
+        version = await new_version("narrowed", sharing="descendants")
+        own = await _work_package(call, openproject_target, "own", version["id"])
+        work.append(own)
+        _, in_sub = await call(
+            "create_work_package",
+            project_id=sub["id"],
+            subject="[versions-it] in the subproject",
+            type_id=openproject_instance.type_id(sub["id"]),
+            version_id=version["id"],
+        )
+        work.append(in_sub["id"])
+        assert await _in_version(call, version["id"]) == {own, in_sub["id"]}
+
+        text, updated = await call(
+            "update_version", version_id=version["id"], sharing="none"
+        )
+        assert updated["sharing"] == "none"
+        assert updated["unlinked_checked"] is True
+        assert updated["unlinked_work_packages"] == [
+            {
+                "work_package": {
+                    "id": in_sub["id"],
+                    "name": "[versions-it] in the subproject",
+                },
+                "project": {"id": sub["id"], "name": sub["name"]},
+            }
+        ]
+        assert "⚠️ OpenProject removed this version from 1 work package" in text, text
+        assert f"  - #{in_sub['id']} [versions-it] in the subproject" in text, text
+        # Read back: OpenProject really took it from the subproject's one.
+        assert await _in_version(call, version["id"]) == {own}
+
+        # A narrowing that takes it from none says nothing.
+        await call("update_version", version_id=version["id"], sharing="descendants")
+        text, updated = await call(
+            "update_version", version_id=version["id"], sharing="none"
+        )
+        assert updated["unlinked_work_packages"] == []
+        assert "removed this version" not in text, text
+    finally:
+        for wp_id in work:
+            with contextlib.suppress(Exception):
+                await call("delete_work_package", work_package_id=wp_id)
+        with contextlib.suppress(Exception):
+            await call("delete_project", project_id=sub["id"])
+        openproject_instance.wait_until_deleted(sub["id"])

@@ -20,6 +20,7 @@ from openproject_mcp.results.versions import (
     Version,
     VersionList,
 )
+from openproject_mcp.services import versions as version_queries
 from openproject_mcp.tool_errors import (
     after_write,
     require_created,
@@ -243,7 +244,10 @@ async def update_version(
     OpenProject closes a version even while some of its work packages are
     still open, and doesn't say so: check them first with list_work_packages
     (version_ids). A locked or closed version takes no new work packages. A
-    rename keeps the version's ID and its work packages. The version's
+    rename keeps the version's ID and its work packages. A narrower sharing
+    makes OpenProject remove the version from the work packages of projects
+    it no longer reaches: the answer lists them (those the API key can see).
+    The version's
     wiki page can't be set through the API: it is the "Wiki page" field on
     the version's edit page in OpenProject. Needs the "Manage versions"
     permission in the version's project.
@@ -283,6 +287,9 @@ async def update_version(
             "clear",
         )
 
+    # A narrower sharing makes OpenProject take the version from work
+    # packages in projects it no longer reaches: read them first (#58).
+    watch = await version_queries.watch_sharing(client, version_id, sharing)
     try:
         result = await client.update_version(version_id, data)
     except ValidationError as e:
@@ -296,9 +303,17 @@ async def update_version(
     require_updated(result, f"updated version #{version_id}", check)
 
     try:
-        return versions_mapping.updated_version(result)
+        unlinked = await version_queries.unlinked(client, watch)
+        return versions_mapping.updated_version(
+            result, unlinked, unlinked_checked=watch is None or watch.checked
+        )
     except Exception as e:
-        raise after_write(e, f"updated version #{version_id}", check) from e
+        raise after_write(
+            e,
+            f"updated version #{version_id}",
+            f"{check}, and its work packages with list_work_packages "
+            f"(version_ids=[{version_id}]),",
+        ) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE, failing="delete version #{version_id}")

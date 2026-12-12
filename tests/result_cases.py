@@ -106,6 +106,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "get_all_work_packages": _all_pages,
 }
 
 
@@ -313,6 +314,16 @@ def _cleared_version(bodies: Bodies) -> dict[str, Any]:
         "sharing": version["sharing"],
         "clear": ["start_date", "due_date", "description"],
     }
+
+
+# A work-package query that finds none: after a narrower sharing, every
+# work package update_version watched has lost the version.
+NO_WORK_PACKAGES = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "_embedded": {"elements": []},
+}
 
 
 # --- attachments ------------------------------------------------------------------
@@ -1039,17 +1050,41 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         label="name only",
     ),
     ResultCase("get_version", {"get_version": "version"}, _version_id("get_version")),
+    # update_version reads the version first when the call gives a sharing,
+    # and after a narrower one which of its work packages lost it (#58):
+    # here, every one the recorded collection holds.
     ResultCase(
         "update_version",
-        {"update_version": "version_updated"},
+        {
+            "get_version": "version",
+            "update_version": "version_updated",
+            "get_all_work_packages": "work_packages_collection",
+        },
         _updated_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
         label="every field",
     ),
     ResultCase(
         "update_version",
-        {"update_version": "version_updated_cleared"},
+        {
+            "get_version": "version",
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
         _cleared_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
         label="cleared",
+    ),
+    ResultCase(
+        "update_version",
+        {
+            "get_version": "version_updated",
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _cleared_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        label="narrowed sharing",
     ),
     ResultCase(
         "delete_version",

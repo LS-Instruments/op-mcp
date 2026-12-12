@@ -48,9 +48,17 @@ HOTFIX = {
 
 
 class FakeClient:
-    def __init__(self, response=None, error=None):
+    """Answers every call with ``response`` (or raises ``error``). For
+    update_version's sharing check: get_version answers ``current`` when
+    given, the version's work packages before the change are ``before``,
+    and those still in it after the change ``still``."""
+
+    def __init__(self, response=None, error=None, current=None, before=(), still=()):
         self.response = response
         self.error = error
+        self.current = current
+        self.before = list(before)
+        self.still = list(still)
         self.calls = []
 
     async def _answer(self, *call):
@@ -66,7 +74,21 @@ class FakeClient:
         return await self._answer("create", project_id, data)
 
     async def get_version(self, version_id):
+        if self.current is not None:
+            self.calls.append(("get", version_id))
+            return self.current
         return await self._answer("get", version_id)
+
+    async def get_all_work_packages(self, filters=None, max_items=1000):
+        self.calls.append(("all work packages", json.loads(filters), max_items))
+        return collection(self.before)
+
+    async def get_work_packages(self, filters=None, page_size=None, **kwargs):
+        self.calls.append(("work packages", json.loads(filters), page_size))
+        ids = {
+            int(i) for f in json.loads(filters) if "id" in f for i in f["id"]["values"]
+        }
+        return collection([wp for wp in self.still if wp["id"] in ids])
 
     async def update_version(self, version_id, data):
         return await self._answer("update", version_id, data)
@@ -611,7 +633,7 @@ async def test_a_rename_keeps_the_id_and_sends_only_the_name(call_tool):
 
 
 async def test_update_version_sends_every_field(tool_text):
-    fake = FakeClient(response=ROUND)
+    fake = FakeClient(response=ROUND, current=ROUND)
     text = await tool_text(
         "update_version",
         fake,
@@ -623,7 +645,9 @@ async def test_update_version_sends_every_field(tool_text):
         status="locked",
         sharing="descendants",
     )
+    # The sharing doesn't change: nothing more is read.
     assert fake.calls == [
+        ("get", 190),
         (
             "update",
             190,
@@ -635,7 +659,7 @@ async def test_update_version_sends_every_field(tool_text):
                 "status": "locked",
                 "sharing": "descendants",
             },
-        )
+        ),
     ]
     assert "**Sharing**: descendants\n" in text
     assert "**End Date**: 2026-02-27\n" in text
@@ -699,11 +723,18 @@ async def test_an_update_without_a_change_is_refused(tool_text, clear):
 
 @pytest.mark.parametrize("sharing", SHARINGS)
 async def test_every_sharing_value_is_sent_and_published(call_tool, sharing):
-    fake = FakeClient(response={**ROUND, "sharing": sharing})
+    """From the broadest sharing, every value but system narrows it."""
+    fake = FakeClient(
+        response={**ROUND, "sharing": sharing},
+        current={**ROUND, "sharing": "system"},
+    )
     result = await call_tool(
         "update_version", {"version_id": 190, "sharing": sharing}, fake
     )
-    assert fake.calls == [("update", 190, {"sharing": sharing})]
+    assert fake.calls[0] == ("get", 190)
+    assert ("update", 190, {"sharing": sharing}) in fake.calls
+    assert result.structured_content["unlinked_work_packages"] == []
+    assert result.structured_content["unlinked_checked"] is True
     assert result.structured_content["sharing"] == sharing
     assert f"**Sharing**: {sharing}\n" in result.content[0].text
 
@@ -740,7 +771,7 @@ async def test_create_version_shares_as_asked(call_tool, sharing):
 async def test_a_refused_sharing_names_the_rule(tool_text, tool, arguments, lead):
     """OpenProject's 422 names no rule (#571): the error adds who may set
     which value."""
-    fake = FakeClient(error=SHARING_REFUSED)
+    fake = FakeClient(error=SHARING_REFUSED, current={**ROUND, "sharing": "none"})
     with pytest.raises(ToolError) as caught:
         await tool_text(tool, fake, **arguments)
     text = str(caught.value)
@@ -799,8 +830,201 @@ async def test_an_unreadable_update_answer_says_the_change_was_made(tool_text):
         "Internal error: OpenProject updated version #190, but op-mcp "
     )
     assert message.endswith(
-        "Check it with get_version (version_id=190) before retrying."
+        "Check it with get_version (version_id=190), and its work packages "
+        "with list_work_packages (version_ids=[190]), before retrying."
     )
+
+
+# --- a narrower sharing (#58): OpenProject takes the version from the work
+# packages of projects it no longer reaches, and its answer doesn't say so.
+
+
+def _wp(wp_id, subject, project_id, project):
+    return {
+        "id": wp_id,
+        "subject": subject,
+        "_links": {
+            "project": {"href": f"/api/v3/projects/{project_id}", "title": project}
+        },
+    }
+
+
+OWN_WP = _wp(301, "Plan the round", 98, "CS Tasks")
+SUB_WP = _wp(302, "Budget\nround 2", 99, "CS Budget")
+OTHER_SUB_WP = _wp(303, "Spend", 99, "CS Budget")
+
+
+async def test_a_narrower_sharing_reports_the_work_packages_it_unlinked(call_tool):
+    fake = FakeClient(
+        response=CLEARED_ROUND,
+        current=ROUND,  # descendants -> none
+        before=[OWN_WP, SUB_WP, OTHER_SUB_WP],
+        still=[OWN_WP],
+    )
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": "none"}, fake
+    )
+    version_filter = {"version": {"operator": "=", "values": ["190"]}}
+    every_status = {"status": {"operator": "*", "values": []}}
+    assert fake.calls == [
+        ("get", 190),
+        ("all work packages", [version_filter, every_status], 1000),
+        ("update", 190, {"sharing": "none"}),
+        (
+            "work packages",
+            [
+                {"id": {"operator": "=", "values": ["301", "302", "303"]}},
+                version_filter,
+                every_status,
+            ],
+            50,
+        ),
+    ]
+    data = result.structured_content
+    assert data["unlinked_work_packages"] == [
+        {
+            "work_package": {"id": 302, "name": "Budget\nround 2"},
+            "project": {"id": 99, "name": "CS Budget"},
+        },
+        {
+            "work_package": {"id": 303, "name": "Spend"},
+            "project": {"id": 99, "name": "CS Budget"},
+        },
+    ]
+    assert data["unlinked_checked"] is True
+    assert result.content[0].text.endswith(
+        "**Sharing**: none\n"
+        "\n⚠️ OpenProject removed this version from 2 work packages in projects "
+        "its new sharing doesn't reach:\n"
+        "  - #302 Budget round 2 (Project: CS Budget (ID: 99))\n"
+        "  - #303 Spend (Project: CS Budget (ID: 99))\n"
+    )
+
+
+async def test_a_narrowing_that_unlinks_nothing_says_nothing(call_tool):
+    fake = FakeClient(
+        response=CLEARED_ROUND, current=ROUND, before=[OWN_WP], still=[OWN_WP]
+    )
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": "none"}, fake
+    )
+    assert result.structured_content["unlinked_work_packages"] == []
+    assert result.content[0].text.endswith("**Sharing**: none\n")
+
+
+@pytest.mark.parametrize(
+    "before,after", [("none", "descendants"), ("tree", "system"), ("tree", "tree")]
+)
+async def test_a_broader_or_same_sharing_reads_no_work_packages(
+    call_tool, before, after
+):
+    fake = FakeClient(
+        response={**ROUND, "sharing": after}, current={**ROUND, "sharing": before}
+    )
+    await call_tool("update_version", {"version_id": 190, "sharing": after}, fake)
+    assert [call[0] for call in fake.calls] == ["get", "update"]
+
+
+async def test_an_update_without_sharing_reads_nothing_first(call_tool):
+    fake = FakeClient(response=ROUND, current=ROUND)
+    await call_tool("update_version", {"version_id": 190, "name": "Round 2"}, fake)
+    assert fake.calls == [("update", 190, {"name": "Round 2"})]
+
+
+async def test_too_many_work_packages_are_not_compared(call_tool):
+    """Past the limit, op-mcp doesn't compare and says where to look."""
+
+    class Many(FakeClient):
+        async def get_all_work_packages(self, filters=None, max_items=1000):
+            self.calls.append(("all work packages", max_items))
+            return {**collection([OWN_WP]), "total": 1001}
+
+    fake = Many(response=CLEARED_ROUND, current=ROUND)
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": "none"}, fake
+    )
+    assert [call[0] for call in fake.calls] == ["get", "all work packages", "update"]
+    assert result.structured_content["unlinked_work_packages"] == []
+    assert result.structured_content["unlinked_checked"] is False
+    assert result.content[0].text.endswith(
+        "\n⚠️ The sharing was narrowed, but the version has more than 1000 work "
+        "packages, too many to check which ones OpenProject removed it from: list "
+        "them with list_work_packages (version_ids=[190]).\n"
+    )
+
+
+async def test_a_chunk_refused_for_a_deleted_work_package_is_read_one_by_one(
+    call_tool,
+):
+    """An ``id`` filter naming a work package deleted in the meantime gets a
+    400 on 17.9: each is then read alone, and the deleted one isn't listed."""
+
+    class Deleted(FakeClient):
+        async def get_work_packages(self, filters=None, page_size=None, **kwargs):
+            ids = [
+                int(i)
+                for f in json.loads(filters)
+                if "id" in f
+                for i in f["id"]["values"]
+            ]
+            self.calls.append(("work packages", ids))
+            if 303 in ids:
+                raise OpenProjectAPIError(400, "Id filter has invalid values.")
+            return collection([wp for wp in self.still if wp["id"] in ids])
+
+    fake = Deleted(
+        response=CLEARED_ROUND,
+        current=ROUND,
+        before=[OWN_WP, SUB_WP, OTHER_SUB_WP],
+        still=[OWN_WP],
+    )
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": "none"}, fake
+    )
+    assert [c for c in fake.calls if c[0] == "work packages"] == [
+        ("work packages", [301, 302, 303]),
+        ("work packages", [301]),
+        ("work packages", [302]),
+        ("work packages", [303]),
+    ]
+    assert [
+        item["work_package"]["id"]
+        for item in result.structured_content["unlinked_work_packages"]
+    ] == [302]
+
+
+async def test_a_failed_check_after_the_change_says_it_was_made(tool_text):
+    class Failing(FakeClient):
+        async def get_work_packages(self, filters=None, page_size=None, **kwargs):
+            raise OpenProjectAPIError(500, "API Error 500: boom")
+
+    fake = Failing(response=CLEARED_ROUND, current=ROUND, before=[SUB_WP])
+    with pytest.raises(ToolError) as caught:
+        await tool_text("update_version", fake, version_id=190, sharing="none")
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject updated version #190, but op-mcp "
+    ), message
+    assert "list_work_packages (version_ids=[190])" in message
+
+
+@pytest.mark.parametrize(
+    "before,after,narrower",
+    [
+        ("system", "tree", True),
+        ("tree", "hierarchy", True),
+        ("hierarchy", "descendants", True),
+        ("descendants", "none", True),
+        ("none", "system", False),
+        ("tree", "tree", False),
+        ("future", "none", True),
+        (None, "none", True),
+    ],
+)
+def test_narrows_follows_openprojects_order(before, after, narrower):
+    from openproject_mcp.services.versions import narrows
+
+    assert narrows(before, after) is narrower
 
 
 async def test_delete_an_unused_version(call_tool):

@@ -1,6 +1,6 @@
 ---
 name: openproject-project-management
-description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
+description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project or copy one from a template, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
 license: MIT
 compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see the section Which server.
 metadata:
@@ -117,7 +117,7 @@ clearly fits a role, ask the user. Never hard-code IDs.
    - `public=false` unless the user says otherwise;
    - `parent_id` only when the user asks for a subproject.
 3. After approval, create it; verify with `get_project`; report the numeric ID
-   and the identifier.
+   and the identifier. From a template: [references/projects.md](references/projects.md).
 
 ## Load a plan
 

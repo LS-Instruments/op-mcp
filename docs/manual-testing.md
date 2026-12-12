@@ -79,6 +79,19 @@ subprojects), `get_project` (takes an ID or an identifier).
 **Expected:** each project shows its ID and its identifier. Project names are
 not unique, so check the identifier.
 
+```text
+Copy project 3 as "Assembly X" (identifier assembly-x) under project 5, with its work packages, categories and versions only
+```
+
+Tool: `copy_project` (`template_id: 3`, `parent_id: 5`,
+`copy: ["work_packages", "categories", "versions"]`). **Expected:** it waits
+for OpenProject's copy, then shows the new project with its ID and its
+parent, the parts copied and those left out with how many the template
+holds, and the copy job. With members left out of a template that has
+members, a warning says that work assigned to them comes out unassigned. A
+part the server doesn't offer, such as `sprints` before OpenProject 17, is
+refused as invalid input, with the parts it does offer.
+
 ## 3. Work packages
 
 ### Finding work

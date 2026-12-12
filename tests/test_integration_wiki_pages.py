@@ -127,11 +127,15 @@ async def test_a_file_on_a_wiki_page_end_to_end(
 async def test_who_may_read_and_attach(
     openproject_instance, openproject_target, call, wiki_page, tmp_path
 ):
-    """Not a member: Not found, which names the membership (OpenProject
-    answers 404, not 403). A Reader reads the page, but its upload is
-    refused (403 MissingPermission)."""
+    """Not a member of a private project: Not found, which names the
+    membership (OpenProject answers 404, not 403). A Reader reads the page,
+    but its upload is refused (403 MissingPermission)."""
     from openproject_mcp.client import OpenProjectClient
 
+    # A public project's wiki is readable without membership: the 404 holds
+    # for a private one only, and the scratch project doesn't say which it is.
+    project_path = f"/projects/{openproject_target.project_id}"
+    openproject_instance.request("PATCH", project_path, {"public": False})
     report = tmp_path / "refused.md"
     report.write_bytes(b"refused\n")
     user = await asyncio.to_thread(openproject_instance.create_user_with_token)

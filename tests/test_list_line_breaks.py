@@ -147,6 +147,7 @@ def _version(**changes):
         "id": 7,
         "name": "1.0",
         "status": "open",
+        "sharing": "none",
         "description": {"format": "plain", "raw": "", "html": ""},
         "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "Ops"}},
     }

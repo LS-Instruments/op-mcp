@@ -85,7 +85,13 @@ from openproject_mcp.results.time_entries import (
     UpdatedTimeEntry,
 )
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
-from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UpdatedVersion,
+    Version,
+    VersionList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
@@ -239,6 +245,7 @@ VERSION = Version(
     start_date=date(2027, 1, 4),
     due_date=date(2027, 3, 31),
     status="locked",
+    sharing="descendants",
     project=Ref(id=7402, name="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and a
@@ -251,6 +258,7 @@ BARE_VERSION = Version(
     start_date=None,
     due_date=None,
     status="open",
+    sharing="none",
     project=Ref(id=None, name=None),
 )
 # A version shared by a project the API key can't see, as 17 and later send
@@ -262,6 +270,7 @@ UNDISCLOSED_VERSION = Version(
     start_date=None,
     due_date=date(2027, 6, 30),
     status="closed",
+    sharing="system",
     project=Ref(id=None, name=None),
 )
 
@@ -1570,6 +1579,9 @@ SAMPLES: list[ResultModel] = [
     ),
     CreatedVersion(**VERSION.model_dump()),
     CreatedVersion(**BARE_VERSION.model_dump()),
+    UpdatedVersion(**VERSION.model_dump()),
+    UpdatedVersion(**BARE_VERSION.model_dump()),
+    DeletedVersion(id=7406),
     # connection: a supported version; a newer one, with the System user's
     # key; one that can't be read; and a key OpenProject doesn't tell its
     # version

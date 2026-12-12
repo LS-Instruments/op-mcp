@@ -11,7 +11,12 @@ from openproject_mcp.mapping.base import (
     ref_of_resource,
 )
 from openproject_mcp.results.base import Ref
-from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UpdatedVersion,
+    VersionList,
+)
 from openproject_mcp.results.versions import Version as VersionResult
 
 
@@ -49,12 +54,13 @@ def _fields(version: Version) -> dict[str, Any]:
         "start_date": date_of(version.get("startDate")),
         "due_date": date_of(version.get("endDate")),
         "status": version["status"],
+        "sharing": version["sharing"],
         "project": project,
     }
 
 
 def version_item(version: Version) -> VersionResult:
-    """A version as list_versions shows it."""
+    """A version as list_versions and get_version show it."""
     return VersionResult(**_fields(version))
 
 
@@ -71,3 +77,13 @@ def version_list(result: Collection[Version], project_id: int) -> VersionList:
 def created_version(version: Version) -> CreatedVersion:
     """The version create_version created, as OpenProject returned it."""
     return CreatedVersion(**_fields(version))
+
+
+def updated_version(version: Version) -> UpdatedVersion:
+    """The version update_version changed, as OpenProject returned it."""
+    return UpdatedVersion(**_fields(version))
+
+
+def deleted_version(version_id: int) -> DeletedVersion:
+    """The version delete_version deleted."""
+    return DeletedVersion(id=version_id)

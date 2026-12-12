@@ -31,6 +31,12 @@ class Version(ResultModel):
         description="open (work packages can be assigned to it), locked (no "
         "new assignments) or closed (done, no new assignments)."
     )
+    sharing: str = Field(
+        description="Which other projects can use the version: none (only "
+        "its own project), descendants (its subprojects too), hierarchy (its "
+        "ancestors and subprojects), tree (every project in its project "
+        "tree) or system (every project)."
+    )
     project: Ref | None = Field(
         description="The project that defines the version (a shared version "
         "is listed in other projects too). When the API key can't see that "
@@ -51,3 +57,13 @@ class VersionList(ResultModel):
 
 class CreatedVersion(Version):
     """The version create_version created, as OpenProject returned it."""
+
+
+class UpdatedVersion(Version):
+    """The version update_version changed, as OpenProject stored it."""
+
+
+class DeletedVersion(ResultModel):
+    """The version delete_version deleted."""
+
+    id: int = Field(description="ID of the deleted version.")

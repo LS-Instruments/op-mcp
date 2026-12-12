@@ -279,9 +279,40 @@ def _created_version(*, minimal: bool) -> Callable[[Bodies], dict[str, Any]]:
             "start_date": version["startDate"],
             "due_date": version["endDate"],
             "status": version["status"],
+            "sharing": version["sharing"],
         }
 
     return arguments
+
+
+def _version_id(method: str) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {"version_id": bodies[method]["id"]}
+
+
+def _updated_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update: renamed, with every other field set."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "name": version["name"],
+        "description": version["description"]["raw"],
+        "start_date": version["startDate"],
+        "due_date": version["endDate"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+    }
+
+
+def _cleared_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update that emptied the dates and the description, and
+    set the status and the sharing back."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+        "clear": ["start_date", "due_date", "description"],
+    }
 
 
 # --- attachments ------------------------------------------------------------------
@@ -1006,6 +1037,24 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"create_version": "version_created_minimal"},
         _created_version(minimal=True),
         label="name only",
+    ),
+    ResultCase("get_version", {"get_version": "version"}, _version_id("get_version")),
+    ResultCase(
+        "update_version",
+        {"update_version": "version_updated"},
+        _updated_version,
+        label="every field",
+    ),
+    ResultCase(
+        "update_version",
+        {"update_version": "version_updated_cleared"},
+        _cleared_version,
+        label="cleared",
+    ),
+    ResultCase(
+        "delete_version",
+        arguments=lambda bodies: {"version_id": 7},
+        fixed={"delete_version": True},
     ),
     # connection: an admin's key (the version reported), a member's (not
     # reported), and the System user's

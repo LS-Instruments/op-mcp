@@ -63,5 +63,65 @@ class VersionsGateway(Transport):
             payload["endDate"] = data["end_date"]
         if "status" in data:
             payload["status"] = data["status"]
+        if "sharing" in data:
+            payload["sharing"] = data["sharing"]
 
         return cast(Version, await self._request("POST", "/versions", payload))
+
+    async def get_version(self, version_id: int) -> Version:
+        """
+        Retrieve one version.
+
+        Args:
+            version_id: The version ID
+
+        Returns:
+            Dict: The version
+        """
+        return cast(Version, await self._request("GET", f"/versions/{version_id}"))
+
+    async def update_version(self, version_id: int, data: dict[str, Any]) -> Version:
+        """
+        Change a version: a PATCH of the fields given, without the form step
+        (versions have no lockVersion; checked on OpenProject 15-18, #571).
+
+        Args:
+            version_id: The version ID
+            data: The fields to change, by the keys create_version takes
+                (name, description, start_date, end_date, status, sharing).
+                A date set to None empties it; a description of "" too.
+
+        Returns:
+            Dict: The version as OpenProject stored it
+        """
+        payload: dict[str, Any] = {}
+        if "name" in data:
+            payload["name"] = data["name"]
+        if "description" in data:
+            payload["description"] = {"raw": data["description"] or ""}
+        if "start_date" in data:
+            payload["startDate"] = data["start_date"]
+        if "end_date" in data:
+            payload["endDate"] = data["end_date"]
+        if "status" in data:
+            payload["status"] = data["status"]
+        if "sharing" in data:
+            payload["sharing"] = data["sharing"]
+
+        return cast(
+            Version, await self._request("PATCH", f"/versions/{version_id}", payload)
+        )
+
+    async def delete_version(self, version_id: int) -> bool:
+        """
+        Delete a version. OpenProject refuses one that work packages still
+        use (422, attribute ``base``).
+
+        Args:
+            version_id: The version ID
+
+        Returns:
+            bool: True if successful
+        """
+        await self._request("DELETE", f"/versions/{version_id}")
+        return True

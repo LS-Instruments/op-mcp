@@ -6,14 +6,15 @@ published reference; a project the API key can't see, whose reference has
 neither (``{id: null, name: null}``), as hidden; and, in a list, the notices,
 the safety limit's warning and the footer, which says when the list is
 whole and gives an empty page past the end its total, although
-list_versions reads the whole list today and sends no notice. The
-confirmation of create_version names the project as the list does.
+list_versions reads the whole list today and sends no notice. get_version,
+and the confirmations of create_version and update_version, print the same
+fields as one version's detail, naming the project as the list does.
 
 A list prints each name and description on one line, its lines joined with
 single spaces, so a line break in either can't start a line that reads as
 another version (#423: OpenProject 15-18 keep line breaks in both); a
-description of whitespace only gets no line there. create_version's
-confirmation prints them as OpenProject sent them.
+description of whitespace only gets no line there. A detail prints them as
+OpenProject sent them.
 """
 
 from openproject_mcp.presentation.base import render
@@ -24,7 +25,13 @@ from openproject_mcp.presentation.common import (
     truncation_warning,
 )
 from openproject_mcp.results import Ref
-from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UpdatedVersion,
+    Version,
+    VersionList,
+)
 
 NOUN = "versions"
 SINGULAR = "version"
@@ -69,6 +76,7 @@ def _(result: VersionList) -> str:
         if version.due_date:
             text += f"  End: {version.due_date}\n"
         text += f"  Status: {version.status}\n"
+        text += f"  Sharing: {version.sharing}\n"
         project = _project(version.project)
         if project:
             text += f"  Project: {project}\n"
@@ -76,19 +84,40 @@ def _(result: VersionList) -> str:
     return text + footer + notices_block(result.notices)
 
 
-@render.register
-def _(result: CreatedVersion) -> str:
-    text = "✅ Version created successfully!\n\n"
-    text += f"**Name**: {result.name}\n"
-    text += f"**ID**: #{result.id}\n"
-    project = _project(result.project)
+def _detail(version: Version) -> str:
+    """One version's fields, as get_version and the confirmations print
+    them: a field that is not set gets no line."""
+    text = f"**Name**: {version.name}\n"
+    text += f"**ID**: #{version.id}\n"
+    project = _project(version.project)
     if project:
         text += f"**Project**: {project}\n"
-    if result.description:
-        text += f"**Description**: {result.description}\n"
-    if result.start_date:
-        text += f"**Start Date**: {result.start_date}\n"
-    if result.due_date:
-        text += f"**End Date**: {result.due_date}\n"
-    text += f"**Status**: {result.status}\n"
+    if version.description:
+        text += f"**Description**: {version.description}\n"
+    if version.start_date:
+        text += f"**Start Date**: {version.start_date}\n"
+    if version.due_date:
+        text += f"**End Date**: {version.due_date}\n"
+    text += f"**Status**: {version.status}\n"
+    text += f"**Sharing**: {version.sharing}\n"
     return text
+
+
+@render.register
+def _(result: Version) -> str:
+    return f"✅ **Version #{result.id}**\n\n" + _detail(result)
+
+
+@render.register
+def _(result: CreatedVersion) -> str:
+    return "✅ Version created successfully!\n\n" + _detail(result)
+
+
+@render.register
+def _(result: UpdatedVersion) -> str:
+    return f"✅ Version #{result.id} updated successfully!\n\n" + _detail(result)
+
+
+@render.register
+def _(result: DeletedVersion) -> str:
+    return f"✅ Version #{result.id} has been permanently deleted."

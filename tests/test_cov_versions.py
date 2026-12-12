@@ -1,6 +1,9 @@
 """Unit tests for the version tools (openproject_mcp/tools/versions.py) and the versions
 gateway (openproject_mcp/api/versions.py). Network-free."""
 
+import json
+from pathlib import Path
+
 import pytest
 from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
@@ -8,7 +11,7 @@ from fixtures.hal import VERSIONS, collection
 from pydantic import ValidationError
 from tool_args import validate_args
 
-from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.errors import ErrorDetail, OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page
@@ -23,6 +26,7 @@ VERSION_EMBEDDED = {
     "id": 182,
     "name": "Version 2",
     "status": "locked",
+    "sharing": "descendants",
     "description": {"raw": ""},
     "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
 }
@@ -35,6 +39,7 @@ HOTFIX = {
     "id": 183,
     "name": "Hotfix",
     "status": "open",
+    "sharing": "none",
     "description": {"format": "plain", "raw": "", "html": ""},
     "startDate": None,
     "endDate": None,
@@ -59,6 +64,15 @@ class FakeClient:
 
     async def create_version(self, project_id, data):
         return await self._answer("create", project_id, data)
+
+    async def get_version(self, version_id):
+        return await self._answer("get", version_id)
+
+    async def update_version(self, version_id, data):
+        return await self._answer("update", version_id, data)
+
+    async def delete_version(self, version_id):
+        return await self._answer("delete", version_id)
 
 
 # --- list --------------------------------------------------------------------------
@@ -153,6 +167,7 @@ UNDISCLOSED_VERSION = {
     "id": 184,
     "name": "Shared baseline",
     "status": "open",
+    "sharing": "system",
     "description": {"raw": ""},
     "startDate": None,
     "endDate": "2027-06-30",
@@ -212,9 +227,11 @@ async def test_the_list_text_states_every_fact(tool_text):
         "  Start: 2026-01-01\n"
         "  End: 2026-12-31\n"
         "  Status: open\n"
+        "  Sharing: none\n"
         "  Project: CS Tasks (ID: 98)\n\n"
         "**Version 2** (ID: 182)\n"
         "  Status: locked\n"
+        "  Sharing: descendants\n"
         "  Project: CS Tasks (ID: 98)\n\n"
         "\n📄 **Pagination**: Showing 1-2 of 2 versions total: the whole list\n"
     )
@@ -247,6 +264,7 @@ async def test_the_create_text_names_the_project(tool_text, response):
             "**Start Date**: 2026-01-01\n"
             "**End Date**: 2026-12-31\n"
             "**Status**: open\n"
+            "**Sharing**: none\n"
         ),
         183: (
             "✅ Version created successfully!\n\n"
@@ -254,6 +272,7 @@ async def test_the_create_text_names_the_project(tool_text, response):
             "**ID**: #183\n"
             "**Project**: CS Tasks (ID: 98)\n"
             "**Status**: open\n"
+            "**Sharing**: none\n"
         ),
     }
     assert text == expected[response["id"]]
@@ -269,6 +288,7 @@ LISTED = [
         start_date=None,
         due_date=None,
         status="open",
+        sharing="none",
         project=None,
     )
 ]
@@ -299,7 +319,7 @@ def test_a_list_prints_its_notices_and_its_warning():
     assert text.startswith(
         "✅ **Versions for Project #98 (1):**\n\n"
         "⚠️ Showing 1 of 3 versions: the list was cut at the safety limit.\n\n"
-        "**Version 1** (ID: 181)\n  Status: open\n\n"
+        "**Version 1** (ID: 181)\n  Status: open\n  Sharing: none\n\n"
     ), text
     assert text.endswith("\n⚠️ Only some versions are listed.\n"), text
     # No project, which OpenProject doesn't send: no line for it.
@@ -343,6 +363,7 @@ async def test_a_list_publishes_its_project_and_its_versions(call_tool):
             "start_date": "2026-01-01",
             "due_date": "2026-12-31",
             "status": "open",
+            "sharing": "none",
             "project": {"id": 98, "name": "CS Tasks"},
         },
         # The defining project, embedded instead of linked.
@@ -353,6 +374,7 @@ async def test_a_list_publishes_its_project_and_its_versions(call_tool):
             "start_date": None,
             "due_date": None,
             "status": "locked",
+            "sharing": "descendants",
             "project": {"id": 98, "name": "CS Tasks"},
         },
     ]
@@ -399,6 +421,7 @@ async def test_create_publishes_the_version_openproject_returned(call_tool):
         "start_date": None,
         "due_date": None,
         "status": "open",
+        "sharing": "none",
         "project": {"id": 98, "name": "CS Tasks"},
     }
 
@@ -485,6 +508,13 @@ async def test_create_version_publishes_the_statuses():
             {"project_id": 1, "name": "X"},
             "Failed to create version",
         ),
+        ("get_version", {"version_id": 4}, "Failed to get version #4"),
+        (
+            "update_version",
+            {"version_id": 4, "name": "X"},
+            "Failed to update version #4",
+        ),
+        ("delete_version", {"version_id": 4}, "Failed to delete version #4"),
     ],
 )
 async def test_client_errors_become_error_messages(tool_text, tool, arguments, message):
@@ -494,6 +524,334 @@ async def test_client_errors_become_error_messages(tool_text, tool, arguments, m
     text = str(caught.value)
     assert message in text
     assert "Name has already been taken" in text
+
+
+# --- get, update, delete (#58) -------------------------------------------------------
+
+# A version as OpenProject answers a read or an update with every field set.
+ROUND = {
+    "id": 190,
+    "name": "Round 2",
+    "status": "locked",
+    "sharing": "descendants",
+    "description": {"format": "plain", "raw": "Second round", "html": ""},
+    "startDate": "2026-01-05",
+    "endDate": "2026-02-27",
+    "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "CS Tasks"}},
+}
+# The same version with its dates and description emptied.
+CLEARED_ROUND = {
+    **ROUND,
+    "status": "open",
+    "sharing": "none",
+    "description": {"format": "plain", "raw": "", "html": ""},
+    "startDate": None,
+    "endDate": None,
+}
+SHARINGS = ["none", "descendants", "hierarchy", "tree", "system"]
+# OpenProject's answer to a sharing value its user may not set (15-18, #571).
+SHARING_REFUSED = OpenProjectAPIError(
+    422,
+    "API Error 422: Sharing is not set to one of the allowed values. "
+    "[PropertyConstraintViolation, attribute: sharing]",
+    [
+        ErrorDetail(
+            "PropertyConstraintViolation",
+            "sharing",
+            "Sharing is not set to one of the allowed values.",
+        )
+    ],
+)
+
+
+async def test_get_version_shows_every_field(call_tool):
+    fake = FakeClient(response=ROUND)
+    result = await call_tool("get_version", {"version_id": 190}, fake)
+    assert fake.calls == [("get", 190)]
+    assert result.content[0].text == (
+        "✅ **Version #190**\n\n"
+        "**Name**: Round 2\n"
+        "**ID**: #190\n"
+        "**Project**: CS Tasks (ID: 98)\n"
+        "**Description**: Second round\n"
+        "**Start Date**: 2026-01-05\n"
+        "**End Date**: 2026-02-27\n"
+        "**Status**: locked\n"
+        "**Sharing**: descendants\n"
+    )
+    assert result.structured_content == {
+        "id": 190,
+        "name": "Round 2",
+        "description": "Second round",
+        "start_date": "2026-01-05",
+        "due_date": "2026-02-27",
+        "status": "locked",
+        "sharing": "descendants",
+        "project": {"id": 98, "name": "CS Tasks"},
+    }
+
+
+async def test_get_version_not_found(tool_text):
+    fake = FakeClient(error=OpenProjectAPIError(404, "API Error 404: Not found"))
+    with pytest.raises(ToolError, match=r"^Not found: Failed to get version #5: "):
+        await tool_text("get_version", fake, version_id=5)
+
+
+async def test_a_rename_keeps_the_id_and_sends_only_the_name(call_tool):
+    fake = FakeClient(response=ROUND)
+    result = await call_tool(
+        "update_version", {"version_id": 190, "name": "Round 2"}, fake
+    )
+    assert fake.calls == [("update", 190, {"name": "Round 2"})]
+    assert result.structured_content["id"] == 190
+    assert result.structured_content["name"] == "Round 2"
+    assert result.content[0].text.startswith(
+        "✅ Version #190 updated successfully!\n\n**Name**: Round 2\n**ID**: #190\n"
+    )
+
+
+async def test_update_version_sends_every_field(tool_text):
+    fake = FakeClient(response=ROUND)
+    text = await tool_text(
+        "update_version",
+        fake,
+        version_id=190,
+        name="Round 2",
+        description="Second round",
+        start_date="2026-01-05",
+        due_date="2026-02-27",
+        status="locked",
+        sharing="descendants",
+    )
+    assert fake.calls == [
+        (
+            "update",
+            190,
+            {
+                "name": "Round 2",
+                "description": "Second round",
+                "start_date": "2026-01-05",
+                "end_date": "2026-02-27",
+                "status": "locked",
+                "sharing": "descendants",
+            },
+        )
+    ]
+    assert "**Sharing**: descendants\n" in text
+    assert "**End Date**: 2026-02-27\n" in text
+
+
+async def test_clear_empties_the_dates_and_the_description(call_tool):
+    fake = FakeClient(response=CLEARED_ROUND)
+    result = await call_tool(
+        "update_version",
+        {"version_id": 190, "clear": ["start_date", "due_date", "description"]},
+        fake,
+    )
+    assert fake.calls == [
+        ("update", 190, {"start_date": None, "end_date": None, "description": ""})
+    ]
+    data = result.structured_content
+    assert (data["start_date"], data["due_date"], data["description"]) == (
+        None,
+        None,
+        None,
+    )
+    text = result.content[0].text
+    assert "Start Date" not in text and "End Date" not in text
+    assert "Description" not in text
+
+
+async def test_an_empty_description_empties_it(tool_text):
+    fake = FakeClient(response=CLEARED_ROUND)
+    await tool_text("update_version", fake, version_id=190, description="")
+    assert fake.calls == [("update", 190, {"description": ""})]
+
+
+@pytest.mark.parametrize(
+    "field,value", [("start_date", "2026-01-05"), ("due_date", "2026-02-27")]
+)
+async def test_a_field_both_set_and_cleared_is_refused(tool_text, field, value):
+    fake = FakeClient(response=ROUND)
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "update_version", fake, version_id=190, clear=[field], **{field: value}
+        )
+    assert str(caught.value) == (
+        f"Invalid input: Failed to update version #190: '{field}' is both set "
+        "and in clear: pass a new value or clear it, not both"
+    )
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("clear", [[], None])
+async def test_an_update_without_a_change_is_refused(tool_text, clear):
+    fake = FakeClient(response=ROUND)
+    with pytest.raises(ToolError) as caught:
+        await tool_text("update_version", fake, version_id=190, clear=clear)
+    assert str(caught.value) == (
+        "Invalid input: Failed to update version #190: no field to update: pass "
+        "at least one of name, description, start_date, due_date, status, "
+        "sharing, clear"
+    )
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("sharing", SHARINGS)
+async def test_every_sharing_value_is_sent_and_published(call_tool, sharing):
+    fake = FakeClient(response={**ROUND, "sharing": sharing})
+    result = await call_tool(
+        "update_version", {"version_id": 190, "sharing": sharing}, fake
+    )
+    assert fake.calls == [("update", 190, {"sharing": sharing})]
+    assert result.structured_content["sharing"] == sharing
+    assert f"**Sharing**: {sharing}\n" in result.content[0].text
+
+
+@pytest.mark.parametrize("sharing", SHARINGS)
+async def test_create_version_shares_as_asked(call_tool, sharing):
+    fake = FakeClient(response={**HOTFIX, "sharing": sharing})
+    result = await call_tool(
+        "create_version",
+        {"project_id": 98, "name": "Hotfix", "sharing": sharing},
+        fake,
+    )
+    assert fake.calls == [("create", 98, {"name": "Hotfix", "sharing": sharing})]
+    assert result.structured_content["sharing"] == sharing
+
+
+@pytest.mark.parametrize(
+    "tool,arguments,lead",
+    [
+        (
+            "update_version",
+            {"version_id": 190, "sharing": "system"},
+            "Invalid input: Failed to update version #190: API Error 422: Sharing "
+            "is not set to one of the allowed values.",
+        ),
+        (
+            "create_version",
+            {"project_id": 98, "name": "V", "sharing": "tree"},
+            "Invalid input: Failed to create version: API Error 422: Sharing is "
+            "not set to one of the allowed values.",
+        ),
+    ],
+)
+async def test_a_refused_sharing_names_the_rule(tool_text, tool, arguments, lead):
+    """OpenProject's 422 names no rule (#571): the error adds who may set
+    which value."""
+    fake = FakeClient(error=SHARING_REFUSED)
+    with pytest.raises(ToolError) as caught:
+        await tool_text(tool, fake, **arguments)
+    text = str(caught.value)
+    assert text.startswith(lead), text
+    assert text.endswith(versions.SHARING_RULE), text
+    assert "administrator" in text and "(system)" in text
+    assert "'Manage versions' permission in the tree's root project" in text
+
+
+async def test_another_refusal_gets_no_sharing_rule(tool_text):
+    """The rule is added only when OpenProject refused the sharing the call
+    gave, not for another field's 422."""
+    error = OpenProjectAPIError(
+        422,
+        "Name has already been taken.",
+        [ErrorDetail("PropertyConstraintViolation", "name", "")],
+    )
+    for arguments in ({"name": "X", "sharing": "none"}, {"name": "X"}):
+        with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+            await tool_text(
+                "update_version", FakeClient(error=error), version_id=1, **arguments
+            )
+        assert versions.SHARING_RULE not in str(caught.value)
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "update_version", FakeClient(error=SHARING_REFUSED), version_id=1, name="X"
+        )
+    assert versions.SHARING_RULE not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{}, {"name": "V", "status": "open"}],
+    ids=["empty", "no id"],
+)
+async def test_an_update_answer_without_a_version_may_have_changed_it(
+    tool_text, response
+):
+    fake = FakeClient(response=response)
+    with pytest.raises(ToolError) as caught:
+        await tool_text("update_version", fake, version_id=190, status="closed")
+    assert str(caught.value).startswith(
+        "Internal error: OpenProject may have updated version #190, but its answer "
+    )
+    assert str(caught.value).endswith(
+        "Check it with get_version (version_id=190) before retrying."
+    )
+
+
+async def test_an_unreadable_update_answer_says_the_change_was_made(tool_text):
+    fake = FakeClient(response={"id": 190, "name": "V"})
+    with pytest.raises(ToolError) as caught:
+        await tool_text("update_version", fake, version_id=190, status="closed")
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject updated version #190, but op-mcp "
+    )
+    assert message.endswith(
+        "Check it with get_version (version_id=190) before retrying."
+    )
+
+
+async def test_delete_an_unused_version(call_tool):
+    fake = FakeClient(response=True)
+    result = await call_tool("delete_version", {"version_id": 190}, fake)
+    assert fake.calls == [("delete", 190)]
+    assert result.structured_content == {"id": 190}
+    assert result.content[0].text == "✅ Version #190 has been permanently deleted."
+
+
+@pytest.mark.parametrize("value", SHARINGS + [None])
+def test_the_sharing_values_are_accepted(value):
+    model = validate_args(versions.update_version, version_id=1, sharing=value)
+    assert model.sharing == value
+
+
+@pytest.mark.parametrize("value", ["all", "System", "subprojects", ""])
+def test_other_sharing_values_are_refused(value):
+    with pytest.raises(ValidationError):
+        validate_args(versions.update_version, version_id=1, sharing=value)
+    with pytest.raises(ValidationError):
+        validate_args(versions.create_version, project_id=1, name="V", sharing=value)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"version_id": 0},
+        {"version_id": 1, "name": ""},
+        {"version_id": 1, "name": "x" * 61},
+        {"version_id": 1, "status": "done"},
+        {"version_id": 1, "clear": ["status"]},
+        {"version_id": 1, "clear": ["name"]},
+    ],
+)
+def test_update_version_limits(arguments):
+    """OpenProject 15-18 allow names of 1 to 60 characters (the form's
+    schema, #571); a status and a name can't be emptied."""
+    with pytest.raises(ValidationError):
+        validate_args(versions.update_version, **arguments)
+
+
+async def test_the_new_tools_publish_their_values():
+    tool = await mcp.get_tool("update_version")
+    properties = tool.parameters["properties"]
+    assert {"enum": SHARINGS, "type": "string"} in properties["sharing"]["anyOf"]
+    assert {
+        "items": {"enum": ["start_date", "due_date", "description"], "type": "string"},
+        "type": "array",
+    } in properties["clear"]["anyOf"]
+    assert (await mcp.get_tool("delete_version")).annotations.destructive_hint is True
 
 
 # --- gateway (openproject_mcp/api/versions.py) -------------------------------------------------
@@ -568,7 +926,13 @@ async def test_gateway_create_version_minimal_payload(client, http):
 
 async def test_create_version_tool_sends_due_date_as_end_date(client, http, tool_text):
     """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
-    created = {"id": 1, "name": "V", "status": "open", "endDate": "2026-12-31"}
+    created = {
+        "id": 1,
+        "name": "V",
+        "status": "open",
+        "sharing": "none",
+        "endDate": "2026-12-31",
+    }
     http.post(f"{API}/versions", payload=created, status=201)
 
     text = await tool_text(
@@ -579,3 +943,87 @@ async def test_create_version_tool_sends_due_date_as_end_date(client, http, tool
     assert "**End Date**: 2026-12-31\n" in text
     ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"].get("endDate") == "2026-12-31"
+
+
+async def test_gateway_get_version(client, http):
+    http.get(f"{API}/versions/190", payload=ROUND)
+    assert await client.get_version(190) == ROUND
+
+
+async def test_gateway_update_version_patches_without_a_form(client, http):
+    """A PATCH of the fields given, no form and no lockVersion (#571)."""
+    http.patch(f"{API}/versions/190", payload=ROUND)
+    result = await client.update_version(
+        190,
+        {
+            "name": "Round 2",
+            "description": "Second round",
+            "start_date": "2026-01-05",
+            "end_date": "2026-02-27",
+            "status": "locked",
+            "sharing": "descendants",
+        },
+    )
+    assert result == ROUND
+    ((method, url, kwargs),) = _calls(http)
+    assert (method, url) == ("PATCH", f"{API}/versions/190")
+    assert kwargs["json"] == {
+        "name": "Round 2",
+        "description": {"raw": "Second round"},
+        "startDate": "2026-01-05",
+        "endDate": "2026-02-27",
+        "status": "locked",
+        "sharing": "descendants",
+    }
+
+
+async def test_gateway_update_version_clears(client, http):
+    """Null dates and an empty description empty them (#571)."""
+    http.patch(f"{API}/versions/190", payload=CLEARED_ROUND)
+    await client.update_version(
+        190, {"start_date": None, "end_date": None, "description": ""}
+    )
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"] == {
+        "startDate": None,
+        "endDate": None,
+        "description": {"raw": ""},
+    }
+
+
+async def test_gateway_create_version_sends_sharing(client, http):
+    http.post(f"{API}/versions", payload=HOTFIX, status=201)
+    await client.create_version(98, {"name": "Hotfix", "sharing": "tree"})
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"]["sharing"] == "tree"
+
+
+async def test_gateway_delete_version(client, http):
+    http.delete(f"{API}/versions/190", status=204)
+    assert await client.delete_version(190) is True
+    ((method, url, _),) = _calls(http)
+    assert (method, url) == ("DELETE", f"{API}/versions/190")
+
+
+RECORDED = Path(__file__).parent / "contract" / "fixtures"
+
+
+@pytest.mark.parametrize("major", ["15", "16", "17", "18"])
+async def test_a_version_in_use_keeps_openprojects_reason(
+    client, http, tool_text, major
+):
+    """OpenProject refuses to delete a version work packages use: 422 on
+    attribute base, whose message the error passes on (#571, recorded)."""
+    recorded = json.loads(
+        (RECORDED / major / "error_422_version_in_use.json").read_text()
+    )
+    assert recorded["status"] == 422
+    http.delete(f"{API}/versions/190", status=422, payload=recorded["body"])
+    with pytest.raises(ToolError) as caught:
+        await tool_text("delete_version", client, version_id=190)
+    text = str(caught.value)
+    assert text.startswith(
+        "Invalid input: Failed to delete version #190: API Error 422: The version "
+        "cannot be deleted as it has work packages attached to it. "
+        "[PropertyConstraintViolation, attribute: base]"
+    ), text

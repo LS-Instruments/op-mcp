@@ -101,7 +101,10 @@ where the server offers it; older versions get the one it replaces.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `create_version` | all (15+) | `/api/v3/versions` |  |
+| `delete_version` | all (15+) | `/api/v3/versions/{id}` |  |
+| `get_version` | all (15+) | `/api/v3/versions/{id}` |  |
 | `list_versions` | all (15+) | `/api/v3/spec.json`, `/api/v3/versions`, `/api/v3/workspaces/{id}/versions` (17+; before: `/api/v3/projects/{id}/versions`) |  |
+| `update_version` | all (15+) | `/api/v3/versions/{id}` |  |
 
 ## News
 
@@ -167,3 +170,4 @@ unavailable; numeric IDs work on every supported version.
 Left out on purpose, because OpenProject's API v3 doesn't offer them:
 
 - **Wiki page content**: API v3 exposes wiki pages' metadata only, not their content.
+- **A version's wiki page**: API v3 has no field or link for it (15–18); set it with the "Wiki page" field on the version's edit page in OpenProject.

@@ -87,8 +87,12 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   squash, rebase or force-push a shared branch.
 - **Never merge a release pull request** (`chore: release X.Y.Z`): a
   maintainer merges it by hand, because publishing to PyPI can't be undone.
-  Prepare and check it, then hand it over; afterwards check PyPI, GHCR and the
-  GitHub release.
+  Prepare and check it, then hand it over; afterwards check PyPI, GHCR, the
+  GitHub release, that the site shows the new version
+  (`curl -s https://ls-instruments.github.io/op-mcp/ | grep -o 'Release <strong>[^<]*'`)
+  and that no draft release is left
+  (`gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft)] | .[].tag_name'`
+  prints nothing): CONTRIBUTING.md, "Releasing", step 9.
 - **Release candidates:** you may run
   `scripts/release_candidate.py prepare X.Y.ZrcN` (the version commit, its
   tests, the `rc/` branch and its dry run), **never `publish`**: it tags and

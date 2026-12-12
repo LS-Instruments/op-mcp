@@ -44,6 +44,7 @@ from openproject_mcp.results.work_packages import (
 )
 from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
 from openproject_mcp.services import deletion, links, rescheduling, work_package_refs
+from openproject_mcp.services import statuses as status_queries
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -442,7 +443,12 @@ async def list_work_packages(
     elif due_within_days is not None:
         days = "left"
     return wp_mapping.work_package_list(
-        work_packages, page, days=days, today=today, notices=notices
+        work_packages,
+        page,
+        closed=await status_queries.closed_statuses(client, work_packages),
+        days=days,
+        today=today,
+        notices=notices,
     )
 
 
@@ -524,6 +530,7 @@ async def search_work_packages(
     return wp_mapping.work_package_search_list(
         cast(Collection[WorkPackage], result),
         offset,
+        closed=await status_queries.closed_statuses_in(client, result),
         query=query,
         project_id=project_id,
         active_only=active_only,

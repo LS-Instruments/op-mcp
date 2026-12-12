@@ -79,6 +79,9 @@ class _Client:
             elements = elements[start : start + page_size]
         return {"_embedded": {"elements": elements}, "total": total}
 
+    async def get_statuses(self):
+        return hal.statuses_collection()
+
     async def get_work_packages(
         self, project_id=None, filters=None, page_size=None, **kwargs
     ):

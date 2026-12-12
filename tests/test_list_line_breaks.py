@@ -497,12 +497,14 @@ WORK_PACKAGE_LISTS = [
 ]
 
 
-async def _work_package_list_text(tool_text, tool, arguments, wp):
+async def _work_package_list_text(tool_text, tool, arguments, wp, closed=False):
+    """``closed``: whether the statuses list says status 1 is closed (#569)."""
     page = collection([wp])
     fake = Fake(
         test_connection={"coreVersion": "17.9.8"},
         get_work_packages=page,
         list_work_package_children=page,
+        get_statuses=collection([{"id": 1, "name": "New", "isClosed": closed}]),
     )
     return await tool_text(tool, fake, **arguments)
 
@@ -578,23 +580,27 @@ async def test_work_package_lists_print_status_type_and_priority_on_one_line(
 
 
 @pytest.mark.parametrize(
-    ("links", "heading", "status"),
+    ("links", "closed", "heading", "status"),
     [
-        # The emoji is chosen from the joined name.
-        ({"title": "In\r\nprogress"}, "### 🔄 #483", "In progress (ID: 1)"),
+        # The emoji is chosen from the joined name; ✅ from the status's
+        # setting (#569).
+        ({"title": "In\r\nprogress"}, False, "### 🔄 #483", "In progress (ID: 1)"),
         (
             {"title": "Closed\n(duplicate)"},
+            True,
             "### ✅ #483",
             "Closed (duplicate) (ID: 1) (CLOSED)",
         ),
     ],
 )
 async def test_work_package_lists_read_a_joined_status_name(
-    links, heading, status, tool_text
+    links, closed, heading, status, tool_text
 ):
     status_link = {"href": "/api/v3/statuses/1", **links}
     wp = _work_package(_links={"status": status_link})
-    text = await _work_package_list_text(tool_text, "list_work_packages", {}, wp)
+    text = await _work_package_list_text(
+        tool_text, "list_work_packages", {}, wp, closed=closed
+    )
     assert f"{heading}: Login page\n**Status**: {status}\n" in text
 
 

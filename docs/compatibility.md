@@ -146,7 +146,9 @@ work package by one, or by an alias an older project identifier left,
 doesn't depend on that setting. op-mcp reads the work package once to get
 its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the
 other form in filters or links). On an older server, such an ID fails as
-unavailable; numeric IDs work on every supported version.
+unavailable; numeric IDs work on every supported version. The answers
+give a work package's project-based ID from 17.4 on, and its
+parent's from 17.5 on, where OpenProject sends them.
 
 | Tool | Parameters |
 |---|---|

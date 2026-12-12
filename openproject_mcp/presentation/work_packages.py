@@ -12,7 +12,11 @@ area 5):
 - a work package's type, status, priority and assignee with their IDs
   ("Task (ID: 1)"), in a list as in get_work_package; a listed work package
   also gives the ID OpenProject shows where it differs from the number
-  ("### 🔄 PROJ-42 (#42): ..."), and its parent ("Parent: #9 Bench");
+  ("### 🔄 PROJ-42 (#42): ..."), and its parent ("Parent: #9 Bench"), with
+  the parent's own where it differs ("PROJ-9 (#9) Bench", 17.5+, #569);
+- whether a work package's status is closed, from the status's setting, not
+  its name (#569): "(CLOSED)" after a closed one, nothing after an open one,
+  and "(open or closed: unknown)" when op-mcp couldn't read the statuses;
 - a parent the API key can't see, where OpenProject says so (the
   undisclosed link: ``Ref(id=None, name=None)``), reads "hidden (a work
   package you can't see)", as time entries word a hidden work package; a
@@ -63,10 +67,9 @@ its activity; and their rescheduling report
 packages checked, a cut check as incomplete and a failed one as checking
 nothing, and each change by its published field name.
 
-Whether a listed work package is closed is still read from its status's
-name ("(CLOSED)"; #486 tracks a published flag). A list prints each
-subject and name on one line (#423); a detail prints them as OpenProject
-sent them.
+A listed work package's emoji is still read from its status's name, except
+✅, which only a closed status gets. A list prints each subject and name on
+one line (#423); a detail prints them as OpenProject sent them.
 """
 
 from collections.abc import Collection, Sequence
@@ -96,6 +99,7 @@ from openproject_mcp.results.work_packages import (
     FieldChange,
     FieldError,
     FieldValue,
+    ParentRef,
     RemovedRelation,
     UpdatedWorkPackage,
     WorkPackage,
@@ -164,15 +168,28 @@ def _named(ref: Ref, *, listed: bool) -> str:
     return _with_id(list_value(name) if listed else name, ref)
 
 
-def _status_label(status: Ref) -> tuple[str, str]:
-    """The emoji and the label of a listed work package's status, from its
-    name, on one line, with its ID: a list embeds no status, so whether it
-    is closed is read from the name too (#486)."""
+# Whether a work package's status is closed, after the status (#569): a
+# closed one is marked, an open one isn't, and an unknown one says so.
+CLOSED = " (CLOSED)"
+UNKNOWN_CLOSED = " (open or closed: unknown)"
+
+
+def _closed(is_closed: bool | None) -> str:
+    """What follows a work package's status: whether it is closed."""
+    if is_closed is None:
+        return UNKNOWN_CLOSED
+    return CLOSED if is_closed else ""
+
+
+def _status_label(status: Ref, is_closed: bool | None) -> tuple[str, str]:
+    """The emoji and the label of a listed work package's status, on one
+    line, with its ID and whether it is closed (#569). The emoji is read
+    from the name, except ✅, which only a closed status gets."""
     name = one_line(status.name or "Unknown")
     lowered = name.lower()
-    label = _with_id(list_value(name), status)
-    if "closed" in lowered or "done" in lowered:
-        return "✅", f"{label} (CLOSED)"
+    label = _with_id(list_value(name), status) + _closed(is_closed)
+    if is_closed:
+        return "✅", label
     if "progress" in lowered:
         return "🔄", label
     if "blocked" in lowered:
@@ -209,10 +226,20 @@ def _assignee(assignee: Ref | None, *, listed: bool) -> str:
     return _named(assignee, listed=listed)
 
 
-def _parent(parent: Ref | None, *, listed: bool) -> str | None:
-    """The parent work package: "#9 Bench" ("#9" without a name), "hidden
-    (a work package you can't see)" where OpenProject says the API key can't
-    see it, the name alone for one without an ID; None for none (null)."""
+def _number(number: int, shown: str | None) -> str:
+    """A work package's ID: "#42", or the ID OpenProject shows with the
+    number where they differ (project-based IDs, "PROJ-42 (#42)", #283).
+    displayId (17.4+) is the number as text otherwise."""
+    if shown and shown != str(number):
+        return f"{shown} (#{number})"
+    return f"#{number}"
+
+
+def _parent(parent: ParentRef | None, *, listed: bool) -> str | None:
+    """The parent work package: "#9 Bench" ("#9" without a name, "PROJ-9
+    (#9) Bench" with a project-based ID, #569), "hidden (a work package you
+    can't see)" where OpenProject says the API key can't see it, the name
+    alone for one without an ID; None for none (null)."""
     if parent is None:
         return None
     if parent.id is None and parent.name is None:
@@ -220,18 +247,12 @@ def _parent(parent: Ref | None, *, listed: bool) -> str | None:
     name = (list_value(parent.name) if listed else parent.name) if parent.name else ""
     if parent.id is None:
         return name or None
-    return f"#{parent.id} {name}".rstrip()
+    return f"{_number(parent.id, parent.display_id)} {name}".rstrip()
 
 
 def _heading_id(work_package: WorkPackageItem | WorkPackage) -> str:
-    """How a work package's ID leads its heading: "#42", or the ID
-    OpenProject shows with the number where they differ (project-based IDs,
-    "PROJ-42 (#42)", #283). displayId (17.4+) is the number as text
-    otherwise."""
-    shown = work_package.display_id
-    if shown and shown != str(work_package.id):
-        return f"{shown} (#{work_package.id})"
-    return f"#{work_package.id}"
+    """How a work package's ID leads its heading (``_number``)."""
+    return _number(work_package.id, work_package.display_id)
 
 
 def _progress(done: int | None) -> str:
@@ -272,7 +293,7 @@ def _item(item: WorkPackageItem) -> str:
     line break: each is printed on one line, so its next line can't read as
     another work package (#423), and quoted when it could read as list
     syntax (``list_value``, #463)."""
-    emoji, status = _status_label(item.status)
+    emoji, status = _status_label(item.status, item.is_closed)
     text = f"### {emoji} {_heading_id(item)}: {list_value(item.subject)}\n"
     text += f"**Status**: {status}\n"
     text += f"  Type: {_named(item.type, listed=True)}\n"
@@ -382,7 +403,8 @@ def _fields(result: WorkPackage, *, every_field: bool = False) -> str:
     the call cleared, or that OpenProject didn't store, as it is now."""
     text = f"**Subject**: {result.subject}\n\n"
     text += f"**Type**: {_named(result.type, listed=False)}\n"
-    text += f"**Status**: {_named(result.status, listed=False)}\n"
+    status = _named(result.status, listed=False) + _closed(result.is_closed)
+    text += f"**Status**: {status}\n"
     text += f"**Priority**: {_named(result.priority, listed=False)}\n"
     text += f"**Project**: {_project(result)}\n"
     text += f"**Assignee**: {_assignee(result.assignee, listed=False)}\n"

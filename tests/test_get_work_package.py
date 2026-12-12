@@ -31,7 +31,12 @@ WP = {
     "description": {"format": "markdown", "raw": "Full **description** text"},
     "_embedded": {
         "type": {"_type": "Type", "id": 1, "name": "Task"},
-        "status": {"_type": "Status", "id": 7, "name": "In progress"},
+        "status": {
+            "_type": "Status",
+            "id": 7,
+            "name": "In progress",
+            "isClosed": False,
+        },
         "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
         "project": {
             "_type": "Project",
@@ -140,7 +145,7 @@ MILESTONE = {
     "updatedAt": "2026-11-02T10:00:00.000Z",
     "_embedded": {
         "type": {"_type": "Type", "id": 2, "name": "Milestone", "isMilestone": True},
-        "status": {"_type": "Status", "id": 6, "name": "Scheduled"},
+        "status": {"_type": "Status", "id": 6, "name": "Scheduled", "isClosed": False},
         "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
         "project": {
             "_type": "Project",
@@ -194,11 +199,15 @@ async def test_get_work_package_without_what_openproject_always_sends(field, too
         await tool_text("get_work_package", _FakeClient(partial), work_package_id=1)
 
 
+# Whether each status of the rows is closed, as the statuses list says.
+CLOSED = {6: False, 7: False}
+
+
 def _listed(rows, **days):
     """``rows`` as a list of work packages prints them
     (presentation/work_packages.py's work_package_list); ``days``, as
     list_work_packages counts them (mapping.work_packages.listed_work_package)."""
-    items = [listed_work_package(row, **days) for row in rows]
+    items = [listed_work_package(row, closed=CLOSED, **days) for row in rows]
     return work_package_list(items, page_of_list(items))
 
 

@@ -58,6 +58,9 @@ class _Client:
         self.total = len(self.elements) if total is None else total
         self.calls = []
 
+    async def get_statuses(self):
+        return hal.statuses_collection()
+
     async def get_work_packages(self, **kwargs):
         self.calls.append(kwargs)
         page = kwargs.get("offset") or 1

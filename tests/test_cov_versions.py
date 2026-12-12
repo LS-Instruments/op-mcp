@@ -901,6 +901,16 @@ async def test_a_narrower_sharing_reports_the_work_packages_it_unlinked(call_too
     )
 
 
+async def test_the_unlinked_list_quotes_names_that_read_as_list_syntax(tool_text):
+    """Each subject and project name is a list value (#463)."""
+    risky = _wp(304, "Plan **v2** (ID: 9)", 99, "`ops` budget")
+    fake = FakeClient(response=CLEARED_ROUND, current=ROUND, before=[risky])
+    text = await tool_text("update_version", fake, version_id=190, sharing="none")
+    assert (
+        '  - #304 "Plan **v2** (ID: 9)" (Project: "`ops` budget" (ID: 99))\n'
+    ) in text, text
+
+
 async def test_a_narrowing_that_unlinks_nothing_says_nothing(call_tool):
     fake = FakeClient(
         response=CLEARED_ROUND, current=ROUND, before=[OWN_WP], still=[OWN_WP]

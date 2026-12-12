@@ -11,8 +11,8 @@ and the confirmations of create_version and update_version, print the same
 fields as one version's detail, naming the project as the list does.
 
 update_version's answer also lists the work packages OpenProject took the
-version from after a narrower sharing, each subject on one line, or says
-that it didn't check them.
+version from after a narrower sharing, each subject and project name as a
+list prints it (``list_value``), or says that it didn't check them.
 
 A list prints each name and description on one line, its lines joined with
 single spaces, so a line break in either can't start a line that reads as
@@ -131,7 +131,9 @@ UNCHECKED = (
 
 def _unlinked(version: UpdatedVersion) -> str:
     """The work packages the narrower sharing took the version from, each
-    subject on one line (#423); nothing when there are none."""
+    subject and project name as a list prints it (``list_value``: on one
+    line, #423; quoted when it could read as list syntax, #463); nothing
+    when there are none."""
     if not version.unlinked_work_packages:
         return ""
     count = len(version.unlinked_work_packages)
@@ -141,9 +143,9 @@ def _unlinked(version: UpdatedVersion) -> str:
         "projects its new sharing doesn't reach:\n"
     )
     for unlinked in version.unlinked_work_packages:
-        subject = one_line(unlinked.work_package.name or "")
+        subject = list_value(unlinked.work_package.name or "")
         subject = f" {subject}" if subject else ""
-        project = _project(unlinked.project)
+        project = _project(unlinked.project, listed=True)
         text += f"  - #{unlinked.work_package.id}{subject} (Project: {project})\n"
     return text
 

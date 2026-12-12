@@ -55,7 +55,8 @@ def list_value(text: str) -> str:
     activity's name; a news entry's title), and a reference's name (a type,
     status, priority, assignee, parent, author, project, member or role; a
     relation's or a time entry's work package; the work packages a write's
-    rescheduling report or a delete's report lists; a reference in a
+    rescheduling report, a delete's report or update_version's report of
+    the work packages a narrower sharing unlinked lists; a reference in a
     write's list of changes; an allowed value in
     get_work_package_allowed_values' Allowed line). A list result and a
     list inside a detail or a confirmation alike.

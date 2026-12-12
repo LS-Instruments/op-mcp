@@ -1601,6 +1601,12 @@ SAMPLES: list[ResultModel] = [
                 work_package=Ref(id=7409, name=None),
                 project=Ref(id=None, name=None),
             ),
+            # Names that could read as list syntax, which the list quotes
+            # (list_value, #463).
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7412, name="Plan **v2** (ID: 9)"),
+                project=Ref(id=7413, name="`ops` budget"),
+            ),
         ],
         unlinked_checked=True,
     ),

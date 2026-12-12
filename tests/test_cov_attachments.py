@@ -44,7 +44,7 @@ PDF_TEXT = (
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: work package #101 Monthly report\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
 )
 
 
@@ -117,7 +117,7 @@ async def test_list_attachments(tool_text):
         "✅ **Attachments for Work Package #101 (2):**\n\n"
         + PDF_TEXT
         + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n"
-        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n  Status: uploaded\n  Attached to: work package #101 Monthly report\n\n"
+        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
         + "\n📄 **Pagination**: Showing 1-2 of 2 attachments total: the whole list\n"
     )
 
@@ -210,7 +210,7 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
     assert result == (
         "✅ Attachment uploaded successfully!\n\n"
         "**ID**: #11\n**File**: report.pdf\n**Size**: 4 bytes\n**Type**: application/pdf\n"
-        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work package #101 Monthly report\n"
+        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n"
     )
 
 
@@ -278,14 +278,14 @@ DESCRIBED_ITEM = (
     "  Size: 7 bytes | Type: text/markdown\n"
     "  Description: Line one\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-12-03T17:45:09.001Z\n  Status: uploaded\n  Attached to: work package #101 Monthly report\n\n"
+    "  Created: 2026-12-03T17:45:09.001Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
 )
 UNTITLED_ITEM = (
     "- **report.pdf** (ID: 14)\n"
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Unknown Author (ID: 9)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: not a work package or a wiki page\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: nothing\n\n"
 )
 
 
@@ -338,21 +338,21 @@ async def test_the_detail_text_states_every_fact(tool_text, attachment, item):
             "**ID**: #11\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work package #101 Monthly report\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n",
         ),
         (
             {**DESCRIBED_TEXT, "description": NO_DESCRIPTION},
             "**ID**: #13\n**File**: notes.md\n**Size**: 7 bytes\n"
             "**Type**: text/markdown\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-12-03T17:45:09.001Z\n**Status**: uploaded\n**Attached to**: work package #101 Monthly report\n",
+            "**Created**: 2026-12-03T17:45:09.001Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n",
         ),
         (
             UNTITLED_AUTHOR,
             "**ID**: #14\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Unknown Author (ID: 9)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: not a work package or a wiki page\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: nothing\n",
         ),
     ],
     ids=["described", "without description", "untitled author"],
@@ -522,8 +522,8 @@ HIDDEN_AUTHOR = Attachment(
     author=Ref(id=None, name=None),
     created_at="2026-12-04T06:07:08.009Z",
     status="uploaded",
-    work_package=Ref(id=101, name=None),
-    wiki_page=None,
+    container=Ref(id=101, name=None),
+    container_kind="work_package",
 )
 
 
@@ -555,7 +555,7 @@ def test_a_list_prints_its_notices_and_its_warning():
         "- **minutes.txt** (ID: 15)\n"
         "  Size: 3 bytes | Type: text/plain\n"
         "  Author: hidden (a user you can't see)\n"
-        "  Created: 2026-12-04T06:07:08.009Z\n  Status: uploaded\n  Attached to: work package #101\n\n"
+        "  Created: 2026-12-04T06:07:08.009Z\n  Status: uploaded\n  Attached to: work_package #101\n\n"
         "\n📄 **Pagination**: Showing 1-1 of 3 attachments total\n"
         "\n⚠️ Only some attachments are listed.\n"
     )
@@ -585,8 +585,8 @@ PDF_DATA = {
     "author": {"id": 3, "name": "Ada Lovelace"},
     "created_at": "2026-11-30T08:00:00Z",
     "status": "uploaded",
-    "work_package": {"id": 101, "name": "Monthly report"},
-    "wiki_page": None,
+    "container": {"id": 101, "name": "Monthly report"},
+    "container_kind": "work_package",
 }
 
 
@@ -615,8 +615,8 @@ async def test_a_list_publishes_its_work_package_and_its_attachments(call_tool):
             "author": {"id": 3, "name": "Ada Lovelace"},
             "created_at": "2026-12-03T17:45:09.001000Z",
             "status": "uploaded",
-            "work_package": {"id": 101, "name": "Monthly report"},
-            "wiki_page": None,
+            "container": {"id": 101, "name": "Monthly report"},
+            "container_kind": "work_package",
         },
     ]
 
@@ -803,20 +803,20 @@ def _recorded(major, name):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-def test_a_recorded_attachment_names_its_work_package_or_wiki_page(major):
+def test_a_recorded_attachment_names_its_container(major):
     on_work_package = attachments_mapping.attachment(_recorded(major, "attachment"))
-    assert on_work_package.work_package is not None
-    assert on_work_package.work_package.id is not None
-    assert on_work_package.work_package.name == "Contract fixture (edited)"
-    assert on_work_package.wiki_page is None
+    assert on_work_package.container_kind == "work_package"
+    assert on_work_package.container is not None
+    assert on_work_package.container.id is not None
+    assert on_work_package.container.name == "Contract fixture (edited)"
     on_wiki_page = attachments_mapping.attachment(
         _recorded(major, "wiki_page_attachment")
     )
-    assert on_wiki_page.work_package is None
-    assert on_wiki_page.wiki_page is not None
-    assert on_wiki_page.wiki_page.name == "Contract report"
+    assert on_wiki_page.container_kind == "wiki_page"
+    assert on_wiki_page.container is not None
+    assert on_wiki_page.container.name == "Contract report"
     container = _recorded(major, "wiki_page_attachment")["_links"]["container"]
-    assert container["href"] == f"/api/v3/wiki_pages/{on_wiki_page.wiki_page.id}"
+    assert container["href"] == f"/api/v3/wiki_pages/{on_wiki_page.container.id}"
 
 
 def _on(href, title="Round 3 report"):
@@ -827,38 +827,63 @@ def _on(href, title="Round 3 report"):
 async def test_an_attachment_on_a_wiki_page_says_so(tool_text, call_tool):
     fake = _Client(attachment=_on("/api/v3/wiki_pages/4"))
     text = await tool_text("get_attachment", fake, attachment_id=11)
-    assert "  Attached to: wiki page #4 Round 3 report\n" in text
+    assert "  Attached to: wiki_page #4 Round 3 report\n" in text
     result = await call_tool("get_attachment", {"attachment_id": 11}, fake)
-    assert result.structured_content["work_package"] is None
-    assert result.structured_content["wiki_page"] == {
+    assert result.structured_content["container"] == {
         "id": 4,
         "name": "Round 3 report",
     }
+    assert result.structured_content["container_kind"] == "wiki_page"
 
 
 @pytest.mark.parametrize(
-    "link",
+    ("href", "kind", "shown"),
     [
-        {"href": "/api/v3/meetings/5", "title": "Weekly"},
-        {"href": None},
-        {"href": "urn:openproject-org:api:v3:undisclosed"},
-        None,
+        ("/api/v3/meetings/5", "meeting", "meeting #5 Weekly"),
+        ("/api/v3/posts/6", "forum_message", "forum_message #6 Weekly"),
+        ("/api/v3/activities/7", "activity", "activity #7 Weekly"),
+        ("/api/v3/documents/8/", "document", "document #8 Weekly"),
+        ("/api/v3/budget-items/9", "budget_item", "budget_item #9 Weekly"),
+        ("/openproject/api/v3/wiki_pages/4", "wiki_page", "wiki_page #4 Weekly"),
     ],
-    ids=["meeting", "null href", "undisclosed", "no link"],
 )
-async def test_an_attachment_on_something_else_names_neither(
-    tool_text, call_tool, link
-):
+async def test_every_kind_of_container_is_kept(tool_text, call_tool, href, kind, shown):
+    """A kind op-mcp doesn't name itself is its path segment's singular, in
+    snake_case: no container is dropped (#539)."""
+    fake = _Client(attachment=_on(href, title="Weekly"))
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert f"  Attached to: {shown}\n" in text
+    data = (
+        await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    ).structured_content
+    assert data["container_kind"] == kind
+
+
+async def test_a_container_the_key_cant_see(tool_text, call_tool):
+    fake = _Client(
+        attachment=_on("urn:openproject-org:api:v3:undisclosed", title="Hidden")
+    )
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert "  Attached to: unknown (one you can't see)\n" in text
+    data = (
+        await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    ).structured_content
+    assert data["container"] == {"id": None, "name": None}
+    assert data["container_kind"] == "unknown"
+
+
+@pytest.mark.parametrize("link", [{"href": None}, None], ids=["null href", "no link"])
+async def test_an_attachment_without_a_container(tool_text, call_tool, link):
     links = {"author": PDF["_links"]["author"]}
     if link is not None:
         links["container"] = link
     fake = _Client(attachment={**PDF, "_links": links})
     text = await tool_text("get_attachment", fake, attachment_id=11)
-    assert "  Attached to: not a work package or a wiki page\n" in text
+    assert "  Attached to: nothing\n" in text
     data = (
         await call_tool("get_attachment", {"attachment_id": 11}, fake)
     ).structured_content
-    assert data["work_package"] is None and data["wiki_page"] is None
+    assert data["container"] is None and data["container_kind"] is None
 
 
 async def test_a_list_quotes_a_container_name_that_reads_as_list_syntax(tool_text):
@@ -868,8 +893,8 @@ async def test_a_list_quotes_a_container_name_that_reads_as_list_syntax(tool_tex
     listed = await tool_text(
         "list_attachments", _Client(elements=[sample]), work_package_id=101
     )
-    assert '  Attached to: work package #101 "Fix **all** (ID: 9)"\n' in listed
+    assert '  Attached to: work_package #101 "Fix **all** (ID: 9)"\n' in listed
     detail = await tool_text(
         "get_attachment", _Client(attachment=sample), attachment_id=11
     )
-    assert "  Attached to: work package #101 Fix **all** (ID: 9)\n" in detail
+    assert "  Attached to: work_package #101 Fix **all** (ID: 9)\n" in detail

@@ -304,14 +304,13 @@ ATTACHMENT = Attachment(
     author=Ref(id=7602, name="Grace Hopper"),
     created_at=datetime(2026, 11, 26, 12, 16, 5, 168000, tzinfo=UTC),
     status="uploaded",
-    work_package=Ref(id=7600, name="Write the acceptance tests"),
-    wiki_page=None,
+    container=Ref(id=7600, name="Write the acceptance tests"),
+    container_kind="work_package",
 )
 # One with what can be null or empty left so: no description, an author
 # link without a title (OpenProject sends a user's name as the title), and
-# neither a work package nor a wiki page (a meeting's, say). It isn't a
-# finished upload (#449): no recording has one, so it is built from the
-# representer here.
+# on a meeting. It isn't a finished upload (#449): no recording has one,
+# so it is built from the representer here.
 BARE_ATTACHMENT = Attachment(
     id=7603,
     file_name="scan.pdf",
@@ -321,8 +320,8 @@ BARE_ATTACHMENT = Attachment(
     author=Ref(id=7605, name=None),
     created_at=datetime(2026, 10, 9, 7, 5, 0, tzinfo=UTC),
     status="quarantined",
-    work_package=None,
-    wiki_page=None,
+    container=Ref(id=7621, name="Weekly sync"),
+    container_kind="meeting",
 )
 # One on a wiki page (#539), and the page.
 WIKI_ATTACHMENT = Attachment(
@@ -334,8 +333,8 @@ WIKI_ATTACHMENT = Attachment(
     author=Ref(id=7616, name="Ada Lovelace"),
     created_at=datetime(2026, 12, 12, 17, 30, 45, 585000, tzinfo=UTC),
     status="uploaded",
-    work_package=None,
-    wiki_page=Ref(id=7617, name="Round 3"),
+    container=Ref(id=7617, name="Round 3"),
+    container_kind="wiki_page",
 )
 WIKI_PAGE = WikiPage(
     id=7617,

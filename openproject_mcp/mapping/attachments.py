@@ -9,18 +9,20 @@ OpenProject's Deleted user), createdAt and status (an enum with a default,
 the mapping is strict, so an answer without one is an "Internal error"
 (#277, Q6), and the author, the time and the status are never null.
 
-The container link (``_links.container``) says what an attachment is on:
-the path segment before its ID, "work_packages" or "wiki_pages"
-(attachment_representer.rb; every recorded response). Any other container,
-or none, leaves both references null.
+The container link (``_links.container``) says what an attachment is on,
+and the path segment before its ID ("work_packages", "wiki_pages") its
+kind (attachment_representer.rb; every recorded response). Every kind is
+kept (#539): a segment op-mcp doesn't name itself becomes its singular in
+snake_case ("meetings" -> "meeting"), and a link without one (the
+undisclosed URN) "unknown". No link, or a null href, is no container.
 """
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
 from openproject_mcp.api.types import Attachment, Collection, WikiPage
 from openproject_mcp.mapping.base import page_of_list, ref_of_link, timestamp_of
-from openproject_mcp.results import Ref
 from openproject_mcp.results.attachments import Attachment as AttachmentResult
 from openproject_mcp.results.attachments import (
     AttachmentList,
@@ -30,21 +32,37 @@ from openproject_mcp.results.attachments import (
 )
 from openproject_mcp.results.attachments import WikiPage as WikiPageResult
 
-# The result field each container's path segment fills.
-_CONTAINER_FIELDS = {"work_packages": "work_package", "wiki_pages": "wiki_page"}
+# Container kinds whose name isn't their path segment's singular: forum
+# messages are linked as posts (/api/v3/posts/{id}).
+_CONTAINER_KINDS = {"posts": "forum_message"}
+UNKNOWN_KIND = "unknown"
 
 
-def _containers(link: Mapping[str, Any] | None) -> dict[str, Ref | None]:
-    """The work package and the wiki page an attachment's container link
-    points to: the one its path names, the other null; both null for any
-    other container ("/api/v3/meetings/5") or none."""
-    containers: dict[str, Ref | None] = dict.fromkeys(_CONTAINER_FIELDS.values())
-    href = str((link or {}).get("href") or "")
+def container_kind_of_href(href: str) -> str:
+    """The kind of item an attachment's container href points to, from the
+    path segment before its ID: "/api/v3/wiki_pages/4" -> "wiki_page",
+    "/api/v3/activities/9" -> "activity", "/api/v3/posts/3" ->
+    "forum_message"; "unknown" for an href without such a segment."""
     segments = href.rstrip("/").split("/")
-    field = _CONTAINER_FIELDS.get(segments[-2]) if len(segments) > 1 else None
-    if field is not None:
-        containers[field] = ref_of_link(link)
-    return containers
+    segment = segments[-2].lower() if len(segments) > 1 else ""
+    if segment in _CONTAINER_KINDS:
+        return _CONTAINER_KINDS[segment]
+    if segment.endswith("ies"):
+        segment = segment[:-3] + "y"
+    elif segment.endswith("s"):
+        segment = segment[:-1]
+    kind = re.sub(r"[^a-z0-9]+", "_", segment).strip("_")
+    return kind or UNKNOWN_KIND
+
+
+def _container(link: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The container an attachment's link points to, and its kind; both
+    null when there is none."""
+    container = ref_of_link(link)
+    if container is None or link is None:
+        return {"container": None, "container_kind": None}
+    kind = container_kind_of_href(str(link.get("href")))
+    return {"container": container, "container_kind": kind}
 
 
 def _fields(attachment: Attachment) -> dict[str, Any]:
@@ -60,7 +78,7 @@ def _fields(attachment: Attachment) -> dict[str, Any]:
         "author": ref_of_link(links.get("author")),
         "created_at": timestamp_of(attachment.get("createdAt")),
         "status": attachment["status"],
-        **_containers(links.get("container")),
+        **_container(links.get("container")),
     }
 
 

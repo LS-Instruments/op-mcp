@@ -94,8 +94,8 @@ async def test_a_recorded_page_with_its_file(call_tool, major):
     # A Markdown file sent as text/markdown is stored as text/plain (#571).
     assert attachment["content_type"] == "text/plain"
     assert attachment["status"] == "uploaded"
-    assert attachment["wiki_page"] == {"id": page["id"], "name": "Contract report"}
-    assert attachment["work_package"] is None
+    assert attachment["container"] == {"id": page["id"], "name": "Contract report"}
+    assert attachment["container_kind"] == "wiki_page"
 
 
 @pytest.mark.parametrize("major", MAJORS)
@@ -118,7 +118,7 @@ async def test_the_text_states_every_fact(tool_text):
         "  Author: OpenProject Admin (ID: 4)\n"
         "  Created: 2026-12-12T17:30:45.585Z\n"
         "  Status: uploaded\n"
-        "  Attached to: wiki page #4 Contract report\n\n"
+        "  Attached to: wiki_page #4 Contract report\n\n"
     )
 
 
@@ -170,6 +170,7 @@ def test_the_descriptions_say_where_to_find_the_id():
     assert "/wiki_pages/" in WIKI_PAGE_ID_HELP
     assert "Watch" in WIKI_PAGE_ID_HELP
     assert "get_attachment" in WIKI_PAGE_ID_HELP
+    assert "container (kind wiki_page)" in WIKI_PAGE_ID_HELP
     for tool, parameter in (
         (attachments_tools.get_wiki_page, "wiki_page_id"),
         (attachments_tools.upload_attachment, "wiki_page_id"),
@@ -216,17 +217,18 @@ async def test_a_file_is_attached_to_a_wiki_page(tool_text, call_tool, report):
         "**Author**: OpenProject Admin (ID: 4)\n"
         "**Created**: 2026-12-12T17:30:45.585Z\n"
         "**Status**: uploaded\n"
-        "**Attached to**: wiki page #4 Contract report\n"
+        "**Attached to**: wiki_page #4 Contract report\n"
     )
     result = await call_tool(
         "upload_attachment",
         {"file_path": str(report), "wiki_page_id": 4},
         _Client(uploaded=uploaded),
     )
-    assert result.structured_content["wiki_page"] == {
+    assert result.structured_content["container"] == {
         "id": 4,
         "name": "Contract report",
     }
+    assert result.structured_content["container_kind"] == "wiki_page"
 
 
 @pytest.mark.parametrize(

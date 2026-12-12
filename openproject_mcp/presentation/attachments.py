@@ -16,9 +16,10 @@ area 2):
 - each attachment's status, on every list line and in every detail, with
   "(not a finished upload)" after any status but uploaded and scanned
   (#449);
-- what each attachment is attached to: "work package #38 Contract fixture"
-  or "wiki page #4 Contract report", from the published reference, or "not
-  a work package or a wiki page" when both are null (#539);
+- what each attachment is attached to: its container's kind as the
+  published value, its ID and its name ("wiki_page #4 Contract report",
+  "meeting #5 Weekly"), "(one you can't see)" for a container without
+  either, and "nothing" when there is no container (#539);
 - get_wiki_page gives the page's ID, title and project, by name and ID,
   then each attachment as get_attachment does, or "none";
 - upload_attachment's confirmation gives the new attachment as
@@ -91,21 +92,20 @@ def _author(author: Ref, *, listed: bool = False) -> str:
 
 
 def _container(attachment: Attachment, *, listed: bool = False) -> str:
-    """What the attachment is attached to: its kind, ID and name ("wiki page
-    #4 Contract report"); ``listed``, the name as a list prints it
-    (``list_value``)."""
-    for kind, ref in (
-        ("work package", attachment.work_package),
-        ("wiki page", attachment.wiki_page),
-    ):
-        if ref is None:
-            continue
-        name = ref.name
-        if name is not None and listed:
-            name = list_value(name)
-        parts = [kind, None if ref.id is None else f"#{ref.id}", name]
-        return " ".join(part for part in parts if part is not None)
-    return "not a work package or a wiki page"
+    """What the attachment is attached to: its container's kind as the
+    published value, its ID and its name ("wiki_page #4 Contract report");
+    ``listed``, the name as a list prints it (``list_value``)."""
+    container = attachment.container
+    if container is None:
+        return "nothing"
+    kind = attachment.container_kind or "unknown"
+    if container.id is None and container.name is None:
+        return f"{kind} (one you can't see)"
+    name = container.name
+    if name is not None and listed:
+        name = list_value(name)
+    parts = [kind, None if container.id is None else f"#{container.id}", name]
+    return " ".join(part for part in parts if part is not None)
 
 
 def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
@@ -160,8 +160,11 @@ def _(result: WikiPage) -> str:
     text += "Project: " + (name if project.id is None else f"{name} (ID: {project.id})")
     if not result.attachments:
         return text + "\nAttachments: none\n"
+    # A bullet list, as list_attachments prints one: a line break in a
+    # description can't start another item (#423).
     text += f"\n\n**Attachments ({len(result.attachments)}):**\n\n"
-    return text + "".join(_attachment(item) for item in result.attachments)
+    items = (_attachment(item, listed=True) for item in result.attachments)
+    return text + "".join(items)
 
 
 @render.register

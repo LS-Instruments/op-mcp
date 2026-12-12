@@ -131,8 +131,8 @@ round, attach it to the page as a file: the API can't write a page's text.
    its ID: on the page, open the ⋯ (More) menu, right-click *Watch* (or
    *Unwatch*) and copy the link; the number before `/watch` is the ID. If
    the page already has a file, the file's ID is in its link, after
-   `/attachments/`, and `get_attachment(attachment_id)` names the page it
-   is on, with the page's ID.
+   `/attachments/`, and `get_attachment(attachment_id)` gives the file's
+   container, whose kind is a wiki page: the container's ID is the page's ID.
 2. Check the page: `get_wiki_page(wiki_page_id)` gives its title, its
    project and the files already on it. Confirm the title with the user.
 3. Propose the upload, a write: the file, the name it is stored under and

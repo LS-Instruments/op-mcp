@@ -7,7 +7,8 @@ major:
 - upload_attachment(wiki_page_id=...) attaches a file with the same multipart
   upload as a work package's (17's and 18's /prepare isn't needed), and a
   Markdown file is stored as text/plain;
-- get_attachment names the page the file is on, download_attachment gives
+- get_attachment gives the page the file is on as its container (kind
+  wiki_page), download_attachment gives
   its bytes and delete_attachment removes it;
 - a user who isn't a member of the page's project gets Not found, which says
   so, and a Reader gets Access denied on an upload.
@@ -102,9 +103,9 @@ async def test_a_file_on_a_wiki_page_end_to_end(
     assert uploaded["content_type"] == "text/plain"  # sent as text/markdown
     assert uploaded["status"] == "uploaded"
     assert uploaded["description"] == "The round's report"
-    assert uploaded["work_package"] is None
-    assert uploaded["wiki_page"] == {"id": wiki_page, "name": page["title"]}
-    assert f"**Attached to**: wiki page #{wiki_page} " in text
+    assert uploaded["container"] == {"id": wiki_page, "name": page["title"]}
+    assert uploaded["container_kind"] == "wiki_page"
+    assert f"**Attached to**: wiki_page #{wiki_page} " in text
 
     _, page = await call("get_wiki_page", wiki_page_id=wiki_page)
     assert [a["id"] for a in page["attachments"]] == [uploaded["id"]]

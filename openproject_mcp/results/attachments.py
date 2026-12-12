@@ -6,10 +6,11 @@ undisclosed), and createdAt is printed from the timestamp in the form
 OpenProject sends it (#277, Q2).
 
 What an attachment is attached to was left out of 2.0 (#277, Q15: adding it
-later is minor). It is published since 2.1 as two references, named after
-the parameters that take their IDs: ``work_package`` and ``wiki_page``
-(#539: an attachment already on a wiki page is how a user finds the page's
-ID). An attachment on anything else has both null.
+later is minor). It is published since 2.1 as Q15's option (c), decided on
+#539: ``container``, a reference, and ``container_kind``, a vocabulary
+string (``work_package``, ``wiki_page``, and every other kind OpenProject
+links), so that no container is dropped. An attachment already on a wiki
+page is how a user finds the page's ID (#539).
 """
 
 from datetime import datetime
@@ -21,7 +22,7 @@ from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 class Attachment(ResultModel):
     """An attachment: its metadata, not its content (see download_attachment),
-    and the work package or wiki page it is attached to."""
+    and what it is attached to."""
 
     id: int = Field(
         description="Attachment ID: what get_attachment, download_attachment and "
@@ -45,15 +46,19 @@ class Attachment(ResultModel):
         "(waiting for another scan), and from OpenProject 18 import_prepared "
         "and import_failed. OpenProject may add others."
     )
-    work_package: Ref | None = Field(
-        description="The work package it is attached to; null when it is "
-        "attached to something else."
+    container: Ref | None = Field(
+        description="What it is attached to (its kind is container_kind); "
+        "null when OpenProject gives no container. The ID of a wiki_page "
+        "container is what get_wiki_page and upload_attachment take as "
+        "wiki_page_id; of a work_package one, what they take as "
+        "work_package_id."
     )
-    wiki_page: Ref | None = Field(
-        description="The wiki page it is attached to; its ID is what "
-        "get_wiki_page and upload_attachment take as wiki_page_id. Null when "
-        "it is attached to something else: both are null for an attachment "
-        "on another kind of item (a meeting, a forum message...)."
+    container_kind: str | None = Field(
+        description="What kind of item the container is: work_package, "
+        "wiki_page, or another kind OpenProject attaches files to, such as "
+        "meeting, forum_message, document or activity; unknown when "
+        "OpenProject's link doesn't say. OpenProject may add others. Null "
+        "when container is null."
     )
 
 

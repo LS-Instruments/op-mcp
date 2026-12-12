@@ -1984,12 +1984,10 @@ Get an attachment's metadata (not its content; see download_attachment).
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
-| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
-| `wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
 
 ### `get_wiki_page`
 
@@ -2004,7 +2002,7 @@ and delete_attachment take the IDs of its files.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `wiki_page_id` | integer | yes |  | > 0 | Wiki page ID. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file names the page and its ID. |
+| `wiki_page_id` | integer | yes |  | > 0 | Wiki page ID. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file gives its container (kind wiki_page), whose ID is the page's ID. |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -2026,12 +2024,10 @@ and delete_attachment take the IDs of its files.
 | `attachments[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `attachments[].created_at` | string (date-time) | When it was uploaded. |
 | `attachments[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `attachments[].work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
-| `attachments[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `attachments[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `attachments[].wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
-| `attachments[].wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `attachments[].wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `attachments[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `attachments[].container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `attachments[].container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `attachments[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
 
 ### `list_attachments`
 
@@ -2059,12 +2055,10 @@ page's attachments, see get_wiki_page.
 | `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].created_at` | string (date-time) | When it was uploaded. |
 | `items[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `items[].work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
-| `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
-| `items[].wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `items[].wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `items[].container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
 | `page` | object | Where these attachments sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -2088,7 +2082,7 @@ stored as text/plain.
 |---|---|---|---|---|---|
 | `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. |
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Give exactly one of work_package_id and wiki_page_id. |
-| `wiki_page_id` | integer | no | `None` | > 0 | The wiki page to attach the file to: its ID. Give exactly one of work_package_id and wiki_page_id. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file names the page and its ID. |
+| `wiki_page_id` | integer | no | `None` | > 0 | The wiki page to attach the file to: its ID. Give exactly one of work_package_id and wiki_page_id. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file gives its container (kind wiki_page), whose ID is the page's ID. |
 | `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |
 
@@ -2106,12 +2100,10 @@ stored as text/plain.
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
-| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
-| `wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
-| `wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

@@ -44,7 +44,7 @@ WIKI_PAGE_ID_HELP = (
     "page in OpenProject, open the ⋯ (More) menu, right-click Watch (or "
     "Unwatch) and copy the link; the number after /wiki_pages/ is the ID. "
     "For a page that already has a file attached, get_attachment on that "
-    "file names the page and its ID."
+    "file gives its container (kind wiki_page), whose ID is the page's ID."
 )
 
 # OpenProject answers 404 for a page the API key's user can't see, a page in

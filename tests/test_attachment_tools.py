@@ -95,7 +95,7 @@ def test_an_attachment_text_gives_every_field():
         "  Description: Meeting protocol\n"
         "  Author: Ivan Matveev (ID: 5)\n"
         "  Created: 2026-06-26T12:16:05.168Z\n  Status: uploaded\n"
-        "  Attached to: not a work package or a wiki page\n\n"
+        "  Attached to: nothing\n\n"
     )
 
 

@@ -262,6 +262,7 @@ VERSIONS = [
         "id": 181,
         "name": "Version 1",
         "status": "open",
+        "sharing": "none",
         "startDate": "2026-01-01",
         "endDate": "2026-12-31",
         "description": {"raw": "First release"},

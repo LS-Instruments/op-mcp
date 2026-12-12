@@ -155,6 +155,7 @@ differ.
 | `list_users` | `search_users` |
 | `get_user` | the `user` resource |
 | `list_versions` | `search_versions` |
+| `get_version` | `search_versions` |
 | `list_statuses` | `list_statuses` |
 | `list_types` | `list_types` (for the whole instance; op-mcp can also list a project's) |
 | `list_work_packages` | `search_work_packages` (in part: fewer filters, no sorting) |
@@ -176,10 +177,11 @@ differ.
 
 op-mcp tools with no counterpart: `test_connection`; `create_project`,
 `update_project`, `delete_project`; `delete_work_package`,
-`list_work_package_children`, `list_priorities`; `get_work_package_relation`;
+`list_work_package_children`, `list_priorities`, `list_categories`;
+`get_work_package_relation`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership
-tools; `create_version`; the five news tools; the five attachment tools; the
-four sprint and backlog tools.
+tools; `create_version`, `update_version`, `delete_version`; the five news
+tools; the five attachment tools; the four sprint and backlog tools.
 
 OpenProject's tools with no counterpart in op-mcp: `search_labels`,
 `search_custom_fields`, `search_custom_field_items`. op-mcp also has no MCP

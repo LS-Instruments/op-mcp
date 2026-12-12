@@ -53,7 +53,13 @@ RECORDED_EVIDENCE = {"/attachments/{}/content": "attachment_content"}
 # A tool needs one of the two on each version.
 ALTERNATIVES = {
     f"/workspaces/{{}}/{rest}": f"/projects/{{}}/{rest}"
-    for rest in ("work_packages", "work_packages/form", "types", "versions")
+    for rest in (
+        "work_packages",
+        "work_packages/form",
+        "types",
+        "versions",
+        "categories",
+    )
 }
 
 # compat helpers -> the client methods they call.
@@ -130,6 +136,28 @@ NOT_COVERED = [
     (
         "Wiki page content",
         "API v3 exposes wiki pages' metadata only, not their content.",
+    ),
+    (
+        "A version's wiki page",
+        "API v3 has no field or link for it (15–18); set it with the "
+        '"Wiki page" field on the version\'s edit page in OpenProject.',
+    ),
+    (
+        "Creating a category",
+        "API v3 only reads a project's categories (`list_categories`). In the "
+        "web interface: Project settings → Work packages → tab Categories → "
+        "+ Category → Name (and Assignee) → Create.",
+    ),
+    (
+        "Renaming a category",
+        "API v3 only reads categories. In the web interface: Project settings "
+        "→ Work packages → tab Categories → the category's edit icon → Name → "
+        "Save.",
+    ),
+    (
+        "Deleting a category",
+        "API v3 only reads categories. In the web interface: Project settings "
+        "→ Work packages → tab Categories → the category's delete icon.",
     ),
 ]
 

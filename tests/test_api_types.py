@@ -103,6 +103,8 @@ CASES = [
     ("time_entry_created", t.TimeEntry),
     ("time_entry_updated", t.TimeEntry),
     ("time_entry_ongoing", t.TimeEntry),
+    ("categories_collection", t.Collection[t.Category]),
+    ("work_package_with_category", t.WorkPackage),
 ]
 
 

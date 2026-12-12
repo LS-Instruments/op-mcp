@@ -106,6 +106,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "get_all_work_packages": _all_pages,
 }
 
 
@@ -279,9 +280,61 @@ def _created_version(*, minimal: bool) -> Callable[[Bodies], dict[str, Any]]:
             "start_date": version["startDate"],
             "due_date": version["endDate"],
             "status": version["status"],
+            "sharing": version["sharing"],
         }
 
     return arguments
+
+
+def _version_id(method: str) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {"version_id": bodies[method]["id"]}
+
+
+def _updated_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update: renamed, with every other field set."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "name": version["name"],
+        "description": version["description"]["raw"],
+        "start_date": version["startDate"],
+        "due_date": version["endDate"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+    }
+
+
+def _cleared_version(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update that emptied the dates and the description, and
+    set the status and the sharing back."""
+    version = bodies["update_version"]
+    return {
+        "version_id": version["id"],
+        "status": version["status"],
+        "sharing": version["sharing"],
+        "clear": ["start_date", "due_date", "description"],
+    }
+
+
+def _defined_elsewhere(bodies: Bodies, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """The version before a narrowing change, shared with descendants. The
+    recorded work packages are in the version's own project, which a sharing
+    change never takes it from: here it is defined by another project, so
+    that they are the subproject's work packages the change unlinks."""
+    version = copy.deepcopy(bodies["update_version"])
+    version["sharing"] = "descendants"
+    version["_links"]["definingProject"] = {"href": "/api/v3/projects/7999"}
+    return version
+
+
+# A work-package query that finds none: after a narrower sharing, every
+# work package update_version watched has lost the version.
+NO_WORK_PACKAGES = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "_embedded": {"elements": []},
+}
 
 
 # --- attachments ------------------------------------------------------------------
@@ -558,13 +611,31 @@ def _project_of(work_package: Bodies) -> int | None:
     return id_of_href(work_package["_links"]["project"]["href"])
 
 
+def _categorised(bodies: Bodies) -> list[int | None]:
+    """The category of the recorded list's first work package, which the
+    recording filtered by."""
+    first = bodies["get_work_packages"]["_embedded"]["elements"][0]
+    return [id_of_href(first["_links"]["category"]["href"])]
+
+
+def _categories_of(bodies: Bodies) -> dict[str, Any]:
+    """The project of the recorded categories: their project link (the
+    collection's self href names it by identifier on 18)."""
+    first = bodies["get_categories"]["_embedded"]["elements"][0]
+    return {"project_id": id_of_href(first["_links"]["project"]["href"])}
+
+
 def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
     """The recorded list's project, its first page of 5, and ``given``: the
-    filters of the case."""
+    filters of the case, each a value or a function of the bodies."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         first = bodies["get_work_packages"]["_embedded"]["elements"][0]
-        return {"project_id": _project_of(first), "offset": 0, "page_size": 5} | given
+        listed = {"project_id": _project_of(first), "offset": 0, "page_size": 5}
+        return listed | {
+            name: value(bodies) if callable(value) else value
+            for name, value in given.items()
+        }
 
     return arguments
 
@@ -645,10 +716,12 @@ NOTHING_MOVES = {
 }
 
 
-def _created_work_package(*, parent: bool = False, dates: bool = False):
+def _created_work_package(
+    *, parent: bool = False, dates: bool = False, category: bool = False
+):
     """The call that created the recorded work package: its project, subject
-    and type as stored, the parent of a child, and a milestone's two dates
-    (the recording gave both; a milestone keeps one)."""
+    and type as stored, the parent of a child, a milestone's two dates
+    (the recording gave both; a milestone keeps one), and its category."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         created = bodies["create_work_package"]
@@ -661,6 +734,8 @@ def _created_work_package(*, parent: bool = False, dates: bool = False):
             given["parent_id"] = id_of_href(created["_links"]["parent"]["href"])
         if dates:
             given |= {"start_date": "2027-03-01", "due_date": "2027-03-05"}
+        if category:
+            given["category_id"] = id_of_href(created["_links"]["category"]["href"])
         return given
 
     return arguments
@@ -670,9 +745,9 @@ def _updated_work_package(
     *fields: str, clear: tuple[str, ...] = ()
 ) -> Callable[[Bodies], dict[str, Any]]:
     """The update that gave the recorded work package ``fields`` as stored:
-    "assignee", "version", "dates", "schedule_manually" (to false) or
-    "percentage_done"; and emptied ``clear``, fields the recorded answer
-    holds empty."""
+    "assignee", "version", "dates", "schedule_manually" (to false),
+    "percentage_done" or "project" (a move); and emptied ``clear``, fields
+    the recorded answer holds empty."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         updated = bodies["update_work_package"]
@@ -693,6 +768,8 @@ def _updated_work_package(
             given["schedule_manually"] = False
         if "percentage_done" in fields:
             given["percentage_done"] = updated["percentageDone"]
+        if "project" in fields:
+            given["project_id"] = _project_of(updated)
         if clear:
             given["clear"] = list(clear)
         return given
@@ -1007,6 +1084,50 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         _created_version(minimal=True),
         label="name only",
     ),
+    ResultCase("get_version", {"get_version": "version"}, _version_id("get_version")),
+    # update_version reads the version first when the call gives a sharing,
+    # and after a narrower one which of its work packages lost it (#58):
+    # here, every one the recorded collection holds.
+    ResultCase(
+        "update_version",
+        {
+            "get_version": "version",
+            "update_version": "version_updated",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _updated_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        label="every field",
+    ),
+    ResultCase(
+        "update_version",
+        {
+            "get_version": "version",
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _cleared_version,
+        fixed={"get_work_packages": NO_WORK_PACKAGES},
+        label="cleared",
+    ),
+    ResultCase(
+        "update_version",
+        {
+            "update_version": "version_updated_cleared",
+            "get_all_work_packages": "work_packages_collection",
+        },
+        _cleared_version,
+        fixed={
+            "get_version": _defined_elsewhere,
+            "get_work_packages": NO_WORK_PACKAGES,
+        },
+        label="narrowed sharing",
+    ),
+    ResultCase(
+        "delete_version",
+        arguments=lambda bodies: {"version_id": 7},
+        fixed={"delete_version": True},
+    ),
     # connection: an admin's key (the version reported), a member's (not
     # reported), and the System user's
     *(
@@ -1200,6 +1321,11 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("due soon", "work_packages_overdue_collection", {"due_within_days": 30}),
             ("top level", "work_packages_overdue_collection", {"no_parent_only": True}),
             ("progress", "work_packages_collection", {"percentage_done_min": 10}),
+            (
+                "by category",
+                "work_packages_by_category",
+                {"category_ids": _categorised},
+            ),
         )
     ),
     ResultCase(
@@ -1227,6 +1353,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("child", "work_package_child"),
             ("milestone", "work_package_milestone"),
             ("plain", "work_package"),
+            ("category", "work_package_with_category"),
         )
     ),
     ResultCase(
@@ -1259,6 +1386,16 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("project", "types_project_collection"),
             ("workspace", "types_workspace_collection"),
         )
+    ),
+    # a project's categories (17+: under /workspaces), and none (#57)
+    ResultCase(
+        "list_categories", {"get_categories": "categories_collection"}, _categories_of
+    ),
+    ResultCase(
+        "list_categories",
+        arguments=lambda bodies: {"project_id": 3},
+        fixed={"get_categories": EMPTY_COLLECTION},
+        label="no categories",
     ),
     ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
     ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),
@@ -1365,6 +1502,11 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 "work_package_milestone_created",
                 _created_work_package(dates=True),
             ),
+            (
+                "category",
+                "work_package_with_category",
+                _created_work_package(category=True),
+            ),
         )
     ),
     *(
@@ -1404,6 +1546,22 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 ("percentage_done",),
                 # the recorded work package has no description
                 ("description",),
+            ),
+            # a move: the category relinked to the target's of the same
+            # name, and emptied where the target has none (#57, #571)
+            (
+                "move, category relinked",
+                "work_package_with_category",
+                "work_package_moved_category",
+                ("project",),
+                (),
+            ),
+            (
+                "move, category emptied",
+                "work_package_with_custom_field",
+                "work_package_moved_dropping",
+                ("project",),
+                (),
             ),
         )
     ),

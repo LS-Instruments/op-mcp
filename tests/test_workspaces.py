@@ -18,7 +18,7 @@ from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 from openproject_mcp.mapping.projects import workspace_kind, workspace_kind_of_href
 from openproject_mcp.utils import compat_docs as cd
 
-NESTED = ("work_packages", "work_packages/form", "types", "versions")
+NESTED = ("work_packages", "work_packages/form", "types", "versions", "categories")
 
 
 # --- the recorded specs: what the probe relies on -----------------------------
@@ -120,15 +120,18 @@ async def test_each_gateway_method_uses_the_scope(client, http, scope):
     http.post(f"{API}/{scope}/my%20project/work_packages/form", payload={})
     http.get(f"{API}/{scope}/5/types", payload={})
     http.get(f"{API}/{scope}/5/versions", payload={})
+    http.get(f"{API}/{scope}/5/categories", payload={})
     await client.get_work_packages(project_id=5, page_size=3, scope=scope)
     await client.get_create_form("my project", {}, scope=scope)
     await client.get_types(5, scope=scope)
     await client.get_versions(5, scope=scope)
+    await client.get_categories(5, scope=scope)
     assert _paths(http) == [
         ("GET", f"/api/v3/{scope}/5/work_packages"),
         ("POST", f"/api/v3/{scope}/my%20project/work_packages/form"),
         ("GET", f"/api/v3/{scope}/5/types"),
         ("GET", f"/api/v3/{scope}/5/versions"),
+        ("GET", f"/api/v3/{scope}/5/categories"),
     ]
 
 
@@ -167,6 +170,10 @@ class _ToolClient(_SpecClient):
         self.calls.append(("versions", project_id, scope))
         return self.EMPTY
 
+    async def get_categories(self, project_id, scope="projects"):
+        self.calls.append(("categories", project_id, scope))
+        return self.EMPTY
+
     async def get_create_form(self, project_id, changes=None, scope="projects"):
         self.calls.append(("form", project_id, scope))
         return {"_embedded": {"schema": {}, "payload": {}}}
@@ -178,6 +185,7 @@ TOOL_CALLS = [
     ("search_work_packages", {"query": "x", "project_id": 5}, "work_packages"),
     ("list_types", {"project_id": 5}, "types"),
     ("list_versions", {"project_id": 5}, "versions"),
+    ("list_categories", {"project_id": 5}, "categories"),
     ("get_work_package_allowed_values", {"project_id": 5}, "form"),
     ("list_backlog_work_packages", {"project_id": 5}, "work_packages"),
     (

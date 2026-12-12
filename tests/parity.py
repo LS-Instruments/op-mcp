@@ -117,6 +117,7 @@ from openproject_mcp.results.sprints import (
     SprintList,
     SprintWorkPackageList,
 )
+from openproject_mcp.results.versions import UpdatedVersion
 from openproject_mcp.results.work_packages import (
     AllowedField,
     CreatedWorkPackage,
@@ -267,7 +268,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # packages that moved, one per line (#423, point 3; #277 area 9). The
 # allowed-values report lists a field's allowed values on its Allowed line,
 # where an agent picks an ID, so it prints their names as a list does
-# (``list_value``, #463).
+# (``list_value``, #463). update_version lists the work packages a narrower
+# sharing took the version from, one per line (#58).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -279,6 +281,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (WorkPackageComment, "details"),
         (Rescheduling, "work_packages"),
         (AllowedField, "allowed_values"),
+        (UpdatedVersion, "unlinked_work_packages"),
     }
 )
 

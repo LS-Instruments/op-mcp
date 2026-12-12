@@ -449,7 +449,7 @@ async def test_a_created_item_is_reported_as_before(client, http, tool_text):
     http.post(
         f"{API}/versions",
         status=201,
-        payload={"id": 31, "name": "1.0", "status": "open"},
+        payload={"id": 31, "name": "1.0", "status": "open", "sharing": "none"},
     )
     text = await tool_text("create_version", client, project_id=4, name="1.0")
     assert "**ID**: #31" in text

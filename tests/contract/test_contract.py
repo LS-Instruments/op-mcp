@@ -677,6 +677,7 @@ REFERENCE_READS = [
     and case.tool
     in {
         "list_types",
+        "list_categories",
         "list_statuses",
         "list_priorities",
         "list_work_package_activities",
@@ -772,6 +773,7 @@ async def test_the_reference_text_of_real_responses_states_every_fact(version, c
                 assert f"  {line}\n" in block, (raw, block)
         noun = {
             "list_types": ("work package type", "work package types"),
+            "list_categories": ("work package category", "work package categories"),
             "list_statuses": ("status", "statuses"),
             "list_priorities": ("priority", "priorities"),
         }[case.tool][len(raws) != 1]

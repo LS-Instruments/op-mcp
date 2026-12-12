@@ -38,7 +38,8 @@ every fact too (ADR 0006, #277 area 7):
   their headings do;
 - a type's isDefault reads "Enabled by default in new projects", which is
   what it means (decision 5), and a priority OpenProject no longer offers
-  says so ("Inactive"): an active one, the usual case, has no line;
+  says so ("Inactive"): an active one, the usual case, has no line; a
+  category's default assignee gets a line where one is set (#57);
 - an activity gives its kind in op-mcp's words ("comment", "changes";
   decision 1), its user's ID ("Ada Lovelace (ID: 3)"), its whole comment
   and every change;
@@ -100,6 +101,8 @@ from openproject_mcp.results.work_packages import (
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageCategory,
+    WorkPackageCategoryList,
     WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
@@ -366,6 +369,7 @@ def _project(project: WorkPackage) -> str:
 # What a write's confirmation says of a field without a value, which
 # get_work_package leaves out (``_fields``' ``every_field``).
 NO_VERSION = "none"
+NO_CATEGORY = "none"
 NO_DATE = "not set"
 NO_DESCRIPTION = "none"
 
@@ -391,6 +395,10 @@ def _fields(result: WorkPackage, *, every_field: bool = False) -> str:
         text += f"**Version**: {version.name or 'Unknown'} (ID: {version.id})\n"
     if every_field and not result.versions:
         text += f"**Version**: {NO_VERSION}\n"
+    if result.category is not None:
+        text += f"**Category**: {_category(result.category)}\n"
+    elif every_field:
+        text += f"**Category**: {NO_CATEGORY}\n"
     # A milestone's single date shows as "Date" (#174).
     if result.is_milestone:
         text += f"**Date**: {result.due_date or NO_MILESTONE_DATE}\n"
@@ -415,6 +423,14 @@ def _fields(result: WorkPackage, *, every_field: bool = False) -> str:
 @render.register
 def _(result: WorkPackage) -> str:
     return f"✅ Work Package {_heading_id(result)}\n\n" + _fields(result)
+
+
+def _category(category: Ref) -> str:
+    """A work package's category, as sent, with its ID; hidden where
+    OpenProject says the API key can't see it (the undisclosed link)."""
+    if category.id is None and category.name is None:
+        return HIDDEN_VALUE
+    return _named(category, listed=False)
 
 
 def _scheduling_mode(manual: bool) -> str:
@@ -442,6 +458,7 @@ def _scheduling_mode(manual: bool) -> str:
 
 # What the shared pieces call the items, several and one (#418).
 TYPES, TYPE = "work package types", "work package type"
+CATEGORIES, CATEGORY = "work package categories", "work package category"
 STATUSES, STATUS = "statuses", "status"
 PRIORITIES, PRIORITY = "priorities", "priority"
 ACTIVITIES, ACTIVITY = "activities", "activity"
@@ -462,7 +479,10 @@ STATUS_NOTE = (
 
 
 def _listed(
-    result: WorkPackageTypeList | WorkPackageStatusList | WorkPackagePriorityList,
+    result: WorkPackageTypeList
+    | WorkPackageCategoryList
+    | WorkPackageStatusList
+    | WorkPackagePriorityList,
     nouns: tuple[str, str],
     heading: str,
     rows: Sequence[str],
@@ -480,8 +500,13 @@ def _listed(
     return text + footer + notices_block(result.notices)
 
 
-def _row(item: WorkPackageType | WorkPackageStatus | WorkPackagePriority) -> str:
-    """A type's, status's or priority's first line: its name as a list
+def _row(
+    item: WorkPackageType
+    | WorkPackageCategory
+    | WorkPackageStatus
+    | WorkPackagePriority,
+) -> str:
+    """A type's, category's, status's or priority's first line: its name as a list
     prints it (``list_value``: on one line, it can hold a line break, #423;
     quoted when it could read as list syntax, #463) and its ID."""
     return f"- **{list_value(item.name)}** (ID: {item.id})\n"
@@ -501,6 +526,20 @@ def _(result: WorkPackageTypeList) -> str:
         rows.append(row)
     heading = "Type" if len(rows) == 1 else "Types"
     return _listed(result, (TYPES, TYPE), heading, rows)
+
+
+@render.register
+def _(result: WorkPackageCategoryList) -> str:
+    rows = []
+    for item in result.items:
+        row = _row(item)
+        # None set is the usual case: the line marks the one that is.
+        if item.default_assignee is not None:
+            assignee = _assignee(item.default_assignee, listed=True)
+            row += f"  Default assignee: {assignee}\n"
+        rows.append(row)
+    heading = "Category" if len(rows) == 1 else "Categories"
+    return _listed(result, (CATEGORIES, CATEGORY), heading, rows)
 
 
 @render.register

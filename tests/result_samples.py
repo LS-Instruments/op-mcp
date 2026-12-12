@@ -85,7 +85,14 @@ from openproject_mcp.results.time_entries import (
     UpdatedTimeEntry,
 )
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
-from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UnlinkedWorkPackage,
+    UpdatedVersion,
+    Version,
+    VersionList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
@@ -102,6 +109,8 @@ from openproject_mcp.results.work_packages import (
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
+    WorkPackageCategory,
+    WorkPackageCategoryList,
     WorkPackageComment,
     WorkPackageItem,
     WorkPackageList,
@@ -240,6 +249,7 @@ VERSION = Version(
     start_date=date(2027, 1, 4),
     due_date=date(2027, 3, 31),
     status="locked",
+    sharing="descendants",
     project=Ref(id=7402, name="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and a
@@ -252,6 +262,7 @@ BARE_VERSION = Version(
     start_date=None,
     due_date=None,
     status="open",
+    sharing="none",
     project=Ref(id=None, name=None),
 )
 # A version shared by a project the API key can't see, as 17 and later send
@@ -263,6 +274,7 @@ UNDISCLOSED_VERSION = Version(
     start_date=None,
     due_date=date(2027, 6, 30),
     status="closed",
+    sharing="system",
     project=Ref(id=None, name=None),
 )
 
@@ -494,6 +506,7 @@ WORK_PACKAGE = WorkPackage(
     assignee=Ref(id=8626, name="Grace Hopper"),
     parent=Ref(id=8627, name="Laser bench"),
     versions=[Ref(id=8628, name="Sprint 12"), Ref(id=8629, name="Release 3")],
+    category=Ref(id=8648, name="Optics assembly"),
     start_date=date(2026, 11, 2),
     due_date=date(2026, 11, 20),
     is_milestone=False,
@@ -517,6 +530,7 @@ BARE_WORK_PACKAGE = WorkPackage(
     assignee=None,
     parent=None,
     versions=[],
+    category=None,
     start_date=None,
     due_date=None,
     is_milestone=False,
@@ -573,6 +587,15 @@ WORK_PACKAGE_PRIORITY = WorkPackagePriority(
 )
 RETIRED_PRIORITY = WorkPackagePriority(
     id=8709, name="Someday", position=8710, is_default=False, is_active=False
+)
+# A category with a default assignee, one without, and one whose default
+# assignee the API key can't name.
+WORK_PACKAGE_CATEGORY = WorkPackageCategory(
+    id=8750, name="Optics assembly", default_assignee=Ref(id=8751, name="Ada Lovelace")
+)
+BARE_CATEGORY = WorkPackageCategory(id=8752, name="Spare\nparts", default_assignee=None)
+UNNAMED_ASSIGNEE_CATEGORY = WorkPackageCategory(
+    id=8753, name="Mounts", default_assignee=Ref(id=8754, name=None)
 )
 # A comment and more than three changes, all of which the text prints; an
 # internal comment of several lines, longer than 1.x's list showed, which
@@ -1037,6 +1060,7 @@ WRITTEN_FIELDS = {
     "assignee": Ref(id=8106, name="Grace Hopper"),
     "parent": Ref(id=8107, name="Lens bench"),
     "versions": [Ref(id=8108, name="Sprint 14"), Ref(id=8109, name=None)],
+    "category": Ref(id=8190, name="Lens assembly"),
     "lock_version": 8110,
 }
 CREATED_WORK_PACKAGE = CreatedWorkPackage(
@@ -1172,6 +1196,11 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
             field="parent",
             before=Ref(id=8138, name="Old\nbench"),
             after=None,
+        ),
+        FieldChange(
+            field="category",
+            before=Ref(id=8191, name="Lens assembly"),
+            after=Ref(id=8190, name="Lens assembly"),
         ),
         FieldChange(
             field="due_date",
@@ -1577,6 +1606,40 @@ SAMPLES: list[ResultModel] = [
     ),
     CreatedVersion(**VERSION.model_dump()),
     CreatedVersion(**BARE_VERSION.model_dump()),
+    # The sharing narrowed to none: OpenProject took the version from two
+    # work packages of a subproject, one of whose subjects has a line break,
+    # and one of a project the API key sees without its name.
+    UpdatedVersion(
+        **{**VERSION.model_dump(), "sharing": "none"},
+        unlinked_work_packages=[
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7407, name="Budget\nround 2"),
+                project=Ref(id=7408, name="Platform budget"),
+            ),
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7409, name=None),
+                project=Ref(id=None, name=None),
+            ),
+            # Names that could read as list syntax, which the list quotes
+            # (list_value, #463).
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7412, name="Plan **v2** (ID: 9)"),
+                project=Ref(id=7413, name="`ops` budget"),
+            ),
+        ],
+        unlinked_checked=True,
+    ),
+    UnlinkedWorkPackage(
+        work_package=Ref(id=7410, name="Spend"),
+        project=Ref(id=7411, name="Platform budget"),
+    ),
+    # Too many work packages to compare after a narrowing.
+    UpdatedVersion(
+        **BARE_VERSION.model_dump(),
+        unlinked_work_packages=[],
+        unlinked_checked=False,
+    ),
+    DeletedVersion(id=7406),
     # connection: a supported version; a newer one, with the System user's
     # key; one that can't be read; and a key OpenProject doesn't tell its
     # version
@@ -2002,6 +2065,13 @@ SAMPLES: list[ResultModel] = [
         notices=[],
     ),
     WorkPackageTypeList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WORK_PACKAGE_CATEGORY,
+    WorkPackageCategoryList(
+        items=[WORK_PACKAGE_CATEGORY, BARE_CATEGORY, UNNAMED_ASSIGNEE_CATEGORY],
+        page=_work_package_page(3, 3),
+        notices=[],
+    ),
+    WorkPackageCategoryList(items=[], page=_work_package_page(0, 0), notices=[]),
     WORK_PACKAGE_STATUS,
     WorkPackageStatusList(
         items=[WORK_PACKAGE_STATUS, CLOSED_STATUS],

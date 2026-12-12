@@ -1412,10 +1412,11 @@ def rails_json(instance, ruby: str) -> dict[str, Any]:
 
 # Makes a work package custom field available to one project's work packages
 # of one type. 15-17 activate it per project (custom_fields_projects); 15-16
-# add it to the type, 17 to the type's variant. 18 has no per-project
-# activation: a project's type uses a variant whose form configuration lists
-# its fields, so the project gets its own variant, copied from the type's
-# default one, with the field added.
+# add it to the type, 17 to the type's variant (a has_and_belongs_to_many).
+# 18 has no per-project activation: its type_variants goes through the form
+# configurations and is read-only, and a project's type uses a variant whose
+# form configuration lists its fields, so the project gets its own variant,
+# copied from the type's default one, with the field added.
 RUBY_ENABLE_CUSTOM_FIELD = """
 def enable_custom_field(project, cf, type)
   admin = User.find_by(login: 'admin')
@@ -1423,7 +1424,7 @@ def enable_custom_field(project, cf, type)
     cf.types << type unless cf.types.include?(type)
     cf.projects << project unless cf.projects.include?(project)
     cf.save!
-  elsif cf.respond_to?(:type_variants)
+  elsif cf.class.reflect_on_association(:type_variants)&.macro == :has_and_belongs_to_many
     variant = ProjectType.find_by(project: project, type: type)&.variant || type.default_variant
     cf.type_variants << variant unless cf.type_variants.include?(variant)
     cf.projects << project unless cf.projects.include?(project)

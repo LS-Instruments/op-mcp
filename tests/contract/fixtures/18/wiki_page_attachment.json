@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-12T16:52:25.630Z",
+    "createdAt": "2026-12-12T17:29:31.839Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -39,27 +39,27 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-12T17:01:39.171Z"
+    "updatedAt": "2026-12-12T17:29:31.839Z"
    },
    "container": {
     "_links": {
      "addAttachment": {
-      "href": "/api/v3/wiki_pages/9/attachments",
+      "href": "/api/v3/wiki_pages/4/attachments",
       "method": "post"
      },
      "attachments": {
-      "href": "/api/v3/wiki_pages/9/attachments"
+      "href": "/api/v3/wiki_pages/4/attachments"
      },
      "project": {
-      "href": "/api/v3/projects/20",
-      "title": "contract-f07665bf"
+      "href": "/api/v3/projects/3",
+      "title": "contract-d0929252"
      },
      "self": {
-      "href": "/api/v3/wiki_pages/9"
+      "href": "/api/v3/wiki_pages/4"
      }
     },
     "_type": "WikiPage",
-    "id": 9,
+    "id": 4,
     "title": "Contract report"
    }
   },
@@ -69,27 +69,27 @@
     "title": "OpenProject Admin"
    },
    "container": {
-    "href": "/api/v3/wiki_pages/9",
+    "href": "/api/v3/wiki_pages/4",
     "title": "Contract report"
    },
    "delete": {
-    "href": "/api/v3/attachments/4",
+    "href": "/api/v3/attachments/3",
     "method": "delete"
    },
    "downloadLocation": {
-    "href": "/api/v3/attachments/4/content"
+    "href": "/api/v3/attachments/3/content"
    },
    "self": {
-    "href": "/api/v3/attachments/4",
+    "href": "/api/v3/attachments/3",
     "title": "contract-report.md"
    },
    "staticDownloadLocation": {
-    "href": "/api/v3/attachments/4/content"
+    "href": "/api/v3/attachments/3/content"
    }
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-12T17:04:13.897Z",
+  "createdAt": "2026-12-12T17:30:45.585Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract attachment description</p>",
@@ -101,7 +101,7 @@
   },
   "fileName": "contract-report.md",
   "fileSize": 18,
-  "id": 4,
+  "id": 3,
   "status": "uploaded"
  },
  "coreVersion": "18.0.2",

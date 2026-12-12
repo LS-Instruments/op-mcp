@@ -4,8 +4,8 @@
    "payload": {
     "_links": {
      "parent": {
-      "href": "/api/v3/projects/22",
-      "title": "contract-copy-parent-ef4e57c3"
+      "href": "/api/v3/projects/5",
+      "title": "contract-copy-parent-3f2f9712"
      },
      "status": {
       "href": null
@@ -38,8 +38,8 @@
      "html": "",
      "raw": ""
     },
-    "identifier": "contract-copy-1fb1f14b",
-    "name": "contract-copy-1fb1f14b",
+    "identifier": "contract-copy-8b3796b0",
+    "name": "contract-copy-8b3796b0",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
@@ -359,7 +359,7 @@
     "parent": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/projects/available_parent_projects?of=20"
+       "href": "/api/v3/projects/available_parent_projects?of=3"
       }
      },
      "hasDefault": false,
@@ -513,15 +513,15 @@
   },
   "_links": {
    "commit": {
-    "href": "/api/v3/projects/20/copy",
+    "href": "/api/v3/projects/3/copy",
     "method": "post"
    },
    "self": {
-    "href": "/api/v3/projects/20/copy/form",
+    "href": "/api/v3/projects/3/copy/form",
     "method": "post"
    },
    "validate": {
-    "href": "/api/v3/projects/20/copy/form",
+    "href": "/api/v3/projects/3/copy/form",
     "method": "post"
    }
   },

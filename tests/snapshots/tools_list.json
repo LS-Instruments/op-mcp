@@ -219,7 +219,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List work packages, with any combination of filters (all must match).\n\nThe one tool for finding work packages: overdue work (overdue_only), work\ndue soon (due_within_days), unassigned work (unassigned_only), recent work\n(created_within_days), by priority/type/status/version (IDs from\nlist_priorities, list_types, list_statuses, list_versions), nearly done\n(percentage_done_min), and more. Results are paged: offset/page_size.\n\nArgs:\n    project_id: Only this project and its subprojects (ID)\n    assignee_id: Only work assigned to this user (ignored with unassigned_only)\n    active_only: Only open work packages (default); ignored with status_ids\n        or overdue_only\n    offset: 0-based index of the first result (default 0)\n    page_size: Results per page (default 20, at most 100)\n    priority_ids: Priority IDs, as a list\n    type_ids: Type IDs, as a list\n    status_ids: Status IDs, as a list (replaces active_only, and the\n        open-only condition of overdue_only; [] means every status)\n    version_ids: Version IDs, as a list\n    due_before: Due on or before this date (YYYY-MM-DD)\n    due_after: Due on or after this date (YYYY-MM-DD)\n    due_within_days: Due from today up to N days ahead (0 = today)\n    created_after: Created on or after this date (YYYY-MM-DD)\n    created_within_days: Created in the last N days\n    updated_after: Updated on or after this date (YYYY-MM-DD)\n    unassigned_only: Only work nobody is assigned to\n    overdue_only: Only open work due before today (shows days overdue)\n    percentage_done_min: At least this % complete (0-100)\n    percentage_done_max: At most this % complete (0-100)\n    author_id: Only work created by this user\n    parent_id: Only children of this work package\n    no_parent_only: Only top-level work packages\n    sort_by: Order, e.g. \"-priority\" or \"due_date\" (see the parameter)\n\nDate filters take precedence in this order: overdue_only, then\ndue_within_days, then due_before/due_after.\n\nExamples:\n    Overdue work in project 5, most overdue first:\n        {\"project_id\": 5, \"overdue_only\": true}\n    Due in the next 7 days, assigned to user 12:\n        {\"due_within_days\": 7, \"assignee_id\": 12}\n    Nearly done (at least 80%), most complete first:\n        {\"percentage_done_min\": 80, \"sort_by\": \"-percentage_done\"}\n    Created this week, newest first:\n        {\"created_within_days\": 7, \"sort_by\": \"-created_at\"}",
+    "description": "List work packages, with any combination of filters (all must match).\n\nThe one tool for finding work packages: overdue work (overdue_only), work\ndue soon (due_within_days), unassigned work (unassigned_only), recent work\n(created_within_days), by priority/type/status/version/category (IDs\nfrom list_priorities, list_types, list_statuses, list_versions,\nlist_categories), nearly done (percentage_done_min), and more. Results\nare paged: offset/page_size.\n\nArgs:\n    project_id: Only this project and its subprojects (ID)\n    assignee_id: Only work assigned to this user (ignored with unassigned_only)\n    active_only: Only open work packages (default); ignored with status_ids\n        or overdue_only\n    offset: 0-based index of the first result (default 0)\n    page_size: Results per page (default 20, at most 100)\n    priority_ids: Priority IDs, as a list\n    type_ids: Type IDs, as a list\n    status_ids: Status IDs, as a list (replaces active_only, and the\n        open-only condition of overdue_only; [] means every status)\n    version_ids: Version IDs, as a list\n    category_ids: Category IDs, as a list\n    due_before: Due on or before this date (YYYY-MM-DD)\n    due_after: Due on or after this date (YYYY-MM-DD)\n    due_within_days: Due from today up to N days ahead (0 = today)\n    created_after: Created on or after this date (YYYY-MM-DD)\n    created_within_days: Created in the last N days\n    updated_after: Updated on or after this date (YYYY-MM-DD)\n    unassigned_only: Only work nobody is assigned to\n    overdue_only: Only open work due before today (shows days overdue)\n    percentage_done_min: At least this % complete (0-100)\n    percentage_done_max: At most this % complete (0-100)\n    author_id: Only work created by this user\n    parent_id: Only children of this work package\n    no_parent_only: Only top-level work packages\n    sort_by: Order, e.g. \"-priority\" or \"due_date\" (see the parameter)\n\nDate filters take precedence in this order: overdue_only, then\ndue_within_days, then due_before/due_after.\n\nExamples:\n    Overdue work in project 5, most overdue first:\n        {\"project_id\": 5, \"overdue_only\": true}\n    Due in the next 7 days, assigned to user 12:\n        {\"due_within_days\": 7, \"assignee_id\": 12}\n    Nearly done (at least 80%), most complete first:\n        {\"percentage_done_min\": 80, \"sort_by\": \"-percentage_done\"}\n    Created this week, newest first:\n        {\"created_within_days\": 7, \"sort_by\": \"-created_at\"}",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -255,6 +255,22 @@
           ],
           "default": null,
           "description": "Only work created by this user (ID; see list_users)"
+        },
+        "category_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only in a project that has categories"
         },
         "created_after": {
           "anyOf": [
@@ -1346,7 +1362,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Create a work package (task, bug, feature, ...) in a project.\n\nOnly project_id, subject and type_id are required; the other fields are\nleft empty or at OpenProject's defaults when omitted. The answer shows\nevery field, as get_work_package does, and lists the fields OpenProject\nfilled in on its own (e.g. a child created without dates gets its\nparent's dates) and, with parent_id, the other work packages whose dates\nor scheduling mode OpenProject changed as a consequence (e.g. a parent\nscheduled automatically takes its dates from its children). A milestone\nhas a single date: give it as start_date or due_date (if both are given,\nOpenProject keeps due_date).\n\nArgs:\n    project_id: Project to create it in.\n    subject: Title.\n    type_id: Type ID (see list_types).\n    description: Description (markdown).\n    start_date: Start date (YYYY-MM-DD).\n    due_date: Due date (YYYY-MM-DD).\n    assignee_id: Assignee user ID.\n    status_id: Status to set right after creating it (see the parameter).\n    priority_id: Priority ID.\n    version_id: Version ID.\n    parent_id: Parent work package ID.\n    custom_fields: Custom field values (see the parameter).\n\nReturns:\n    The work package as created, with the fields OpenProject set on its\n    own and the other work packages it rescheduled",
+    "description": "Create a work package (task, bug, feature, ...) in a project.\n\nOnly project_id, subject and type_id are required; the other fields are\nleft empty or at OpenProject's defaults when omitted. The answer shows\nevery field, as get_work_package does, and lists the fields OpenProject\nfilled in on its own (e.g. a child created without dates gets its\nparent's dates) and, with parent_id, the other work packages whose dates\nor scheduling mode OpenProject changed as a consequence (e.g. a parent\nscheduled automatically takes its dates from its children). A milestone\nhas a single date: give it as start_date or due_date (if both are given,\nOpenProject keeps due_date).\n\nArgs:\n    project_id: Project to create it in.\n    subject: Title.\n    type_id: Type ID (see list_types).\n    description: Description (markdown).\n    start_date: Start date (YYYY-MM-DD).\n    due_date: Due date (YYYY-MM-DD).\n    assignee_id: Assignee user ID.\n    status_id: Status to set right after creating it (see the parameter).\n    priority_id: Priority ID.\n    version_id: Version ID.\n    category_id: Category ID.\n    parent_id: Parent work package ID.\n    custom_fields: Custom field values (see the parameter).\n\nReturns:\n    The work package as created, with the fields OpenProject set on its\n    own and the other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1364,6 +1380,19 @@
           ],
           "default": null,
           "description": "Assignee (user ID; see list_users)"
+        },
+        "category_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Category to file it under, one of the project's (ID; see list_categories). Without assignee_id, OpenProject assigns the new work package to the category's default assignee, if it has one"
         },
         "custom_fields": {
           "anyOf": [
@@ -1538,6 +1567,46 @@
             }
           ],
           "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its category, one of its project's (see list_categories); null when it has none."
         },
         "changes": {
           "description": "The fields OpenProject filled in on its own (before is null): a child created without dates gets its parent's dates, a type can come with a description template; [] for none.",
@@ -2272,6 +2341,7 @@
         "assignee",
         "parent",
         "versions",
+        "category",
         "start_date",
         "due_date",
         "is_milestone",
@@ -2296,7 +2366,7 @@
       }
     },
     "annotations": null,
-    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field as it is now, as\nget_work_package does; fields OpenProject changes on its own as a\nconsequence (e.g. a type change resetting the status) are listed\nseparately. A milestone has a single date: change it by passing\nstart_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, schedule_manually,\n    parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    The work package as updated, with the fields OpenProject changed on\n    its own and the other work packages it rescheduled",
+    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field as it is now, as\nget_work_package does; fields OpenProject changes on its own as a\nconsequence (e.g. a type change resetting the status) are listed\nseparately. A milestone has a single date: change it by passing\nstart_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, category_id,\n    schedule_manually, parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project, and the category is replaced by the\n    target project's category of the same name, or cleared if it has\n    none; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    The work package as updated, with the fields OpenProject changed on\n    its own and the other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2315,6 +2385,19 @@
           "default": null,
           "description": "New assignee (user ID; see list_users)"
         },
+        "category_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New category, one of its project's (ID; see list_categories; to remove it, use clear=['category'])"
+        },
         "clear": {
           "anyOf": [
             {
@@ -2323,6 +2406,7 @@
                   "assignee",
                   "parent",
                   "version",
+                  "category",
                   "start_date",
                   "due_date",
                   "description"
@@ -2336,7 +2420,7 @@
             }
           ],
           "default": null,
-          "description": "Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.)"
+          "description": "Fields to empty: assignee, parent, version, category, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.)"
         },
         "custom_fields": {
           "anyOf": [
@@ -2431,7 +2515,7 @@
             }
           ],
           "default": null,
-          "description": "Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...)."
+          "description": "Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project, and it changes the category to the target project's category of the same name, or else empties it; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...)."
         },
         "schedule_manually": {
           "anyOf": [
@@ -2574,8 +2658,48 @@
           ],
           "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
         },
+        "category": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its category, one of its project's (see list_categories); null when it has none."
+        },
         "changes": {
-          "description": "The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, versions, observed_in_versions, project, parent, start_date, due_date, date, percentage_done and schedule_manually. A type change can reset the status, a status change can recompute percentage_done, a move to another project can drop the versions it can't use; [] for none. Other fields, such as category, Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed; its fields parameter takes OpenProject's API names (startDate, percentageDone, ...; see field).",
+          "description": "The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, category, versions, observed_in_versions, project, parent, start_date, due_date, date, percentage_done and schedule_manually. A type change can reset the status, a status change can recompute percentage_done, a move to another project can drop the versions it can't use and changes the category: to the target project's category of the same name, or to none; [] for none. Other fields, such as Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed; its fields parameter takes OpenProject's API names (startDate, percentageDone, ...; see field).",
           "items": {
             "description": "A field of the work package that OpenProject set or changed on its\nown: the call didn't ask for it.",
             "properties": {
@@ -3307,6 +3431,7 @@
         "assignee",
         "parent",
         "versions",
+        "category",
         "start_date",
         "due_date",
         "is_milestone",
@@ -3406,6 +3531,46 @@
             }
           ],
           "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its category, one of its project's (see list_categories); null when it has none."
         },
         "created_at": {
           "description": "When it was created.",
@@ -3723,6 +3888,7 @@
         "assignee",
         "parent",
         "versions",
+        "category",
         "start_date",
         "due_date",
         "is_milestone",
@@ -4882,6 +5048,199 @@
       "type": "object"
     },
     "title": "List Types"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List a project's work package categories, with their IDs and default\nassignees.\n\nCategories file a project's work packages into groups (an assembly, a\ncomponent): set one with category_id in create_work_package or\nupdate_work_package, and filter by them with list_work_packages'\ncategory_ids. Each project has its own. OpenProject assigns a new work\npackage filed under a category to the category's default assignee when\nthe call gives no assignee; not on later updates or moves. OpenProject's\nAPI only reads categories: create, rename or delete them in OpenProject's\nweb interface (Project settings > Work packages > Categories).\n\nArgs:\n    project_id: The project whose categories to list\n\nReturns:\n    The project's categories, with their IDs",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project whose categories to list (ID; see list_projects)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_categories",
+    "outputSchema": {
+      "description": "The categories of a project that list_categories found.",
+      "properties": {
+        "items": {
+          "description": "The categories.",
+          "items": {
+            "description": "A project's work package category, as list_categories shows it.",
+            "properties": {
+              "default_assignee": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its default assignee, a member of the project: OpenProject assigns it to a new work package filed under this category when the call gives no assignee; not on later updates or moves. null when none is set."
+              },
+              "id": {
+                "description": "Category ID: what category_id and category_ids take.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "default_assignee"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these categories sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List Categories"
   },
   {
     "_meta": {

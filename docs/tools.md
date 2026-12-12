@@ -10,7 +10,7 @@ Tool names, parameters, output schemas and how failures are reported follow sema
 - [Server instructions](#server-instructions)
 - [Connection and permissions](#connection-and-permissions) (2)
 - [Projects](#projects) (5)
-- [Work packages](#work-packages) (12)
+- [Work packages](#work-packages) (13)
 - [Work package hierarchy](#work-package-hierarchy) (1)
 - [Relations](#relations) (5)
 - [Time tracking](#time-tracking) (5)
@@ -29,7 +29,7 @@ The server sends these instructions to every MCP client when it connects, so the
 op-mcp works on one OpenProject instance through its API. These are OpenProject's behaviours that span several calls; each tool's description covers its own call.
 
 IDs
-- The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
+- The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_categories(project_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
 - A work package can also be named by a project-based ID such as 'PROJ-42' (OpenProject 17.4+): pass it as given, in its case, without looking up the numeric ID first.
 
 Relations and scheduling
@@ -325,6 +325,7 @@ OpenProject keeps due_date).
 | `status_id` | integer | no | `None` | > 0 | Status to set after creating it (ID; see list_statuses). OpenProject creates work in its type's default status; if the workflow doesn't allow this one, the work package is still created and the answer says so |
 | `priority_id` | integer | no | `None` | > 0 | Priority ID (see list_priorities); omitted: the default priority |
 | `version_id` | integer | no | `None` | > 0 | Version to assign it to (ID; see list_versions) |
+| `category_id` | integer | no | `None` | > 0 | Category to file it under, one of the project's (ID; see list_categories). Without assignee_id, OpenProject assigns the new work package to the category's default assignee, if it has one |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+) |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
@@ -358,6 +359,9 @@ OpenProject keeps due_date).
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `category` | object or null | Its category, one of its project's (see list_categories); null when it has none. |
+| `category.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `category.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -501,6 +505,9 @@ dates, progress and lock version -- read it before updating a work package.
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `category` | object or null | Its category, one of its project's (see list_categories); null when it has none. |
+| `category.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `category.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -560,6 +567,46 @@ project.
 | `validation_errors[].attribute` | string or null | The attribute OpenProject names in the error's details; null when it names none. |
 | `validation_errors[].message` | string or null | OpenProject's message; null when it sends none. |
 | `notices` | array of object | What to know about this answer. Codes: unknown_field (a field asked for that the form doesn't have; the message lists the ones it has). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
+### `list_categories`
+
+List a project's work package categories, with their IDs and default
+assignees.
+
+Categories file a project's work packages into groups (an assembly, a
+component): set one with category_id in create_work_package or
+update_work_package, and filter by them with list_work_packages'
+category_ids. Each project has its own. OpenProject assigns a new work
+package filed under a category to the category's default assignee when
+the call gives no assignee; not on later updates or moves. OpenProject's
+API only reads categories: create, rename or delete them in OpenProject's
+web interface (Project settings > Work packages > Categories).
+
+| Parameter | Type | Required | Default | Rules | Description |
+|---|---|---|---|---|---|
+| `project_id` | integer | yes |  | > 0 | Project whose categories to list (ID; see list_projects) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The categories. |
+| `items[].id` | integer | Category ID: what category_id and category_ids take. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].default_assignee` | object or null | Its default assignee, a member of the project: OpenProject assigns it to a new work package filed under this category when the call gives no assignee; not on later updates or moves. null when none is set. |
+| `items[].default_assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].default_assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `page` | object | Where these categories sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
@@ -691,9 +738,10 @@ List work packages, with any combination of filters (all must match).
 
 The one tool for finding work packages: overdue work (overdue_only), work
 due soon (due_within_days), unassigned work (unassigned_only), recent work
-(created_within_days), by priority/type/status/version (IDs from
-list_priorities, list_types, list_statuses, list_versions), nearly done
-(percentage_done_min), and more. Results are paged: offset/page_size.
+(created_within_days), by priority/type/status/version/category (IDs
+from list_priorities, list_types, list_statuses, list_versions,
+list_categories), nearly done (percentage_done_min), and more. Results
+are paged: offset/page_size.
 
 Date filters take precedence in this order: overdue_only, then
 due_within_days, then due_before/due_after.
@@ -709,6 +757,7 @@ due_within_days, then due_before/due_after.
 | `type_ids` | array of integer | no | `None` | each > 0 | Only these types (IDs; see list_types) |
 | `status_ids` | array of integer | no | `None` | each > 0 | Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only; an empty list means every status |
 | `version_ids` | array of integer | no | `None` | each > 0 | Only these versions (IDs; see list_versions) |
+| `category_ids` | array of integer | no | `None` | each > 0 | Only these categories (IDs; see list_categories). Needs project_id: OpenProject filters by category only in a project that has categories |
 | `due_before` | string | no | `None` |  | Due on or before this date (YYYY-MM-DD, inclusive). Combines with due_after into a range; ignored when overdue_only or due_within_days is set |
 | `due_after` | string | no | `None` |  | Due on or after this date (YYYY-MM-DD, inclusive). Combines with due_before into a range; ignored when overdue_only or due_within_days is set |
 | `due_within_days` | integer | no | `None` | ≥ 0, ≤ 365 | Due from today up to this many days ahead, both included (0 = due today). Ignored when overdue_only is set |
@@ -858,10 +907,11 @@ it shows "(read-only)" when % Complete can't be written.
 | `due_date` | string | no | `None` |  | New due date (YYYY-MM-DD) |
 | `percentage_done` | integer | no | `None` | ≥ 0, ≤ 100 | Progress percentage (0-100) |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
+| `category_id` | integer | no | `None` | > 0 | New category, one of its project's (ID; see list_categories; to remove it, use clear=['category']) |
 | `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. From OpenProject 15 on, a predecessor added later switches it back to automatic: set it after adding the relations. |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent']) |
-| `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
-| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
+| `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `category`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, category, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
+| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project, and it changes the category to the target project's category of the same name, or else empties it; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
 **Output** (`structuredContent`; every field is always present):
@@ -894,6 +944,9 @@ it shows "(read-only)" when % Complete can't be written.
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `category` | object or null | Its category, one of its project's (see list_categories); null when it has none. |
+| `category.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `category.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -906,7 +959,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `custom_fields_set[].key` | string | The custom field, as the custom_fields parameter names it ('customField3'). |
 | `custom_fields_set[].name` | string or null | Its name; null: OpenProject's answer to a write doesn't name it (get_work_package_allowed_values with fields=[key] does). |
 | `custom_fields_set[].value` | string or null | Its value now: text as its raw text; a linked value (a list option, a user, a version) as its name and ID, 'Ada Lovelace (ID: 5)', several joined with ', '; a number as written, a boolean as Yes or No. null when it is empty: the call cleared it, or OpenProject didn't store the value. |
-| `changes` | array of object | The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, versions, observed_in_versions, project, parent, start_date, due_date, date, percentage_done and schedule_manually. A type change can reset the status, a status change can recompute percentage_done, a move to another project can drop the versions it can't use; [] for none. Other fields, such as category, Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed; its fields parameter takes OpenProject's API names (startDate, percentageDone, ...; see field). |
+| `changes` | array of object | The fields OpenProject changed on its own, which the call didn't set, among those op-mcp compares: status, type, priority, assignee, responsible, category, versions, observed_in_versions, project, parent, start_date, due_date, date, percentage_done and schedule_manually. A type change can reset the status, a status change can recompute percentage_done, a move to another project can drop the versions it can't use and changes the category: to the target project's category of the same name, or to none; [] for none. Other fields, such as Work, Remaining work and duration, are not compared (a percentage_done change can adjust Remaining work). get_work_package_allowed_values gives a field's value now and which values are allowed; its fields parameter takes OpenProject's API names (startDate, percentageDone, ...; see field). |
 | `changes[].field` | string | The field, by op-mcp's snake_case name, as this answer names the work package's own fields and rescheduled its changes: status, type, priority, assignee, responsible, category, versions, observed_in_versions, project, parent, start_date, due_date, date (a milestone's one date), percentage_done, schedule_manually or description. versions on every OpenProject version: one version at most, or several from 17.7 on. New values may be added. get_work_package_allowed_values' fields parameter takes OpenProject's API names instead: startDate, dueDate, percentageDone, scheduleManually, observedInVersions, and version for versions; the other names are the same. |
 | `changes[].before` | object or array of object or string (date) or boolean or integer or number or string or null | Its value before the call; null when it was not set, and for a new work package. A link is a reference; versions and observed_in_versions are always a list of references, [] for none; a date is a date; percentage_done a number, schedule_manually a boolean (true: manual), description its raw Markdown. |
 | `changes[].before.id` | integer or null | The resource's ID; null when the API key can't see the resource. |

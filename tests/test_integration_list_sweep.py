@@ -104,6 +104,7 @@ class Dataset:
     author: int = 0
     non_author: int = 0  # a member who created none of the dataset
     version: int = 0
+    category: int = 0
     memberships: list[int] = field(default_factory=list)
     users: list[int] = field(default_factory=list)
     priority_position: dict[int, int] = field(default_factory=dict)
@@ -128,7 +129,8 @@ class Dataset:
 # priority, the project's first type, no dates, unassigned, no version):
 #   top     a parent; kid1, kid2 its children
 #   late    due 10 days ago, highest priority, assigned, 30 % done
-#   soon    due in 5 days, another type, the version, 80 % done
+#   soon    due in 5 days, another type, the version, the category, 80 %
+#           done
 #   later   due in 60 days, lowest priority
 #   done    closed, due 10 days ago
 #   byuser  created by another user (the author_id case); everything else
@@ -204,6 +206,9 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
 
     version = await client.create_version(pid, {"name": f"{ds.marker} v"})
     ds.version = version["id"]
+    # The API only reads categories (#571): the harness makes one.
+    name = f"{ds.marker} category"
+    ds.category = (await asyncio.to_thread(instance.create_categories, pid, name))[name]
 
     async def create(label: str, **kwargs: Any) -> int:
         kwargs.setdefault("type_id", type_id)
@@ -225,7 +230,9 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
     await op_tool(
         "update_work_package", work_package_id=ds.ids["late"], percentage_done=30
     )
-    await create("soon", version_id=ds.version, type_id=ds.other_type)
+    await create(
+        "soon", version_id=ds.version, type_id=ds.other_type, category_id=ds.category
+    )
     await _set(ds.ids["soon"], dueDate=(ds.today + timedelta(days=5)).isoformat())
     await op_tool(
         "update_work_package", work_package_id=ds.ids["soon"], percentage_done=80
@@ -259,6 +266,7 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
     assert _link(state["done"], "status") == ds.closed_status
     assert _link(state["late"], "assignee") == ds.assignee
     assert _version(state["soon"]) == ds.version
+    assert _link(state["soon"], "category") == ds.category
     assert _link(state["soon"], "type") == ds.other_type
     assert _link(state["kid1"], "parent") == top
     old = ds.today - timedelta(days=OLD_DAYS)
@@ -354,6 +362,10 @@ CASES: dict[str, Case] = {
     "version_ids": lambda ds: (
         {"version_ids": [ds.version]},
         lambda ds, wp: ds.is_open(wp) and _version(wp) == ds.version,
+    ),
+    "category_ids": lambda ds: (
+        {"category_ids": [ds.category]},
+        lambda ds, wp: ds.is_open(wp) and _link(wp, "category") == ds.category,
     ),
     "due_before": lambda ds: (
         {"due_before": (ds.today - timedelta(days=1)).isoformat()},

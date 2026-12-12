@@ -137,6 +137,17 @@ class Priority(TypedDict, total=False):
     _links: Links
 
 
+class Category(TypedDict, total=False):
+    """A project's work package category (GET /projects/{id}/categories,
+    /categories/{id}). ``_links.defaultAssignee`` is there only when one is
+    set (15-18)."""
+
+    _type: str
+    id: int
+    name: str
+    _links: Links
+
+
 class Activity(TypedDict, total=False):
     """An entry of a work package's activity history (GET
     /work_packages/{id}/activities). ``details`` are formattable on 15-18;

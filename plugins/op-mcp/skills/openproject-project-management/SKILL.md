@@ -502,3 +502,5 @@ to search labels and to read a work package's form.
   project manager types, with the tools that answer them.
 - [references/reporting.md](references/reporting.md): report recipes and
   shapes, reporting caveats, and project news.
+- [references/versions.md](references/versions.md): rename, share, lock,
+  close or delete a version, and its wiki page.

@@ -199,11 +199,17 @@ Add user 9 to project 3 with role 4
 List the versions of project 3
 Create version "Release 2.1" in project 3, due 2027-01-31
 Put #456 in version 12
+Rename version 12 to "Release 2.1.1" and share it with the subprojects
+Close version 12
+Delete version 12
 ```
 
 Tools: `list_users`, `list_memberships` (`project_id`), `list_roles`,
 `create_membership`, `list_versions`, `create_version`, `update_work_package`
-(`version_id`).
+(`version_id`), `get_version`, `update_version` (`name`, `sharing`, `status`),
+`list_work_packages` (`version_ids`), `delete_version`. Closing lists the
+version's open work packages first; deleting it while #456 is in it fails
+with OpenProject's reason.
 
 ## 7. Sprints and backlog (OpenProject 17.3+)
 

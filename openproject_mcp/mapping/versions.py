@@ -1,9 +1,9 @@
 """Versions (``api.types.Version``) as the versions tools' results."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from openproject_mcp.api.types import Collection, Version
+from openproject_mcp.api.types import Collection, Version, WorkPackage
 from openproject_mcp.mapping.base import (
     date_of,
     page_of_list,
@@ -11,7 +11,13 @@ from openproject_mcp.mapping.base import (
     ref_of_resource,
 )
 from openproject_mcp.results.base import Ref
-from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UnlinkedWorkPackage,
+    UpdatedVersion,
+    VersionList,
+)
 from openproject_mcp.results.versions import Version as VersionResult
 
 
@@ -49,12 +55,13 @@ def _fields(version: Version) -> dict[str, Any]:
         "start_date": date_of(version.get("startDate")),
         "due_date": date_of(version.get("endDate")),
         "status": version["status"],
+        "sharing": version["sharing"],
         "project": project,
     }
 
 
 def version_item(version: Version) -> VersionResult:
-    """A version as list_versions shows it."""
+    """A version as list_versions and get_version show it."""
     return VersionResult(**_fields(version))
 
 
@@ -71,3 +78,36 @@ def version_list(result: Collection[Version], project_id: int) -> VersionList:
 def created_version(version: Version) -> CreatedVersion:
     """The version create_version created, as OpenProject returned it."""
     return CreatedVersion(**_fields(version))
+
+
+def unlinked_work_package(work_package: WorkPackage) -> UnlinkedWorkPackage:
+    """A work package the narrower sharing took the version from, as it
+    was before the change. Its project is one the API key can see, as the
+    work package is; a link without one reads as hidden."""
+    links = work_package.get("_links") or {}
+    project = ref_of_link(links.get("project")) or Ref(id=None, name=None)
+    return UnlinkedWorkPackage(
+        work_package=Ref(
+            id=work_package["id"], name=work_package.get("subject") or None
+        ),
+        project=project,
+    )
+
+
+def updated_version(
+    version: Version,
+    unlinked: Sequence[WorkPackage] = (),
+    unlinked_checked: bool = True,
+) -> UpdatedVersion:
+    """The version update_version changed, as OpenProject returned it, with
+    the work packages the change took it from."""
+    return UpdatedVersion(
+        **_fields(version),
+        unlinked_work_packages=[unlinked_work_package(wp) for wp in unlinked],
+        unlinked_checked=unlinked_checked,
+    )
+
+
+def deleted_version(version_id: int) -> DeletedVersion:
+    """The version delete_version deleted."""
+    return DeletedVersion(id=version_id)

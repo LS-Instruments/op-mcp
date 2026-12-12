@@ -11157,6 +11157,10 @@
                 ],
                 "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
               },
+              "sharing": {
+                "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree) or system (every project).",
+                "type": "string"
+              },
               "start_date": {
                 "anyOf": [
                   {
@@ -11181,6 +11185,7 @@
               "start_date",
               "due_date",
               "status",
+              "sharing",
               "project"
             ],
             "type": "object"
@@ -11342,6 +11347,25 @@
           "exclusiveMinimum": 0,
           "type": "integer"
         },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "descendants",
+                "hierarchy",
+                "tree",
+                "system"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree), system (every project). system needs an OpenProject administrator; hierarchy and tree need the 'Manage versions' permission in the tree's root project too. Omit for OpenProject's default (none)."
+        },
         "start_date": {
           "anyOf": [
             {
@@ -11453,6 +11477,10 @@
           ],
           "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
         },
+        "sharing": {
+          "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree) or system (every project).",
+          "type": "string"
+        },
         "start_date": {
           "anyOf": [
             {
@@ -11477,11 +11505,522 @@
         "start_date",
         "due_date",
         "status",
+        "sharing",
         "project"
       ],
       "type": "object"
     },
     "title": "Create Version"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get a version (milestone, release): its name, description, dates,\nstatus, sharing and the project that defines it.\n\nIts work packages: list_work_packages with version_ids.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "version_id": {
+          "description": "Version ID (see list_versions)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_version",
+    "outputSchema": {
+      "description": "A version (milestone, release) of a project.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as plain text; null when it has none."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Due date, the version's end date; null when not set."
+        },
+        "id": {
+          "description": "Version ID: what the work-package tools take as version_id.",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Version name, unique within its project.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
+        },
+        "sharing": {
+          "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree) or system (every project).",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Start date; null when not set."
+        },
+        "status": {
+          "description": "open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "start_date",
+        "due_date",
+        "status",
+        "sharing",
+        "project"
+      ],
+      "type": "object"
+    },
+    "title": "Get Version"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Change a version (milestone, release): rename it, change its\ndescription, dates, status or sharing. Only the fields you pass change;\nto empty one, name it in clear. At least one change is needed.\n\nOpenProject closes a version even while some of its work packages are\nstill open, and doesn't say so: check them first with list_work_packages\n(version_ids). A locked or closed version takes no new work packages. A\nrename keeps the version's ID and its work packages. A narrower sharing\nmakes OpenProject remove the version from the work packages of projects\nit no longer reaches: the answer lists them (those the API key can see).\nThe version's wiki page can't be set through the API: it is the \"Wiki\npage\" field on the version's edit page in OpenProject. Needs the \"Manage\nversions\" permission in the version's project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clear": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "start_date",
+                  "due_date",
+                  "description"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fields to empty: start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.)"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New description; replaces the current one (\"\" empties it, as clear does)."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New due date, i.e. the version's end date (YYYY-MM-DD)."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New name (unique within its project)."
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "descendants",
+                "hierarchy",
+                "tree",
+                "system"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree), system (every project). system needs an OpenProject administrator; hierarchy and tree need the 'Manage versions' permission in the tree's root project too."
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New start date (YYYY-MM-DD)."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "open",
+                "locked",
+                "closed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "open: work packages can be assigned to it; locked: no new assignments; closed: done, no new assignments."
+        },
+        "version_id": {
+          "description": "ID of the version to change (see list_versions)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_version",
+    "outputSchema": {
+      "description": "The version update_version changed, as OpenProject stored it, with\nthe work packages OpenProject took it from on its own.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as plain text; null when it has none."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Due date, the version's end date; null when not set."
+        },
+        "id": {
+          "description": "Version ID: what the work-package tools take as version_id.",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Version name, unique within its project.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
+        },
+        "sharing": {
+          "description": "Which other projects can use the version: none (only its own project), descendants (its subprojects too), hierarchy (its ancestors and subprojects), tree (every project in its project tree) or system (every project).",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Start date; null when not set."
+        },
+        "status": {
+          "description": "open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments).",
+          "type": "string"
+        },
+        "unlinked_checked": {
+          "description": "false when the call narrowed the sharing but the version had more than 1000 work packages, too many for op-mcp to compare: list them with list_work_packages to see which lost the version. true otherwise.",
+          "type": "boolean"
+        },
+        "unlinked_work_packages": {
+          "description": "The work packages OpenProject removed the version from because the narrower sharing no longer reaches their projects. [] when it removed none, when the call didn't narrow the sharing (only a narrowing does this), or when op-mcp didn't check (unlinked_checked). Only work packages the API key can see are checked.",
+          "items": {
+            "description": "A work package OpenProject took the version from, because the\nversion's narrower sharing no longer reaches its project.",
+            "properties": {
+              "project": {
+                "description": "Its project, which the version is no longer shared with.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "work_package": {
+                "description": "The work package, named by its subject before the change.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "work_package",
+              "project"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "start_date",
+        "due_date",
+        "status",
+        "sharing",
+        "project",
+        "unlinked_work_packages",
+        "unlinked_checked"
+      ],
+      "type": "object"
+    },
+    "title": "Update Version"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a version permanently. This cannot be undone.\n\nOpenProject refuses to delete a version that work packages still use,\nclosed ones included: find them with list_work_packages (version_ids,\nactive_only=false), then move them to another version or clear theirs.\nNeeds the \"Manage versions\" permission in the version's project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "version_id": {
+          "description": "ID of the version to delete (see list_versions)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_version",
+    "outputSchema": {
+      "description": "The version delete_version deleted.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted version.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "title": "Delete Version"
   },
   {
     "_meta": {

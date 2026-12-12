@@ -138,6 +138,11 @@ NOT_COVERED = [
         "API v3 exposes wiki pages' metadata only, not their content.",
     ),
     (
+        "A version's wiki page",
+        "API v3 has no field or link for it (15–18); set it with the "
+        '"Wiki page" field on the version\'s edit page in OpenProject.',
+    ),
+    (
         "Creating a category",
         "API v3 only reads a project's categories (`list_categories`). In the "
         "web interface: Project settings → Work packages → tab Categories → "

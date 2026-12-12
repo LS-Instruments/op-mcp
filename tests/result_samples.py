@@ -85,7 +85,14 @@ from openproject_mcp.results.time_entries import (
     UpdatedTimeEntry,
 )
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
-from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.results.versions import (
+    CreatedVersion,
+    DeletedVersion,
+    UnlinkedWorkPackage,
+    UpdatedVersion,
+    Version,
+    VersionList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
@@ -242,6 +249,7 @@ VERSION = Version(
     start_date=date(2027, 1, 4),
     due_date=date(2027, 3, 31),
     status="locked",
+    sharing="descendants",
     project=Ref(id=7402, name="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and a
@@ -254,6 +262,7 @@ BARE_VERSION = Version(
     start_date=None,
     due_date=None,
     status="open",
+    sharing="none",
     project=Ref(id=None, name=None),
 )
 # A version shared by a project the API key can't see, as 17 and later send
@@ -265,6 +274,7 @@ UNDISCLOSED_VERSION = Version(
     start_date=None,
     due_date=date(2027, 6, 30),
     status="closed",
+    sharing="system",
     project=Ref(id=None, name=None),
 )
 
@@ -1596,6 +1606,40 @@ SAMPLES: list[ResultModel] = [
     ),
     CreatedVersion(**VERSION.model_dump()),
     CreatedVersion(**BARE_VERSION.model_dump()),
+    # The sharing narrowed to none: OpenProject took the version from two
+    # work packages of a subproject, one of whose subjects has a line break,
+    # and one of a project the API key sees without its name.
+    UpdatedVersion(
+        **{**VERSION.model_dump(), "sharing": "none"},
+        unlinked_work_packages=[
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7407, name="Budget\nround 2"),
+                project=Ref(id=7408, name="Platform budget"),
+            ),
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7409, name=None),
+                project=Ref(id=None, name=None),
+            ),
+            # Names that could read as list syntax, which the list quotes
+            # (list_value, #463).
+            UnlinkedWorkPackage(
+                work_package=Ref(id=7412, name="Plan **v2** (ID: 9)"),
+                project=Ref(id=7413, name="`ops` budget"),
+            ),
+        ],
+        unlinked_checked=True,
+    ),
+    UnlinkedWorkPackage(
+        work_package=Ref(id=7410, name="Spend"),
+        project=Ref(id=7411, name="Platform budget"),
+    ),
+    # Too many work packages to compare after a narrowing.
+    UpdatedVersion(
+        **BARE_VERSION.model_dump(),
+        unlinked_work_packages=[],
+        unlinked_checked=False,
+    ),
+    DeletedVersion(id=7406),
     # connection: a supported version; a newer one, with the System user's
     # key; one that can't be read; and a key OpenProject doesn't tell its
     # version

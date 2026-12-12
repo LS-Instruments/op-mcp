@@ -56,9 +56,11 @@ SETUP = [
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
-    ).stdout.strip()
+    run = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    # git's own message in the report: a CalledProcessError shows only the
+    # exit status (#584: a `git commit` that exited 128 once, under load).
+    assert run.returncode == 0, f"git {' '.join(args)}: {run.returncode}\n{run.stderr}"
+    return run.stdout.strip()
 
 
 def _copy(root: Path) -> None:
@@ -337,10 +339,14 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A checkout of main with the release setup, at main's tip, and its
     stand-in GitHub."""
     config = tmp_path / "gitconfig"
+    # No maintenance in the background after a commit: a detached `git
+    # maintenance` may still hold a lock when the test's next git command
+    # runs, more likely while other tests load the machine (#584).
     config.write_text(
         "[user]\n\tname = Test\n\temail = test@example.com\n"
         "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
         "[init]\n\tdefaultBranch = main\n"
+        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")

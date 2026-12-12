@@ -109,7 +109,10 @@ def budgeted(request, every_leaf) -> bool:
     """Whether the run holds the check to its budget: not on every leaf, and
     not under pytest-testmon (``--testmon``, CONTRIBUTING.md), whose tracing
     makes the same work take about four times the CPU time (#584)."""
-    traced = request.config.pluginmanager.has_plugin("TestmonCollect")
+    config = request.config
+    traced = config.pluginmanager.has_plugin("TestmonCollect") or bool(
+        config.getoption("testmon", default=False)
+    )
     return not every_leaf and not traced
 
 

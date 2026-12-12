@@ -227,6 +227,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   the recorded responses, a workflow) and code that runs in another process
   (op-mcp over stdio or HTTP in `tests/test_wire_errors.py`, the scripts the
   tests start): for those, name the tests (`--docs-only` for docs). It
+  measures coverage itself, so leave `--cov` out of the same run. It
   doesn't replace the full runs before a push.
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.

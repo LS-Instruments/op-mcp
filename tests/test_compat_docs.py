@@ -152,3 +152,110 @@ def test_unlisted_endpoints_need_a_recording():
     """The content endpoint isn't in the spec; only a recorded download counts."""
     assert cd.offered("/attachments/{}/content", set(), major=None) is False
     assert cd.offered("/spec.json", set()) is True
+
+
+# --- version gates stay in the declaration (#549) -----------------------------
+
+# What Area.tool(requires=...) calls for a gated tool (registry.py): it refuses
+# the call before the body runs, and explains a 404 on a server whose version it
+# can't tell. A body that calls them itself loses both. The parameter-level gates
+# (require_internal_comments, require_semantic_ids) are meant for bodies.
+WRAPPER_GATES = {"require", "explain_unavailable"}
+
+# (tool, function) -> why that function may call a wrapper gate itself.
+GATE_CALLS_ALLOWED: dict[tuple[str, str], str] = {}
+
+
+def _gate_calls(fn):
+    return [
+        f"compat.{node.func.attr} on line {node.lineno}"
+        for node in ast.walk(fn)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "compat"
+        and node.func.attr in WRAPPER_GATES
+    ]
+
+
+def _gate_calls_in_tools():
+    """(tool, function) -> its gate calls, in each tool's body and the helpers of
+    its module it calls, transitively (compat_docs' call graph)."""
+    return {
+        (tool, name): calls
+        for tool, code in cd.tool_code().items()
+        for name, fn in code.functions.items()
+        if (calls := _gate_calls(fn))
+    }
+
+
+def test_no_tool_calls_the_wrappers_version_gates_itself():
+    found = {
+        key: calls
+        for key, calls in _gate_calls_in_tools().items()
+        if key not in GATE_CALLS_ALLOWED
+    }
+    assert found == {}, (
+        "name the feature in the decorator instead, "
+        '@AREA.tool(..., requires="<feature>"), or add the call to '
+        "GATE_CALLS_ALLOWED with the reason"
+    )
+
+
+def test_every_allowed_gate_call_is_still_made():
+    assert set(GATE_CALLS_ALLOWED) <= set(_gate_calls_in_tools())
+
+
+def test_the_tool_modules_reach_the_gates_only_through_compat():
+    """The scan sees ``compat.<gate>(...)``: an import of a gate by name, or of
+    compat under another name, would hide a call from it."""
+    hiding = []
+    for module in cd.compat_order_modules():
+        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text())
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            from_compat = isinstance(node, ast.ImportFrom) and (
+                node.module or ""
+            ).endswith("compat")
+            for alias in node.names:
+                renamed = alias.name.endswith("compat") and alias.asname not in (
+                    None,
+                    "compat",
+                )
+                if from_compat or renamed:
+                    hiding.append(f"{module}: line {node.lineno}")
+    assert hiding == []
+
+
+GATED_MODULE = """
+@AREA.tool(annotations=READ_ONLY)
+async def get_thing(client=CLIENT):
+    return await _load(client)
+
+
+async def _load(client):
+    await compat.require(client, "sprints")
+    return await _fetch(client)
+
+
+async def _fetch(client):
+    try:
+        return await client.get_thing()
+    except Exception as exc:
+        return await compat.explain_unavailable(client, "sprints", exc)
+
+
+async def _unused(client):
+    await compat.require(client, "sprints")
+"""
+
+
+def test_the_scan_follows_a_tool_into_its_modules_helpers(monkeypatch, tmp_path):
+    (tmp_path / "things.py").write_text(GATED_MODULE)
+    monkeypatch.setattr(cd, "TOOLS_DIR", tmp_path)
+    monkeypatch.setattr(cd, "compat_order_modules", lambda: ["things"])
+    assert _gate_calls_in_tools() == {
+        ("get_thing", "_load"): ["compat.require on line 8"],
+        ("get_thing", "_fetch"): ["compat.explain_unavailable on line 16"],
+    }

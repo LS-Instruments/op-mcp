@@ -8,21 +8,34 @@ ID, identifier and name, the active flag and the parent link (its href null
 for a top-level project), and for a single project the public flag and both
 timestamps (results/projects.py; #277, Q5 (a), Q6 (a)). An answer without
 them is op-mcp's error to report.
+
+A copy (copy_project, #61) is read from three answers: the template's copy
+form, whose schema offers one Boolean per part that can be copied
+(``copyWorkPackages``, at ``_meta``), named and counted in the API key's
+language ("26 objects of this type"); the copy's background job; and the new
+project, read back. OpenProject reports neither the parts left out nor what
+they take with them, so the notices say it (#571).
 """
 
-from collections.abc import Mapping
-from typing import Any
+import json
+import re
+from collections.abc import Iterable, Mapping
+from typing import Any, NamedTuple
 
-from openproject_mcp.api.types import Collection, Project
+from openproject_mcp.api.types import Collection, JobStatus, Project
 from openproject_mcp.mapping.base import (
     UNDISCLOSED,
+    id_of_href,
     page_of_fetch_all,
     ref_of_link,
     timestamp_of,
 )
+from openproject_mcp.results import Notice
 from openproject_mcp.results.projects import (
+    CopyPart,
     CreatedProject,
     DeletedProject,
+    ProjectCopy,
     ProjectItem,
     ProjectList,
     UpdatedProject,
@@ -125,3 +138,217 @@ def deleted_project(project_id: int) -> DeletedProject:
     """The project delete_project deleted, or that OpenProject archived and
     is still deleting in the background."""
     return DeletedProject(id=project_id)
+
+
+# --- copy_project (#61) ---------------------------------------------------
+
+
+class CopyOption(NamedTuple):
+    """A part of a project its copy form offers to copy."""
+
+    key: str  # OpenProject's _meta key: copyWorkPackages
+    part: str  # as copy_project takes it: work_packages
+    name: str  # OpenProject's name for it: Work packages
+    in_template: int | None  # how many the template holds, if readable
+
+
+def copy_part(key: str) -> str:
+    """A copy form's key as copy_project names the part:
+    "copyWorkPackages" -> "work_packages"; "" for one that names none."""
+    name = key.removeprefix("copy")
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+# How OpenProject 15-18 count the objects of a part in English: "No objects
+# of this type", "One object of this type" (15-17), "1 object of this type"
+# (18), "26 objects of this type".
+_WORDS = {"no": 0, "one": 1}
+
+
+def _count(description: Any) -> int | None:
+    """How many objects a copy option's description counts; None when it
+    can't be read, such as in another language without a digit."""
+    raw = description.get("raw") if isinstance(description, Mapping) else None
+    if not isinstance(raw, str):
+        return None
+    if digits := re.search(r"[0-9]+", raw):
+        return int(digits.group())
+    words = raw.split()
+    return _WORDS.get(words[0].lower()) if words else None
+
+
+def copy_options(form: Mapping[str, Any]) -> list[CopyOption]:
+    """The parts the copy form offers: each Boolean of its schema at
+    ``_meta`` whose key starts with "copy", in the schema's order. Its
+    other ``_meta`` option, sendNotifications, is no part."""
+    schema = (form.get("_embedded") or {}).get("schema") or {}
+    options = []
+    for key, field in schema.items():
+        if not (isinstance(key, str) and isinstance(field, Mapping)):
+            continue
+        part = copy_part(key) if key.startswith("copy") else ""
+        if not part or field.get("location") != "_meta":
+            continue
+        if field.get("type") != "Boolean":
+            continue
+        name = field.get("name")
+        options.append(
+            CopyOption(
+                key=key,
+                part=part,
+                name=name if isinstance(name, str) and name else part,
+                in_template=_count(field.get("description")),
+            )
+        )
+    return options
+
+
+def copied_project_id(job: JobStatus) -> int | None:
+    """The ID of the project a finished copy job links, or None: a copy
+    that failed can end with "success" and no link (#571)."""
+    payload = job.get("payload") or {}
+    links = payload.get("_links") if isinstance(payload, Mapping) else None
+    link = links.get("project") if isinstance(links, Mapping) else None
+    href = link.get("href") if isinstance(link, Mapping) else None
+    return id_of_href(href) if isinstance(href, str) else None
+
+
+def _copy_errors(job: JobStatus) -> list[str]:
+    """What a finished copy job lists as not copied (``payload.errors``,
+    OpenProject 18): each as text."""
+    payload = job.get("payload") or {}
+    errors = payload.get("errors") if isinstance(payload, Mapping) else None
+    if not isinstance(errors, list):
+        return []
+    found = []
+    for error in errors:
+        if isinstance(error, Mapping) and isinstance(error.get("message"), str):
+            found.append(error["message"])
+        elif isinstance(error, str):
+            found.append(error)
+        else:
+            found.append(json.dumps(error, ensure_ascii=False))
+    return found
+
+
+# What leaving a part out takes with it, that OpenProject doesn't say (#571:
+# with members not copied, a work package assigned to a member came out
+# unassigned on 15-18, and the job reported success with no errors).
+_LEFT_OUT = {
+    "members": (
+        "members_not_copied",
+        "Members are left out of the copy: every work package the template "
+        "assigns to one of its members is unassigned in the copy, and "
+        "OpenProject doesn't say so. Add the members (create_membership), "
+        "then assign the work again.",
+    ),
+}
+
+
+def copy_notices(
+    options: Iterable[CopyOption],
+    copied: set[str],
+    *,
+    project: Project | None,
+    parent_id: int | None,
+    identifier: str,
+    job_id: str,
+    waited: float,
+) -> list[Notice]:
+    """What to know about a copy: what a part left out takes with it, a
+    parent other than the one asked for, or the template's when none was
+    (read back), and, for a copy that still runs, how to check on it
+    later."""
+    notices = [
+        Notice(
+            code=_LEFT_OUT[option.part][0],
+            field="copy",
+            message=_LEFT_OUT[option.part][1],
+        )
+        for option in options
+        if option.part in _LEFT_OUT
+        and option.part not in copied
+        and option.in_template != 0
+    ]
+    parent = None if project is None else ref_of_link(project["_links"]["parent"])
+    got = (
+        "at the top level"
+        if parent is None
+        else (
+            f"under project #{parent.id}"
+            if parent.id is not None
+            else "under a project the API key can't see"
+        )
+    )
+    if project is not None and parent_id is None and parent is not None:
+        # Without a parent, OpenProject keeps the template's, when the key
+        # may create subprojects in it (#61): a copy can land under a
+        # parent the caller never named.
+        notices.append(
+            Notice(
+                code="parent_inherited",
+                field="parent_id",
+                message=f"OpenProject put the copy {got}, the template's "
+                "parent: without parent_id, a copy keeps the template's "
+                "parent. Move it with update_project if needed.",
+            )
+        )
+    if (
+        project is not None
+        and parent_id is not None
+        and (parent is None or parent.id != parent_id)
+    ):
+        notices.append(
+            Notice(
+                code="parent_not_applied",
+                field="parent_id",
+                message=f"OpenProject put the copy {got}, not under project "
+                f"#{parent_id} as asked. Move it with update_project if needed.",
+            )
+        )
+    if project is None:
+        notices.append(
+            Notice(
+                code="copy_running",
+                field=None,
+                message=f"The copy was still running after {waited:g} s; "
+                "OpenProject finishes it in the background. Check for it "
+                f"later with list_projects(name_contains={json.dumps(identifier)}) "
+                "before copying again. The copy job's status is at "
+                f"/api/v3/job_statuses/{job_id}.",
+            )
+        )
+    return notices
+
+
+def project_copy(
+    template_id: int,
+    job_id: str,
+    job: JobStatus,
+    project: Project | None,
+    options: Iterable[CopyOption],
+    copied: set[str],
+    notices: list[Notice],
+) -> ProjectCopy:
+    """What copy_project did: the new project once the job finished
+    (``project``, read back), or a copy that still runs (None)."""
+    message = job.get("message")
+    return ProjectCopy(
+        template_id=template_id,
+        finished=project is not None,
+        project=None if project is None else ProjectResult(**_fields(project)),
+        job_id=job_id,
+        job_status=job["status"],
+        job_message=message if isinstance(message, str) else None,
+        parts=[
+            CopyPart(
+                part=option.part,
+                name=option.name,
+                copied=option.part in copied,
+                in_template=option.in_template,
+            )
+            for option in options
+        ],
+        errors=_copy_errors(job) if project is not None else [],
+        notices=notices,
+    )

@@ -50,9 +50,11 @@ from openproject_mcp.presentation.common import (
     yes_no,
 )
 from openproject_mcp.results.projects import (
+    CopyPart,
     CreatedProject,
     DeletedProject,
     Project,
+    ProjectCopy,
     ProjectItem,
     ProjectList,
     UpdatedProject,
@@ -248,3 +250,51 @@ def _(result: UpdatedProject) -> str:
 @render.register
 def _(result: DeletedProject) -> str:
     return f"✅ Project #{result.id} deleted successfully"
+
+
+def _copy_part(part: CopyPart) -> str:
+    """A part of a copy as a bullet: its name, as a list prints it
+    (``list_value``), the part as copy_project takes it, and how many the
+    template holds."""
+    count = "count unknown" if part.in_template is None else part.in_template
+    return f"- {list_value(part.name)} ({part.part}): {count} in the template\n"
+
+
+def _copy_parts(result: ProjectCopy) -> str:
+    """The parts copied (or being copied) and those left out."""
+    copied = [part for part in result.parts if part.copied]
+    left_out = [part for part in result.parts if not part.copied]
+    verb = "copied" if result.finished else "being copied"
+    text = ""
+    for heading, parts in ((f"Parts {verb}", copied), ("Parts left out", left_out)):
+        if parts:
+            text += f"\n**{heading}**:\n" + "".join(map(_copy_part, parts))
+        else:
+            text += f"\n**{heading}**: none\n"
+    return text
+
+
+@render.register
+def _(result: ProjectCopy) -> str:
+    project = result.project
+    if result.finished:
+        text = f"✅ Project #{result.template_id} copied"
+        text += f" as project #{project.id}.\n\n" if project else ".\n\n"
+    else:
+        text = (
+            f"⏳ Project #{result.template_id} is still being copied: "
+            "OpenProject hadn't finished when op-mcp stopped waiting.\n\n"
+        )
+    if project is not None:
+        text += f"**Name**: {project.name}\n"
+        text += f"**ID**: #{project.id}\n"
+        text += _confirmed(project)
+    text += _copy_parts(result)
+    if result.errors:
+        text += "\n**Not copied, as OpenProject reported**:\n"
+        text += "".join(f"- {one_line(error)}\n" for error in result.errors)
+    text += f"\n**Copy job**: {result.job_id}, status {result.job_status}"
+    if result.job_message is not None:
+        text += f": {result.job_message}"
+    text += f"\n**Job status**: /api/v3/job_statuses/{result.job_id}\n"
+    return text + notices_block(result.notices)

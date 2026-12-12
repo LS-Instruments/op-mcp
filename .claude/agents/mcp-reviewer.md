@@ -398,10 +398,18 @@ breaking change). Read the sections that apply to the change.
 
 ## Output format
 
-- **Must fix**: contract or correctness problems, with file and line.
+Findings, each with file and line and a concrete failure scenario:
+
+- **Must fix**: contract or correctness problems.
 - **Should fix**: consistency with the rules above.
 - **Security notes**.
-- **Semver**: whether the change is breaking, and whether the commit type
-  says so.
+
+Then two reports, which aren't findings and aren't sent for verification
+(#447):
+
+- **Checked and passed**: the rules above that apply to the change and that
+  it meets, one line each, so the author knows what was covered.
+- **Semver**: whether the change is breaking, and whether the commit types
+  in the log say so.
 
 Be concise and specific; reference file paths and line numbers.

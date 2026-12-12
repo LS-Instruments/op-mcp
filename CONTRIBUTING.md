@@ -87,7 +87,9 @@ an issue to a release, and where a maintainer has to act.
    `refactor`, `chore`, `ci`, `style`. The type decides the next version (see
    "Releasing").
    The summary says what changes; the body says why, and what someone reading
-   the history needs to know. Each commit should pass the checks.
+   the history needs to know. Before each commit, run ruff, mypy and the
+   tests the change touches; before each push, every check in "Checks to run
+   locally" (#447).
 4. **Open the pull request** against `main` of
    `LS-Instruments/op-mcp` (from a fork if you can't push
    branches here). Use the main commit's subject as the title, and put
@@ -116,7 +118,11 @@ an issue to a release, and where a maintainer has to act.
 
 ## Checks to run locally
 
-The same as CI:
+The same as CI. Run them all, in both MCP protocol eras, once before each
+push (#447): what you push has passed every check. Before each commit, a
+subset is enough: `ruff format`, `ruff check`, `mypy` and the tests the
+change touches (`uv run pytest tests/test_<area>.py ...`), or `--docs-only`
+for a change to docs and the site (below).
 
 ```bash
 uv run ruff format .                 # format; CI fails on unformatted code

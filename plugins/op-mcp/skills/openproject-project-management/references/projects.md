@@ -23,8 +23,8 @@ rules in SKILL.md: propose a change set first, verify after.
    Without `parent_id`, the copy keeps the template's parent (top level if
    the template has none, or if you may not create subprojects in its
    parent): give `parent_id` to put it elsewhere. Copying needs the
-   permission "Copy projects" in the template, and "Create subprojects" in
-   the parent.
+   permission "Copy projects" ("Duplicate projects" in OpenProject 18) in
+   the template, and "Create subprojects" in the parent.
 4. **After approval**, run `copy_project(template_id, name, identifier,
    parent_id, copy)`. It waits up to a minute for OpenProject's copy, then
    reads the new project back.
@@ -41,6 +41,8 @@ rules in SKILL.md: propose a change set first, verify after.
 
 ## A copy that is still running or failed
 
+- **Cancelled or timed out**: the copy keeps running in OpenProject. Don't
+  copy again: look for it with `list_projects(name_contains=<identifier>)`.
 - **Still running** after the wait: OpenProject finishes it in the
   background. Don't copy again: check later with
   `list_projects(name_contains=<identifier>)`, then `get_project` on the

@@ -485,8 +485,9 @@ async def test_no_notice_for_a_top_level_copy_without_parent_id(call_tool):
 # --- refusals -----------------------------------------------------------------
 
 PERMISSIONS = (
-    'Copying needs the permission "Copy projects" in the template project, and '
-    'with parent_id "Create subprojects" in the parent project.'
+    'Copying needs the permission "Copy projects" ("Duplicate projects" in '
+    'OpenProject 18) in the template project, and with parent_id "Create '
+    'subprojects" in the parent project.'
 )
 
 

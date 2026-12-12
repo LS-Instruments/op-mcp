@@ -59,8 +59,9 @@ _RUNNING = frozenset({"in_queue", "in_process"})
 _FAILED = frozenset({"failure", "error", "cancelled"})
 # What a copy needs, for a refusal (#61).
 _COPY_PERMISSIONS = (
-    'Copying needs the permission "Copy projects" in the template project, '
-    'and with parent_id "Create subprojects" in the parent project.'
+    'Copying needs the permission "Copy projects" ("Duplicate projects" in '
+    'OpenProject 18) in the template project, and with parent_id "Create '
+    'subprojects" in the parent project.'
 )
 
 
@@ -462,14 +463,17 @@ async def copy_project(
     leaving a part out takes with it: without members, work assigned to a
     member comes out unassigned. A copy still running after the wait is
     reported with how to check on it later; a copy that failed is an error
-    that names the copy job's status.
+    that names the copy job's status. If the call is cancelled or times
+    out, the copy keeps running in OpenProject: look for it with
+    list_projects before copying again.
 
     Without parent_id, the copy keeps the template's parent, or goes to
     the top level if the template has none or the API key may not create
     subprojects in it.
 
-    Needs the permission "Copy projects" in the template and, with
-    parent_id, "Create subprojects" in the parent.
+    Needs the permission "Copy projects" ("Duplicate projects" in
+    OpenProject 18) in the template and, with parent_id, "Create
+    subprojects" in the parent.
 
     Example:
         {"template_id": 7, "name": "Assembly X", "identifier": "assembly-x",

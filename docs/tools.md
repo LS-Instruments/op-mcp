@@ -1984,10 +1984,10 @@ Get an attachment's metadata (not its content; see download_attachment).
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
 | `container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
+| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null. |
 
 ### `get_wiki_page`
 
@@ -2024,10 +2024,10 @@ and delete_attachment take the IDs of its files.
 | `attachments[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `attachments[].created_at` | string (date-time) | When it was uploaded. |
 | `attachments[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `attachments[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `attachments[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
 | `attachments[].container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `attachments[].container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `attachments[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
+| `attachments[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null. |
 
 ### `list_attachments`
 
@@ -2055,10 +2055,10 @@ page's attachments, see get_wiki_page.
 | `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].created_at` | string (date-time) | When it was uploaded. |
 | `items[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `items[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `items[].container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
 | `items[].container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
+| `items[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null. |
 | `page` | object | Where these attachments sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -2100,10 +2100,10 @@ stored as text/plain.
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
-| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
+| `container` | object or null | What it is attached to (its kind is container_kind); null when OpenProject gives no container link. The ID of a wiki_page container is what get_wiki_page and upload_attachment take as wiki_page_id; of a work_package one, what they take as work_package_id. |
 | `container.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, or another kind OpenProject attaches files to, such as meeting, forum_message, document or activity; unknown when OpenProject's link doesn't say. OpenProject may add others. Null when container is null. |
+| `container_kind` | string or null | What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

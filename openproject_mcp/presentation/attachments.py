@@ -19,7 +19,7 @@ area 2):
 - what each attachment is attached to: its container's kind as the
   published value, its ID and its name ("wiki_page #4 Contract report",
   "meeting #5 Weekly"), "(one you can't see)" for a container without
-  either, and "nothing" when there is no container (#539);
+  either, and "nothing" when there is no container link (#539);
 - get_wiki_page gives the page's ID, title and project, by name and ID,
   then each attachment as get_attachment does, or "none";
 - upload_attachment's confirmation gives the new attachment as

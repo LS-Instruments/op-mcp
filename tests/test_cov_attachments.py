@@ -836,27 +836,49 @@ async def test_an_attachment_on_a_wiki_page_says_so(tool_text, call_tool):
     assert result.structured_content["container_kind"] == "wiki_page"
 
 
-@pytest.mark.parametrize(
-    ("href", "kind", "shown"),
-    [
-        ("/api/v3/meetings/5", "meeting", "meeting #5 Weekly"),
-        ("/api/v3/posts/6", "forum_message", "forum_message #6 Weekly"),
-        ("/api/v3/activities/7", "activity", "activity #7 Weekly"),
-        ("/api/v3/documents/8/", "document", "document #8 Weekly"),
-        ("/api/v3/budget-items/9", "budget_item", "budget_item #9 Weekly"),
-        ("/openproject/api/v3/wiki_pages/4", "wiki_page", "wiki_page #4 Weekly"),
-    ],
-)
-async def test_every_kind_of_container_is_kept(tool_text, call_tool, href, kind, shown):
-    """A kind op-mcp doesn't name itself is its path segment's singular, in
-    snake_case: no container is dropped (#539)."""
+# Every path OpenProject v18.0.1 links an attachable item at
+# (path_helper.rb), and two it doesn't name: no singular is guessed.
+KINDS = [
+    ("/api/v3/work_packages/5", "work_package"),
+    ("/api/v3/wiki_pages/5", "wiki_page"),
+    ("/api/v3/news/5", "news"),
+    ("/api/v3/messages/5", "forum_message"),
+    ("/api/v3/documents/5", "document"),
+    ("/api/v3/budgets/5", "budget"),
+    ("/api/v3/meetings/5", "meeting"),
+    ("/api/v3/activities/5", "activity"),
+    ("/api/v3/grids/5", "grid"),
+    ("/api/v3/statuses/5", "statuses"),
+    ("/api/v3/cost-reports/5", "cost_reports"),
+]
+
+
+@pytest.mark.parametrize(("href", "kind"), KINDS, ids=[kind for _, kind in KINDS])
+async def test_every_kind_of_container_is_kept(tool_text, call_tool, href, kind):
+    """A kind comes from a fixed table; any other path segment is published
+    as it is, its hyphens as underscores: no container is dropped (#539)."""
     fake = _Client(attachment=_on(href, title="Weekly"))
     text = await tool_text("get_attachment", fake, attachment_id=11)
-    assert f"  Attached to: {shown}\n" in text
+    assert f"  Attached to: {kind} #5 Weekly\n" in text
     data = (
         await call_tool("get_attachment", {"attachment_id": 11}, fake)
     ).structured_content
     assert data["container_kind"] == kind
+
+
+@pytest.mark.parametrize(
+    "href",
+    ["/api/v3/documents/8/", "/openproject/api/v3/wiki_pages/4"],
+    ids=["trailing slash", "path prefix"],
+)
+def test_a_kind_is_read_from_the_segment_before_the_id(href):
+    kind = attachments_mapping.container_kind_of_href(href)
+    assert (
+        kind
+        == {"documents": "document", "wiki_pages": "wiki_page"}[
+            href.rstrip("/").split("/")[-2]
+        ]
+    )
 
 
 async def test_a_container_the_key_cant_see(tool_text, call_tool):

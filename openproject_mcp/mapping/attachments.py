@@ -11,13 +11,15 @@ the mapping is strict, so an answer without one is an "Internal error"
 
 The container link (``_links.container``) says what an attachment is on,
 and the path segment before its ID ("work_packages", "wiki_pages") its
-kind (attachment_representer.rb; every recorded response). Every kind is
-kept (#539): a segment op-mcp doesn't name itself becomes its singular in
-snake_case ("meetings" -> "meeting"), and a link without one (the
-undisclosed URN) "unknown". No link, or a null href, is no container.
+kind (attachment_representer.rb; every recorded response). The kinds come
+from a fixed table of the paths OpenProject v18.0.1 links its attachable
+items at (path_helper.rb; decided on #539): no singular is guessed, as
+"news" and "messages" (forum messages) show. Every kind is kept: any other
+segment is published as it is, its hyphens as underscores, and a link
+without one (the undisclosed URN of a container the key can't see)
+"unknown". No link, or a null href, is no container.
 """
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -32,27 +34,33 @@ from openproject_mcp.results.attachments import (
 )
 from openproject_mcp.results.attachments import WikiPage as WikiPageResult
 
-# Container kinds whose name isn't their path segment's singular: forum
-# messages are linked as posts (/api/v3/posts/{id}).
-_CONTAINER_KINDS = {"posts": "forum_message"}
+# The path segment OpenProject links each attachable item at, and its kind
+# (path_helper.rb at v18.0.1). Forum messages are /api/v3/messages/{id}.
+_CONTAINER_KINDS = {
+    "work_packages": "work_package",
+    "wiki_pages": "wiki_page",
+    "news": "news",
+    "messages": "forum_message",
+    "documents": "document",
+    "budgets": "budget",
+    "meetings": "meeting",
+    "activities": "activity",
+    "grids": "grid",
+}
 UNKNOWN_KIND = "unknown"
 
 
 def container_kind_of_href(href: str) -> str:
     """The kind of item an attachment's container href points to, from the
     path segment before its ID: "/api/v3/wiki_pages/4" -> "wiki_page",
-    "/api/v3/activities/9" -> "activity", "/api/v3/posts/3" ->
-    "forum_message"; "unknown" for an href without such a segment."""
+    "/api/v3/messages/3" -> "forum_message" (``_CONTAINER_KINDS``); any
+    other segment as it is, its hyphens as underscores ("cost-reports" ->
+    "cost_reports"); "unknown" for an href without one."""
     segments = href.rstrip("/").split("/")
-    segment = segments[-2].lower() if len(segments) > 1 else ""
+    segment = segments[-2] if len(segments) > 1 else ""
     if segment in _CONTAINER_KINDS:
         return _CONTAINER_KINDS[segment]
-    if segment.endswith("ies"):
-        segment = segment[:-3] + "y"
-    elif segment.endswith("s"):
-        segment = segment[:-1]
-    kind = re.sub(r"[^a-z0-9]+", "_", segment).strip("_")
-    return kind or UNKNOWN_KIND
+    return segment.replace("-", "_") or UNKNOWN_KIND
 
 
 def _container(link: Mapping[str, Any] | None) -> dict[str, Any]:

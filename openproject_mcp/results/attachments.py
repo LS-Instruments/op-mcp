@@ -48,17 +48,17 @@ class Attachment(ResultModel):
     )
     container: Ref | None = Field(
         description="What it is attached to (its kind is container_kind); "
-        "null when OpenProject gives no container. The ID of a wiki_page "
+        "null when OpenProject gives no container link. The ID of a wiki_page "
         "container is what get_wiki_page and upload_attachment take as "
         "wiki_page_id; of a work_package one, what they take as "
         "work_package_id."
     )
     container_kind: str | None = Field(
         description="What kind of item the container is: work_package, "
-        "wiki_page, or another kind OpenProject attaches files to, such as "
-        "meeting, forum_message, document or activity; unknown when "
-        "OpenProject's link doesn't say. OpenProject may add others. Null "
-        "when container is null."
+        "wiki_page, news, forum_message, document, budget, meeting, activity "
+        "or grid; unknown for a container the API key's user can't see. "
+        "OpenProject may add others, published by the name of their API "
+        "path. Null when container is null."
     )
 
 

@@ -570,7 +570,8 @@ async def test_today_a_files_dir_removed_after_the_start_fails_per_call(
         files.rmdir()
         error = await _upload_error(session, "x.txt")
         assert error.startswith(
-            "Unavailable: OP_MCP_FILES_DIR is set on the server but is not a directory"
+            "Unavailable: Failed to upload attachment: OP_MCP_FILES_DIR is set on "
+            "the server but is not a directory"
         )
         files.mkdir()  # back: used from the next call on
         error = await _upload_error(session, "x.txt")

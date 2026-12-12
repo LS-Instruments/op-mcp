@@ -375,6 +375,18 @@ def _listed_attachments(bodies: Bodies) -> dict[str, Any]:
     return {"work_package_id": id_of_href(first["_links"]["container"]["href"])}
 
 
+def _uploaded_to_wiki_page(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that attached the recorded file to its wiki page (#539),
+    under its name with its description, as the recorder did."""
+    attachment = bodies["upload_wiki_page_attachment"]
+    return {
+        "file_path": str(UPLOADED_FILE),
+        "wiki_page_id": id_of_href(attachment["_links"]["container"]["href"]),
+        "file_name": attachment["fileName"],
+        "description": attachment["description"]["raw"],
+    }
+
+
 def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
     """The arguments that uploaded the recorded attachment: the local file to
     its work package, and, when ``described``, under its name with its
@@ -1195,7 +1207,16 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         for label, fixture in (
             ("without description", "attachment"),
             ("with description", "attachment_uploaded_described"),
+            ("on a wiki page", "wiki_page_attachment"),
         )
+    ),
+    # a wiki page (#539): the recorder reads it before it attaches a file,
+    # so its attachments are []; tests/test_wiki_pages.py maps it with the
+    # recorded file too
+    ResultCase(
+        "get_wiki_page",
+        {"get_wiki_page": "wiki_page"},
+        lambda bodies: {"wiki_page_id": bodies["get_wiki_page"]["id"]},
     ),
     *(
         ResultCase(
@@ -1209,6 +1230,13 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("without description", "attachment_uploaded", False),
             ("with description", "attachment_uploaded_described", True),
         )
+    ),
+    ResultCase(
+        "upload_attachment",
+        {"upload_wiki_page_attachment": "wiki_page_attachment_uploaded"},
+        _uploaded_to_wiki_page,
+        label="to a wiki page",
+        values={"argument file_path": (str(OTHER_FILE),)},
     ),
     *(
         ResultCase(

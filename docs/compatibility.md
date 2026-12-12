@@ -125,8 +125,9 @@ where the server offers it; older versions get the one it replaces.
 | `delete_attachment` | all (15+) | `/api/v3/attachments/{id}` |  |
 | `download_attachment` | all (15+) | `/api/v3/attachments/{id}`, `/api/v3/attachments/{id}/content` | Follows a redirect to external storage when the server sends one. |
 | `get_attachment` | all (15+) | `/api/v3/attachments/{id}` |  |
+| `get_wiki_page` | all (15+) | `/api/v3/wiki_pages/{id}` |  |
 | `list_attachments` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
-| `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
+| `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/wiki_pages/{id}/attachments`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

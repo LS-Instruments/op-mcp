@@ -39,6 +39,7 @@ class _Client:
             "contentType": "text/plain",
             "description": {"format": "plain", "raw": "", "html": ""},
             "createdAt": "2026-12-02T10:20:30.456Z",
+            "status": "uploaded",
             "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
         }
 
@@ -209,7 +210,11 @@ async def test_a_files_dir_that_does_not_exist_is_reported(
             raise_on_error=False,
         )
     assert result.is_error
-    assert result.content[0].text.startswith("Unavailable: OP_MCP_FILES_DIR")
+    # With the tool's lead, as every other error since #440 (#472).
+    assert result.content[0].text == (
+        "Unavailable: Failed to upload attachment: OP_MCP_FILES_DIR is set on the "
+        "server but is not a directory, so no files can be read or written"
+    )
 
 
 # --- From the review of #137 ------------------------------------------------
@@ -764,4 +769,99 @@ async def test_a_missing_directory_inside_is_not_found(
     assert error == (
         f"Not found: {DOWNLOAD}: no directory at 'new/'; pass an existing "
         "directory, or the path of a file in one"
+    )
+
+
+# --- #472: a symbolic link loop, a file named as a directory, the files
+# directory's own errors -----------------------------------------------------
+
+
+def _logged_levels(caplog):
+    """The levels fastmcp logged the failed calls at."""
+    return [
+        r.levelname for r in caplog.records if "Error calling tool" in r.getMessage()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "lead", "shown"),
+    [
+        (
+            "upload_attachment",
+            {"work_package_id": 7, "file_path": "loop"},
+            UPLOAD,
+            "loop",
+        ),
+        (
+            "download_attachment",
+            {"attachment_id": 1, "save_path": "loop/x.txt"},
+            DOWNLOAD,
+            "loop/x.txt",
+        ),
+    ],
+    ids=["upload", "download"],
+)
+async def test_a_symbolic_link_loop_says_how_to_fix_the_call(
+    client, tool_text, network, files_dir, caplog, tool, arguments, lead, shown
+):
+    """Still "Internal error" (another category would be breaking), but with
+    a hint, and not logged as a fault of the server (#472)."""
+    import logging
+
+    (files_dir / "loop").symlink_to(files_dir / "loop")
+    caplog.set_level(logging.DEBUG, logger="fastmcp")
+    error = await _error(tool_text, client, tool, **arguments)
+    assert error == (
+        f"Internal error: {lead}: {shown!r}: the path has a symbolic link loop; "
+        "pass a path without one"
+    )
+    assert _logged_levels(caplog) == ["DEBUG"]
+    assert client.uploads == []
+
+
+async def test_another_internal_error_of_a_path_is_still_a_server_fault(
+    client, tool_text, network, files_dir, caplog, monkeypatch
+):
+    import logging
+
+    def failing(source, destination):
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(local_files.os, "replace", failing)
+    caplog.set_level(logging.DEBUG, logger="fastmcp")
+    await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="x.txt"
+    )
+    assert _logged_levels(caplog) == ["ERROR"]
+
+
+async def test_a_file_named_as_a_directory_is_said_to_be_a_file(
+    client, tool_text, network, files_dir
+):
+    """pathlib drops the trailing "/" of "afile/": the path names the file,
+    so "no directory" says why (#472)."""
+    (files_dir / "afile").write_bytes(b"kept")
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="afile/"
+    )
+    assert error == (
+        f"Not found: {DOWNLOAD}: no directory at 'afile/': it is a file; pass a "
+        "directory, or the file's path without the trailing slash"
+    )
+    assert (files_dir / "afile").read_bytes() == b"kept"
+
+
+async def test_an_unknown_files_directory_reads_like_the_tools_other_errors(
+    client, tool_text, monkeypatch
+):
+    class _Context:
+        lifespan_context: dict = {"clients": object()}
+
+    monkeypatch.setattr(local_files, "get_context", lambda: _Context())
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="x.txt"
+    )
+    assert error == (
+        f"Internal error: {DOWNLOAD}: the server's OP_MCP_FILES_DIR is unknown, "
+        "so no files can be read or written"
     )

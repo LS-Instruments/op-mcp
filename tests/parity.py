@@ -54,7 +54,8 @@ may print a value's lines joined with spaces, as Q2 lets it give a timestamp
 as its date. The same holds for the items of a bullet list inside a detail or
 a confirmation (``LISTED_PARTS``: a write's lists of changes, a delete's
 work packages and relations, a write's rescheduling report, #423; a field's
-allowed values in get_work_package_allowed_values, #463), whose values are
+allowed values in get_work_package_allowed_values, #463; the files on a
+wiki page in get_wiki_page, #539), whose values are
 compared the same way. The rest of a detail and a confirmation is
 compared exactly: they print a value as OpenProject sent it.
 
@@ -111,6 +112,7 @@ from openproject_mcp.presentation.common import list_value, one_line
 from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.attachments import WikiPage
 from openproject_mcp.results.projects import ProjectCopy
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
@@ -270,7 +272,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # allowed-values report lists a field's allowed values on its Allowed line,
 # where an agent picks an ID, so it prints their names as a list does
 # (``list_value``, #463). update_version lists the work packages a narrower
-# sharing took the version from, one per line (#58).
+# sharing took the version from, one per line (#58). get_wiki_page lists the
+# files on the page as list_attachments does (#539).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -283,6 +286,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Rescheduling, "work_packages"),
         (AllowedField, "allowed_values"),
         (UpdatedVersion, "unlinked_work_packages"),
+        (WikiPage, "attachments"),
         (ProjectCopy, "parts"),
         (ProjectCopy, "errors"),
     }

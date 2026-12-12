@@ -3,14 +3,18 @@
 Complements tests/test_attachment_tools.py (input model, text detection,
 download/upload happy paths). The fakes answer as OpenProject 15-18 do: every
 attachment has a file name, size, content type, description (plain text, ""
-for none), author link and createdAt in UTC with milliseconds
+for none), author link, createdAt in UTC with milliseconds and status
 (attachment_representer.rb; tests/contract/fixtures).
 """
+
+import json
+from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.attachments import (
@@ -26,7 +30,11 @@ PDF = {
     "contentType": "application/pdf",
     "description": {"format": "plain", "raw": "Monthly report"},
     "createdAt": "2026-11-30T08:00:00.000Z",
-    "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
+    "status": "uploaded",
+    "_links": {
+        "author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+        "container": {"href": "/api/v3/work_packages/101", "title": "Monthly report"},
+    },
 }
 
 NO_DESCRIPTION = {"format": "plain", "raw": "", "html": ""}
@@ -36,7 +44,7 @@ PDF_TEXT = (
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
 )
 
 
@@ -93,7 +101,14 @@ async def test_list_attachments(tool_text):
         "contentType": "text/plain",
         "description": NO_DESCRIPTION,
         "createdAt": "2026-12-01T09:15:42.517Z",
-        "_links": {"author": {"href": "/api/v3/users/4", "title": "Alan Turing"}},
+        "status": "uploaded",
+        "_links": {
+            "author": {"href": "/api/v3/users/4", "title": "Alan Turing"},
+            "container": {
+                "href": "/api/v3/work_packages/101",
+                "title": "Monthly report",
+            },
+        },
     }
     fake = _Client(elements=[PDF, other])
     result = await tool_text("list_attachments", fake, work_package_id=101)
@@ -102,7 +117,7 @@ async def test_list_attachments(tool_text):
         "✅ **Attachments for Work Package #101 (2):**\n\n"
         + PDF_TEXT
         + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n"
-        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n\n"
+        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
         + "\n📄 **Pagination**: Showing 1-2 of 2 attachments total: the whole list\n"
     )
 
@@ -195,7 +210,7 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
     assert result == (
         "✅ Attachment uploaded successfully!\n\n"
         "**ID**: #11\n**File**: report.pdf\n**Size**: 4 bytes\n**Type**: application/pdf\n"
-        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n"
+        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n"
     )
 
 
@@ -252,6 +267,7 @@ DESCRIBED_TEXT = {
     "contentType": "text/markdown",
     "description": {"format": "plain", "raw": "Line one", "html": "<p>Line one</p>"},
     "createdAt": "2026-12-03T17:45:09.001Z",
+    "status": "uploaded",
 }
 # An author link without a title: the text reads "Unknown Author (ID: 9)", the
 # placeholder news uses.
@@ -262,14 +278,14 @@ DESCRIBED_ITEM = (
     "  Size: 7 bytes | Type: text/markdown\n"
     "  Description: Line one\n"
     "  Author: Ada Lovelace (ID: 3)\n"
-    "  Created: 2026-12-03T17:45:09.001Z\n\n"
+    "  Created: 2026-12-03T17:45:09.001Z\n  Status: uploaded\n  Attached to: work_package #101 Monthly report\n\n"
 )
 UNTITLED_ITEM = (
     "- **report.pdf** (ID: 14)\n"
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Unknown Author (ID: 9)\n"
-    "  Created: 2026-11-30T08:00:00.000Z\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n  Status: uploaded\n  Attached to: nothing\n\n"
 )
 
 
@@ -322,21 +338,21 @@ async def test_the_detail_text_states_every_fact(tool_text, attachment, item):
             "**ID**: #11\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n",
         ),
         (
             {**DESCRIBED_TEXT, "description": NO_DESCRIPTION},
             "**ID**: #13\n**File**: notes.md\n**Size**: 7 bytes\n"
             "**Type**: text/markdown\n"
             "**Author**: Ada Lovelace (ID: 3)\n"
-            "**Created**: 2026-12-03T17:45:09.001Z\n",
+            "**Created**: 2026-12-03T17:45:09.001Z\n**Status**: uploaded\n**Attached to**: work_package #101 Monthly report\n",
         ),
         (
             UNTITLED_AUTHOR,
             "**ID**: #14\n**File**: report.pdf\n**Size**: 2048 bytes\n"
             "**Type**: application/pdf\n**Description**: Monthly report\n"
             "**Author**: Unknown Author (ID: 9)\n"
-            "**Created**: 2026-11-30T08:00:00.000Z\n",
+            "**Created**: 2026-11-30T08:00:00.000Z\n**Status**: uploaded\n**Attached to**: nothing\n",
         ),
     ],
     ids=["described", "without description", "untitled author"],
@@ -505,6 +521,9 @@ HIDDEN_AUTHOR = Attachment(
     description=None,
     author=Ref(id=None, name=None),
     created_at="2026-12-04T06:07:08.009Z",
+    status="uploaded",
+    container=Ref(id=101, name=None),
+    container_kind="work_package",
 )
 
 
@@ -536,7 +555,7 @@ def test_a_list_prints_its_notices_and_its_warning():
         "- **minutes.txt** (ID: 15)\n"
         "  Size: 3 bytes | Type: text/plain\n"
         "  Author: hidden (a user you can't see)\n"
-        "  Created: 2026-12-04T06:07:08.009Z\n\n"
+        "  Created: 2026-12-04T06:07:08.009Z\n  Status: uploaded\n  Attached to: work_package #101\n\n"
         "\n📄 **Pagination**: Showing 1-1 of 3 attachments total\n"
         "\n⚠️ Only some attachments are listed.\n"
     )
@@ -565,6 +584,9 @@ PDF_DATA = {
     "description": "Monthly report",
     "author": {"id": 3, "name": "Ada Lovelace"},
     "created_at": "2026-11-30T08:00:00Z",
+    "status": "uploaded",
+    "container": {"id": 101, "name": "Monthly report"},
+    "container_kind": "work_package",
 }
 
 
@@ -592,6 +614,9 @@ async def test_a_list_publishes_its_work_package_and_its_attachments(call_tool):
             "description": "Line one",
             "author": {"id": 3, "name": "Ada Lovelace"},
             "created_at": "2026-12-03T17:45:09.001000Z",
+            "status": "uploaded",
+            "container": {"id": 101, "name": "Monthly report"},
+            "container_kind": "work_package",
         },
     ]
 
@@ -718,3 +743,180 @@ async def test_a_saved_download_publishes_where_it_went(call_tool, tmp_path):
 async def test_delete_publishes_the_id(call_tool):
     result = await call_tool("delete_attachment", {"attachment_id": 11}, _Client())
     assert result.structured_content == {"id": 11}
+
+
+# --- #449: each attachment's status --------------------------------------------
+#
+# Every recorded attachment is "uploaded"; the others are built from the
+# representer (attachment.rb's status enum).
+
+
+@pytest.mark.parametrize("status", ["uploaded", "scanned"])
+async def test_a_finished_upload_states_its_status(tool_text, status):
+    fake = _Client(elements=[{**PDF, "status": status}])
+    text = await tool_text("list_attachments", fake, work_package_id=101)
+    assert f"  Status: {status}\n" in text
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["prepared", "quarantined", "rescan", "import_prepared", "import_failed"],
+)
+async def test_an_attachment_that_isnt_a_finished_upload_says_so(
+    tool_text, call_tool, status
+):
+    """In the list, the detail and the upload's answer, and published (#449):
+    it is listed, never filtered out."""
+    unfinished = {**PDF, "status": status}
+    listed = await tool_text(
+        "list_attachments", _Client(elements=[PDF, unfinished]), work_package_id=101
+    )
+    assert "  Status: uploaded\n" in listed
+    assert f"  Status: {status} (not a finished upload)\n" in listed
+    detail = await tool_text(
+        "get_attachment", _Client(attachment=unfinished), attachment_id=11
+    )
+    assert f"  Status: {status} (not a finished upload)\n" in detail
+    result = await call_tool(
+        "get_attachment", {"attachment_id": 11}, _Client(attachment=unfinished)
+    )
+    assert result.structured_content["status"] == status
+    uploaded = render(attachments_mapping.uploaded_attachment(unfinished))
+    assert f"**Status**: {status} (not a finished upload)\n" in uploaded
+
+
+async def test_an_attachment_without_a_status_is_an_internal_error(tool_text):
+    """OpenProject 15-18 always send it (#449): the mapping is strict."""
+    fake = _Client(attachment={k: v for k, v in PDF.items() if k != "status"})
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text("get_attachment", fake, attachment_id=11)
+
+
+# --- #539: what an attachment is attached to -------------------------------------
+
+FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
+MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
+
+
+def _recorded(major, name):
+    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+
+
+@pytest.mark.parametrize("major", MAJORS)
+def test_a_recorded_attachment_names_its_container(major):
+    on_work_package = attachments_mapping.attachment(_recorded(major, "attachment"))
+    assert on_work_package.container_kind == "work_package"
+    assert on_work_package.container is not None
+    assert on_work_package.container.id is not None
+    assert on_work_package.container.name == "Contract fixture (edited)"
+    on_wiki_page = attachments_mapping.attachment(
+        _recorded(major, "wiki_page_attachment")
+    )
+    assert on_wiki_page.container_kind == "wiki_page"
+    assert on_wiki_page.container is not None
+    assert on_wiki_page.container.name == "Contract report"
+    container = _recorded(major, "wiki_page_attachment")["_links"]["container"]
+    assert container["href"] == f"/api/v3/wiki_pages/{on_wiki_page.container.id}"
+
+
+def _on(href, title="Round 3 report"):
+    links = {**PDF["_links"], "container": {"href": href, "title": title}}
+    return {**PDF, "_links": links}
+
+
+async def test_an_attachment_on_a_wiki_page_says_so(tool_text, call_tool):
+    fake = _Client(attachment=_on("/api/v3/wiki_pages/4"))
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert "  Attached to: wiki_page #4 Round 3 report\n" in text
+    result = await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    assert result.structured_content["container"] == {
+        "id": 4,
+        "name": "Round 3 report",
+    }
+    assert result.structured_content["container_kind"] == "wiki_page"
+
+
+# Every path OpenProject v18.0.1 links an attachable item at
+# (path_helper.rb), and two it doesn't name: no singular is guessed.
+KINDS = [
+    ("/api/v3/work_packages/5", "work_package"),
+    ("/api/v3/wiki_pages/5", "wiki_page"),
+    ("/api/v3/news/5", "news"),
+    ("/api/v3/messages/5", "forum_message"),
+    ("/api/v3/documents/5", "document"),
+    ("/api/v3/budgets/5", "budget"),
+    ("/api/v3/meetings/5", "meeting"),
+    ("/api/v3/activities/5", "activity"),
+    ("/api/v3/grids/5", "grid"),
+    ("/api/v3/statuses/5", "statuses"),
+    ("/api/v3/cost-reports/5", "cost_reports"),
+]
+
+
+@pytest.mark.parametrize(("href", "kind"), KINDS, ids=[kind for _, kind in KINDS])
+async def test_every_kind_of_container_is_kept(tool_text, call_tool, href, kind):
+    """A kind comes from a fixed table; any other path segment is published
+    as it is, its hyphens as underscores: no container is dropped (#539)."""
+    fake = _Client(attachment=_on(href, title="Weekly"))
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert f"  Attached to: {kind} #5 Weekly\n" in text
+    data = (
+        await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    ).structured_content
+    assert data["container_kind"] == kind
+
+
+@pytest.mark.parametrize(
+    "href",
+    ["/api/v3/documents/8/", "/openproject/api/v3/wiki_pages/4"],
+    ids=["trailing slash", "path prefix"],
+)
+def test_a_kind_is_read_from_the_segment_before_the_id(href):
+    kind = attachments_mapping.container_kind_of_href(href)
+    assert (
+        kind
+        == {"documents": "document", "wiki_pages": "wiki_page"}[
+            href.rstrip("/").split("/")[-2]
+        ]
+    )
+
+
+async def test_a_container_the_key_cant_see(tool_text, call_tool):
+    fake = _Client(
+        attachment=_on("urn:openproject-org:api:v3:undisclosed", title="Hidden")
+    )
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert "  Attached to: unknown (one you can't see)\n" in text
+    data = (
+        await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    ).structured_content
+    assert data["container"] == {"id": None, "name": None}
+    assert data["container_kind"] == "unknown"
+
+
+@pytest.mark.parametrize("link", [{"href": None}, None], ids=["null href", "no link"])
+async def test_an_attachment_without_a_container(tool_text, call_tool, link):
+    links = {"author": PDF["_links"]["author"]}
+    if link is not None:
+        links["container"] = link
+    fake = _Client(attachment={**PDF, "_links": links})
+    text = await tool_text("get_attachment", fake, attachment_id=11)
+    assert "  Attached to: nothing\n" in text
+    data = (
+        await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    ).structured_content
+    assert data["container"] is None and data["container_kind"] is None
+
+
+async def test_a_list_quotes_a_container_name_that_reads_as_list_syntax(tool_text):
+    """A name next to an ID goes through list_value (#463); a detail prints
+    it as sent."""
+    sample = _on("/api/v3/work_packages/101", title="Fix **all** (ID: 9)")
+    listed = await tool_text(
+        "list_attachments", _Client(elements=[sample]), work_package_id=101
+    )
+    assert '  Attached to: work_package #101 "Fix **all** (ID: 9)"\n' in listed
+    detail = await tool_text(
+        "get_attachment", _Client(attachment=sample), attachment_id=11
+    )
+    assert "  Attached to: work_package #101 Fix **all** (ID: 9)\n" in detail

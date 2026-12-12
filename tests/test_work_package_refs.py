@@ -157,6 +157,7 @@ class FakeClient:
                 "contentType": "text/plain",
                 "description": {"format": "plain", "raw": "", "html": ""},
                 "createdAt": "2026-12-02T10:20:30.456Z",
+                "status": "uploaded",
                 "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada"}},
             }
         if name == "get_work_package_form":

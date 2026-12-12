@@ -40,6 +40,7 @@ class _Client:
                 "html": "",
             },
             "createdAt": "2026-12-02T10:20:30.456Z",
+            "status": "uploaded",
             "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
         }
 
@@ -53,6 +54,7 @@ def test_upload_input_defaults():
     )
     assert model.model_dump() == {
         "work_package_id": 1024,
+        "wiki_page_id": None,
         "file_path": "/tmp/report.pdf",
         "file_name": None,
         "description": "Monthly report",
@@ -83,6 +85,7 @@ def test_an_attachment_text_gives_every_field():
         "contentType": "text/plain",
         "description": {"format": "plain", "raw": "Meeting protocol"},
         "createdAt": "2026-06-26T12:16:05.168Z",
+        "status": "uploaded",
         "_links": {"author": {"href": "/api/v3/users/5", "title": "Ivan Matveev"}},
     }
     assert render(attachments_mapping.attachment(sample)) == (
@@ -91,7 +94,8 @@ def test_an_attachment_text_gives_every_field():
         "  Size: 20801 bytes | Type: text/plain\n"
         "  Description: Meeting protocol\n"
         "  Author: Ivan Matveev (ID: 5)\n"
-        "  Created: 2026-06-26T12:16:05.168Z\n\n"
+        "  Created: 2026-06-26T12:16:05.168Z\n  Status: uploaded\n"
+        "  Attached to: nothing\n\n"
     )
 
 

@@ -501,6 +501,6 @@ to search labels and to read a work package's form.
 - [references/requests.md](references/requests.md): example requests a
   project manager types, with the tools that answer them.
 - [references/reporting.md](references/reporting.md): report recipes and
-  shapes, reporting caveats, and project news.
+  shapes, caveats, project news, and a report filed on a wiki page.
 - [references/versions.md](references/versions.md): rename, share, lock,
   close or delete a version, and its wiki page.

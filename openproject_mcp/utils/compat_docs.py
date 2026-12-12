@@ -110,7 +110,10 @@ NOTES = {
     ),
     "get_work_package_allowed_values": (
         "Also follows the allowed-values links in the form (e.g. "
-        "`available_assignees`); the server only links what it offers."
+        "`available_assignees`); the server only links what it offers. To "
+        "preview a move, it reads the proposed project's "
+        "`available_assignees` (under `/workspaces` on 17+), since the form "
+        "links the current project's."
     ),
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."

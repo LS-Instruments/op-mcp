@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal, cast
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
@@ -40,7 +41,7 @@ from openproject_mcp.results.work_packages import (
     WorkPackageTypeList,
 )
 from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
-from openproject_mcp.services import deletion, rescheduling, work_package_refs
+from openproject_mcp.services import deletion, links, rescheduling, work_package_refs
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -1021,11 +1022,18 @@ ALLOWED_VALUES_LIMIT = wp_mapping.ALLOWED_VALUES_LIMIT
 
 
 async def _linked_allowed_values(
-    client: Any, schema: Mapping[str, Any], requested: Iterable[str]
+    client: Any,
+    schema: Mapping[str, Any],
+    requested: Iterable[str],
+    *,
+    moving_to: int | None = None,
 ) -> dict[str, Any]:
     """The collections of the requested fields' allowed values that the form
     links rather than gives, by field: the first ALLOWED_VALUES_LIMIT of
-    each, read in the order of the fields."""
+    each, read in the order of the fields. With ``moving_to``, the project a
+    move would put the work package in, the assignees are that project's
+    (#511): the form links the ones of the project it is in now."""
+    scope = await compat.project_scope(client) if moving_to is not None else None
     linked: dict[str, Any] = {}
     for field in requested:
         field = wp_mapping.allowed_field(field, schema)
@@ -1033,8 +1041,21 @@ async def _linked_allowed_values(
         if not isinstance(field_schema, dict) or field in linked:
             continue
         href = _linked_href(field_schema)
-        if href is not None:
+        if href is None:
+            continue
+        moved = None
+        if scope is not None and moving_to is not None:
+            moved = links.project_assignees(href, scope, moving_to)
+        if moved is None:
             linked[field] = await client.get_by_href(href)
+            continue
+        try:
+            linked[field] = await client.get_by_href(moved)
+        except NotFound, AuthError:
+            # A project that doesn't exist, or that the caller can't see:
+            # nobody may be assigned there, and the form's validation errors
+            # say why the move fails.
+            linked[field] = {"total": 0, "_embedded": {"elements": []}}
     return linked
 
 
@@ -1122,11 +1143,17 @@ async def get_work_package_allowed_values(
 
     current: WorkPackage | None = None
     wp_id: int | None = None
+    moving_to: int | None = None
     if work_package_id is not None:
         if project_id is not None:
             changes["project_id"] = project_id
         wp_id, current = await work_package_refs.fetch(client, work_package_id)
         form = await client.get_work_package_form(wp_id, changes, current=current)
+        project_now = id_of_href(
+            ((current.get("_links") or {}).get("project") or {}).get("href")
+        )
+        if project_id is not None and project_id != project_now:
+            moving_to = project_id
     else:
         assert project_id is not None  # checked above: one of the two is given
         form = await client.get_create_form(
@@ -1143,7 +1170,9 @@ async def get_work_package_allowed_values(
         form,
         current=current,
         requested=requested,
-        linked=await _linked_allowed_values(client, schema, requested),
+        linked=await _linked_allowed_values(
+            client, schema, requested, moving_to=moving_to
+        ),
         work_package_id=wp_id,
         project_id=project_id,
         type_id=type_id,

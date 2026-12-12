@@ -3,12 +3,11 @@
 import json
 import mimetypes
 import re
-from typing import Annotated, cast
+from typing import Annotated
 
 from pydantic import Field
 
 from openproject_mcp import local_files
-from openproject_mcp.api.types import Attachment, Collection
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
@@ -78,9 +77,7 @@ async def list_attachments(
     content type, description, author and creation time."""
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.list_work_package_attachments(wp_id)
-    return attachments_mapping.attachment_list(
-        cast(Collection[Attachment], result), wp_id
-    )
+    return attachments_mapping.attachment_list(result, wp_id)
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -92,7 +89,7 @@ async def get_attachment(
 ) -> AttachmentResult:
     """Get an attachment's metadata (not its content; see download_attachment)."""
     att = await client.get_attachment(attachment_id)
-    return attachments_mapping.attachment(cast(Attachment, att))
+    return attachments_mapping.attachment(att)
 
 
 @AREA.tool(annotations=None)
@@ -234,7 +231,7 @@ async def upload_attachment(
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has created the attachment by then.
     try:
-        return attachments_mapping.uploaded_attachment(cast(Attachment, result))
+        return attachments_mapping.uploaded_attachment(result)
     except Exception as e:
         # Say that it was uploaded, so that a retry doesn't upload it twice.
         raise after_write(

@@ -3,7 +3,7 @@
 import json
 import logging
 from time import monotonic
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import aiohttp
@@ -18,8 +18,10 @@ from openproject_mcp.api.transport import (
     REDIRECT_STATUSES,
     Transport,
     _quoted,
+    normalize_collection,
     without_userinfo,
 )
+from openproject_mcp.api.types import Attachment, AttachmentContent, Collection
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +68,7 @@ class AttachmentsGateway(Transport):
 
     async def list_work_package_attachments(
         self, work_package_id: int
-    ) -> dict[str, Any]:
+    ) -> Collection[Attachment]:
         """
         List attachments of a work package.
 
@@ -74,13 +76,15 @@ class AttachmentsGateway(Transport):
             work_package_id: The work package ID
 
         Returns:
-            Dict: Collection of attachment resources
+            The collection of the work package's attachments (OpenProject
+            doesn't page it)
         """
-        return await self._request(
+        result = await self._request(
             "GET", f"/work_packages/{work_package_id}/attachments"
         )
+        return cast(Collection[Attachment], normalize_collection(result))
 
-    async def get_attachment(self, attachment_id: int) -> dict[str, Any]:
+    async def get_attachment(self, attachment_id: int) -> Attachment:
         """
         Retrieve a single attachment's metadata.
 
@@ -88,11 +92,13 @@ class AttachmentsGateway(Transport):
             attachment_id: The attachment ID
 
         Returns:
-            Dict: Attachment metadata
+            The attachment's metadata
         """
-        return await self._request("GET", f"/attachments/{attachment_id}")
+        return cast(
+            Attachment, await self._request("GET", f"/attachments/{attachment_id}")
+        )
 
-    async def download_attachment(self, attachment_id: int) -> dict[str, Any]:
+    async def download_attachment(self, attachment_id: int) -> AttachmentContent:
         """
         Download an attachment's binary content.
 
@@ -129,8 +135,8 @@ class AttachmentsGateway(Transport):
             attachment_id: The attachment ID
 
         Returns:
-            Dict with keys ``content`` (bytes), ``file_name`` (str) and
-            ``content_type`` (str).
+            The file's bytes, and the file name and content type of its
+            metadata.
         """
         # Fetch metadata first to learn the file name and content type.
         meta = await self.get_attachment(attachment_id)
@@ -209,11 +215,11 @@ class AttachmentsGateway(Transport):
                 raise self._error_off_origin(attachment_id, url, response.status)
             raise self._api_error(response.status, response.text, response.headers)
 
-        return {
-            "content": response.body,
-            "file_name": file_name,
-            "content_type": content_type,
-        }
+        return AttachmentContent(
+            content=response.body,
+            file_name=file_name,
+            content_type=content_type,
+        )
 
     def _redirect_target(
         self, attachment_id: int, url: str, location: str, status: int
@@ -298,7 +304,7 @@ class AttachmentsGateway(Transport):
         file_name: str,
         description: str | None = None,
         content_type: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> Attachment:
         """
         Upload a file as an attachment to a work package (multipart/form-data).
 
@@ -310,7 +316,7 @@ class AttachmentsGateway(Transport):
             content_type: Optional MIME type of the file
 
         Returns:
-            Dict: The created attachment resource
+            The created attachment, as OpenProject returned it
         """
         url = f"{self.base_url}/api/v3/work_packages/{work_package_id}/attachments"
 
@@ -340,7 +346,7 @@ class AttachmentsGateway(Transport):
         response = await self._send(
             "POST", url, headers=headers, data=form, timeout=ATTACHMENT_TIMEOUT
         )
-        return self._parse_json_response(response, "POST", url)
+        return cast(Attachment, self._parse_json_response(response, "POST", url))
 
     async def delete_attachment(self, attachment_id: int) -> bool:
         """

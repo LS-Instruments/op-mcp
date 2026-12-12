@@ -911,6 +911,17 @@ async def test_deletes_return_true(client, http, call, path):
 META = {"id": 5, "fileName": "report.pdf", "contentType": "application/pdf"}
 
 
+async def test_a_work_packages_attachments_are_a_normalized_collection(client, http):
+    """The gateway returns a typed collection (#479): one without
+    ``_embedded`` has an empty elements list, as every other collection."""
+    http.get(
+        f"{API}/work_packages/7/attachments",
+        payload={"_type": "Collection", "total": 0, "count": 0},
+    )
+    result = await client.list_work_package_attachments(7)
+    assert result["_embedded"] == {"elements": []}
+
+
 async def test_download_direct(client, http):
     http.get(f"{API}/attachments/5", payload=META)
     http.get(f"{API}/attachments/5/content", body=b"%PDF-1.7", status=200)

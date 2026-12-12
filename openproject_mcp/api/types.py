@@ -294,6 +294,15 @@ class Attachment(TypedDict, total=False):
     _links: Links
 
 
+class AttachmentContent(TypedDict):
+    """A downloaded attachment (``AttachmentsGateway.download_attachment``):
+    its bytes, and the file name and content type of its metadata."""
+
+    content: bytes
+    file_name: str
+    content_type: str
+
+
 class TimeEntryActivity(TypedDict, total=False):
     """An activity the time entry form allows (its schema's
     ``activity._embedded.allowedValues``)."""

@@ -212,7 +212,10 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   to its `tmp_path`, take a free port, and leave a module's globals as it
   found them (the `monkeypatch` fixture restores them). Leave `-n` out to
   debug a test (`pdb`, `print`), and for the integration tests: each worker
-  would start an OpenProject container of its own.
+  would start an OpenProject container of its own. The parity check's time
+  budget (`tests/test_parity.py`) holds only when the check runs alone, so
+  under `-n` it isn't checked; CI runs that test alone first, then the rest
+  with `-n auto`.
 - **`--testmon`**, before a commit: only the tests that run code the change
   touched (pytest-testmon, #584). The first run records which code each test
   runs, in `.testmondata` (ignored by git), and runs everything; later runs

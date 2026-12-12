@@ -92,10 +92,9 @@ from openproject_mcp.version import __version__
 # GitHub's runners with #277's areas 1-7 (#494), past the first guard of
 # 30 s. Reviewed then (#277): the run stays one leaf per path pattern, as
 # ADR 0006 Q6 decides, with room for the areas still to come. Past this,
-# the bound on what it changes needs a review again (ADR 0006, Q6). Measured
-# in CPU time since the unit tests run in parallel (#584): beside three other
-# workers the clock time stretched past the budget, the work didn't (about
-# 25 s of CPU time locally, December 2026).
+# the bound on what it changes needs a review again (ADR 0006, Q6). It is
+# clock time with the runner to itself: CI runs this test alone, before the
+# rest of the suite runs in parallel (#584).
 PULL_REQUEST_BUDGET_SECONDS = 90
 
 
@@ -106,14 +105,19 @@ def every_leaf(request) -> bool:
 
 @pytest.fixture
 def budgeted(request, every_leaf) -> bool:
-    """Whether the run holds the check to its budget: not on every leaf, and
-    not under pytest-testmon (``--testmon``, CONTRIBUTING.md), whose tracing
-    makes the same work take about four times the CPU time (#584)."""
+    """Whether the run holds the check to its budget, which is clock time
+    with the machine to itself (#584): not on every leaf; not on a
+    pytest-xdist worker (``-n``), where the other workers share the cores
+    (beside three of them on GitHub's runner it took 115 s of CPU time); not
+    under pytest-testmon (``--testmon``), whose tracing makes it about four
+    times slower. CI runs the check alone first (ci.yml), so the budget
+    holds there."""
     config = request.config
+    parallel = hasattr(config, "workerinput")
     traced = config.pluginmanager.has_plugin("TestmonCollect") or bool(
         config.getoption("testmon", default=False)
     )
-    return not every_leaf and not traced
+    return not every_leaf and not parallel and not traced
 
 
 # --- the result table ---------------------------------------------------------------

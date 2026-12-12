@@ -105,6 +105,8 @@ jobs:
       # than when fastmcp removes them (#276). tests/conftest.py sets the same
       # for local runs.
       FASTMCP_MCP_CAMELCASE_COMPAT: "false"
+      # The parity check, run alone before the rest (see its step, #584).
+      PARITY_CHECK: tests/test_parity.py::test_the_text_and_the_json_carry_the_same_facts
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -130,12 +132,23 @@ jobs:
         if: needs.unit-changes.outputs.run == 'false'
         run: uv run pytest --docs-only -n auto -p no:cacheprovider -q
 
-      - name: Run tests with coverage
-        id: coverage
+      # The parity check first, alone: its time budget (tests/test_parity.py)
+      # is clock time with the runner to itself, which a test beside three
+      # other workers doesn't have (#584). Its coverage is kept, and the run
+      # below adds to it before the floor applies.
+      - name: Run the parity check alone
         if: needs.unit-changes.outputs.run != 'false'
         run: >
-          uv run pytest -n auto
-          --cov=openproject_mcp
+          uv run pytest "$PARITY_CHECK" -p no:cacheprovider -q
+          --cov=openproject_mcp --cov-report= --cov-fail-under=0
+
+      # Also when the parity check failed, so one run reports everything.
+      - name: Run tests with coverage
+        id: coverage
+        if: ${{ !cancelled() && needs.unit-changes.outputs.run != 'false' }}
+        run: >
+          uv run pytest -n auto --deselect "$PARITY_CHECK"
+          --cov=openproject_mcp --cov-append
           --cov-report=term-missing:skip-covered
           --cov-report=xml
 
@@ -185,6 +198,7 @@ jobs:
     timeout-minutes: 25
     env:
       FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in the current era's job (#276)
+      PARITY_CHECK: tests/test_parity.py::test_the_text_and_the_json_carry_the_same_facts
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -197,9 +211,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
+      # As in the current era's job: the parity check alone first (#584).
+      - name: Run the parity check alone in the legacy era
+        run: uv run pytest "$PARITY_CHECK" --mcp-era legacy -p no:cacheprovider -q
+
       - name: Run tests in the legacy era (2025-11-25 handshake)
+        if: ${{ !cancelled() }}
         run: >
           uv run pytest --mcp-era legacy -n auto -p no:cacheprovider -q
+          --deselect "$PARITY_CHECK"
           --ignore=tests/test_release_candidate_script.py
 
   # The required check for both eras (#543), under the name the single job

@@ -1984,6 +1984,12 @@ Get an attachment's metadata (not its content; see download_attachment).
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
+| `work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
+| `wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 
 ### `list_attachments`
 
@@ -2010,6 +2016,12 @@ content type, description, author and creation time.
 | `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].created_at` | string (date-time) | When it was uploaded. |
 | `items[].status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
+| `items[].work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
+| `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
+| `items[].wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `page` | object | Where these attachments sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -2047,6 +2059,12 @@ Upload a local file as an attachment to a work package.
 | `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `created_at` | string (date-time) | When it was uploaded. |
 | `status` | string | Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others. |
+| `work_package` | object or null | The work package it is attached to; null when it is attached to something else. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `wiki_page` | object or null | The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...). |
+| `wiki_page.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `wiki_page.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

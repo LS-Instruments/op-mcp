@@ -16,6 +16,9 @@ area 2):
 - each attachment's status, on every list line and in every detail, with
   "(not a finished upload)" after any status but uploaded and scanned
   (#449);
+- what each attachment is attached to: "work package #38 Contract fixture"
+  or "wiki page #4 Contract report", from the published reference, or "not
+  a work package or a wiki page" when both are null (#539);
 - upload_attachment's confirmation gives the new attachment as
   get_attachment does: its description, author, upload time and status
   too;
@@ -84,6 +87,24 @@ def _author(author: Ref, *, listed: bool = False) -> str:
     return name if author.id is None else f"{name} (ID: {author.id})"
 
 
+def _container(attachment: Attachment, *, listed: bool = False) -> str:
+    """What the attachment is attached to: its kind, ID and name ("wiki page
+    #4 Contract report"); ``listed``, the name as a list prints it
+    (``list_value``)."""
+    for kind, ref in (
+        ("work package", attachment.work_package),
+        ("wiki page", attachment.wiki_page),
+    ):
+        if ref is None:
+            continue
+        name = ref.name
+        if name is not None and listed:
+            name = list_value(name)
+        parts = [kind, None if ref.id is None else f"#{ref.id}", name]
+        return " ".join(part for part in parts if part is not None)
+    return "not a work package or a wiki page"
+
+
 def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
     """An attachment as a list item, as list_attachments and get_attachment
     show it; ``listed``, in a list, with its description and author name on
@@ -97,6 +118,7 @@ def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
     text += f"  Author: {_author(attachment.author, listed=listed)}\n"
     text += f"  Created: {sent_time(attachment.created_at)}\n"
     text += f"  Status: {_status(attachment.status)}\n"
+    text += f"  Attached to: {_container(attachment, listed=listed)}\n"
     return text + "\n"
 
 
@@ -139,6 +161,7 @@ def _(result: UploadedAttachment) -> str:
     text += f"**Author**: {_author(result.author)}\n"
     text += f"**Created**: {sent_time(result.created_at)}\n"
     text += f"**Status**: {_status(result.status)}\n"
+    text += f"**Attached to**: {_container(result)}\n"
     return text
 
 

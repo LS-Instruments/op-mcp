@@ -8,12 +8,19 @@ OpenProject's Deleted user), createdAt and status (an enum with a default,
 #449) (attachment_representer.rb, attachment.rb; every recorded response):
 the mapping is strict, so an answer without one is an "Internal error"
 (#277, Q6), and the author, the time and the status are never null.
+
+The container link (``_links.container``) says what an attachment is on:
+the path segment before its ID, "work_packages" or "wiki_pages"
+(attachment_representer.rb; every recorded response). Any other container,
+or none, leaves both references null.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from openproject_mcp.api.types import Attachment, Collection
 from openproject_mcp.mapping.base import page_of_list, ref_of_link, timestamp_of
+from openproject_mcp.results import Ref
 from openproject_mcp.results.attachments import Attachment as AttachmentResult
 from openproject_mcp.results.attachments import (
     AttachmentList,
@@ -21,6 +28,22 @@ from openproject_mcp.results.attachments import (
     DownloadedAttachment,
     UploadedAttachment,
 )
+
+# The result field each container's path segment fills.
+_CONTAINER_FIELDS = {"work_packages": "work_package", "wiki_pages": "wiki_page"}
+
+
+def _containers(link: Mapping[str, Any] | None) -> dict[str, Ref | None]:
+    """The work package and the wiki page an attachment's container link
+    points to: the one its path names, the other null; both null for any
+    other container ("/api/v3/meetings/5") or none."""
+    containers: dict[str, Ref | None] = dict.fromkeys(_CONTAINER_FIELDS.values())
+    href = str((link or {}).get("href") or "")
+    segments = href.rstrip("/").split("/")
+    field = _CONTAINER_FIELDS.get(segments[-2]) if len(segments) > 1 else None
+    if field is not None:
+        containers[field] = ref_of_link(link)
+    return containers
 
 
 def _fields(attachment: Attachment) -> dict[str, Any]:
@@ -36,6 +59,7 @@ def _fields(attachment: Attachment) -> dict[str, Any]:
         "author": ref_of_link(links.get("author")),
         "created_at": timestamp_of(attachment.get("createdAt")),
         "status": attachment["status"],
+        **_containers(links.get("container")),
     }
 
 

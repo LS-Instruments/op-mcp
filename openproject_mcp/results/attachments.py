@@ -4,6 +4,12 @@ No hidden fields: the text prints only what the payload carries. The author
 is the link's title, which is the reference's name (a user link is never
 undisclosed), and createdAt is printed from the timestamp in the form
 OpenProject sends it (#277, Q2).
+
+What an attachment is attached to was left out of 2.0 (#277, Q15: adding it
+later is minor). It is published since 2.1 as two references, named after
+the parameters that take their IDs: ``work_package`` and ``wiki_page``
+(#539: an attachment already on a wiki page is how a user finds the page's
+ID). An attachment on anything else has both null.
 """
 
 from datetime import datetime
@@ -13,11 +19,9 @@ from pydantic import Field
 from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
-# What an attachment is attached to isn't published (#277, Q15).
 class Attachment(ResultModel):
-    """An attachment: its metadata, not its content (see download_attachment).
-    What it is attached to (a work package, a wiki page, a meeting...) isn't
-    included."""
+    """An attachment: its metadata, not its content (see download_attachment),
+    and the work package or wiki page it is attached to."""
 
     id: int = Field(
         description="Attachment ID: what get_attachment, download_attachment and "
@@ -40,6 +44,16 @@ class Attachment(ResultModel):
         "finished yet), quarantined (a virus scan found a threat), rescan "
         "(waiting for another scan), and from OpenProject 18 import_prepared "
         "and import_failed. OpenProject may add others."
+    )
+    work_package: Ref | None = Field(
+        description="The work package it is attached to; null when it is "
+        "attached to something else."
+    )
+    wiki_page: Ref | None = Field(
+        description="The wiki page it is attached to; its ID is what "
+        "get_wiki_page and upload_attachment take as wiki_page_id. Null when "
+        "it is attached to something else: both are null for an attachment "
+        "on another kind of item (a meeting, a forum message...)."
     )
 
 

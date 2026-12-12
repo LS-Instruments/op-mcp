@@ -12597,7 +12597,7 @@
         "items": {
           "description": "The attachments.",
           "items": {
-            "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
+            "description": "An attachment: its metadata, not its content (see download_attachment),\nand the work package or wiki page it is attached to.",
             "properties": {
               "author": {
                 "description": "Who uploaded it.",
@@ -12666,6 +12666,86 @@
               "status": {
                 "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
                 "type": "string"
+              },
+              "wiki_page": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...)."
+              },
+              "work_package": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The work package it is attached to; null when it is attached to something else."
               }
             },
             "required": [
@@ -12676,7 +12756,9 @@
               "description",
               "author",
               "created_at",
-              "status"
+              "status",
+              "work_package",
+              "wiki_page"
             ],
             "type": "object"
           },
@@ -12815,7 +12897,7 @@
     },
     "name": "get_attachment",
     "outputSchema": {
-      "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
+      "description": "An attachment: its metadata, not its content (see download_attachment),\nand the work package or wiki page it is attached to.",
       "properties": {
         "author": {
           "description": "Who uploaded it.",
@@ -12884,6 +12966,86 @@
         "status": {
           "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
           "type": "string"
+        },
+        "wiki_page": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...)."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package it is attached to; null when it is attached to something else."
         }
       },
       "required": [
@@ -12894,7 +13056,9 @@
         "description",
         "author",
         "created_at",
-        "status"
+        "status",
+        "work_package",
+        "wiki_page"
       ],
       "type": "object"
     },
@@ -13142,6 +13306,86 @@
         "status": {
           "description": "Its status in OpenProject. uploaded or scanned: a finished upload. Any other is not: prepared (a direct upload not finished yet), quarantined (a virus scan found a threat), rescan (waiting for another scan), and from OpenProject 18 import_prepared and import_failed. OpenProject may add others.",
           "type": "string"
+        },
+        "wiki_page": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The wiki page it is attached to; its ID is what get_wiki_page and upload_attachment take as wiki_page_id. Null when it is attached to something else: both are null for an attachment on another kind of item (a meeting, a forum message...)."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package it is attached to; null when it is attached to something else."
         }
       },
       "required": [
@@ -13152,7 +13396,9 @@
         "description",
         "author",
         "created_at",
-        "status"
+        "status",
+        "work_package",
+        "wiki_page"
       ],
       "type": "object"
     },

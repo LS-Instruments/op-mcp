@@ -1,7 +1,7 @@
 # Reports and project news
 
-Reports are reads: they need no change set. Posting a report as project news
-is a write, so it does.
+Reports are reads: they need no change set. Posting a report as project news,
+or attaching it to a wiki page, is a write, so it does.
 
 ## Check the data first
 
@@ -121,6 +121,28 @@ period, with the trend.
 - The figures are as of the moment they were read: say when.
 - The report is best run at the end of the week or after the sprint review,
   with the manual notes added then.
+
+## A report on a wiki page
+
+When a report goes on a wiki page, such as the page of each development
+round, attach it to the page as a file: the API can't write a page's text.
+
+1. Ask the user for the page's ID. The page's address shows its name, not
+   its ID: on the page, open the ⋯ (More) menu, right-click *Watch* (or
+   *Unwatch*) and copy the link; the number before `/watch` is the ID. If
+   the page already has a file, the file's ID is in its link, after
+   `/attachments/`, and `get_attachment(attachment_id)` names the page it
+   is on, with the page's ID.
+2. Check the page: `get_wiki_page(wiki_page_id)` gives its title, its
+   project and the files already on it. Confirm the title with the user.
+3. Propose the upload, a write: the file, the name it is stored under and
+   its description. Then `upload_attachment(file_path, wiki_page_id,
+   file_name, description)`. A Markdown file is stored as `text/plain`.
+4. Verify: `get_wiki_page(wiki_page_id)` lists the new file.
+
+*Not found* also means that the API key's user isn't a member of the page's
+project; *Access denied*, that their role can't add files to wiki pages
+(a Reader can't).
 
 ## Project news
 

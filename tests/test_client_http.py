@@ -2587,6 +2587,35 @@ async def test_upload_is_multipart_without_json_content_type(client, http):
     assert kwargs["headers"]["Authorization"] == client.headers["Authorization"]
 
 
+async def test_a_wiki_page_upload_is_the_same_multipart_post(client, http):
+    """To the page's attachments collection, the same form as a work
+    package's: 17's and 18's /prepare isn't needed (#571)."""
+    http.post(f"{API}/wiki_pages/4/attachments", payload={"id": 12}, status=201)
+    result = await client.upload_wiki_page_attachment(
+        4, b"# Report\n", "report.md", description="d", content_type="text/markdown"
+    )
+    assert result == {"id": 12}
+    ((method, url, kwargs),) = _calls(http)
+    assert (method, url) == ("POST", f"{API}/wiki_pages/4/attachments")
+    form = kwargs["data"]
+    assert isinstance(form, aiohttp.FormData)
+    names = [options["name"] for options, _, _ in form._fields]
+    assert names == ["metadata", "file"]
+    assert json.loads(form._fields[0][2]) == {
+        "fileName": "report.md",
+        "description": {"raw": "d"},
+    }
+    assert form._fields[1][2] == b"# Report\n"
+    assert "Content-Type" not in kwargs["headers"]
+
+
+async def test_a_wiki_page_is_read_by_its_id(client, http):
+    http.get(f"{API}/wiki_pages/4", payload={"_type": "WikiPage", "id": 4})
+    assert await client.get_wiki_page(4) == {"_type": "WikiPage", "id": 4}
+    ((method, url, _),) = _calls(http)
+    assert (method, url) == ("GET", f"{API}/wiki_pages/4")
+
+
 async def test_upload_error_is_raised(client, http):
     http.post(
         f"{API}/work_packages/7/attachments", status=422, body='{"message": "too big"}'

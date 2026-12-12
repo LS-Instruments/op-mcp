@@ -68,6 +68,21 @@ class AttachmentList(ResultModel):
     notices: list[Notice] = Field(description="What to know about this answer.")
 
 
+class WikiPage(ResultModel):
+    """A wiki page, as get_wiki_page reads it: its title, its project and the
+    files attached to it. OpenProject's API gives no page text."""
+
+    id: int = Field(
+        description="Wiki page ID: what get_wiki_page and upload_attachment "
+        "take as wiki_page_id."
+    )
+    title: str = Field(description="The page's title.")
+    project: Ref = Field(description="The project whose wiki holds the page.")
+    attachments: list[Attachment] = Field(
+        description="Every file attached to the page; [] when it has none."
+    )
+
+
 class UploadedAttachment(Attachment):
     """The attachment upload_attachment created, as OpenProject returned it."""
 

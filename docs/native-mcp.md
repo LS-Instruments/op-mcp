@@ -180,7 +180,8 @@ op-mcp tools with no counterpart: `test_connection`; `create_project`,
 `list_work_package_children`, `list_priorities`; `get_work_package_relation`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership
 tools; `create_version`, `update_version`, `delete_version`; the five news
-tools; the five attachment tools; the four sprint and backlog tools.
+tools; the five attachment tools and `get_wiki_page`; the four sprint and
+backlog tools.
 
 OpenProject's tools with no counterpart in op-mcp: `search_labels`,
 `search_custom_fields`, `search_custom_field_items`. op-mcp also has no MCP

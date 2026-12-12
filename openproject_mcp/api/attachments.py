@@ -1,4 +1,6 @@
-"""Work package attachments (list, metadata, download, upload, delete). Part of OpenProjectClient (issue #35)."""
+"""Attachments (list, metadata, download, upload, delete) of work packages
+and wiki pages, and the wiki page they are on. Part of OpenProjectClient
+(issue #35; wiki pages #539)."""
 
 import json
 import logging
@@ -21,7 +23,12 @@ from openproject_mcp.api.transport import (
     normalize_collection,
     without_userinfo,
 )
-from openproject_mcp.api.types import Attachment, AttachmentContent, Collection
+from openproject_mcp.api.types import (
+    Attachment,
+    AttachmentContent,
+    Collection,
+    WikiPage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +71,8 @@ def _shown_origin(url: str) -> str:
 
 
 class AttachmentsGateway(Transport):
-    """Work package attachments (list, metadata, download, upload, delete)."""
+    """Attachments of work packages and wiki pages (list, metadata, download,
+    upload, delete), and a wiki page with its attachments."""
 
     async def list_work_package_attachments(
         self, work_package_id: int
@@ -83,6 +91,20 @@ class AttachmentsGateway(Transport):
             "GET", f"/work_packages/{work_package_id}/attachments"
         )
         return cast(Collection[Attachment], normalize_collection(result))
+
+    async def get_wiki_page(self, wiki_page_id: int) -> WikiPage:
+        """
+        Read a wiki page: its title, its project and all its attachments,
+        embedded (OpenProject 15-18). A page the API key's user can't see,
+        one in a project they aren't a member of, answers 404 (#571).
+
+        Args:
+            wiki_page_id: The wiki page ID
+
+        Returns:
+            The wiki page
+        """
+        return cast(WikiPage, await self._request("GET", f"/wiki_pages/{wiki_page_id}"))
 
     async def get_attachment(self, attachment_id: int) -> Attachment:
         """
@@ -318,8 +340,55 @@ class AttachmentsGateway(Transport):
         Returns:
             The created attachment, as OpenProject returned it
         """
-        url = f"{self.base_url}/api/v3/work_packages/{work_package_id}/attachments"
+        return await self._upload(
+            f"{self.base_url}/api/v3/work_packages/{work_package_id}/attachments",
+            file_content,
+            file_name,
+            description,
+            content_type,
+        )
 
+    async def upload_wiki_page_attachment(
+        self,
+        wiki_page_id: int,
+        file_content: bytes,
+        file_name: str,
+        description: str | None = None,
+        content_type: str | None = None,
+    ) -> Attachment:
+        """
+        Upload a file as an attachment to a wiki page: the same multipart
+        upload as a work package's, on OpenProject 15-18 (17's and 18's
+        ``/attachments/prepare`` isn't needed; #571).
+
+        Args:
+            wiki_page_id: The wiki page ID
+            file_content: Raw bytes of the file
+            file_name: File name to store in OpenProject
+            description: Optional attachment description
+            content_type: Optional MIME type of the file
+
+        Returns:
+            The created attachment, as OpenProject returned it
+        """
+        return await self._upload(
+            f"{self.base_url}/api/v3/wiki_pages/{wiki_page_id}/attachments",
+            file_content,
+            file_name,
+            description,
+            content_type,
+        )
+
+    async def _upload(
+        self,
+        url: str,
+        file_content: bytes,
+        file_name: str,
+        description: str | None,
+        content_type: str | None,
+    ) -> Attachment:
+        """POST a file to an attachments collection ``url`` as
+        multipart/form-data: a ``metadata`` part and a ``file`` part."""
         metadata: dict[str, Any] = {"fileName": file_name}
         if description:
             metadata["description"] = {"raw": description}

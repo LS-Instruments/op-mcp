@@ -19,6 +19,8 @@ area 2):
 - what each attachment is attached to: "work package #38 Contract fixture"
   or "wiki page #4 Contract report", from the published reference, or "not
   a work package or a wiki page" when both are null (#539);
+- get_wiki_page gives the page's ID, title and project, by name and ID,
+  then each attachment as get_attachment does, or "none";
 - upload_attachment's confirmation gives the new attachment as
   get_attachment does: its description, author, upload time and status
   too;
@@ -54,6 +56,7 @@ from openproject_mcp.results.attachments import (
     DeletedAttachment,
     DownloadedAttachment,
     UploadedAttachment,
+    WikiPage,
 )
 
 NOUN = "attachments"
@@ -147,6 +150,18 @@ def _(result: AttachmentList) -> str:
 @render.register
 def _(result: Attachment) -> str:
     return f"✅ **Attachment #{result.id}**\n\n" + _attachment(result)
+
+
+@render.register
+def _(result: WikiPage) -> str:
+    project = result.project
+    name = project.name or "Unknown Project"
+    text = f"✅ **Wiki page #{result.id}: {result.title}**\n\n"
+    text += "Project: " + (name if project.id is None else f"{name} (ID: {project.id})")
+    if not result.attachments:
+        return text + "\nAttachments: none\n"
+    text += f"\n\n**Attachments ({len(result.attachments)}):**\n\n"
+    return text + "".join(_attachment(item) for item in result.attachments)
 
 
 @render.register

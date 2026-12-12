@@ -18,7 +18,7 @@ or none, leaves both references null.
 from collections.abc import Mapping
 from typing import Any
 
-from openproject_mcp.api.types import Attachment, Collection
+from openproject_mcp.api.types import Attachment, Collection, WikiPage
 from openproject_mcp.mapping.base import page_of_list, ref_of_link, timestamp_of
 from openproject_mcp.results import Ref
 from openproject_mcp.results.attachments import Attachment as AttachmentResult
@@ -28,6 +28,7 @@ from openproject_mcp.results.attachments import (
     DownloadedAttachment,
     UploadedAttachment,
 )
+from openproject_mcp.results.attachments import WikiPage as WikiPageResult
 
 # The result field each container's path segment fills.
 _CONTAINER_FIELDS = {"work_packages": "work_package", "wiki_pages": "wiki_page"}
@@ -82,6 +83,24 @@ def attachment_list(
         page=page_of_list(items),
         notices=[],
     )
+
+
+def wiki_page(page: WikiPage) -> WikiPageResult:
+    """A wiki page as get_wiki_page shows it, with every attachment
+    OpenProject embeds (its attachments collection isn't paged). OpenProject
+    15-18 send the title, the project link and the embedded collection
+    (wiki_page.json of every major): the mapping is strict, like an
+    attachment's."""
+    attachments = page["_embedded"]["attachments"]
+    elements = (attachments.get("_embedded") or {}).get("elements") or []
+    fields: dict[str, Any] = {
+        "id": page["id"],
+        "title": page["title"],
+        # A null link fails the model: every page is in a project.
+        "project": ref_of_link(page["_links"]["project"]),
+        "attachments": [attachment(element) for element in elements],
+    }
+    return WikiPageResult(**fields)
 
 
 def uploaded_attachment(attachment: Attachment) -> UploadedAttachment:

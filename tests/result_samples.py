@@ -29,6 +29,7 @@ from openproject_mcp.results.attachments import (
     DeletedAttachment,
     DownloadedAttachment,
     UploadedAttachment,
+    WikiPage,
 )
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.hierarchy import WorkPackageChildList
@@ -322,6 +323,25 @@ BARE_ATTACHMENT = Attachment(
     status="quarantined",
     work_package=None,
     wiki_page=None,
+)
+# One on a wiki page (#539), and the page.
+WIKI_ATTACHMENT = Attachment(
+    id=7614,
+    file_name="round-3-report.md",
+    size_bytes=7615,
+    content_type="text/plain",
+    description="Report of development round 3",
+    author=Ref(id=7616, name="Ada Lovelace"),
+    created_at=datetime(2026, 12, 12, 17, 30, 45, 585000, tzinfo=UTC),
+    status="uploaded",
+    work_package=None,
+    wiki_page=Ref(id=7617, name="Round 3"),
+)
+WIKI_PAGE = WikiPage(
+    id=7617,
+    title="Round 3",
+    project=Ref(id=7618, name="Optics lab"),
+    attachments=[WIKI_ATTACHMENT],
 )
 # A file whose text is longer than the inline limit: the text is cut.
 CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
@@ -1704,6 +1724,13 @@ SAMPLES: list[ResultModel] = [
     ),
     UploadedAttachment(**ATTACHMENT.model_dump()),
     UploadedAttachment(**BARE_ATTACHMENT.model_dump()),
+    UploadedAttachment(**WIKI_ATTACHMENT.model_dump()),
+    WIKI_ATTACHMENT,
+    WIKI_PAGE,
+    # A page without attachments, in a project link without a title.
+    WikiPage(
+        id=7619, title="Kick-off", project=Ref(id=7620, name=None), attachments=[]
+    ),
     # A download returned as text, whole and cut, and one saved to a file.
     DownloadedAttachment(
         id=7607,

@@ -329,8 +329,9 @@ breaking change). Read the sections that apply to the change.
    - Tests that go through the MCP protocol use the `mcp_session` or
      `call_tool` fixture (`tests/conftest.py`), not a `fastmcp.Client` of
      their own, so they run in both protocol eras (`--mcp-era auto|legacy`;
-     CI's *Unit tests* runs both). A `Client` of their own is for testing the
-     server's startup or one given era. Flag camelCase names of mcp-type
+     CI runs both, *Unit tests (current era)* and *Unit tests (legacy
+     era)*). A `Client` of their own is for testing the server's startup or
+     one given era. Flag camelCase names of mcp-type
      fields (`inputSchema`, `isError`, `structuredContent`, ...) in attribute
      access, `getattr` or `hasattr`: a plain read fails with the aliases off,
      but `getattr` with a default and `hasattr` pass silently. Not the

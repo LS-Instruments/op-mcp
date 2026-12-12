@@ -3,8 +3,8 @@
 Reads the total from coverage.py's XML report and the floor from
 pyproject.toml ([tool.coverage.report] fail_under), and prints the JSON that
 https://img.shields.io/endpoint reads: red below the floor, green otherwise.
-CI's *Unit tests* job runs it on main, and its *Coverage badge* job pushes the
-result to the `badges` branch, which the README's badge reads.
+CI's *Unit tests (current era)* job runs it on main, and its *Coverage badge*
+job pushes the result to the `badges` branch, which the README's badge reads.
 
     python scripts/coverage_badge.py coverage.xml > coverage.json
 """

@@ -10,7 +10,10 @@ CONTRIBUTING.md, "Repository settings", says how the files are applied.
 
 import fnmatch
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -87,6 +90,8 @@ def test_a_result_job_needs_every_job_of_its_workflow(context: str):
     others -= {"conformance"}  # ci.yml's "MCP conformance": informational for now
     others -= {"coverage-badge"}  # ci.yml's badge: on main only, after the tests
     others -= {"unit-changes"}  # ci.yml's gate of "Unit tests", which reports itself
+    if path.name == "ci.yml":
+        others -= {"test", "test-legacy"}  # the two eras: "Unit tests" reports them
     assert set(job["needs"]) == others, path.name
 
 
@@ -106,6 +111,70 @@ def test_the_extension_job_is_required_through_its_result_job():
     assert set(job["needs"]) == {"bundle-changes", "bundle"}
     (step,) = job["steps"]
     assert 'all(.[]; .result == "success" or .result == "skipped")' in step["run"]
+
+
+def test_unit_tests_reports_both_eras():
+    """The suite runs in the two MCP eras as parallel jobs (#543); "Unit
+    tests", the required check, needs both. A skipped legacy era passes only
+    when the gate found a docs-only pull request (#542), and the gate's own
+    failure doesn't fail it: both eras then run the full suite."""
+    ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
+    jobs = ci["jobs"]
+    assert "Unit tests" in REQUIRED
+    path, _, job = _jobs_named("Unit tests")[0]
+    assert path.name == "ci.yml"
+    assert job == jobs["test-result"]
+    assert set(job["needs"]) == {"unit-changes", "test", "test-legacy"}
+    for era in ("test", "test-legacy"):
+        assert jobs[era]["name"] not in REQUIRED
+        assert jobs[era]["needs"] == "unit-changes"
+        assert jobs[era]["if"].startswith("always()")
+        assert "strategy" not in jobs[era]
+    legacy = jobs["test-legacy"]
+    assert legacy["env"] == jobs["test"]["env"]  # FASTMCP_MCP_CAMELCASE_COMPAT
+    assert legacy["timeout-minutes"] == jobs["test"]["timeout-minutes"]
+    assert jobs["coverage-badge"]["needs"] == "test"  # the era with coverage
+
+
+def _needs(gate: str, run: str | None, test: str, legacy: str) -> dict:
+    outputs = {} if run is None else {"run": run}
+    return {
+        "unit-changes": {"result": gate, "outputs": outputs},
+        "test": {"result": test, "outputs": {}},
+        "test-legacy": {"result": legacy, "outputs": {}},
+    }
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, as the runner has")
+@pytest.mark.parametrize(
+    "needs, passes",
+    [
+        (_needs("success", "true", "success", "success"), True),
+        (_needs("success", "false", "success", "skipped"), True),  # docs only
+        (_needs("failure", None, "success", "success"), True),  # gate failed: both ran
+        (_needs("success", "true", "success", "skipped"), False),
+        (_needs("failure", None, "success", "skipped"), False),
+        (_needs("skipped", None, "success", "skipped"), False),
+        (_needs("success", "true", "success", "failure"), False),
+        (_needs("success", "true", "success", "cancelled"), False),
+        (_needs("success", "true", "failure", "success"), False),
+        (_needs("success", "true", "cancelled", "success"), False),
+        (_needs("success", "false", "skipped", "skipped"), False),
+    ],
+)
+def test_unit_tests_passes_only_when_both_eras_did(needs: dict, passes: bool):
+    """Runs the result job's step as GitHub does (bash -e), with
+    toJSON(needs) in RESULTS."""
+    ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
+    (step,) = ci["jobs"]["test-result"]["steps"]
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={"PATH": os.environ["PATH"], "RESULTS": json.dumps(needs)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode == 0) is passes, done.stdout + done.stderr
 
 
 def test_required_checks_come_from_github_actions():

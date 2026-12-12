@@ -71,7 +71,7 @@ def test_ci_runs_the_docs_tests_alone_only_on_a_docs_only_pull_request():
     assert gate["with"]["outside"] is True
     assert tuple(gate["with"]["patterns"].split()) == DOCS_ONLY_PATTERNS
     test = CI["jobs"]["test"]
-    assert test["name"] == "Unit tests"  # the required check keeps its name
+    assert test["name"] == "Unit tests (current era)"
     assert test["needs"] == "unit-changes"
     assert test["if"] == "always()"
     steps = {step.get("name"): step for step in test["steps"]}
@@ -84,5 +84,7 @@ def test_ci_runs_the_docs_tests_alone_only_on_a_docs_only_pull_request():
     assert (
         "steps.coverage.outcome != 'skipped'" in steps["Upload coverage report"]["if"]
     )
-    legacy = steps["Run tests in the legacy era (2025-11-25 handshake)"]
-    assert "steps.coverage.outcome != 'skipped'" in legacy["if"]
+    # The legacy era's job (#543) is skipped on the same explicit "false".
+    legacy = CI["jobs"]["test-legacy"]
+    assert legacy["needs"] == "unit-changes"
+    assert legacy["if"] == "always() && needs.unit-changes.outputs.run != 'false'"

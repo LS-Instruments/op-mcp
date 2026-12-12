@@ -7,10 +7,10 @@ Markdown path (``reads_docs``), and deselects the rest:
     uv run pytest --docs-only
 
 CI runs only these when a pull request changes nothing but such files
-(ci.yml, "Unit tests"; the paths are DOCS_ONLY_PATTERNS). A change to docs and
-the site can't break the server, but it can break a test that reads those
-files: the site build, the links, the generated docs checked against the
-code, the skill's and the records' checks.
+(ci.yml, "Unit tests (current era)"; the paths are DOCS_ONLY_PATTERNS). A
+change to docs and the site can't break the server, but it can break a test
+that reads those files: the site build, the links, the generated docs checked
+against the code, the skill's and the records' checks.
 
 The group is found, not listed, so a new test that reads docs joins it on
 its own. A test module is in it when a string in its code, not in a

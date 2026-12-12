@@ -38,12 +38,17 @@ jobs:
         ^\.python-version$
         ^tests/conftest\.py$
         ^tests/openproject_container\.py$
+        ^tests/shards\.py$
         ^tests/agent_evals/[^/]*\.py$
         ^tests/test_integration_[^/]*\.py$
         ^\.github/workflows/(integration|changes)\.yml$
 
+  # Each major's live tests run as parallel shards, each with its own
+  # container and scratch project (#584): the files are dealt by their time
+  # on OpenProject 18 (tests/shards.py), so a pull request waits for the
+  # slowest shard, not the whole suite. "Integration result" needs every one.
   integration:
-    name: OpenProject ${{ matrix.openproject }}
+    name: OpenProject ${{ matrix.openproject }} (${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -60,6 +65,9 @@ jobs:
           - "16.6.10"
           - "17.9.11"
           - "18.0.2"
+        # Shards per major: 1 to N (tests/test_shards.py checks the list).
+        shards: [3]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -87,7 +95,9 @@ jobs:
           # instance-wide setting (and restore it), e.g. project-based work
           # package IDs (#283).
           OPENPROJECT_TEST_INSTANCE_SETTINGS: "1"
-        run: uv run pytest -m integration -v -rxXs
+          # This job's part of the live tests (tests/shards.py).
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+        run: uv run pytest -m integration --shard "$SHARD" -v -rxXs
 
       - name: Container logs on failure
         if: failure()

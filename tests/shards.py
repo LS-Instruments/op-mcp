@@ -28,24 +28,25 @@ from pathlib import Path
 import pytest
 
 # Seconds each live test file took on OpenProject 18 in CI, its fixtures'
-# setup included (integration.yml, December 2026). Refresh them from a run's
-# log when the shards drift apart; the files under about 10 s are left to
-# DEFAULT_SECONDS.
+# setup included (integration.yml's sharded run on #586, December 2026).
+# Refresh them from a run's log when the shards drift apart; the files under
+# about 10 s are left to DEFAULT_SECONDS.
 SECONDS = {
-    "tests/test_integration_compat.py": 283,
-    "tests/test_integration_skill_recipes.py": 240,
-    "tests/test_integration_semantic_ids.py": 116,
-    "tests/test_integration_list_sweep.py": 105,
-    "tests/test_integration_workspaces.py": 72,
+    "tests/test_integration_skill_recipes.py": 241,
+    "tests/test_integration_compat.py": 235,
+    "tests/test_integration_list_sweep.py": 151,
+    "tests/test_integration_semantic_ids.py": 125,
+    "tests/test_integration_workspaces.py": 76,
     "tests/test_integration_rescheduling.py": 69,
-    "tests/test_integration_work_package_output.py": 62,
-    "tests/test_integration_unreached_behaviours.py": 53,
-    "tests/test_integration_activity_users.py": 39,
-    "tests/test_integration_agent_evals.py": 27,
-    "tests/test_integration_write_path.py": 26,
-    "tests/test_integration_relations.py": 19,
+    "tests/test_integration_unreached_behaviours.py": 60,
+    "tests/test_integration_work_package_output.py": 56,
+    "tests/test_integration_versions.py": 52,
+    "tests/test_integration_activity_users.py": 38,
+    "tests/test_integration_write_path.py": 23,
+    "tests/test_integration_agent_evals.py": 18,
+    "tests/test_integration_relations.py": 15,
     "tests/test_integration_sorted_lists.py": 14,
-    "tests/test_integration_output_polish.py": 12,
+    "tests/test_integration_output_polish.py": 13,
 }
 DEFAULT_SECONDS = 3.0
 

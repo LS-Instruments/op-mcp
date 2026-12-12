@@ -121,12 +121,16 @@ def call(call_tool, recorded):
     return call
 
 
-async def test_tool_list_matches_the_reference(mcp_session):
+@pytest.fixture
+def tools_reference():
+    """docs/tools.md, read outside the event loop (ruff ASYNC240)."""
+    return (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text()
+
+
+async def test_tool_list_matches_the_reference(mcp_session, tools_reference):
     async with mcp_session() as client:
         tools = await client.list_tools()
-    reference = (
-        Path(__file__).resolve().parent.parent / "docs" / "tools.md"
-    ).read_text()
+    reference = tools_reference
     assert f"**{len(tools)} tools**" in reference
     assert all(f"### `{t.name}`" in reference for t in tools)
 

@@ -71,6 +71,16 @@ async def new_version(openproject_target, call):
             await call("delete_version", version_id=version_id)
 
 
+def _version_fields(updated: dict[str, Any]) -> dict[str, Any]:
+    """update_version's answer without what only it reports (the work
+    packages a narrower sharing unlinked): the fields get_version gives."""
+    return {
+        key: value
+        for key, value in updated.items()
+        if key not in ("unlinked_work_packages", "unlinked_checked")
+    }
+
+
 async def _work_package(call, target, subject: str, version_id: int) -> int:
     _, created = await call(
         "create_work_package",
@@ -110,7 +120,7 @@ async def test_a_rename_keeps_the_id_and_the_work_packages(
 
         # Read back: the same version, with the same work packages.
         _, read = await call("get_version", version_id=version["id"])
-        assert read == updated
+        assert read == _version_fields(updated)
         assert await _in_version(call, version["id"]) == set(work)
     finally:
         for wp_id in work:
@@ -148,7 +158,7 @@ async def test_fields_are_set_then_cleared(call, new_version):
     assert cleared["status"] == "locked"  # left unchanged
     assert "Start Date" not in text and "End Date" not in text, text
     _, read = await call("get_version", version_id=version["id"])
-    assert read == cleared
+    assert read == _version_fields(cleared)
 
 
 async def test_every_sharing_value_is_stored(openproject_target, call, new_version):

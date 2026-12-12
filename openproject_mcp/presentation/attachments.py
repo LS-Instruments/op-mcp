@@ -33,6 +33,7 @@ with every character outside letters, digits and ".-+_" replaced by "_".
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -56,13 +57,16 @@ SINGULAR = "attachment"
 HIDDEN_AUTHOR = "hidden (a user you can't see)"
 
 
-def _author(author: Ref) -> str:
+def _author(author: Ref, *, listed: bool = False) -> str:
     """The author: its name and ID ("Ada Lovelace (ID: 3)"), "Unknown
     Author (ID: 9)" for a link without a title, "hidden" for one the API key
-    can't see."""
+    can't see; ``listed``, the name as a list prints it (``list_value``: on
+    one line, #423, quoted when it could read as list syntax, #463)."""
     if author.id is None and author.name is None:
         return HIDDEN_AUTHOR
     name = author.name or "Unknown Author"
+    if listed:
+        name = list_value(name)
     return name if author.id is None else f"{name} (ID: {author.id})"
 
 
@@ -76,7 +80,7 @@ def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
     text += f"  Size: {attachment.size_bytes} bytes | Type: {attachment.content_type}\n"
     if description:
         text += f"  Description: {description}\n"
-    text += f"  Author: {flat(_author(attachment.author))}\n"
+    text += f"  Author: {_author(attachment.author, listed=listed)}\n"
     text += f"  Created: {sent_time(attachment.created_at)}\n"
     return text + "\n"
 

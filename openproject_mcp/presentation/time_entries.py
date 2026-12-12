@@ -28,6 +28,7 @@ them as OpenProject sent them.
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -74,14 +75,16 @@ def _reference(label: str, ref: Ref | None, *, listed: bool) -> str | None:
     "hidden (a work package you can't see)", "hidden (a user you can't
     see)" and so on for one the API key can't see (``HIDDEN``); the name
     alone without an ID; else the work package as "#37 Subject", the others
-    as "Name (ID: 5)", "Unknown" without a name. A list prints the name on
-    one line (``one_line``): a subject or a user's name can hold a line
-    break, which would start a line that reads as another entry (#423)."""
+    as "Name (ID: 5)", "Unknown" without a name. A list prints the name as
+    it prints a name (``list_value``): on one line, since a subject or a
+    user's name can hold a line break, which would start a line that reads
+    as another entry (#423), and quoted when it could read as list syntax
+    (#463)."""
     if ref is None:
         return None
     if ref.id is None and ref.name is None:
         return HIDDEN[label]
-    name = (one_line(ref.name) if listed else ref.name) if ref.name else None
+    name = (list_value(ref.name) if listed else ref.name) if ref.name else None
     if ref.id is None:
         return name or None
     if label == "Work Package":
@@ -166,7 +169,7 @@ def _(result: DeletedTimeEntry) -> str:
 def _activity(activity: TimeEntryActivity) -> str:
     default = " (default)" if activity.is_default else ""
     # A name on one line: it can hold a line break (#423).
-    return f"- **{one_line(activity.name)}** (ID: {activity.id}){default}\n"
+    return f"- **{list_value(activity.name)}** (ID: {activity.id}){default}\n"
 
 
 @render.register

@@ -8,6 +8,7 @@ the nightly *Parity* workflow (.github/workflows/parity.yml) changes every
 leaf: ``uv run pytest tests/test_parity.py --parity-leaves every``.
 """
 
+import json
 import re
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -1098,6 +1099,115 @@ def test_in_a_list_an_ellipsis_after_a_joined_value_is_found(style, false):
         ellipsis_findings(findings, [sample], {_SpacedList: ["list_spaced"]})
         found = ("list_spaced", "items[].name", FALSE_ELLIPSIS) in findings
         assert found is false, joined
+
+
+# A list value may be JSON-quoted (maintainers' decision D6 on #463, under
+# ADR 0006 Q4): a list quotes a name that could read as list syntax, so the
+# check reads a quoted value back. A detail still prints the value as sent.
+# The quote and the backslash make the quoted text differ from the value.
+RISKY = 'Say "hi" ** (ID: 9) `x` \\ done'
+
+
+class _QuotedList(ResultModel):
+    """A list that prints its names as ``style`` says: JSON-quoted, quoted
+    after a stray quote on the line, a JSON string of another name, or
+    quoted and followed by "..."."""
+
+    items: list[_Named] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+    style: str = Field(exclude=True, description="How a name prints. Not sent.")
+
+
+@render.register
+def _(result: _QuotedList) -> str:
+    def name(item: _Named) -> str:
+        quoted = json.dumps(item.name, ensure_ascii=False)
+        return {
+            "quoted": f"**{quoted}**",
+            "stray": f'5" pipe, **{quoted}**',
+            "other": f"**{json.dumps('Another name')}**",
+            "cut": f"{quoted}...",
+        }[result.style]
+
+    return "".join(
+        f"- {name(item)} (ID: {item.id})\n" for item in result.items
+    ) + pagination_footer(result.page, "names")
+
+
+def _quoted_list(style: str, name: str = RISKY) -> _QuotedList:
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    return _QuotedList(
+        items=[_Named(id=7351, name=name)], page=page, notices=[], style=style
+    )
+
+
+class _QuotedDetail(ResultModel):
+    """A detail that JSON-quotes its name."""
+
+    name: str = Field(description="Name.")
+
+
+@render.register
+def _(result: _QuotedDetail) -> str:
+    return f"Name: {json.dumps(result.name)}\n"
+
+
+@pytest.mark.parametrize("style", ["quoted", "stray"])
+def test_in_a_list_a_value_may_be_json_quoted(style):
+    """A JSON-quoted value is read back, also after a stray quote on its line
+    (#463)."""
+    tools = {_QuotedList: ["list_quoted"]}
+    findings = Findings()
+    sample_findings(findings, [_quoted_list(style)], tools)
+    ellipsis_findings(findings, [_quoted_list(style)], tools)
+    assert findings.keys() == set()
+
+
+def test_a_list_that_quotes_another_value_leaves_the_value_out():
+    """A JSON string in a list's text stands for the value it decodes to
+    only: a list that prints another one still has a gap (#463)."""
+    findings = Findings()
+    sample_findings(findings, [_quoted_list("other")], {_QuotedList: ["list_quoted"]})
+    assert findings.keys() == {("list_quoted", "items[].name", NOT_IN_TEXT)}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        # JSON escapes the quote: the value isn't in the text even as a part.
+        'Say "hi" plainly',
+        # Nothing to escape: the value is found inside its own quotes but
+        # for the rule.
+        "Ada Lovelace",
+    ],
+)
+def test_a_list_that_quotes_a_value_without_list_syntax_leaves_it_out(name):
+    """Only a value ``list_value`` quotes may print quoted; a list that
+    quotes any other has a gap (#463)."""
+    findings = Findings()
+    sample = _quoted_list("quoted", name=name)
+    sample_findings(findings, [sample], {_QuotedList: ["list_quoted"]})
+    assert findings.keys() == {("list_quoted", "items[].name", NOT_IN_TEXT)}
+
+
+def test_a_detail_that_quotes_a_value_leaves_the_value_out():
+    """A detail is compared exactly: quoted, the value is not in its text
+    (#463)."""
+    findings = Findings()
+    sample_findings(findings, [_QuotedDetail(name=RISKY)], {_QuotedDetail: ["get_q"]})
+    assert findings.keys() == {("get_q", "name", NOT_IN_TEXT)}
+
+
+def test_in_a_list_an_ellipsis_after_a_quoted_value_is_found():
+    """A list that quotes a whole value and puts "..." after the closing
+    quote says it was cut when it wasn't (#463)."""
+    findings = Findings()
+    sample = _quoted_list("cut", name="A whole name with `code`")
+    ellipsis_findings(findings, [sample], {_QuotedList: ["list_quoted"]})
+    assert ("list_quoted", "items[].name", FALSE_ELLIPSIS) in findings
 
 
 # Booleans: set to each other value their type allows, they change the text

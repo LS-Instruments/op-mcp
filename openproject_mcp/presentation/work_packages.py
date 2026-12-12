@@ -43,8 +43,9 @@ every fact too (ADR 0006, #277 area 7):
   decision 1), its user's ID ("Ada Lovelace (ID: 3)"), its whole comment
   and every change;
 - the report gives each value whole and as sent, with a reference's ID
-  ("New (ID: 1)", an allowed value's too), a value the API key can't see as
-  hidden, and the changes the call proposed, which it publishes
+  ("New (ID: 1)", an allowed value's too, whose name the Allowed line
+  prints as a list does, ``list_value``, #463), a value the API key can't
+  see as hidden, and the changes the call proposed, which it publishes
   (decision 2); a null that isn't "not set" is worded apart from "none":
   costsByType, which links a summary on OpenProject 15-16 (decision 3), and
   an existing work package's parent, which 17.9.8 sends as null for one the
@@ -72,6 +73,7 @@ from collections.abc import Collection, Sequence
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     display_value,
+    list_value,
     notices_block,
     one_line,
     pagination_footer,
@@ -152,9 +154,11 @@ def _with_id(name: str, ref: Ref) -> str:
 
 def _named(ref: Ref, *, listed: bool) -> str:
     """A type's, status's or priority's name with its ID, "Unknown" when
-    OpenProject doesn't send the name; on one line in a list (#423)."""
+    OpenProject doesn't send the name; in a list, as a list prints a name
+    (``list_value``: on one line, #423, quoted when it could read as list
+    syntax, #463)."""
     name = ref.name or "Unknown"
-    return _with_id(one_line(name) if listed else name, ref)
+    return _with_id(list_value(name) if listed else name, ref)
 
 
 def _status_label(status: Ref) -> tuple[str, str]:
@@ -163,7 +167,7 @@ def _status_label(status: Ref) -> tuple[str, str]:
     is closed is read from the name too (#486)."""
     name = one_line(status.name or "Unknown")
     lowered = name.lower()
-    label = _with_id(name, status)
+    label = _with_id(list_value(name), status)
     if "closed" in lowered or "done" in lowered:
         return "✅", f"{label} (CLOSED)"
     if "progress" in lowered:
@@ -180,7 +184,7 @@ def _priority_label(priority: Ref) -> str:
     its ID."""
     name = one_line(priority.name or "Unknown")
     lowered = name.lower()
-    label = _with_id(name, priority)
+    label = _with_id(list_value(name), priority)
     if "immediate" in lowered or "urgent" in lowered:
         return f"🔴 {label}"
     if "high" in lowered:
@@ -210,7 +214,7 @@ def _parent(parent: Ref | None, *, listed: bool) -> str | None:
         return None
     if parent.id is None and parent.name is None:
         return HIDDEN_PARENT
-    name = (one_line(parent.name) if listed else parent.name) if parent.name else ""
+    name = (list_value(parent.name) if listed else parent.name) if parent.name else ""
     if parent.id is None:
         return name or None
     return f"#{parent.id} {name}".rstrip()
@@ -263,9 +267,10 @@ def _due_line(item: WorkPackageItem) -> str:
 def _item(item: WorkPackageItem) -> str:
     """A work package as a list shows it. A subject and a name can hold a
     line break: each is printed on one line, so its next line can't read as
-    another work package (#423)."""
+    another work package (#423), and quoted when it could read as list
+    syntax (``list_value``, #463)."""
     emoji, status = _status_label(item.status)
-    text = f"### {emoji} {_heading_id(item)}: {one_line(item.subject)}\n"
+    text = f"### {emoji} {_heading_id(item)}: {list_value(item.subject)}\n"
     text += f"**Status**: {status}\n"
     text += f"  Type: {_named(item.type, listed=True)}\n"
     text += f"  Priority: {_priority_label(item.priority)}\n"
@@ -476,9 +481,10 @@ def _listed(
 
 
 def _row(item: WorkPackageType | WorkPackageStatus | WorkPackagePriority) -> str:
-    """A type's, status's or priority's first line: its name on one line (it
-    can hold a line break, #423) and its ID."""
-    return f"- **{one_line(item.name)}** (ID: {item.id})\n"
+    """A type's, status's or priority's first line: its name as a list
+    prints it (``list_value``: on one line, it can hold a line break, #423;
+    quoted when it could read as list syntax, #463) and its ID."""
+    return f"- **{list_value(item.name)}** (ID: {item.id})\n"
 
 
 @render.register
@@ -536,7 +542,7 @@ def _by(user: Ref | None, *, listed: bool = True) -> str:
         return "Unknown"
     if user.id is None and user.name is None:
         return HIDDEN_USER
-    name = (one_line(user.name) if listed else user.name) if user.name else ""
+    name = (list_value(user.name) if listed else user.name) if user.name else ""
     if user.id is None:
         return name or "Unknown"
     return f"{name or 'Unknown'} (ID: {user.id})"
@@ -580,16 +586,21 @@ def _(result: WorkPackageActivityList) -> str:
     return text + footer + notices_block(result.notices)
 
 
-def _reference(ref: Ref) -> str:
+def _reference(ref: Ref, *, listed: bool = False) -> str:
     """A linked value as a detail prints it, its name as sent: "Ada (ID: 5)",
     "Unknown (ID: 5)" without a name, the name alone without an ID, and
     "hidden (a value you can't see)" where OpenProject says the API key
-    can't see it (the undisclosed link)."""
+    can't see it (the undisclosed link). ``listed``, in a field's list of
+    allowed values, with its name as a list prints it (``list_value``: on
+    one line, quoted when it could read as another entry, #463)."""
     if ref.id is None and ref.name is None:
         return HIDDEN_VALUE
+    name = ref.name
+    if listed and name:
+        name = list_value(name)
     if ref.id is None:
-        return ref.name or "Unknown"
-    return f"{ref.name or 'Unknown'} (ID: {ref.id})"
+        return name or "Unknown"
+    return f"{name or 'Unknown'} (ID: {ref.id})"
 
 
 def _value(value: FieldValue) -> str:
@@ -629,9 +640,10 @@ def _field_value(field: AllowedField, value: FieldValue, *, current: bool) -> st
 
 def _allowed_value(value: AllowedValue) -> str:
     """An allowed value: a reference with its ID labelled ("New (ID: 1)"),
-    a plain value as it reads."""
+    its name as a list prints it, since the line lists the values an agent
+    picks an ID from (``list_value``, #463); a plain value as it reads."""
     if isinstance(value, Ref):
-        return _reference(value)
+        return _reference(value, listed=True)
     return display_value(value)
 
 
@@ -795,7 +807,7 @@ def _change_ref(field: str, ref: Ref) -> str:
     hidden where OpenProject says the API key can't see it."""
     if ref.id is None and ref.name is None:
         return _HIDDEN_BY_FIELD.get(field, HIDDEN_VALUE)
-    name = one_line(ref.name or "")
+    name = list_value(ref.name or "")
     if ref.id is None:
         return name or "Unknown"
     return f"{name or 'Unknown'} (ID: {ref.id})"
@@ -898,8 +910,10 @@ def _listed_lines(lines: Sequence[str], indent: str) -> str:
 
 def _labelled(ref: Ref) -> str:
     """A work package in a delete's report: "#12 Order parts", "#12"
-    without a subject."""
-    return f"#{ref.id} {ref.name}" if ref.name else f"#{ref.id}"
+    without a subject; the subject as a list prints it (``list_value``,
+    #463)."""
+    name = list_value(ref.name or "")
+    return f"#{ref.id} {name}" if name else f"#{ref.id}"
 
 
 def _end_of(relation: RemovedRelation, wp_id: int | None) -> Ref:

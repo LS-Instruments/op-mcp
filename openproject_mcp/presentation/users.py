@@ -34,8 +34,8 @@ user's or a role's name on one line (#423); a detail prints it as sent.
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
+    list_value,
     notices_block,
-    one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
@@ -92,7 +92,7 @@ def _admin(admin: bool | None) -> str:
 
 def _user(user: UserItem) -> str:
     """A user as a list item."""
-    text = f"- **{one_line(user.name)}** (ID: {user.id})\n"
+    text = f"- **{list_value(user.name)}** (ID: {user.id})\n"
     text += f"  Email: {_or_na(user.email)}\n"
     text += f"  Login: {_shown(user.login)}\n"
     text += f"  Status: {_shown(user.status)}\n"
@@ -144,7 +144,7 @@ def _role_line(role: Role) -> str:
     and for a role that isn't a project role what its kind means. A role
     whose kind couldn't be found out (null) gets its ID alone: the notice
     says why."""
-    line = f"- **{one_line(role.name)}** (ID: {role.id}"
+    line = f"- **{list_value(role.name)}** (ID: {role.id}"
     if role.kind is None:
         return f"{line})\n"
     line += f", kind: {role.kind})"

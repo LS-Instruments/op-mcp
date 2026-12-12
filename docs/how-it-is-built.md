@@ -42,9 +42,9 @@ Claude Code agents write the changes, in practice each in its own git
 worktree, on a branch named after its issue. The repository gives them what a new
 contributor would need: [CLAUDE.md](../CLAUDE.md) with the rules for agents,
 and `/add-tool` (`.claude/commands/add-tool.md`), the end-to-end recipe for
-a new tool. The unit tests need no network and no OpenProject, so an agent
-runs them before every commit. Integration tests run against a disposable
-OpenProject container.
+a new tool. The unit tests need no network and no OpenProject: an agent runs
+ruff, mypy and the tests a change touches before each commit, and every
+check before each push. Integration tests run against a disposable OpenProject container.
 
 ## 3. Review
 
@@ -60,7 +60,9 @@ Reviewer agents read each pull request:
 
 Reviewers, human or AI, are sometimes wrong, so each finding is confirmed
 against the code or a real server before anything changes for it
-(ENGINEERING.md, "Engineering practices" 4).
+(ENGINEERING.md, "Engineering practices" 4). The depth fits the change: one
+round for docs and changes that follow a pattern, as many as it takes for
+code that releases, publishes or touches security (CLAUDE.md, "Reviewing").
 
 ## 4. CI
 

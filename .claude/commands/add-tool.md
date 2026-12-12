@@ -307,9 +307,12 @@ per pull request.
      with the tool's Output table generated from its schema) and
      `uv run python -m openproject_mcp.utils.compat_docs`
      (`docs/compatibility.md`); tests fail when either is stale.
-   - `uv run ruff format .`, `uv run ruff check .`, `uv run mypy`,
+   - Before each commit: `uv run ruff format .`, `uv run ruff check .`,
+     `uv run mypy` and the tests the change touches.
+   - Before pushing: every check in "Checks to run locally", including
      `uv run pytest --cov=openproject_mcp` (fails below the coverage floor,
-     `fail_under` in `pyproject.toml`; integration tests skip themselves).
+     `fail_under` in `pyproject.toml`; integration tests skip themselves),
+     the legacy MCP era and `scripts/schema_compat.py` (#447).
 
 8. **Commit** with Conventional Commits: a new tool or a new optional
    parameter is `feat:`. Changing an existing tool's parameters can be a

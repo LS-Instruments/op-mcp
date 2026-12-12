@@ -98,6 +98,31 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
   set *Accepted* or *Rejected*, or merge the record until the maintainers have
   given each decision; ask for them, then record them as given.
 
+## Asking and reporting
+
+These hold for every contributor Claude asks or reports to, not only the
+maintainers, in chat and in issue and pull request comments (#565, decided by
+the maintainers on 2026-12-12).
+
+- **Asking for a decision:** assume the reader knows the code less well than
+  you do.
+  - Say the problem in plain words, with a tiny concrete example.
+  - For each option, say what it means in practice: what changes for users,
+    what it delays.
+  - Give a recommendation, and ask for a short reply ("reply A or B").
+  - No file paths, record numbers or jargon unless the reader asks for them.
+- **Reporting progress:** keep it short, and cover:
+  - what is done, with what was checked (for example "the tag exists, the
+    prerelease is created");
+  - what is still running, and how that shows (for example "PyPI still shows
+    the previous version");
+  - a rough time to finish, from timings seen before;
+  - that Claude is watching it and will report when it ends;
+  - what Claude does next, and what the reader can do then.
+
+  In a long piece of work, give the time to finish for each item and for the
+  whole goal, even when nothing moved.
+
 ## Adding tools
 
 - To add a tool or an OpenProject resource, follow `/add-tool`

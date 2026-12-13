@@ -157,9 +157,27 @@ def _describe(hosts: Sequence[str]) -> str:
     return f"any (Host not checked; Origin checked: browser requests only to {named})"
 
 
+def _startup_line(transport: str) -> str:
+    """The start of op-mcp's start-up line: what runs, op-mcp's version and
+    FastMCP's (#520; FastMCP's banner, now off, showed the second)."""
+    import fastmcp
+
+    return (
+        f"OpenProject MCP server {__version__} with FastMCP "
+        f"{fastmcp.__version__} ({transport})"
+    )
+
+
 def serve(transport: Transport, settings: Settings) -> int:
     """Run the server with the settings read at start-up (see main), --host
-    and --port included."""
+    and --port included.
+
+    Without FastMCP's banner, on every transport (#520): it advertised
+    upgrading FastMCP with pip and a hosting service, neither of which applies
+    to op-mcp, and showing it also made FastMCP ask the package index for a
+    newer FastMCP at every start (its update check runs only with the banner).
+    op-mcp's own start-up line, on stderr, says what runs instead: stdout is
+    the stdio transport's channel."""
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
 
@@ -168,7 +186,9 @@ def serve(transport: Transport, settings: Settings) -> int:
     mcp = server.create_server(settings)
 
     if transport == "stdio":
-        mcp.run(transport="stdio")
+        # No emoji: piped to a client on Windows, stderr may not be UTF-8.
+        print(_startup_line(transport), file=sys.stderr)
+        mcp.run(transport="stdio", show_banner=False)
         return 0
 
     # Exits with a clear message if no keys are configured (unless explicitly
@@ -177,13 +197,18 @@ def serve(transport: Transport, settings: Settings) -> int:
     host, port = settings.mcp_http_host, settings.mcp_http_port
     hosts = _allowed_hosts(settings)
     print(
-        f"🚀 OpenProject MCP server {__version__} ({transport}, stateless) on "
-        f"{host}:{port}; "
+        f"🚀 {_startup_line(f'{transport}, stateless')} on {host}:{port}; "
         f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}; "
         f"allowed hosts: {_describe(hosts)}",
         file=sys.stderr,
     )
-    mcp.run(transport=transport, host=host, port=port, **http_app_options(hosts))
+    mcp.run(
+        transport=transport,
+        host=host,
+        port=port,
+        show_banner=False,
+        **http_app_options(hosts),
+    )
     return 0
 
 

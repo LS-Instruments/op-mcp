@@ -127,6 +127,118 @@ def test_the_platforms_are_windows_and_macos():
     assert _manifest()["compatibility"]["platforms"] == ["darwin", "win32"]
 
 
+# --- the oldest Claude Desktop (#462) -------------------------------------------
+
+DESKTOP_VERSIONS = ROOT / "tests" / "desktop_versions.toml"
+# A semver version without pre-release or build part, as Desktop numbers its
+# releases (18.57950.2).
+_SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+_COMPARATOR = re.compile(r"(>=|<=|>|<|=)?(\S+)")
+_COMPARE = {
+    ">=": lambda a, b: a >= b,
+    "<=": lambda a, b: a <= b,
+    ">": lambda a, b: a > b,
+    "<": lambda a, b: a < b,
+    "=": lambda a, b: a == b,
+}
+
+
+def _semver(text: str) -> tuple[int, int, int]:
+    match = _SEMVER.fullmatch(text)
+    if not match:
+        raise ValueError(f"{text!r} is not a version MAJOR.MINOR.PATCH")
+    major, minor, patch = match.groups()
+    return int(major), int(minor), int(patch)
+
+
+def _semver_range(text: str) -> list[list[tuple[str, tuple[int, int, int]]]]:
+    """The comparator sets of a semver range, which the MCPB spec makes
+    `claude_desktop` (MANIFEST.md, "Compatibility"); mcpb 2.1.2's `validate`
+    checks only that it is a string. npm semver's grammar: sets joined by
+    `||`, comparators in a set by spaces. Only plain comparators on full
+    versions: a caret, tilde, x-range or hyphen range is refused, not
+    misread."""
+    sets = []
+    for part in text.split("||"):
+        if not part.split():
+            raise ValueError(f"{text!r} has an empty comparator set")
+        comparators = []
+        for comparator in part.split():
+            match = _COMPARATOR.fullmatch(comparator)
+            assert match
+            operator, version = match.groups()
+            comparators.append((operator or "=", _semver(version)))
+        sets.append(comparators)
+    return sets
+
+
+def _satisfies(version: str, semver_range: str) -> bool:
+    found = _semver(version)
+    return any(
+        all(_COMPARE[operator](found, bound) for operator, bound in comparators)
+        for comparators in _semver_range(semver_range)
+    )
+
+
+def _desktops_passed() -> dict[str, str]:
+    """The Desktop version each release candidate's client check passed on."""
+    entries = tomllib.loads(DESKTOP_VERSIONS.read_text("utf-8"))["passed"]
+    candidates = [entry["candidate"] for entry in entries]
+    assert len(set(candidates)) == len(candidates), "a candidate is listed twice"
+    for entry in entries:
+        assert re.fullmatch(r"\d+\.\d+\.\d+rc[1-9]\d*", entry["candidate"]), entry
+        assert entry["results"].startswith(
+            "https://github.com/LS-Instruments/op-mcp/issues/"
+        ), entry
+    return {entry["candidate"]: entry["desktop"] for entry in entries}
+
+
+@pytest.mark.parametrize(
+    ("version", "semver_range", "expected"),
+    [
+        ("18.57950.2", ">=18.57950.2", True),
+        ("18.57950.1", ">=18.57950.2", False),
+        ("18.100000.0", ">=18.57950.2", True),
+        ("19.0.0", ">=18.57950.2 <19.0.0", False),
+        ("19.0.0", "<18.0.0 || >=19.0.0", True),
+        ("18.1.0", "18.1.0", True),
+    ],
+)
+def test_the_range_check_compares_versions_by_number(version, semver_range, expected):
+    assert _satisfies(version, semver_range) is expected
+
+
+@pytest.mark.parametrize(
+    "semver_range",
+    ["", "^18.0.0", "~18.1.0", ">=18", "18.x", "18.0.0 - 19.0.0", ">=018.1.0", "||"],
+)
+def test_the_range_check_refuses_what_it_cant_read(semver_range):
+    with pytest.raises(ValueError):
+        _semver_range(semver_range)
+
+
+def test_the_desktop_floor_is_a_semver_range():
+    _semver_range(_manifest()["compatibility"]["claude_desktop"])
+
+
+def test_every_desktop_a_candidate_passed_on_is_in_the_range():
+    """Desktop refuses to install an extension whose range leaves it out, so
+    the range must keep every version a client check passed on."""
+    semver_range = _manifest()["compatibility"]["claude_desktop"]
+    passed = _desktops_passed()
+    assert passed
+    outside = {c: v for c, v in passed.items() if not _satisfies(v, semver_range)}
+    assert not outside, f"{semver_range} leaves out Desktop versions that passed"
+
+
+def test_the_floor_is_the_oldest_desktop_a_candidate_passed_on():
+    """No older Desktop has been checked, so none is claimed. A later
+    candidate adds a newer version and leaves the floor; raising it is a
+    release note, not a breaking change (docs/versioning.md)."""
+    oldest = min(_desktops_passed().values(), key=_semver)
+    assert _manifest()["compatibility"]["claude_desktop"] == f">={oldest}"
+
+
 def test_the_template_version_is_a_placeholder():
     """The release fills it in (no release-please file, ADR 0007, Q6)."""
     assert _manifest()["version"] == "0.0.0"

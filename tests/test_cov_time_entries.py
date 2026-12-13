@@ -266,6 +266,7 @@ BARE = {
     },
     "_links": {
         "self": {"href": "/api/v3/time_entries/502"},
+        "project": ENTRY["_links"]["project"],
         "workPackage": WORK_PACKAGE_LINK,
         "user": ENTRY["_links"]["user"],
         "activity": {"href": None},
@@ -274,12 +275,14 @@ BARE = {
 ANSWERS = {"every field": ENTRY, "bare": BARE}
 
 
-# What a write confirms after its first lines: its hours, date, work package,
-# user, activity and comment (the list's order), the names with their IDs.
+# What a write confirms after its first lines: its hours, date, project, work
+# package, user, activity and comment (the list's order), the names with
+# their IDs.
 WRITTEN = {
     "every field": (
         "**Hours**: 1.5\n"
         "**Date**: 2026-11-03\n"
+        "**Project**: CS Tasks (ID: 98)\n"
         "**Work Package**: #101 Calibrate laser module\n"
         "**User**: Ada Lovelace (ID: 3)\n"
         "**Activity**: Development (ID: 3)\n"
@@ -288,6 +291,7 @@ WRITTEN = {
     "bare": (
         "**Hours**: none yet, its timer is running\n"
         "**Date**: 2026-11-03\n"
+        "**Project**: CS Tasks (ID: 98)\n"
         "**Work Package**: #101 Calibrate laser module\n"
         "**User**: Ada Lovelace (ID: 3)\n"
     ),
@@ -355,6 +359,7 @@ LISTED = {
         "**Time Entry #501**\n"
         "  Hours: 1.5\n"
         "  Date: 2026-11-03\n"
+        "  Project: CS Tasks (ID: 98)\n"
         "  Work Package: #101 Calibrate laser module\n"
         "  User: Ada Lovelace (ID: 3)\n"
         "  Activity: Development (ID: 3)\n"
@@ -364,6 +369,7 @@ LISTED = {
         "**Time Entry #502**\n"
         "  Hours: none yet, its timer is running\n"
         "  Date: 2026-11-03\n"
+        "  Project: CS Tasks (ID: 98)\n"
         "  Work Package: #101 Calibrate laser module\n"
         "  User: Ada Lovelace (ID: 3)\n\n"
     ),
@@ -372,6 +378,7 @@ LISTED = {
         "**Time Entry #503**\n"
         "  Hours: 0.3333333333333333\n"
         "  Date: 2026-11-03\n"
+        "  Project: CS Tasks (ID: 98)\n"
         "  Work Package: #101 Calibrate laser module\n"
         "  User: Ada Lovelace (ID: 3)\n"
         "  Activity: Development (ID: 3)\n"
@@ -381,6 +388,7 @@ LISTED = {
         "**Time Entry #504**\n"
         "  Hours: 1.5\n"
         "  Date: 2026-11-03\n"
+        "  Project: CS Tasks (ID: 98)\n"
         "  Work Package: #101 Calibrate laser\n"
         "  User: Ada Lovelace (ID: 3)\n"
         "  Activity: Development (ID: 3)\n"
@@ -390,6 +398,7 @@ LISTED = {
         "**Time Entry #505**\n"
         "  Hours: 1.5\n"
         "  Date: 2026-11-03\n"
+        "  Project: CS Tasks (ID: 98)\n"
         "  Work Package: #101 Calibrate laser module\n"
         "  User: Ada Lovelace (ID: 3)\n"
         "  Activity: Development (ID: 3)\n\n"
@@ -510,7 +519,9 @@ async def test_the_text_of_one_activity(tool_text):
 ENTRY_DATA = {
     "id": 501,
     "hours": 1.5,
+    "ongoing": False,
     "spent_on": "2026-11-03",
+    "project": {"id": 98, "name": "CS Tasks"},
     "work_package": {"id": 101, "name": "Calibrate laser module"},
     "user": {"id": 3, "name": "Ada Lovelace"},
     "activity": {"id": 3, "name": "Development"},
@@ -527,7 +538,9 @@ async def test_a_list_publishes_its_entries_and_their_total(call_tool):
         {
             "id": 502,
             "hours": None,
+            "ongoing": True,
             "spent_on": "2026-11-03",
+            "project": {"id": 98, "name": "CS Tasks"},
             "work_package": {"id": 101, "name": "Calibrate laser module"},
             "user": {"id": 3, "name": "Ada Lovelace"},
             "activity": None,
@@ -616,8 +629,10 @@ async def test_the_activities_publish_their_scope(call_tool):
         {"id": 9},
         {**ENTRY, "spentOn": None},
         {**ENTRY, "_links": {**ENTRY["_links"], "user": {"href": None}}},
+        {**ENTRY, "_links": {**ENTRY["_links"], "project": {"href": None}}},
+        {key: value for key, value in ENTRY.items() if key != "ongoing"},
     ],
-    ids=["id only", "no date", "no user"],
+    ids=["id only", "no date", "no user", "no project", "no ongoing"],
 )
 async def test_an_entry_op_mcp_cant_read_is_an_internal_error(tool_text, entry):
     """OpenProject always sends these (#277, Q6): a listed entry without one
@@ -710,6 +725,34 @@ async def test_a_running_timer_says_its_timer_is_running(tool_text):
 
 
 @pytest.mark.parametrize(
+    "hours, ongoing, shown",
+    [
+        ("PT1H30M", False, "1.5"),
+        (None, True, "none yet, its timer is running"),
+        # Neither is what OpenProject 15-18 send (a running timer has no
+        # hours yet, a stopped one has them), but each reads as it is.
+        ("PT1H30M", True, "1.5, its timer is running"),
+        (None, False, "none"),
+    ],
+    ids=["stopped", "running", "running with hours", "no hours"],
+)
+async def test_the_hours_say_whether_the_timer_is_running(
+    tool_text, hours, ongoing, shown
+):
+    """Whether the timer is running is published (``ongoing``, #258), so the
+    text states it itself, not only through the hours that are null while it
+    runs (ADR 0006)."""
+    entry = {**ENTRY, "hours": hours, "ongoing": ongoing}
+    listed = {"_embedded": {"elements": [entry]}}
+    text = await tool_text("list_time_entries", _Client(listed=listed))
+    assert f"  Hours: {shown}\n" in text
+    written = await tool_text(
+        "update_time_entry", _Client(result=entry), time_entry_id=501, comment="x"
+    )
+    assert f"**Hours**: {shown}\n" in written
+
+
+@pytest.mark.parametrize(
     "hours, shown",
     [
         ("PT1H30M", "1.5"),
@@ -773,14 +816,16 @@ async def test_a_write_names_an_undisclosed_work_package(tool_text):
 
 
 def test_a_hidden_user_or_activity_says_what_it_is():
-    """A user or an activity the API key can't see, a reference without ID
-    or name as a hidden work package is, names what is hidden, as the work
-    package's line does."""
+    """A project, a user or an activity the API key can't see, a reference
+    without ID or name as a hidden work package is, names what is hidden,
+    as the work package's line does."""
     hidden = Ref(id=None, name=None)
     entry = TimeEntry(
         id=7801,
         hours=1.5,
+        ongoing=False,
         spent_on=date(2026, 11, 3),
+        project=hidden,
         work_package=hidden,
         user=hidden,
         activity=hidden,
@@ -792,6 +837,7 @@ def test_a_hidden_user_or_activity_says_what_it_is():
     listed = render(TimeEntryList(items=[entry], total_hours=1.5, page=one, notices=[]))
     written = render(CreatedTimeEntry(**entry.model_dump()))
     for label, noun in (
+        ("Project", "a project"),
         ("Work Package", "a work package"),
         ("User", "a user"),
         ("Activity", "an activity"),

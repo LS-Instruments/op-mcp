@@ -429,6 +429,13 @@ def _listed_time_entries(bodies: Bodies) -> dict[str, Any]:
     return {"work_package_id": _work_package_of(first)}
 
 
+def _project_time_entries(bodies: Bodies) -> dict[str, Any]:
+    """The time entries of the recorded project (#258): on a work package,
+    and on the project alone (15) or on a meeting (16+)."""
+    first = bodies["get_time_entries"]["_embedded"]["elements"][0]
+    return {"project_id": id_of_href(first["_links"]["project"]["href"])}
+
+
 def _logged_time(bodies: Bodies) -> dict[str, Any]:
     """The arguments that logged the recorded entry (the recorder sent "PT1H30M",
     1.5 hours)."""
@@ -1327,10 +1334,20 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID},
         fixed={"delete_attachment": True},
     ),
-    # time entries: a work package's, the entry logged, then updated, a
-    # delete, and the activities of a work package's and a project's form
+    # time entries: a work package's and a project's, the entry logged, then
+    # updated, a delete, and the activities of a work package's and a
+    # project's form
     ResultCase(
-        "list_time_entries", {"get_time_entries": TIME_ENTRIES}, _listed_time_entries
+        "list_time_entries",
+        {"get_time_entries": TIME_ENTRIES},
+        _listed_time_entries,
+        label="work package",
+    ),
+    ResultCase(
+        "list_time_entries",
+        {"get_time_entries": "time_entries_by_project"},
+        _project_time_entries,
+        label="project",
     ),
     ResultCase(
         "create_time_entry", {"create_time_entry": "time_entry_created"}, _logged_time

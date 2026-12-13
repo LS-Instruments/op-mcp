@@ -151,9 +151,33 @@ async def test_no_entries(tool_text):
             {"to_date": "2026-12-31"},
             [{"spent_on": {"operator": "<>d", "values": ["", "2026-12-31"]}}],
         ),
+        # #258: the project, alone and with the others.
+        ({"project_id": 98}, [{"project": {"operator": "=", "values": ["98"]}}]),
+        (
+            {"project_id": 98, "user_id": 7, "from_date": "2026-01-01"},
+            [
+                {"project": {"operator": "=", "values": ["98"]}},
+                {"user_id": {"operator": "=", "values": ["7"]}},
+                {"spent_on": {"operator": "<>d", "values": ["2026-01-01", ""]}},
+            ],
+        ),
     ],
 )
-async def test_user_and_date_filters(tool_text, kwargs, expected):
+async def test_project_user_and_date_filters(tool_text, kwargs, expected):
     client = _Client([])
     await tool_text("list_time_entries", client, **kwargs)
     assert client.filters == [expected]
+
+
+async def test_the_project_combines_with_the_work_package(tool_text):
+    """With a work package too, the project filter follows the work
+    package's (entity_* on 16+, tried first), as the user and dates do."""
+    client = _Client([])
+    await tool_text("list_time_entries", client, project_id=98, work_package_id=37)
+    assert client.filters == [
+        [
+            {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
+            {"entity_id": {"operator": "=", "values": ["37"]}},
+            {"project": {"operator": "=", "values": ["98"]}},
+        ]
+    ]

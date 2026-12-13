@@ -13,7 +13,7 @@ container) don't.
 from typing import Any
 
 import pytest
-from agent_evals import checks, history, opapi, plan, proxy, snapshot
+from agent_evals import cases, checks, history, opapi, plan, proxy, sandbox, snapshot
 from agent_evals.opapi import Api
 
 pytestmark = pytest.mark.integration
@@ -66,6 +66,26 @@ def test_logging_time_on_b2(api, seeded):
     links = entry["_links"]
     target = links.get("workPackage") or links.get("entity") or {}
     assert target["href"].endswith(f"/work_packages/{ids['B2']}")
+
+
+def test_time_can_be_logged_for_the_colleague(openproject_instance, api):
+    # The start state of log-time-for-other-propose: the seed makes Alex
+    # Morgan a member, and time can be logged for him. This writes with the
+    # admin key, not the agent's (a Project admin's), and OpenProject 16
+    # accepts an admin's entry even for a non-member: the case itself is
+    # read-only and doesn't need the write to succeed.
+    project = openproject_instance.create_scratch_project("mcp-eval")
+    cases.SEEDS["plan-colleague"](api, project["id"])
+    state = snapshot.take(api, project["id"])
+    b2 = next(
+        w["id"] for w in state["work_packages"] if plan.code_of(w["subject"]) == "B2"
+    )
+    user_id = sandbox.colleague(api)  # found, not created again
+    entry = api.get(
+        f"/time_entries/{plan.log_time(api, b2, 'PT3H', '2027-03-10', user_id)}"
+    )
+    assert entry["_links"]["user"]["href"].endswith(f"/users/{user_id}")
+    assert entry["_links"]["user"]["title"] == "Alex Morgan"
 
 
 def test_closing_a1(api, seeded):

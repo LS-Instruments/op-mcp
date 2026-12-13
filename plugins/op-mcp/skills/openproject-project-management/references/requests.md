@@ -124,13 +124,19 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `list_memberships(project_id)`, then `list_work_packages(project_id,
   assignee_id, page_size=1)` per member.
 - "Hours logged on `<project>` this month, and by `<person>`."
-  `list_time_entries` has no project filter. So list the project's work
-  packages (`list_work_packages(project_id, active_only=false)`), then call
-  `list_time_entries(work_package_id, from_date, to_date)` for each, adding
-  `user_id` for one person.
+  `list_time_entries(project_id, from_date, to_date)`, adding `user_id` for
+  one person. Not per work package: that missed the time logged on the
+  project alone or on meetings. Subprojects' time isn't in it: one call per
+  subproject, at every level (`list_projects(parent_id)`, again for each one
+  found), if the user counts them.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."
   `list_time_entry_activities(work_package_id)` (activity IDs differ per
-  instance), then `create_time_entry`.
+  instance), then a change set with one row per entry (work package, hours,
+  activity, day), and `create_time_entry` once the user says yes or has
+  waived the confirmation (SKILL.md, "Pre-approval"): hours and work
+  packages given in full are a proposal, not the approval. Time logged for
+  someone else (`user_id`) names that person in the change set and waits
+  for the user's yes even under a pre-approval.
 - "Compare the progress of `<project A>` and `<project B>`" / "Which projects
   have the most overdue or blocked work?"
   `list_projects`, then the counts above, per project.

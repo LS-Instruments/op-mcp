@@ -100,6 +100,22 @@ possible, deprecation first):*
   the text is a fix, and one that loses a fact from it is a bug, not a
   breaking change.
 
+*Input schemas:* the structural part of the first two items above is
+checked automatically by the schema-compatibility check
+(`scripts/schema_compat.py`, #458), which CI runs on every pull request. It
+applies the output schemas' rule (below) the other way round: a change is
+compatible when every call valid under the previous release's input schema
+is valid under the new one. So it fails, unless a commit marks the change
+as breaking, a parameter removed or renamed, newly required, a type
+narrowed, a value removed from an `enum`, a bound, length, format or
+pattern added or tightened, the arguments closed to other parameters, a
+nullable parameter made non-null, and a default changed or removed. A field
+removed from an object open to other fields counts as removed: pydantic
+ignores a field a model doesn't name. Tools tagged `experimental` in the
+release are listed, never breaking (*Experimental tools*, below). A change
+of meaning that rejects or reinterprets calls with the same schema is
+judged in review.
+
 *Error categories:* the text of a failed call starts with one of nine
 categories, listed in `openproject_mcp/tool_errors.py` and in
 [tools.md](tools.md). "Invalid input" means the request itself is wrong: the
@@ -340,6 +356,12 @@ has a GitHub artifact attestation.
 - *The version:* the manifest's `version` is op-mcp's in semver form, `X.Y.Z`,
   and `X.Y.Z-rc.N` for a release candidate `X.Y.ZrcN`, so that an organisation's
   "Upload new version" accepts each later release.
+- *Claude Desktop:* the manifest's `compatibility.claude_desktop` declares
+  the oldest Claude Desktop the extension supports: the oldest a release
+  candidate's client check passed on, `>=18.57950.2` from 2.1.0 (the
+  versions are in `tests/desktop_versions.toml`). Raising it is not
+  breaking, though an older Desktop may then refuse the extension (the
+  maintainers' decision on #462): the release notes say so.
 - *Python:* the bundle pins its own: `.python-version` and `requires-python`
   `>=3.14,<3.15`, op-mcp's one supported Python
   ([ENGINEERING.md](../ENGINEERING.md#python)). It moves with

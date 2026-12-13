@@ -10983,7 +10983,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List time entries, optionally filtered by work package, user and dates.\n\nThe filters combine (all must match). The answer gives each entry's ID,\nhours, date, work package, user, activity and comment, and the total of\nthe hours listed.",
+    "description": "List time entries, optionally filtered by project, work package, user\nand dates.\n\nThe filters combine (all must match). The answer gives each entry's ID,\nhours, date, project, work package, user, activity and comment, and the\ntotal of the hours listed. OpenProject leaves out an entry whose timer\nis still running: a listed entry's timer is stopped.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -11000,6 +11000,19 @@
           ],
           "default": null,
           "description": "Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID, at every level (list_projects(parent_id=...) gives a project's direct subprojects). Omitted: any project."
         },
         "to_date": {
           "anyOf": [
@@ -11122,6 +11135,42 @@
                 "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
                 "type": "integer"
               },
+              "ongoing": {
+                "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
+                "type": "boolean"
+              },
+              "project": {
+                "description": "The project the time is logged in (see list_projects).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
               "spent_on": {
                 "description": "The day the time was spent.",
                 "format": "date",
@@ -11203,7 +11252,9 @@
             "required": [
               "id",
               "hours",
+              "ongoing",
               "spent_on",
+              "project",
               "work_package",
               "user",
               "activity",
@@ -11465,6 +11516,42 @@
           "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
           "type": "integer"
         },
+        "ongoing": {
+          "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
+          "type": "boolean"
+        },
+        "project": {
+          "description": "The project the time is logged in (see list_projects).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
         "spent_on": {
           "description": "The day the time was spent.",
           "format": "date",
@@ -11546,7 +11633,9 @@
       "required": [
         "id",
         "hours",
+        "ongoing",
         "spent_on",
+        "project",
         "work_package",
         "user",
         "activity",
@@ -11700,6 +11789,42 @@
           "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
           "type": "integer"
         },
+        "ongoing": {
+          "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
+          "type": "boolean"
+        },
+        "project": {
+          "description": "The project the time is logged in (see list_projects).",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
         "spent_on": {
           "description": "The day the time was spent.",
           "format": "date",
@@ -11781,7 +11906,9 @@
       "required": [
         "id",
         "hours",
+        "ongoing",
         "spent_on",
+        "project",
         "work_package",
         "user",
         "activity",

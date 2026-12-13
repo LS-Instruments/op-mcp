@@ -1,16 +1,18 @@
-"""The Work Package, User and Activity lines of list_time_entries (#354).
-Network-free.
+"""The Project, Work Package, User and Activity lines of list_time_entries
+(#354, #258). Network-free.
 
 OpenProject's time-entry collections embed no resources (15-18; the recorded
-tests/contract/fixtures/*/time_entries_by_*.json), so the tool reads the three
+tests/contract/fixtures/*/time_entries_by_*.json), so the tool reads the four
 from each entry's links: the link's title is the name, and the ID comes from
 its href. The contract tests run the tool on the recorded collections.
 """
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.mapping import UNDISCLOSED
 
+PROJECT = {"href": "/api/v3/projects/98", "title": "Laser lab"}
 WORK_PACKAGE = {"href": "/api/v3/work_packages/37", "title": "Align optics"}
 USER = {"href": "/api/v3/users/5", "title": "Ada Lovelace"}
 ACTIVITY = {"href": "/api/v3/time_entries/activities/2", "title": "Development"}
@@ -25,9 +27,9 @@ class _Client:
 
 
 def _entry(**links):
-    """An entry with ``links``. Every entry has a user (OpenProject 15-18
-    validate it, and link it always): Ada Lovelace's unless ``links`` gives
-    another."""
+    """An entry with ``links``. Every entry has a project and a user
+    (OpenProject 15-18 validate both, and link them always): the Laser lab
+    and Ada Lovelace unless ``links`` gives others."""
     return {
         "_type": "TimeEntry",
         "id": 9,
@@ -35,7 +37,7 @@ def _entry(**links):
         "hours": "PT1H",
         "spentOn": "2026-11-03",
         "comment": {"format": "plain", "raw": "", "html": ""},
-        "_links": {"user": USER, **links},
+        "_links": {"project": PROJECT, "user": USER, **links},
     }
 
 
@@ -44,9 +46,43 @@ async def _listed(tool_text, entry) -> str:
 
 
 def _lines(text: str) -> list[str]:
-    """The entry's lines after its date."""
+    """The entry's lines after its date and its project's line (which
+    ``test_the_project_line`` checks)."""
     after = text.splitlines()[text.splitlines().index("  Date: 2026-11-03") + 1 :]
-    return after[: after.index("")]
+    assert after[0].startswith("  Project: ")
+    return after[1 : after.index("")]
+
+
+@pytest.mark.parametrize(
+    "project,line",
+    [
+        (PROJECT, "  Project: Laser lab (ID: 98)"),
+        # Without a title, and a name of several lines on one line (#423).
+        ({"href": "/api/v3/projects/98"}, "  Project: Unknown (ID: 98)"),
+        (
+            {"href": "/api/v3/projects/98", "title": "Laser\nlab"},
+            "  Project: Laser lab (ID: 98)",
+        ),
+    ],
+    ids=["named", "untitled", "line-break"],
+)
+async def test_the_project_line(tool_text, project, line):
+    text = await _listed(tool_text, _entry(project=project))
+    lines = text.splitlines()
+    assert lines[lines.index("  Date: 2026-11-03") + 1] == line
+
+
+@pytest.mark.parametrize("project", [None, {"href": None}], ids=["missing", "null"])
+async def test_an_entry_without_a_project_is_an_internal_error(tool_text, project):
+    # OpenProject 15-18 validate an entry's project and link it always: an
+    # answer without one is not what the mapping knows (#277, Q6).
+    entry = _entry()
+    if project is None:
+        del entry["_links"]["project"]
+    else:
+        entry["_links"]["project"] = project
+    with pytest.raises(ToolError, match=r"^Internal error: Failed to list time"):
+        await _listed(tool_text, entry)
 
 
 @pytest.mark.parametrize(

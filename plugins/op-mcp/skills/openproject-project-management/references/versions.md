@@ -58,21 +58,30 @@ loses it. Before proposing it:
    key can't see.
 
 **Moving a project under another parent**
-(`update_project(project_id, parent_id=<new parent>)`) does the same,
-without asking. Some versions' sharing no longer reaches across the new
-hierarchy: versions the moved project and its subprojects use from
-elsewhere, and versions of theirs that other projects use. OpenProject
-removes each such version from those work packages. Before proposing the move:
+(`update_project(project_id, parent_id=<new parent>)`) can do the same,
+without asking. After the move, OpenProject removes a version from every
+work package in a project the version's sharing no longer reaches. That
+covers work in the moved project and its subprojects using a version from
+elsewhere, and work elsewhere using a version of the moved projects. A
+`system` version is never removed. Before proposing the move:
 
-1. `list_versions(project_id=<project>)` for the moved project and each
-   subproject gives the versions they can use, with each one's project and
-   sharing. Work out which of them the sharing won't reach after the move,
-   and which versions of the moved projects other projects use beyond what
-   their sharing will reach.
-2. List those versions' work packages, as in step 1 above, and name in the
-   change set each one that will lose its version. With none, say so.
-3. `update_project`'s answer doesn't list them: after the move, list them
-   again and report which lost their version.
+1. Name the versions at risk:
+   - from `list_versions(project_id=<project>)` for the moved project and
+     each subproject: those of a project outside the moved ones, other
+     than `system`;
+   - the moved projects' own versions shared `hierarchy` or `tree`, which
+     other projects may use.
+
+   From each one's sharing (above) and the new parent, work out which
+   projects it still reaches after the move.
+2. List each of those versions' work packages, as in step 1 of "Narrowing
+   the sharing", and name in the change set each one in a project the
+   version won't reach (ID, subject, project). With none, say so. The lists
+   hold only the work packages the API key can see: say so when the user
+   may have work the key can't see.
+3. `update_project`'s answer doesn't list them. After the move, list each
+   version's work packages again: those in the change set that are missing
+   lost their version. Report them.
 
 ## Close or lock a version
 

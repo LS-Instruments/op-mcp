@@ -17,6 +17,9 @@
 - The recipe tests (tests/test_integration_skill_recipes.py, #191) stay in
   step with the skill: every section a recipe names exists, and names every
   tool the recipe calls.
+- Every registered tool has a decided place in the skill (#601): the skill
+  names it, a recipe section implies it (IMPLIED_TOOLS), or it is left to its
+  description (LEFT_TO_DESCRIPTION), with the reason.
 """
 
 import ast
@@ -551,6 +554,82 @@ def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
             f"no recipe that names {list(asked)} calls {tool}: "
             "remove it from IMPLIED_TOOLS"
         )
+
+
+# --- every tool has a decided place in the skill (#601) ------------------------
+
+# Tools the skill doesn't name, on purpose: tool -> why. The skill teaches a
+# method, not a catalogue; an agent finds these by their descriptions. A tool
+# goes here only when none of the four questions in /add-tool ("The skill's
+# part") is a yes. Tools a recipe section asks for without naming them are in
+# IMPLIED_TOOLS (tests/test_integration_skill_recipes.py), not here. Every tool
+# a reason names (a partner) must be one the skill names.
+LEFT_TO_DESCRIPTION = {
+    "delete_attachment": "the partner of upload_attachment; deleting is proposed first like every write",
+    "delete_membership": "the partner of create_membership; removing is proposed first like every write",
+    "delete_time_entry": "the partner of create_time_entry; deleting is proposed first like every write",
+    "download_attachment": "reads an attachment; with save_path it writes a local file, and its description says it replaces one there",
+    "get_membership": "a plain read; the skill reads members with list_memberships",
+    "get_role": "a plain read; the skill reads roles with list_roles",
+    "get_sprint": "a plain read; the skill reads sprints with list_sprints",
+    "get_user": "a plain read; the skill reads users with list_users",
+    "get_work_package_relation": "a plain read; the skill reads relations with list_work_package_relations",
+    "list_relation_candidates": "a plain read; create_work_package_relation's description points to it",
+    "list_attachments": "a plain read; the skill reads one with get_attachment",
+    "update_membership": "the partner of create_membership; changing roles is proposed first like every write",
+    "update_time_entry": "the partner of create_time_entry; changing it is proposed first like every write",
+}
+
+ADD_TOOL_STEP = (
+    '/add-tool (.claude/commands/add-tool.md), "The skill\'s part": teach it in '
+    "the skill, or add it to LEFT_TO_DESCRIPTION in tests/test_skill.py with "
+    "the reason"
+)
+
+
+def _skill_text() -> str:
+    return "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(PM_SKILL.rglob("*.md"))
+    )
+
+
+def test_every_tool_is_taught_or_left_to_its_description(registered):
+    """A new tool fails here until someone decides the skill's part in it."""
+    text = _skill_text()
+    _, implied = _recipes()
+    undecided = sorted(
+        tool
+        for tool in registered.params
+        if not _names(tool, text)
+        and tool not in implied
+        and tool not in LEFT_TO_DESCRIPTION
+    )
+    assert undecided == [], (
+        f"the skill's part is undecided for {undecided}: {ADD_TOOL_STEP}"
+    )
+
+
+def test_tools_left_to_their_description_are_current(registered):
+    """An entry goes once its tool is gone, the skill names it, or a recipe
+    section implies it; each says why in one line."""
+    text = _skill_text()
+    _, implied = _recipes()
+    for tool, why in LEFT_TO_DESCRIPTION.items():
+        assert tool in registered.params, (
+            f"{tool} is no tool: remove it from LEFT_TO_DESCRIPTION"
+        )
+        assert not _names(tool, text), (
+            f"the skill names {tool}: remove it from LEFT_TO_DESCRIPTION"
+        )
+        assert tool not in implied, (
+            f"{tool} is in IMPLIED_TOOLS: remove it from LEFT_TO_DESCRIPTION"
+        )
+        assert why.strip() and "\n" not in why, tool
+        for partner in re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", why):
+            if partner in registered.params:
+                assert _names(partner, text), (
+                    f"{tool}'s reason names {partner}, which the skill doesn't"
+                )
 
 
 # --- where to click when the connector can't do a step (#538) -----------------

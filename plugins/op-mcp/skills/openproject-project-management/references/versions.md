@@ -57,6 +57,32 @@ loses it. Before proposing it:
    packages the API key can see: say so when the user may have work the
    key can't see.
 
+**Moving a project under another parent**
+(`update_project(project_id, parent_id=<new parent>)`) can do the same,
+without asking. After the move, OpenProject removes a version from every
+work package in a project the version's sharing no longer reaches. That
+covers work in the moved project and its subprojects using a version from
+elsewhere, and work elsewhere using a version of the moved projects. A
+`system` version is never removed. Before proposing the move:
+
+1. Name the versions at risk:
+   - from `list_versions(project_id=<project>)` for the moved project and
+     each subproject: those of a project outside the moved ones, other
+     than `system`;
+   - the moved projects' own versions shared `hierarchy` or `tree`, which
+     other projects may use.
+
+   From each one's sharing (above) and the new parent, work out which
+   projects it still reaches after the move.
+2. List each of those versions' work packages, as in step 1 of "Narrowing
+   the sharing", and name in the change set each one in a project the
+   version won't reach (ID, subject, project). With none, say so. The lists
+   hold only the work packages the API key can see: say so when the user
+   may have work the key can't see.
+3. `update_project`'s answer doesn't list them. After the move, list each
+   version's work packages again: those in the change set that are missing
+   lost their version. Report them.
+
 ## Close or lock a version
 
 Lock a version at the last review of a round (it takes no new work

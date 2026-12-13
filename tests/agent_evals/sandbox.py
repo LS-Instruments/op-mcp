@@ -148,7 +148,7 @@ def colleague(api: Api) -> int:
         found = [
             u
             for u in api.elements("/users", filters=filters)
-            if u.get("login") == login
+            if u.get("login") == login and not u.get("admin")
         ]
         if found:
             return int(found[0]["id"])

@@ -105,7 +105,7 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 55 tools. Besides what both servers do: projects
+- **Wider coverage.** 62 tools. Besides what both servers do: projects
   (create, update, delete), deleting work packages, listing children and
   filtering by parent, memberships and roles, versions (create), news,
   attachments, sprints and backlog (read, OpenProject 17.3+), priorities and

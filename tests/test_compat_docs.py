@@ -206,26 +206,98 @@ def test_every_allowed_gate_call_is_still_made():
     assert set(GATE_CALLS_ALLOWED) <= set(_gate_calls_in_tools())
 
 
-def test_the_tool_modules_reach_the_gates_only_through_compat():
-    """The scan sees ``compat.<gate>(...)``: an import of a gate by name, or of
-    compat under another name, would hide a call from it."""
+def _hiding(tree):
+    """What in a tool module could reach a gate without the scan seeing it.
+
+    A tool module imports compat only as ``from openproject_mcp import
+    compat``, uses the name only as ``compat.<attribute>``, and a gate only
+    as the function of a call. That catches the accidents: a gate imported
+    by name, compat renamed or imported as a dotted module, a gate or compat
+    itself put in a variable, passed on, or read with getattr. It is no
+    defence against code written to hide a call (exec, importlib, a helper
+    in another module); the review is.
+    """
+    parents = {
+        child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)
+    }
     hiding = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            hiding += [
+                f"line {node.lineno}: import {alias.name}"
+                for alias in node.names
+                if alias.name.endswith("compat")
+            ]
+        elif isinstance(node, ast.ImportFrom):
+            from_compat = (node.module or "").endswith("compat")
+            hiding += [
+                f"line {node.lineno}: from {node.module} import {alias.name}"
+                for alias in node.names
+                if from_compat or (alias.name == "compat" and alias.asname)
+            ]
+        elif isinstance(node, ast.Name) and node.id == "compat":
+            parent = parents.get(node)
+            if not (isinstance(parent, ast.Attribute) and parent.value is node):
+                hiding.append(f"line {node.lineno}: compat used as a value")
+            elif parent.attr in WRAPPER_GATES:
+                call = parents.get(parent)
+                if not (isinstance(call, ast.Call) and call.func is parent):
+                    hiding.append(
+                        f"line {node.lineno}: compat.{parent.attr} not called"
+                    )
+    return hiding
+
+
+def test_the_tool_modules_reach_the_gates_only_through_compat():
+    """The scan sees ``compat.<gate>(...)`` calls; see _hiding for what else
+    would hide one from it."""
+    hiding = {}
     for module in cd.compat_order_modules():
         tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text())
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.Import, ast.ImportFrom)):
-                continue
-            from_compat = isinstance(node, ast.ImportFrom) and (
-                node.module or ""
-            ).endswith("compat")
-            for alias in node.names:
-                renamed = alias.name.endswith("compat") and alias.asname not in (
-                    None,
-                    "compat",
-                )
-                if from_compat or renamed:
-                    hiding.append(f"{module}: line {node.lineno}")
-    assert hiding == []
+        if found := _hiding(tree):
+            hiding[module] = found
+    assert hiding == {}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from openproject_mcp.compat import require",
+        "from openproject_mcp import compat as c",
+        "import openproject_mcp.compat as c",
+        "import openproject_mcp.compat\nopenproject_mcp.compat.require(client, 'x')",
+        "require = compat.require",
+        "def f():\n    gate = compat.explain_unavailable",
+        "def f():\n    return getattr(compat, 'require')",
+        "c = compat",
+        "def f():\n    helper(compat)",
+    ],
+    ids=[
+        "gate-by-name",
+        "compat-renamed",
+        "module-renamed",
+        "dotted-module",
+        "gate-aliased",
+        "gate-referenced",
+        "getattr",
+        "compat-aliased",
+        "compat-passed-on",
+    ],
+)
+def test_what_would_hide_a_gate_from_the_scan_is_caught(source):
+    assert _hiding(ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from openproject_mcp import compat",
+        "async def f(client):\n    await compat.require_semantic_ids(client)",
+        "async def f(client):\n    return await compat.project_scope(client)",
+    ],
+)
+def test_the_usual_ways_of_using_compat_pass(source):
+    assert _hiding(ast.parse(source)) == []
 
 
 GATED_MODULE = """

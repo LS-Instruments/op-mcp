@@ -52,7 +52,7 @@ change set. Before asking, name everything that goes with the delete:
 descendants, relations, logged time (see "Delete" below). A request that
 names the item ("delete news #6") is not its confirmation: list what goes,
 even if it is the item alone ("nothing else goes with it"), and wait for a
-separate yes.
+separate yes, unless the user gave an explicit go-ahead (below).
 
 **Pre-approval.** A create or update with every value given (item, fields,
 dates, hours) is a proposal, not the approval: show its change set and wait

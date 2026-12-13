@@ -178,6 +178,22 @@ class Project(TypedDict, total=False):
     _links: Links
 
 
+class JobStatus(TypedDict, total=False):
+    """A background job's status (``/api/v3/job_statuses/<uuid>``), such as
+    a project copy's (#571): ``status`` is in_queue, in_process, success,
+    failure or cancelled; ``message`` is null while it runs. A finished copy
+    links its new project in ``payload._links.project``, and on OpenProject
+    18 may list what it couldn't copy in ``payload.errors``. A failed copy
+    can end with "success" and no project link."""
+
+    _type: str
+    jobId: str
+    status: str
+    message: str | None
+    payload: dict[str, Any]
+    _links: Links
+
+
 class User(TypedDict, total=False):
     _type: str
     id: int

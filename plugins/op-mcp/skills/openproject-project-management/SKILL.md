@@ -14,7 +14,9 @@ OpenProject MCP server (op-mcp). Tools are named here without a prefix, e.g.
 `create_work_package`. Depending on how the server was installed, a client
 lists them with a prefix, such as `mcp__<server>__create_work_package` or
 `mcp__plugin_<plugin>_<server>__create_work_package`: they are the same
-tools. If OpenProject's own MCP server is connected too, or instead, read
+tools. If OpenProject's own MCP server is connected too, or instead (two
+sets of work-package tools, or no `test_connection` and
+`list_work_package_children`), read
 [references/which-server.md](references/which-server.md) before the first
 call.
 

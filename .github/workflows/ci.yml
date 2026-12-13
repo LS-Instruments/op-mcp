@@ -56,6 +56,19 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: uv run python scripts/schema_compat.py --base "$BASE_SHA"
 
+      # Blocking: the commit messages the pull request adds, merge commits
+      # aside (#551): a type release-please knows, breaking marks it reads,
+      # and no closing keyword (CONTRIBUTING.md, "Workflow" 3). Whether a
+      # change is breaking stays with the review. The SHAs reach the script
+      # through env; it only reads the messages, and prints none of their
+      # lines at the start of a line of its own. Pull requests only.
+      - name: Commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: uv run python scripts/commit_messages.py --base "$BASE_SHA" --head "$HEAD_SHA"
+
       # Blocking: plugins/op-mcp/constraints.txt pins the dependencies in the
       # uv.lock of the version it names (#284; ADR 0001, decision 7): the
       # tag's for a released version, so main keeps the released set while

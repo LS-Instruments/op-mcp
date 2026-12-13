@@ -105,6 +105,10 @@ class Fake:
         self.milestones = ["2.0.0: platform", "2.1.0: API expansion I"]
         self.project: dict[str, str] = {}  # issue URL -> its status option
         self.issue_status: dict[str, str] = {}  # node id -> its own status
+        # The guide to the person's part (#566): issue URL -> comment bodies.
+        # self.fail and self.interrupt also take "issue comment"; self.fail
+        # "issue view" (reading the comments).
+        self.comments: dict[str, list[str]] = {}
 
     def remote_has(self, ref: str) -> str | None:
         done = subprocess.run(
@@ -198,8 +202,21 @@ class Fake:
                 }
             )
             return 0, f"Creating issue\n{url}\n", ""
+        if args[:2] == ["issue", "view"] and args[-1] == "comments":
+            if "issue view" in self.fail:
+                return 1, "", "HTTP 502"
+            bodies = self.comments.get(args[2], [])
+            return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
         if args[:2] == ["issue", "view"]:
             return 0, f"node-{args[2].rsplit('/', 1)[-1]}\n", ""
+        if args[:2] == ["issue", "comment"]:
+            if "issue comment" in self.interrupt:
+                raise KeyboardInterrupt
+            if "issue comment" in self.fail:
+                return 1, "", "HTTP 502"
+            body = Path(args[args.index("--body-file") + 1]).read_text()
+            self.comments.setdefault(args[2], []).append(body)
+            return 0, f"{args[2]}#issuecomment-{len(self.comments[args[2]])}\n", ""
         if args[0] == "api" and f"repos/{REPO}/milestones" in args:
             if "milestones" in self.interrupt:
                 raise KeyboardInterrupt
@@ -2787,3 +2804,85 @@ def test_the_script_names_the_repository_by_its_url():
     text = (ROOT / "scripts" / "release_candidate.py").read_text()
     assert script.REPO_URL == URL
     assert not re.search(r'"(?:origin|fork|upstream)"', text)
+
+
+# --- the guide to the person's part (#566) ------------------------------------
+
+
+def _guides(fake: Fake) -> list[str]:
+    return [body for bodies in fake.comments.values() for body in bodies]
+
+
+def test_prepare_posts_the_guide_on_the_plan(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (issue,) = fake.issues
+    (body,) = fake.comments[issue["url"]]
+    assert body.startswith(f"<!-- op-mcp-rc-guide {RC} -->")
+    # 2.0.0 is no patch release: the full guide, every run.
+    assert "the full guide" in body and "Run F" in body
+    assert f"releases/download/v{RC}/op-mcp.mcpb" in body
+    assert f"over {BASE}" in body  # the last release, from GitHub's tags
+    assert "<project ID>" in body  # the numbers come with the client check
+    assert "{{" not in body
+    out = capsys.readouterr().out
+    assert f"The guide (full): {issue['url']}#issuecomment-1" in out
+    assert "Its Part 4, the checks of what changed, isn't written" in out
+    state = root / ".release" / RC
+    assert "not written" in (state / "what-changed.md").read_text()
+    assert (state / "guide.url").read_text().startswith(issue["url"])
+
+
+def test_a_second_run_posts_no_second_guide(planned):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (state := root / ".release" / RC / "guide.url").unlink()
+    plan = fake.issues[0]["url"]
+    commit = _git(root, "rev-parse", "HEAD")
+    summary = script._post_guide(
+        _ctx(fake), script.candidate(RC, root), root, plan, commit
+    )
+    assert summary == f"The guide is on the test plan already: {plan}"
+    assert len(_guides(fake)) == 1
+    assert not state.exists()
+
+
+@pytest.mark.parametrize("how", ["fail", "interrupt"])
+def test_a_guide_that_cant_be_posted_keeps_the_candidate(planned, how, capsys):
+    root, fake = planned
+    getattr(fake, how).add("issue comment")
+    assert _prepare(fake) == 0
+    assert _guides(fake) == []
+    out = capsys.readouterr().out
+    assert "The guide isn't posted: " in out
+    assert f"scripts/release_candidate.py guide {RC} --post" in out
+    assert f"Prepared {RC}" in out
+
+
+def test_a_failed_comment_lookup_posts_nothing(planned, capsys):
+    _, fake = planned
+    fake.fail.add("issue view")
+    assert _prepare(fake) == 0
+    assert _guides(fake) == []
+    assert "The guide isn't posted: Reading the plan's comments failed" in (
+        capsys.readouterr().out
+    )
+
+
+def test_the_guide_command_posts_it_again(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    ctx = _ctx(fake)
+    assert script.guide_command(RC, ctx, root, "short", post=True) == 0
+    bodies = _guides(fake)
+    assert len(bodies) == 2
+    assert "the short plan" in bodies[1] and "as asked for" in bodies[1]
+
+
+def test_without_a_plan_no_guide_is_posted(world, capsys):
+    """No template, so no plan: nothing to post the guide on."""
+    _, fake = world
+    assert _prepare(fake) == 0
+    assert fake.comments == {}
+    assert "Posting the guide" not in capsys.readouterr().out

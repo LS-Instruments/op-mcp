@@ -52,7 +52,9 @@ passed), from any clone:
 uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
 ```
 
-It needs git, gh (logged in), uv, Docker with about 3 GB free for one
+It runs on macOS and Linux only (Windows is
+[#507](https://github.com/LS-Instruments/op-mcp/issues/507)): it stops a step's
+whole process group. It needs git, gh (logged in), uv, Docker with about 3 GB free for one
 OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
 local containers and tools; its one write is the report, posted as a
@@ -75,9 +77,16 @@ another OpenProject image. Each check is ✅ passed, ❌ failed, ⚠️ to look 
 or ➖ skipped; the command exits 1 when one failed. Long steps print their
 progress. One OpenProject container runs at a time (the harness's, never
 stopped by the command: another session may share it); the command's own
-containers (`op-mcp-rc-test-…`) are always removed, with their volumes. A
-SIGTERM or a hang-up stops it as a Ctrl-C does: the cleanups run and the
-report is written; under `nohup`, a hang-up stays ignored.
+containers (`op-mcp-rc-test-…`) are removed with their volumes as each step
+ends, and swept by the run's own label at the end, so one a Ctrl-C cut short
+is removed too (never another run's).
+
+A Ctrl-C, a SIGTERM or a hang-up stops it, once: it prints "interrupted:
+cleaning up (further Ctrl-C is ignored)", gives the running step SIGINT and
+up to two minutes to clean up, then stops what is left of it; every cleanup
+runs, the report is written, nothing is posted, and it exits 130. Further
+signals are ignored until it ends; under `nohup`, a hang-up stays ignored.
+A step out of time is stopped the same way and counts as failed (124).
 
 The candidate's own code, as `uvx` and `uv tool install` fetch and run it,
 gets only what uv needs from the environment: no `GH_TOKEN`, cloud keys or

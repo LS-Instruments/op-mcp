@@ -1436,8 +1436,10 @@ unsigned (`--no-signed`).
    or reuses the open one, and posts on it the step-by-step guide to the
    person's part (once; `release_candidate.py guide 2.1.0rc1 --post` posts
    it again); if it can't, it says what is left to do. Two open issues with
-   the plan's title stop that step and the guide: close the extra one, or
-   name the plan with `guide 2.1.0rc1 --post --issue N`. A failure or an interruption (Ctrl-C) before that
+   the plan's title stop that step and the guide. Closing the extra one
+   settles `prepare`'s search only: `guide` and `test --post` search closed
+   issues too, so name the plan for them with `--issue N` (`guide 2.1.0rc1
+   --post --issue N`). A failure or an interruption (Ctrl-C) before that
    push undoes the version and says so: the checkout is back at its `main`
    commit, on its branch if it was on one, without the version or its state
    (a version commit already made is left on no branch, named; one made on a

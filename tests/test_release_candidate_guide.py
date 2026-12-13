@@ -131,7 +131,7 @@ def _answer_kinds() -> list[tuple[str, str, str]]:
     return rows
 
 
-def test_every_kind_of_answer_has_its_prompt_in_the_guide():
+def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
     """docs/client-check.md lists each kind of answer the client check
     covers, with its prompt's number and the full guide's step for it; the
     guide is where the prompts live (#471). Each step is in the guide, is

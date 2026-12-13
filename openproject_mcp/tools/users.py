@@ -15,7 +15,10 @@ from openproject_mcp.services.filters import encode
 
 AREA = Area("users", "Users and roles")
 
-# The user statuses OpenProject's users filter accepts (15-17; 18 not checked).
+# The user statuses OpenProject's users filter accepts on 15-18
+# (Principal.statuses, checked in the source of 15.5.1 and 18.0.1). From
+# 16.4 it also accepts deleted, an account whose deletion is under way
+# (before, such an account was locked); not offered here.
 UserStatus = Literal["active", "registered", "locked", "invited"]
 
 

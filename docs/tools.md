@@ -1615,7 +1615,7 @@ Get one user: name, email, login, status, admin flag and timestamps.
 | `id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
 | `name` | string | The user's name, as OpenProject shows it. |
 | `email` | string or null | Email address; null when the API key may not see it, or the user has none. |
-| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user. |
 | `status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
 | `admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
 | `created_at` | string (date-time) or null | When the account was created; null when the API key may not see it (only admins and the user themself do). |
@@ -1673,7 +1673,7 @@ memberships). Which users are visible depends on the API key's permissions.
 | `items[].id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
 | `items[].name` | string | The user's name, as OpenProject shows it. |
 | `items[].email` | string or null | Email address; null when the API key may not see it, or the user has none. |
-| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user. |
 | `items[].status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
 | `items[].admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
 | `page` | object | Where these users sit in the whole list. |

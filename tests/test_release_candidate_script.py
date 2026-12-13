@@ -604,6 +604,26 @@ def test_a_candidate_never_follows_a_higher_one(prepared, command, higher, capsy
 
 
 @pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_candidate_list_that_fails_refuses(prepared, command, capsys):
+    """The lookup is release_checks.py's (#478): its refusal, another class
+    than this script's, still ends the command with the cause and changes
+    nothing."""
+    root, fake = prepared
+    fake.fail.add("rc list")
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "Could not list the tags v2.0.0rc*: HTTP 502" in err
+    assert "Traceback" not in err
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("command", ["prepare", "publish"])
 def test_a_final_beats_a_higher_candidate_in_the_advice(prepared, command, capsys):
     """Once the final exists no number of it is left: the refusal never
     suggests one."""

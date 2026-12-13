@@ -947,8 +947,8 @@ RUNS = [
 def test_a_release_candidate_never_follows_a_higher_one(repo: Path, run, higher):
     """rc1 after rc2 was tagged (by hand: release_candidate.py refuses it
     too): the final's check would take rc2, the highest number, as its last
-    candidate, and testers an older candidate as the newest. rc10 too, which
-    a string comparison would put below rc2."""
+    candidate, and testers an older candidate as the newest. rc10 too: the
+    listing matches a prefix, and rc1's is also rc10's."""
     _candidate(repo, RC)
     gh = FakeGitHub(tags={f"v{RC}", higher})
     number = int(higher.rpartition("rc")[2])
@@ -1001,7 +1001,8 @@ def test_the_candidate_lookup_reads_every_page(repo: Path):
     "listing",
     [
         (1, "", "gh: Server Error (HTTP 502)\n"),
-        # Unlike a missing tag, no answer here means "none".
+        # Unlike a missing tag's, a 404 is no "none" here: GitHub answers
+        # an empty list when no tag matches.
         NOT_FOUND,
         (1, "refs/tags/v2.0.0rc1\n", "gh: Bad credentials (HTTP 401)\n"),
     ],

@@ -97,7 +97,8 @@ async def list_projects(
 ) -> ProjectList:
     """List the projects visible to the API key, all of them (not a page).
 
-    Each project comes with its numeric ID and its identifier. On
+    Each project comes with its numeric ID, its identifier, and its project
+    status (such as on_track or at_risk) when one is set. On
     OpenProject 17+ the list also has the portfolios and programs, each with
     its kind. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
     before using a project, or narrow the list with name_contains. The filters
@@ -145,9 +146,10 @@ async def get_project(
     client: OpenProjectClient = CLIENT,
 ) -> Project:
     """Get a project: ID, name, identifier, active, public, its parent project
-    (or that it is top-level), description, and when it was created and last
-    updated. On OpenProject 17+ it may be a portfolio or program; its kind
-    says so."""
+    (or that it is top-level), description, its project status as set in
+    OpenProject (such as on_track, at_risk or off_track) with the status's
+    explanation, and when it was created and last updated. On OpenProject
+    17+ it may be a portfolio or program; its kind says so."""
     if isinstance(project_id, str):
         project_id = project_id.strip()
         if not project_id or "/" in project_id:

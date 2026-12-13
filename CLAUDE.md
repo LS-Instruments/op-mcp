@@ -107,7 +107,8 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   make sure the step-by-step guide to the person's part is on the plan
   (`prepare` posts it). Write the guide's Part 4, the checks of what
   changed, before the person starts; set up and remove the test OpenProject
-  when they ask (docs/release-candidate-testing.md).
+  when they ask; then offer to guide them through the test, step by step
+  (docs/release-candidate-testing.md, #629).
 
 ## Python
 

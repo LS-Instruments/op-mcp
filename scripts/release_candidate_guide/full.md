@@ -14,6 +14,11 @@ step ends with a line for your result: write **Pass** or **Fail**, and a
 short note when something looks odd. At the end, copy your results into the
 template in Part 9 and post it on {{plan}} (or give it to Claude to post).
 
+**Claude can guide you through it.** In Claude Code, in a clone of op-mcp,
+ask Claude to guide you through the {{version}} test: it gives you a step or
+two at a time, does the steps on the Mac that it can, and records your
+results.
+
 **Words used in this guide**
 
 - **The connector** is op-mcp, the program that lets Claude work in

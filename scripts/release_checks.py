@@ -19,6 +19,12 @@ A release candidate X.Y.ZrcN (CONTRIBUTING.md, "Releasing"):
   reads `vX.Y.ZrcN` as `X.Y.Z` and takes the newest such release as the last
   one, so a candidate published after its final would corrupt the next
   changelog;
+- comes after every candidate of its final tagged already: GitHub has no tag
+  `vX.Y.ZrcM` with M above N (#478). The final's check takes the highest
+  number as the last candidate, so rc1 published after rc2 would be newer
+  than the candidate the final is checked against, and testers would take
+  rc2 for the newest. The candidate's own tag, which a publishing run is
+  on, is not a higher one. A listing of the tags that fails refuses;
 - is exactly one commit on top of a commit of `main`: its tree is the
   parent's with scripts/set_version.py X.Y.ZrcN applied (the parent's own
   script), and nothing else.
@@ -160,6 +166,34 @@ def tag_exists(repo: str, tag: str, gh: Gh) -> bool:
     raise Refused(f"Could not tell whether tag {tag} exists: {err.strip()}")
 
 
+def higher_candidates(repo: str, version: str, gh: Gh) -> list[int]:
+    """The numbers above N of the candidates of X.Y.Z that GitHub has a tag
+    for, in order (#478; scripts/release_candidate.py asks it too). Asks
+    GitHub, not the checkout, every page; a listing that fails refuses (no
+    answer is no "none"). The candidate's own tag, N, is not a higher one."""
+    if not (match := CANDIDATE.fullmatch(version)):
+        raise Refused(f"{version!r} is not a release candidate X.Y.ZrcN.")
+    final, number = final_of(version), int(match[4])
+    status, out, err = gh(
+        [
+            "api",
+            "--paginate",
+            f"repos/{repo}/git/matching-refs/tags/v{final}rc",
+            "--jq",
+            ".[].ref",
+        ]
+    )
+    if status:
+        raise Refused(f"Could not list the tags v{final}rc*: {err.strip()}")
+    numbers = []
+    # matching-refs matches a prefix: rc1 is also the start of rc10.
+    for ref in out.split():
+        found = CANDIDATE.fullmatch(ref.removeprefix("refs/tags/v"))
+        if found and final_of(found[0]) == final:
+            numbers.append(int(found[4]))
+    return sorted(n for n in numbers if n > number)
+
+
 def published_prerelease(repo: str, tag: str, gh: Gh) -> bool:
     """releases/tags/... answers only for a published release (not a draft)."""
     status, out, err = gh(
@@ -227,6 +261,12 @@ def check_candidate(
         raise Refused(
             f"v{final} exists: a release candidate comes before its final release, never after."
         )
+    if higher := higher_candidates(repo, version, gh):
+        raise Refused(
+            f"v{final}rc{higher[-1]} exists: a candidate number is never used "
+            f"after a higher one (the final's check takes the highest as the "
+            f"last candidate): make {final}rc{higher[-1] + 1} instead."
+        )
     parent = single_parent("HEAD")
     if not is_ancestor(parent, MAIN):
         raise Refused(f"The candidate's parent {parent} is not a commit of main.")
@@ -238,7 +278,10 @@ def check_candidate(
         raise Refused(
             f"The candidate is not its parent plus scripts/set_version.py {version}:\n{changed}"
         )
-    print(f"{version}: {parent} plus its version; v{final} doesn't exist yet.")
+    print(
+        f"{version}: {parent} plus its version; neither v{final} nor a higher "
+        f"candidate of {final} exists yet."
+    )
 
 
 def with_version(parent: str, version: str) -> str:

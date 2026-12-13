@@ -266,7 +266,8 @@ jobs:
 
       # Every run, dry runs included (the maintainer's dry run of a candidate,
       # the release pull request's): a candidate is a commit of main plus its
-      # version, before its final; a final is a commit of main, after a
+      # version, before its final and not below a candidate of it tagged
+      # already (#478); a final is a commit of main, after a
       # candidate and with no releasable change since its base (refused by the
       # release pull request's dry run, a warning when publishing). That dry
       # run also checks the notes name every releasable commit since the

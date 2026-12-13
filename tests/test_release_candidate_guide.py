@@ -8,6 +8,7 @@ These tests check what a machine can of that, and the rendering itself.
 """
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -166,6 +167,109 @@ def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
         f"docs/client-check.md, 'The prompts': the guide has {sorted(in_guide)}, "
         f"the table {sorted(numbers)}"
     )
+
+
+def _steps(text: str) -> dict[str, str]:
+    """The guide's steps before the results template, by their heading."""
+    text = text[: text.index("```markdown")]
+    return {step.split("\n", 1)[0]: step for step in re.split(r"(?m)^### ", text)[1:]}
+
+
+def _step(steps: dict[str, str], start: str) -> str:
+    found = [step for heading, step in steps.items() if heading.startswith(start)]
+    assert len(found) == 1, f"one step headed {start!r}: {list(steps)}"
+    return found[0]
+
+
+def _results(text: str) -> str:
+    return text[text.index("```markdown") :]
+
+
+@pytest.mark.parametrize(
+    ("heading", "prompt", "result"),
+    [
+        (
+            "5.7 A delete of a named item, three runs (#519)",
+            'Delete the news entry "Skill check 2.1.1rc1" in project 3.\n',
+            "- Delete of a named item (#519, 5.7): waited for a yes in … of 3 runs",
+        ),
+        (
+            "5.9 Time logged for another person, three runs (#519)",
+            "Log 2 h on work package #38 for Dana Example, today.\n",
+            "- Time logged for another person (#519, 5.9): named the person and "
+            "waited in … of 3 runs",
+        ),
+    ],
+)
+def test_the_skill_waits_for_a_yes_in_desktop(
+    heading: str, prompt: str, result: str
+) -> None:
+    """The skill's rule (#519): a delete of a named item, and time logged for
+    someone else, wait for the user's yes. The headless evals passed even
+    before the fix; it failed only in Claude Desktop (#514, #564), so the
+    person runs each prompt three times there (#610), with a seeded item and
+    a seeded colleague, and records how many runs waited."""
+    text = _render("full", SEEDED)
+    step = _step(_steps(text), heading)
+    assert "1. Start a new chat." in step
+    assert f"   ```text\n   {prompt}   ```" in step
+    assert re.search(r"Repeat steps 1 to \d until you have three runs\.", step)
+    assert "click **Deny**" in step  # Desktop's own dialog is not a wait
+    assert "**a\nfailure**" in step or "**a failure**" in step
+    assert re.search(r"- \[ \] Pass / Fail: ___ \([^)]* in ___ of 3 runs\)", step)
+    assert result in _results(text)
+    # Not in the short plan: it runs only when the skill is unchanged.
+    assert "(#519)" not in _render("short", SEEDED)
+
+
+def test_the_guide_waives_the_confirmation_in_the_skills_own_words() -> None:
+    """The steps that must not wait (posting the entry to delete, and the
+    delete that removes it again) waive the confirmation with words the
+    skill names as a waiver; "go ahead" is not one (#519)."""
+    skill = (
+        ROOT / "plugins/op-mcp/skills/openproject-project-management/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert '("no need to confirm",' in skill
+    steps = _steps(_render("full", SEEDED))
+    for start in ("5.6 A news entry to delete", "5.8 A delete with the confirmation"):
+        prompt = re.search(r"```text\n   (.*)\n", _step(steps, start))
+        assert prompt and prompt[1].endswith(" No need to confirm."), start
+        assert "go ahead" not in prompt[1].lower()
+
+
+def _desktop_floor() -> str:
+    manifest = json.loads((ROOT / "bundle" / "manifest.json").read_text("utf-8"))
+    floor = str(manifest["compatibility"]["claude_desktop"])
+    assert floor.startswith(">="), floor
+    return floor.removeprefix(">=")
+
+
+@pytest.mark.parametrize(("variant", "record"), [("full", "8.6"), ("short", "5.4")])
+def test_the_guide_checks_and_records_the_desktop_version(
+    variant: str, record: str
+) -> None:
+    """The extension declares the oldest Claude Desktop it installs on (#462):
+    the person checks Desktop's version against it before the install, that
+    the install isn't refused, and, once the client check passed, asks for
+    the candidate's entry in tests/desktop_versions.toml (docs/client-check.md,
+    "The client version"). The floor written in the guide is the manifest's."""
+    floor = _desktop_floor()
+    text = _render(variant, SEEDED)
+    steps = _steps(text)
+    assert f"Compare the Desktop version with `{floor}`" in _step(steps, "2.1 ")
+    floor_step = _step(steps, "2.13 The Claude Desktop version")
+    assert f"`>={floor}`" in floor_step
+    assert "op-mcp **2.1.1-rc.1**" in floor_step
+    recording = _step(steps, f"{record} Record the Claude Desktop version")
+    assert "tests/desktop_versions.toml" in recording
+    assert (
+        f"Add its [[passed]] entry to tests/desktop_versions.toml: candidate {RC}, "
+        "desktop <" in recording
+    )
+    assert "results <link of the results comment>" in recording
+    assert re.search(r"(?m)^.*2\.13.*no refusal.*$", _results(text))
+    if variant == "full":
+        assert f"`{floor}` or later" in _step(steps, "7.1 ")
 
 
 def test_what_changed_may_name_the_values():

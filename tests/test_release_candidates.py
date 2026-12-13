@@ -754,17 +754,41 @@ NOT_FOUND = (1, "", "gh: Not Found (HTTP 404)\n")
 
 
 class FakeGitHub:
-    """gh api answers: tags that exist, published prereleases; logs calls."""
+    """gh api answers: tags that exist, published prereleases; logs calls.
+    listing: the answer to the matching-refs listing instead, when set (a
+    failure, say)."""
 
-    def __init__(self, tags=(), prereleases=(), error: str | None = None):
+    # The refs GitHub answers per page: without --paginate, gh gets only
+    # the first page.
+    PAGE = 30
+
+    def __init__(
+        self,
+        tags=(),
+        prereleases=(),
+        error: str | None = None,
+        listing: tuple[int, str, str] | None = None,
+    ):
         self.tags, self.prereleases, self.error = set(tags), set(prereleases), error
+        self.listing = listing
         self.calls: list[list[str]] = []
 
     def __call__(self, args: list[str]) -> tuple[int, str, str]:
         self.calls.append(args)
         if self.error:
             return 1, "", self.error
-        path = args[1]
+        path = next(a for a in args[1:] if a.startswith("repos/"))
+        if match := re.fullmatch(rf"repos/{REPO}/git/matching-refs/(tags/.+)", path):
+            if self.listing:
+                return self.listing
+            # A prefix, in GitHub's order (the refs' names).
+            refs = sorted(
+                f"refs/tags/{t}" for t in self.tags if f"tags/{t}".startswith(match[1])
+            )
+            if "--paginate" not in args:
+                refs = refs[: self.PAGE]
+            assert args[args.index("--jq") + 1] == ".[].ref"
+            return 0, "".join(f"{r}\n" for r in refs), ""
         if match := re.fullmatch(rf"repos/{REPO}/git/ref/tags/(.+)", path):
             return (0, "", "") if match[1] in self.tags else NOT_FOUND
         if match := re.fullmatch(rf"repos/{REPO}/releases/tags/(.+)", path):
@@ -909,6 +933,126 @@ def test_the_final_tag_lookup_fails_closed(repo: Path):
     _candidate(repo, RC)
     with pytest.raises(release_checks.Refused, match="Could not tell"):
         _check_candidate(RC, FakeGitHub(error="gh: Server Error (HTTP 502)"))
+
+
+# #478: the dry run on the rc branch, and the run on the tag that publishes.
+RUNS = [
+    pytest.param({}, id="dry-run"),
+    pytest.param({"ref": f"refs/tags/v{RC}", "publish": True}, id="publish"),
+]
+
+
+@pytest.mark.parametrize("run", RUNS)
+@pytest.mark.parametrize("higher", ["v2.0.0rc2", "v2.0.0rc10"])
+def test_a_release_candidate_never_follows_a_higher_one(repo: Path, run, higher):
+    """rc1 after rc2 was tagged (by hand: release_candidate.py refuses it
+    too): the final's check would take rc2, the highest number, as its last
+    candidate, and testers an older candidate as the newest. rc10 too: the
+    listing matches a prefix, and rc1's is also rc10's."""
+    _candidate(repo, RC)
+    gh = FakeGitHub(tags={f"v{RC}", higher})
+    number = int(higher.rpartition("rc")[2])
+    with pytest.raises(release_checks.Refused) as refused:
+        _check_candidate(RC, gh, **run)
+    assert f"{higher} exists" in str(refused.value)
+    assert f"make 2.0.0rc{number + 1} instead" in str(refused.value)
+
+
+@pytest.mark.parametrize("run", RUNS)
+def test_the_highest_of_the_higher_candidates_is_named(repo: Path, run):
+    """The next number is above all of them, not only above the first."""
+    _candidate(repo, RC)
+    gh = FakeGitHub(tags={f"v{RC}", "v2.0.0rc2", "v2.0.0rc10", "v2.0.0rc3"})
+    with pytest.raises(release_checks.Refused, match="v2.0.0rc10 exists.*rc11"):
+        _check_candidate(RC, gh, **run)
+
+
+@pytest.mark.parametrize("publish", [False, True], ids=["dry-run", "publish"])
+def test_a_release_candidate_may_follow_a_lower_one_or_another_finals(
+    repo: Path, publish: bool, capsys
+):
+    """rc10 after rc1 and rc9 (rc10 is no prefix of rc1's tags); the
+    candidates of other finals, below and above, count for nothing; when
+    publishing, the candidate's own tag exists, and the same number is not a
+    higher one."""
+    version = "2.0.0rc10"
+    _candidate(repo, version)
+    tags = {"v2.0.0rc1", "v2.0.0rc9", "v1.9.0rc11", "v2.0.1rc12", "v2.1.0rc20"}
+    gh = FakeGitHub(tags=tags | {f"v{version}"})
+    run = {"ref": f"refs/tags/v{version}", "publish": True} if publish else {}
+    _check_candidate(version, gh, **run)
+    assert "nor a higher candidate" in capsys.readouterr().out
+    listed = [c for c in gh.calls if any("matching-refs" in a for a in c)]
+    assert len(listed) == 1
+    assert f"repos/{REPO}/git/matching-refs/tags/v2.0.0rc" in listed[0]
+
+
+def test_the_candidate_lookup_reads_every_page(repo: Path):
+    """GitHub answers a page at a time: rc40 is on the second, in its order."""
+    version = "2.0.0rc39"
+    _candidate(repo, version)
+    gh = FakeGitHub(tags={f"v2.0.0rc{n}" for n in range(1, 41)})
+    with pytest.raises(release_checks.Refused, match="v2.0.0rc40 exists"):
+        _check_candidate(version, gh)
+
+
+@pytest.mark.parametrize("run", RUNS)
+@pytest.mark.parametrize(
+    "listing",
+    [
+        (1, "", "gh: Server Error (HTTP 502)\n"),
+        # Unlike a missing tag's, a 404 is no "none" here: GitHub answers
+        # an empty list when no tag matches.
+        NOT_FOUND,
+        (1, "refs/tags/v2.0.0rc1\n", "gh: Bad credentials (HTTP 401)\n"),
+    ],
+    ids=["502", "404", "partial"],
+)
+def test_the_candidate_lookup_fails_closed(repo: Path, run, listing):
+    _candidate(repo, RC)
+    gh = FakeGitHub(tags={f"v{RC}"}, listing=listing)
+    with pytest.raises(release_checks.Refused, match="Could not list the tags"):
+        _check_candidate(RC, gh, **run)
+
+
+def test_higher_candidates_reads_only_candidates_of_the_same_final():
+    """The listing matches a prefix, and anything may come back: only the
+    canonical tags of the same final, above N, count, in order."""
+    out = (
+        "".join(
+            f"refs/tags/{t}\n"
+            for t in [
+                "v2.0.0rc12",
+                "v2.0.0rc1",
+                "v2.0.0rc2",
+                "v2.0.0rc012",  # not canonical
+                "v2.0.0rc13-old",
+                "v2.0.0rc14.post1",
+                "v2.0.1rc15",
+                "v2.0.0",
+                "v2.0.0rc3",
+            ]
+        )
+        + "garbage\n\n"
+    )
+    gh = FakeGitHub(listing=(0, out, ""))
+    assert release_checks.higher_candidates(REPO, "2.0.0rc2", gh) == [3, 12]
+    assert release_checks.higher_candidates(REPO, "2.0.0rc12", gh) == []
+    assert [c[:2] for c in gh.calls] == [["api", "--paginate"]] * 2
+    with pytest.raises(release_checks.Refused):
+        release_checks.higher_candidates(REPO, "2.0.0", gh)
+
+
+def test_main_refuses_a_candidate_below_a_higher_one(
+    repo: Path, actions_env, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """As the workflow runs it, on the tag that publishes."""
+    _candidate(repo, RC)
+    monkeypatch.setenv("GITHUB_REF", f"refs/tags/v{RC}")
+    monkeypatch.setenv("PUBLISH", "true")
+    gh = FakeGitHub(tags={f"v{RC}", "v2.0.0rc2"})
+    assert release_checks.main(["rc", RC], gh=gh) == 1
+    assert "::error::v2.0.0rc2 exists" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

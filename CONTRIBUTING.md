@@ -1356,8 +1356,11 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
     to a commit of `main` (by the parent's own script; trees compared, so a
     changed, added or removed file fails), whose final `vX.Y.Z` exists
     already (release-please reads `vX.Y.ZrcN` as `X.Y.Z`; a candidate after
-    its final would corrupt the next changelog), or that a run on `main` or
-    a pull request builds;
+    its final would corrupt the next changelog), below a candidate of the
+    same final tagged already (GitHub has `v2.1.0rc2` for `2.1.0rc1`, or
+    `v2.1.0rc10`; the final's check takes the highest number as the last
+    candidate, #478; its own tag, when publishing, doesn't count), when the
+    tags can't be listed, or that a run on `main` or a pull request builds;
   - a final release that is not a commit of `main`;
   - in the release pull request's dry run, a final release that has no
     candidate, whose last candidate (the highest N) has no published
@@ -1588,7 +1591,9 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
 
    This is the recovery path of step 6 above: a run on a tag publishes only
    a draft. If the run refuses the candidate, delete its draft (release-please
-   reads the releases) and make the next number.
+   reads the releases) and make the next number: above every candidate of the
+   same final tagged already, which the refusal names (the run refuses
+   `2.1.0rc1` once `v2.1.0rc2` exists, a dry run on the branch too).
 
 4. **Test it** with the release-candidate test plan,
    [docs/release-candidate-testing.md](docs/release-candidate-testing.md):

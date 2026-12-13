@@ -551,5 +551,5 @@ async def get_time_entries_for_work_packages(
             continue
         cache["time_entry_wp_filter"] = variant
         return result
-    assert first_error is not None  # variants is never empty
-    raise first_error
+    # variants is never empty, so every way here passed through the except
+    raise first_error or RuntimeError("no time entry filter variant was tried")

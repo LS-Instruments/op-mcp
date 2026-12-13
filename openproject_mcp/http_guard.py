@@ -152,7 +152,8 @@ class HostOriginGuard:
         server = scope.get("server")
         if server and server[0]:
             arrived_on = _canonical(str(server[0]))
-            unspecified = arrived_on in ("0.0.0.0", "::")
+            # Compares the address the request arrived on; binds nothing.
+            unspecified = arrived_on in ("0.0.0.0", "::")  # noqa: S104
             return not unspecified and host == arrived_on
         return False
 

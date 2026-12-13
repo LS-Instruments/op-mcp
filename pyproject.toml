@@ -95,7 +95,16 @@ target-version = "py314"  # .python-version (tests/test_python_version.py)
 [tool.ruff.lint]
 # Blocking in CI. E4/E7/E9 + F: pyflakes and core pycodestyle (bugs, dead code);
 # I: sorted imports; UP: pyupgrade for the target version; B: bugbear; SIM: simplify (#46).
-select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM"]
+# ASYNC: blocking calls in async code; S: bandit's security checks (#548).
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# S checks the server code only (#548): the tests assert by design, and they and
+# the scripts run fixed commands and fake credentials, never untrusted input.
+"!openproject_mcp/**" = ["S"]
+# tools/work_packages.py keeps one `assert` (S101) while #568 and #569 change
+# that module; rewrite it as an explicit raise and drop this line once they land.
+"openproject_mcp/tools/work_packages.py" = ["S101"]
 
 [tool.mypy]
 python_version = "3.14"  # .python-version (tests/test_python_version.py)

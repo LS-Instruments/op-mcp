@@ -66,6 +66,15 @@ async def test_non_validation_errors_are_not_retried():
     assert len(server.queries) == 1
 
 
+async def test_a_query_both_filters_reject_raises_the_rejection():
+    rejection = OpenProjectAPIError(422, "API Error 422: Filter is invalid.")
+    server = _Server(supports_entity=True, fail_with=rejection)
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await compat.get_time_entries_for_work_package(server, 5, [])
+    assert exc.value is rejection
+    assert len(server.queries) == 2  # both variants tried
+
+
 async def test_list_time_entries_tool_works_on_old_servers(tool_text):
     server = _Server(supports_entity=False)
     result = await tool_text("list_time_entries", server, work_package_id=5)

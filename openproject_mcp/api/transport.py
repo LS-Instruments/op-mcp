@@ -580,7 +580,9 @@ class Transport:
         *,
         headers: dict[str, str] | None = None,
         allow_redirects: bool = True,
-        timeout: float | None = None,
+        # Handed to aiohttp as this request's ClientTimeout (the session's
+        # otherwise), not a deadline this coroutine keeps itself.
+        timeout: float | None = None,  # noqa: ASYNC109
         shown_url: str | None = None,
         refused_url: str | None = None,
         **body: Any,

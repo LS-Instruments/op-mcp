@@ -62,6 +62,10 @@ it. If the fix changes anything the user approved, or the call can't be
 fixed, stop before the remaining rows: report what was applied, with IDs, and
 propose the rest as a new change set. A re-run then matches what exists.
 
+**A step the connector can't do.** Say so plainly, give the click path from
+[references/ui-paths.md](references/ui-paths.md) and the issue that tracks it;
+once the user says it's done, read the result back.
+
 ## Core model
 
 - **Project**: the container.
@@ -468,5 +472,7 @@ Never say "listed above" unless it is.
   shapes, caveats, project news, and a report filed on a wiki page.
 - [references/versions.md](references/versions.md): rename, share, lock,
   close or delete a version, and its wiki page.
+- [references/ui-paths.md](references/ui-paths.md): where to click in
+  OpenProject for each step the connector can't do, and how to read it back.
 - [references/which-server.md](references/which-server.md): when
   OpenProject's own MCP server is connected too, or instead.

@@ -169,6 +169,23 @@ NOT_COVERED = [
         "API v3 only reads categories. In the web interface: Project settings "
         "→ Work packages → tab Categories → the category's delete icon.",
     ),
+    (
+        "Enabling a project module",
+        "API v3 has no field or endpoint for a project's modules (15–18). In "
+        "the web interface: Project settings → Modules; the wiki, from "
+        "OpenProject 17 on: Project settings → Project wiki.",
+    ),
+    (
+        "Creating or editing a budget",
+        "API v3 only reads budgets (15–18). In the web interface: the "
+        "project's Budgets → + Budget, or a budget → Update.",
+    ),
+    (
+        "Linking a project to a file storage",
+        "API v3 only reads a project's storages (15–18). In the web "
+        "interface: Project settings → Files → tab External file storages → "
+        "+ Storage, once an administrator has set up the storage.",
+    ),
 ]
 
 

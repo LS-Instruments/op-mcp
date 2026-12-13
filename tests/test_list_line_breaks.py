@@ -382,9 +382,11 @@ def _time_entry(**changes):
     entry = {
         "id": 31,
         "hours": "PT1H",
+        "ongoing": False,
         "spentOn": "2026-12-01",
         "comment": {"format": "plain", "raw": "Review"},
         "_links": {
+            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
             "workPackage": {"href": "/api/v3/work_packages/483", "title": "Login page"},
             "user": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
             "activity": {"href": "/api/v3/time_entries/activities/1", "title": "Dev"},
@@ -413,6 +415,7 @@ async def test_list_time_entries_prints_no_line_for_a_blank_comment(tool_text):
 @pytest.mark.parametrize(
     ("link", "href", "expected"),
     [
+        ("project", "/api/v3/projects/98", f"  Project: {FLAT} (ID: 98)\n"),
         ("workPackage", "/api/v3/work_packages/483", f"  Work Package: #483 {FLAT}\n"),
         ("user", "/api/v3/users/5", f"  User: {FLAT} (ID: 5)\n"),
     ],

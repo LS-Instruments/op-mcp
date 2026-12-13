@@ -2746,11 +2746,11 @@ async def test_delete_a_subtree_then_the_project(
     assert {e.id for e in work} == kept
     subprojects = await agent("list_projects", parent_id=project.id, active_only=False)
     assert subprojects == "No projects found.", subprojects
-    for e in work:
-        assert (
-            await agent("list_time_entries", work_package_id=e.id)
-            == "No time entries found."
-        )
+    # The project's logged time in one call (#258), not per work package.
+    assert (
+        await agent("list_time_entries", project_id=project.id)
+        == "No time entries found."
+    )
     assert agent.writes(since) == []
     await agent("delete_project", project_id=project.id)
     deadline = time.monotonic() + 300

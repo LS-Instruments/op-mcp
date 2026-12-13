@@ -110,11 +110,16 @@ async def test_list_time_entries_names_work_package_user_and_activity(
         activity = entry["_embedded"]["activity"]
         assert activity["id"] == activities[0]
 
+        # The project line (#258) comes from the entry's project link too.
+        project = entry["_links"]["project"]
+        project_id = project["href"].rstrip("/").rsplit("/", 1)[1]
+
         listed = await op_tool("list_time_entries", work_package_id=wp)
         assert (
             f"**Time Entry #{entry['id']}**\n"
             "  Hours: 0.5\n"
             "  Date: 2026-09-02\n"
+            f"  Project: {project['title']} (ID: {project_id})\n"
             f"  Work Package: #{wp} {subject}\n"
             f"  User: {user['name']} (ID: {user['id']})\n"
             f"  Activity: {activity['name']} (ID: {activity['id']})\n"

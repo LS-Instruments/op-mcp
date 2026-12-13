@@ -1327,8 +1327,8 @@ def recorded_time_entries(version):
 
 
 async def test_list_time_entries_prints_the_linked_names(version, tool_text):
-    """A time-entry collection embeds nothing (15-18): the work package, user
-    and activity lines come from each entry's links."""
+    """A time-entry collection embeds nothing (15-18): the project, work
+    package, user and activity lines come from each entry's links."""
     body = recorded_time_entries(version)
     elements = body["_embedded"]["elements"]
     assert elements, "the recorded work package has a time entry"
@@ -1341,17 +1341,50 @@ async def test_list_time_entries_prints_the_linked_names(version, tool_text):
     for entry in elements:
         assert "_embedded" not in entry
         links = entry["_links"]
+        project_id = links["project"]["href"].rsplit("/", 1)[-1]
         wp_id = links["workPackage"]["href"].rsplit("/", 1)[-1]
         user_id = links["user"]["href"].rsplit("/", 1)[-1]
         activity_id = links["activity"]["href"].rsplit("/", 1)[-1]
         assert (
             f"  Date: {entry['spentOn']}\n"
+            f"  Project: {links['project']['title']} (ID: {project_id})\n"
             f"  Work Package: #{wp_id} {links['workPackage']['title']}\n"
             f"  User: {links['user']['title']} (ID: {user_id})\n"
             f"  Activity: {links['activity']['title']} (ID: {activity_id})\n"
         ) in text, text
         if "entity" in links:  # 16+: the same work package
             assert links["entity"]["href"] == links["workPackage"]["href"]
+
+
+async def test_a_projects_time_entries_hold_time_on_no_work_package(version, tool_text):
+    """The project filter (#258) lists the time logged in the project on no
+    work package too: on the project alone on 15, on a meeting from 16 on
+    (the recorder logs it through rails on 17-18, whose API refuses a
+    meeting). The text names its project and no work package."""
+    recorded = load(version, "time_entries_by_project")
+    assert recorded["status"] == 200, recorded
+    body = recorded["body"]
+
+    class _Client:
+        async def get_time_entries(self, filters=None):
+            return normalize_collection(json.loads(json.dumps(body)))
+
+    text = await tool_text("list_time_entries", _Client())
+    elsewhere = [
+        entry
+        for entry in body["_embedded"]["elements"]
+        if not (entry["_links"].get("workPackage") or {}).get("href")
+    ]
+    assert len(elsewhere) == 1, body
+    links = elsewhere[0]["_links"]
+    entity = (links.get("entity") or {}).get("href")
+    major = int(version.split(".")[0])
+    assert (entity or "").startswith("/api/v3/meetings/") == (major >= 16), links
+    entry = text.split(f"**Time Entry #{elsewhere[0]['id']}**\n", 1)[1]
+    entry = entry.split("\n\n", 1)[0]
+    project_id = links["project"]["href"].rsplit("/", 1)[-1]
+    assert f"  Project: {links['project']['title']} (ID: {project_id})" in entry
+    assert "Work Package" not in entry
 
 
 # --- results: real responses map into the published output schemas (ADR 0002) ----

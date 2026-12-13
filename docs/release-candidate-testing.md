@@ -65,7 +65,7 @@ is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
 | Part | What it checks | About |
 |---|---|---|
 | `publication` | PyPI has the wheel and sdist, and a final stays the default; GHCR has the tag, and `latest`, `X.Y` and `X` don't name it; the GitHub release is a published prerelease, not *Latest*, with its four assets; the `release` branch is at the newest final; the extension's manifest and pin and the skill zip name the candidate; the extension and the image are attested by the release workflow on the tag | 20 s |
-| `tools` | The published wheel's `openproject_mcp/` is the tag's, file for file; then the tag's integration suite, from a temporary worktree, against the harness's OpenProject container (kept and shared: `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1`) | 15–25 min on a quiet machine, 5 more if the container must boot; about 50 min while other test suites run |
+| `tools` | The published wheel's `openproject_mcp/` is the tag's, file for file, with nothing beside it but its own dist-info and the tag's entry points; then the tag's integration suite, from a temporary worktree, against the harness's OpenProject container (kept and shared: `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1`) | 15–25 min on a quiet machine, 5 more if the container must boot; about 50 min while other test suites run |
 | `evals` | The agent evals with and without the skill ([agent-evals.md](agent-evals.md)), in the same worktree and container; `run_evals.py` refuses an API key, so they run on the subscription. Below the documented baseline by more than 0.10, or no better than the server alone, the check asks for a person's look (⚠️) | 20–30 min |
 | `install` | `uvx` and `uv tool install` from PyPI (in directories of their own): `--version`, a stdio handshake and a `test_connection` against the container, `--help`'s options; HTTP without Docker (127.0.0.1 by default, a client key, no key 401, the refusals without `MCP_API_KEYS` and on `0.0.0.0` without `MCP_ALLOWED_HOSTS`); the GHCR image over HTTP (`healthy`, a client key, 401, an unlisted Host 421, a foreign Origin 403, `GET /mcp` 405, the two refusals); the plugin's pins at the tag | 1–3 min |
 | `upgrade` | The same stdio command on the last release, then the candidate (each with `test_connection`); the same Docker settings on both images (`healthy`, `initialize` answering with its version) | 1 min |
@@ -75,7 +75,17 @@ another OpenProject image. Each check is ✅ passed, ❌ failed, ⚠️ to look 
 or ➖ skipped; the command exits 1 when one failed. Long steps print their
 progress. One OpenProject container runs at a time (the harness's, never
 stopped by the command: another session may share it); the command's own
-containers (`op-mcp-rc-test-…`) are always removed.
+containers (`op-mcp-rc-test-…`) are always removed, with their volumes. A
+SIGTERM or a hang-up stops it as a Ctrl-C does: the cleanups run and the
+report is written; under `nohup`, a hang-up stays ignored.
+
+The candidate's own code, as `uvx` and `uv tool install` fetch and run it,
+gets only what uv needs from the environment: no `GH_TOKEN`, cloud keys or
+Claude login. Two limits remain: the proxy variables (`HTTPS_PROXY` and the
+like) are kept, so credentials in a proxy URL reach that code; and it runs
+as you, with your `HOME`, so logins stored on disk (`~/.config/gh`, say)
+are within its reach. Run the test as a user without such logins when that
+matters.
 
 What it doesn't automate: anything in Claude Desktop, Cowork or claude.ai,
 which needs a person (signing in, install dialogs, restarts, reading

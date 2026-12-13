@@ -603,7 +603,7 @@ def test_a_candidate_may_follow_a_lower_one_or_another_finals(world):
 
 
 def _delete(tag: str) -> str:
-    return f"gh release delete {tag} -R {REPO} --yes"
+    return f"gh release delete {tag} -R {REPO}"
 
 
 def _release_run(tag: str, status: str) -> dict:
@@ -629,8 +629,9 @@ def test_prepare_refuses_while_an_earlier_candidate_is_a_draft(world, capsys):
     err = capsys.readouterr().err
     assert "still a draft GitHub release: v2.0.0rc1." in err
     assert _delete("v2.0.0rc1") in err
+    assert "--yes" not in err  # gh asks to confirm: a last look
     assert "its tag stays" in err
-    assert "publish 2.0.0rc1, run again in the checkout that prepared it" in err
+    assert "run publish 2.0.0rc1 in the checkout that prepared it" in err
     assert "Then run prepare 2.0.0rc3 again." in err
     # The published rc2 and another final's draft are left alone.
     assert "v2.0.0rc2" not in err

@@ -711,7 +711,9 @@ def _require_no_earlier_draft(ctx: Context, rc: Candidate) -> None:
         "leaves no draft behind (release-please reads the releases)."
     ]
     for tag in drafts:
-        delete = ["gh", "release", "delete", tag, "-R", REPO, "--yes"]
+        # No --yes: gh asks to confirm, a last look in case the candidate
+        # was published since this check.
+        delete = ["gh", "release", "delete", tag, "-R", REPO]
         runs_listed = f"gh run list --workflow {WORKFLOW} --branch {tag} -R {REPO}"
         try:
             runs = _runs(ctx, tag)
@@ -734,9 +736,9 @@ def _require_no_earlier_draft(ctx: Context, rc: Candidate) -> None:
             f"If {tag} won't be published, delete its draft (its tag stays: a "
             "candidate number is never reused):",
             _listed([delete]),
-            "If it will, finish it first: publish "
-            f"{tag.removeprefix('v')}, run again in the checkout that prepared "
-            "it, names what remains.",
+            "If it will, finish it first: run publish "
+            f"{tag.removeprefix('v')} in the checkout that prepared it: it "
+            "names what remains.",
         ]
     lines.append(f"Then run prepare {rc.version} again.")
     raise Refused("\n".join(lines))
@@ -831,6 +833,9 @@ def _runs(ctx: Context, ref: str) -> list[dict]:
             WORKFLOW,
             "--branch",
             ref,
+            # A candidate's dry run and its publishing run are both started
+            # by a dispatch (on rc/ and on the tag): no other event publishes
+            # a candidate.
             "--event",
             "workflow_dispatch",
             "--json",

@@ -24,6 +24,7 @@ CI = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
         "test_horizon_check.py",  # reads the records through scripts/horizon_check.py
         "test_parity.py",  # reads the skill through tests/parity.py
         "test_tool_contract.py",  # imports tool_docs, which writes docs/tools.md
+        "test_docs_tool_count.py",  # the hand-written tool counts
     ],
 )
 def test_the_tests_that_read_docs_are_in_the_group(module):

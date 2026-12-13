@@ -50,6 +50,7 @@ SETUP = [
     "release-please-config.json",
     set_version.RELEASE_WORKFLOW,
     ".python-version",
+    "bundle/manifest.json",
     "scripts/set_version.py",
     "scripts/plugin_constraints.py",
 ]
@@ -105,6 +106,10 @@ class Fake:
         self.milestones = ["2.0.0: platform", "2.1.0: API expansion I"]
         self.project: dict[str, str] = {}  # issue URL -> its status option
         self.issue_status: dict[str, str] = {}  # node id -> its own status
+        # The guide to the person's part (#566): issue URL -> comment bodies.
+        # self.fail and self.interrupt also take "issue comment"; self.fail
+        # "issue view" (reading the comments).
+        self.comments: dict[str, list[str]] = {}
 
     def remote_has(self, ref: str) -> str | None:
         done = subprocess.run(
@@ -167,6 +172,8 @@ class Fake:
                 raise KeyboardInterrupt
             if "issue list" in self.fail:
                 return 1, "", "HTTP 502"
+            if "issue list garbage" in self.fail:
+                return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
             state = args[args.index("--state") + 1]
             words = args[args.index("--search") + 1].split('"')[1]
             found = [
@@ -198,8 +205,31 @@ class Fake:
                 }
             )
             return 0, f"Creating issue\n{url}\n", ""
+        if args[:2] == ["issue", "view"] and args[-1] == "comments":
+            if "issue view" in self.fail:
+                return 1, "", "HTTP 502"
+            bodies = self.comments.get(args[2], [])
+            return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
+        if args[:2] == ["issue", "view"] and args[2] == "992":
+            return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
+        if args[:2] == ["issue", "view"] and args[2] == "993":
+            title = f"test: release-candidate test plan for {RC}"
+            return 0, json.dumps({"title": title}), ""
+        if args[:2] == ["issue", "view"] and "title,url" in args:
+            for issue in self.issues:
+                if str(issue["number"]) == args[2]:
+                    return 0, json.dumps({k: issue[k] for k in ("title", "url")}), ""
+            return 1, "", f"GraphQL: Could not resolve to an issue ({args[2]})"
         if args[:2] == ["issue", "view"]:
             return 0, f"node-{args[2].rsplit('/', 1)[-1]}\n", ""
+        if args[:2] == ["issue", "comment"]:
+            if "issue comment" in self.interrupt:
+                raise KeyboardInterrupt
+            if "issue comment" in self.fail:
+                return 1, "", "HTTP 502"
+            body = Path(args[args.index("--body-file") + 1]).read_text()
+            self.comments.setdefault(args[2], []).append(body)
+            return 0, f"{args[2]}#issuecomment-{len(self.comments[args[2]])}\n", ""
         if args[0] == "api" and f"repos/{REPO}/milestones" in args:
             if "milestones" in self.interrupt:
                 raise KeyboardInterrupt
@@ -571,6 +601,26 @@ def test_a_candidate_never_follows_a_higher_one(prepared, command, higher, capsy
     number = int(higher.rpartition("rc")[2])
     assert f"{higher} exists already" in err
     assert f"Make 2.0.0rc{number + 1} instead" in err
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_candidate_list_that_fails_refuses(prepared, command, capsys):
+    """The lookup is release_checks.py's (#478): its refusal, another class
+    than this script's, still ends the command with the cause and changes
+    nothing."""
+    root, fake = prepared
+    fake.fail.add("rc list")
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "Could not list the tags v2.0.0rc*: HTTP 502" in err
+    assert "Traceback" not in err
     assert fake.writes() == []
 
 
@@ -1393,7 +1443,7 @@ def test_prepare_opens_the_test_plan_from_the_template(planned, capsys):
     assert "{{" not in body
     assert not body.startswith("---") and "title:" not in body
     assert f"op-mcp=={RC}" in body
-    assert f"Upgrade from {BASE}" in body  # the last final release, from GitHub
+    assert f"Upgrade notes from {BASE}" in body  # the last final release, from GitHub
     assert "Follows" not in body  # rc1: no earlier plan
     # On the roadmap at Todo, and the issue's own status mirrored.
     assert fake.project == {issue["url"]: script.PROJECT_TODO}
@@ -1451,7 +1501,7 @@ def test_without_an_earlier_release_the_plan_says_so(planned):
     root, fake = planned
     _plan(fake, root, "0.1.0rc1")
     (plan,) = fake.issues
-    assert "Upgrade from the last release" in plan["body"]
+    assert "Upgrade notes from the last release" in plan["body"]
 
 
 def test_no_milestone_is_named_not_fatal(planned, capsys):
@@ -2890,3 +2940,240 @@ def test_the_script_names_the_repository_by_its_url():
     text = (ROOT / "scripts" / "release_candidate.py").read_text()
     assert script.REPO_URL == URL
     assert not re.search(r'"(?:origin|fork|upstream)"', text)
+
+
+# --- the guide to the person's part (#566) ------------------------------------
+
+
+def _guides(fake: Fake) -> list[str]:
+    return [body for bodies in fake.comments.values() for body in bodies]
+
+
+def test_prepare_posts_the_guide_on_the_plan(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (issue,) = fake.issues
+    (body,) = fake.comments[issue["url"]]
+    assert body.startswith(f"<!-- op-mcp-rc-guide {RC} -->")
+    # 2.0.0 is no patch release: the full guide, every run.
+    assert "the full guide" in body and "Run F" in body
+    assert f"releases/download/v{RC}/op-mcp.mcpb" in body
+    assert f"over {BASE}" in body  # the last release, from GitHub's tags
+    assert "<project ID>" in body  # the numbers come with the client check
+    assert "{{" not in body
+    out = capsys.readouterr().out
+    assert f"The guide (full): {issue['url']}#issuecomment-1" in out
+    assert "Its Part 4, the checks of what changed, isn't written" in out
+    state = root / ".release" / RC
+    assert "not written" in (state / "what-changed.md").read_text()
+    assert (state / "guide.url").read_text().startswith(issue["url"])
+
+
+def test_a_second_run_posts_no_second_guide(planned):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (state := root / ".release" / RC / "guide.url").unlink()
+    plan = fake.issues[0]["url"]
+    commit = _git(root, "rev-parse", "HEAD")
+    summary = script._post_guide(_ctx(fake), script.candidate(RC, root), plan, commit)
+    assert summary == f"The guide is on the test plan already: {plan}"
+    assert len(_guides(fake)) == 1
+    assert not state.exists()
+
+
+@pytest.mark.parametrize("how", ["fail", "interrupt"])
+def test_a_guide_that_cant_be_posted_keeps_the_candidate(planned, how, capsys):
+    root, fake = planned
+    getattr(fake, how).add("issue comment")
+    assert _prepare(fake) == 0
+    assert _guides(fake) == []
+    out = capsys.readouterr().out
+    assert "The guide isn't posted: " in out
+    assert f"scripts/release_candidate.py guide {RC} --post" in out
+    assert f"Prepared {RC}" in out
+
+
+def test_a_failed_comment_lookup_posts_nothing(planned, capsys):
+    _, fake = planned
+    fake.fail.add("issue view")
+    assert _prepare(fake) == 0
+    assert _guides(fake) == []
+    assert "The guide isn't posted: Reading the plan's comments failed" in (
+        capsys.readouterr().out
+    )
+
+
+def test_the_guide_command_posts_it_again(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    ctx = _ctx(fake)
+    assert script.guide_command(RC, ctx, root, "short", post=True) == 0
+    bodies = _guides(fake)
+    assert len(bodies) == 2
+    assert "the short plan" in bodies[1] and "as asked for" in bodies[1]
+
+
+def test_without_a_plan_no_guide_is_posted(world, capsys):
+    """No template, so no plan: nothing to post the guide on."""
+    _, fake = world
+    assert _prepare(fake) == 0
+    assert fake.comments == {}
+    assert "Posting the guide" not in capsys.readouterr().out
+
+
+# --- the test and guide commands, from the command line (#566, PR #607) ------
+
+LAN = "10.77.23.9"  # an address no template names
+SEEDED = {
+    "url": f"http://{LAN}:8080",
+    "address": LAN,
+    "image": "openproject/openproject:18.0.2",
+    "openproject_version": "18.0.2",
+    "project_id": 3,
+    "target_project_id": 4,
+    "entry_id": 5,
+    "wp_id": 38,
+    "dana_id": 5,
+    "eli_id": 6,
+    "finn_id": 7,
+}
+
+
+def _guide(fake: Fake, *args: str) -> int:
+    return script.main(["guide", RC, *args], _ctx(fake))
+
+
+def test_test_hands_over_to_the_checks(capsys):
+    """C1: `release_candidate.py test` is the checks script's own command."""
+    with pytest.raises(SystemExit) as stopped:
+        script.main(["test", "--help"])
+    assert stopped.value.code == 0
+    out = capsys.readouterr().out
+    assert "--only" in out and "--post" in out and "--address" in out
+
+
+def test_the_guide_posted_from_the_command_line_names_no_network_address(
+    planned, capsys
+):
+    """C1: with the client check's numbers, the posted copy is rendered again
+    without the address; the local copy keeps it."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    folder = root / ".release" / RC
+    (folder / "client-check.json").write_text(json.dumps(SEEDED))
+    assert _guide(fake, "--post") == 0
+    (issue,) = fake.issues
+    posted = fake.comments[issue["url"]][-1]
+    assert LAN not in posted and "http://<address>:8080" in posted
+    assert "news of project 3" in posted  # the numbers themselves are shown
+    assert LAN in (folder / "guide.md").read_text()
+
+
+def test_without_the_tag_the_guide_takes_the_prepared_commit(planned, capsys):
+    """C1: before publish, the tag isn't there: prepare's state names the
+    commit; without either, it refuses."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    assert not fake.remote_has(f"refs/tags/{TAG}")
+    assert _guide(fake) == 0
+    assert (root / ".release" / RC / "guide.md").is_file()
+    script.candidate(RC, root).state.unlink()
+    capsys.readouterr()
+    assert _guide(fake) == 1
+    assert f"Neither the tag {TAG} nor a prepared {RC}" in capsys.readouterr().err
+
+
+def test_the_guide_without_a_template_is_refused(world, capsys):
+    _, fake = world
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "No test-plan template" in capsys.readouterr().err
+    assert fake.comments == {}
+
+
+def test_the_guide_without_its_plan_is_refused(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (root / ".release" / RC / "test-plan.url").unlink()
+    fake.issues.clear()
+    fake.comments.clear()
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "No issue titled" in capsys.readouterr().err
+    assert fake.comments == {}
+
+
+def test_two_plans_of_one_title_are_refused(planned, capsys):
+    """S6: never one picked at random: --issue names it."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (root / ".release" / RC / "test-plan.url").unlink()
+    (plan,) = fake.issues
+    fake.issues.append({**plan, "number": 990, "url": f"{plan['url']}0"})
+    before = _guides(fake)
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "--issue" in capsys.readouterr().err
+    assert _guides(fake) == before
+
+
+def test_the_guide_goes_on_the_issue_named_only_if_it_is_the_plan(planned, capsys):
+    """S6: --issue is checked against the plan's title, as test's is."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (plan,) = fake.issues
+    other = f"https://github.com/{REPO}/issues/991"
+    fake.issues.append({**plan, "number": 991, "title": "Something else", "url": other})
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "991") == 1
+    assert "not the test plan" in capsys.readouterr().err
+    assert other not in fake.comments
+    count = len(fake.comments[plan["url"]])
+    assert _guide(fake, "--post", "--issue", str(plan["number"])) == 0
+    assert len(fake.comments[plan["url"]]) == count + 1
+
+
+def test_prepare_with_two_open_plans_of_its_title_posts_no_guide(planned, capsys):
+    """S6: prepare's own lookup of the plan refuses to pick one as well."""
+    root, fake = planned
+    title = f"test: release-candidate test plan for {RC}"
+    for number in (980, 981):
+        url = f"https://github.com/{REPO}/issues/{number}"
+        fake.issues.append(
+            {"number": number, "title": title, "url": url, "state": "open"}
+        )
+    assert _prepare(fake) == 0  # the candidate itself is prepared
+    out = capsys.readouterr().out
+    assert "2 issues are titled" in out and "#980, #981" in out
+    assert fake.comments == {}
+    assert _created(fake) == []
+
+
+def test_malformed_gh_output_is_a_refusal(planned, capsys):
+    """N-b: an answer that isn't JSON (a proxy's page) is refused, never a
+    traceback, for --issue and for the search alike."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "992") == 1
+    err = capsys.readouterr().err
+    assert "Reading issue 992: gh answered '<!DOCTYPE html>" in err
+    assert "not JSON" in err
+    (root / ".release" / RC / "test-plan.url").unlink()
+    fake.fail.add("issue list garbage")
+    assert _guide(fake, "--post") == 1
+    err = capsys.readouterr().err
+    assert "Looking for the issue 'test: release-candidate test plan for" in err
+    assert "gh answered '<!DOCTYPE html>" in err and "not JSON" in err
+    assert "--issue" not in err  # the hint is for two plans of one title
+
+
+def test_an_answer_without_a_url_is_a_refusal(planned, capsys):
+    """N3: the plan's title, but no url: refused, never a KeyError."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "993") == 1
+    assert "Reading issue 993: gh's answer has no url" in capsys.readouterr().err

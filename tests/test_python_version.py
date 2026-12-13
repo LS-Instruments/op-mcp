@@ -304,6 +304,26 @@ ALLOWED = {
     ): "test data: the release notes' install command, which pins the Python"
     ' as every uvx example does (CLAUDE.md, "Python"); CI names the file'
     " only to leave it out of the legacy-era run",
+    # release_candidate.py test (#566) installs the published candidate as a
+    # person would, pinned to the Python of the tag's .python-version, which
+    # Session.python() reads (git show <tag>:.python-version).
+    (
+        "scripts/release_candidate_checks.py",
+        "--python",
+    ): "uvx and uv tool install of the candidate, pinned to Session.python(),"
+    ' the tag\'s .python-version, as every uvx example is (CLAUDE.md, "Python")',
+    (
+        "scripts/release_candidate_checks.py",
+        "`uvx --python ",
+    ): "the report's note naming the command it ran, with the same pin",
+    (
+        "scripts/release_candidate_checks.py",
+        "",
+    ): "the same note's f-string: its value is Session.python()",
+    (
+        "scripts/release_candidate_checks.py",
+        "UV_PYTHON",
+    ): "child_env removes it, so the caller's environment can't override the pin",
 }
 
 _PYTHON_FLAGS = {"--python", "--python-version"}

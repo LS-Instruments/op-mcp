@@ -1356,8 +1356,11 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
     to a commit of `main` (by the parent's own script; trees compared, so a
     changed, added or removed file fails), whose final `vX.Y.Z` exists
     already (release-please reads `vX.Y.ZrcN` as `X.Y.Z`; a candidate after
-    its final would corrupt the next changelog), or that a run on `main` or
-    a pull request builds;
+    its final would corrupt the next changelog), below a candidate of the
+    same final tagged already (GitHub has `v2.1.0rc2` for `2.1.0rc1`, or
+    `v2.1.0rc10`; the final's check takes the highest number as the last
+    candidate, #478; its own tag, when publishing, doesn't count), when the
+    tags can't be listed, or that a run on `main` or a pull request builds;
   - a final release that is not a commit of `main`;
   - in the release pull request's dry run, a final release that has no
     candidate, whose last candidate (the highest N) has no published
@@ -1444,7 +1447,13 @@ unsigned (`--no-signed`).
    checks that it passed). Then it opens the candidate's test-plan issue
    (step 4 below,
    [docs/release-candidate-testing.md](docs/release-candidate-testing.md)),
-   or reuses the open one; if it can't, it says what is left to do. A failure or an interruption (Ctrl-C) before that
+   or reuses the open one, and posts on it the step-by-step guide to the
+   person's part (once; `release_candidate.py guide 2.1.0rc1 --post` posts
+   it again); if it can't, it says what is left to do. Two open issues with
+   the plan's title stop that step and the guide. Closing the extra one
+   settles `prepare`'s search only: `guide` and `test --post` search closed
+   issues too, so name the plan for them with `--issue N` (`guide 2.1.0rc1
+   --post --issue N`). A failure or an interruption (Ctrl-C) before that
    push undoes the version and says so: the checkout is back at its `main`
    commit, on its branch if it was on one, without the version or its state
    (a version commit already made is left on no branch, named; one made on a
@@ -1509,7 +1518,19 @@ unsigned (`--no-signed`).
    run's URL and, while `rc/2.1.0rc1` still holds the published commit, the
    command that deletes it, with a lease: the push refuses once another
    checkout has put its commit there.
-3. **Test it,** then the final release: by-hand steps 4 and 5 below.
+3. **Test it** (an agent or anyone with a clone), once the Release
+   workflow's run on the tag has passed: the machine part with one command,
+   which posts its report on the test plan, then the person's part with the
+   guide `prepare` posted (by-hand step 4 below,
+   [docs/release-candidate-testing.md](docs/release-candidate-testing.md)):
+
+   ```bash
+   uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
+   ```
+
+   It only reads what was published and runs local tools and containers;
+   it never tags, pushes or publishes. Then the final release: by-hand
+   step 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps
 for `2.1.0rc1` (pushes name the repository's URL, so they never go to
@@ -1570,13 +1591,21 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
 
    This is the recovery path of step 6 above: a run on a tag publishes only
    a draft. If the run refuses the candidate, delete its draft (release-please
-   reads the releases) and make the next number.
+   reads the releases) and make the next number: above every candidate of the
+   same final tagged already, which the refusal names (the run refuses
+   `2.1.0rc1` once `v2.1.0rc2` exists, a dry run on the branch too).
 
 4. **Test it** with the release-candidate test plan,
    [docs/release-candidate-testing.md](docs/release-candidate-testing.md):
-   `prepare` opens its tracking issue from the template (#515), and the
-   results are recorded there. It covers what follows, in Claude Desktop,
-   Claude Code and claude.ai:
+   `prepare` opens its tracking issue from the template (#515) and posts the
+   step-by-step guide to the person's part on it, and the results are
+   recorded there. The machine part is one command,
+   `uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post`
+   (the publication, the tools against the published package, the agent
+   evals, each install method and the upgrade; #566). Every candidate,
+   whoever prepares it runs that command and makes sure the guide is posted.
+   Together they cover what follows, in Claude Desktop, Claude Code and
+   claude.ai:
    - **Claude Code:** start it as `MCP_PROTOCOL_NEGOTIATION=auto claude`;
      without it, Claude Code can skip asking a stdio server about a newer
      protocol revision for up to seven days (ADR 0001). The server:
@@ -1586,8 +1615,8 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
      `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
      `@release` one back afterwards.
    - **Claude Desktop and Cowork, the extension**, on Windows 11 and macOS,
-     with the [client check](docs/client-check.md) (its set-up, prompts and
-     results template; #374): install
+     with the [client check](docs/client-check.md) (its set-up; its prompts
+     and results template are in the guide; #374): install
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/op-mcp.mcpb`
      as the README says, with and without a uv of your own, in Chat and in
      Cowork; check the Python and its patch release it runs (Desktop's log),

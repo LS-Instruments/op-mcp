@@ -1,5 +1,6 @@
 # The Claude Desktop versions each release candidate's client check passed on
-# (docs/client-check.md), one entry per candidate. bundle/manifest.json's
+# (docs/client-check.md), one entry per candidate: the oldest Desktop its
+# runs used, if more than one. bundle/manifest.json's
 # compatibility.claude_desktop is the oldest of them and must include every
 # one (tests/test_build_bundle.py, #462). Add the candidate's entry when its
 # client check passes. Raising the floor past an entry (docs/versioning.md)
@@ -14,3 +15,8 @@ results = "https://github.com/LS-Instruments/op-mcp/issues/514#issuecomment-7593
 candidate = "2.0.1rc1"
 desktop = "19.9903.1"
 results = "https://github.com/LS-Instruments/op-mcp/issues/564#issuecomment-7655003999"
+
+[[passed]]
+candidate = "2.1.0rc1"
+desktop = "19.9903.1"
+results = "https://github.com/LS-Instruments/op-mcp/issues/624#issuecomment-7676089095"

@@ -50,6 +50,7 @@ SETUP = [
     "release-please-config.json",
     set_version.RELEASE_WORKFLOW,
     ".python-version",
+    "bundle/manifest.json",
     "scripts/set_version.py",
     "scripts/plugin_constraints.py",
 ]

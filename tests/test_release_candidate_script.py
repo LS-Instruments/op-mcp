@@ -211,6 +211,9 @@ class Fake:
             return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
         if args[:2] == ["issue", "view"] and args[2] == "992":
             return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
+        if args[:2] == ["issue", "view"] and args[2] == "993":
+            title = f"test: release-candidate test plan for {RC}"
+            return 0, json.dumps({"title": title}), ""
         if args[:2] == ["issue", "view"] and "title,url" in args:
             for issue in self.issues:
                 if str(issue["number"]) == args[2]:
@@ -3134,8 +3137,22 @@ def test_malformed_gh_output_is_a_refusal(planned, capsys):
     assert _prepare(fake) == 0
     capsys.readouterr()
     assert _guide(fake, "--post", "--issue", "992") == 1
-    assert "not JSON" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Reading issue 992: gh answered '<!DOCTYPE html>" in err
+    assert "not JSON" in err
     (root / ".release" / RC / "test-plan.url").unlink()
     fake.fail.add("issue list garbage")
     assert _guide(fake, "--post") == 1
-    assert "release_candidate:" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Looking for the issue 'test: release-candidate test plan for" in err
+    assert "gh answered '<!DOCTYPE html>" in err and "not JSON" in err
+    assert "--issue" not in err  # the hint is for two plans of one title
+
+
+def test_an_answer_without_a_url_is_a_refusal(planned, capsys):
+    """N3: the plan's title, but no url: refused, never a KeyError."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "993") == 1
+    assert "Reading issue 993: gh's answer has no url" in capsys.readouterr().err

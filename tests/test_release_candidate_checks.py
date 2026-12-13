@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -131,6 +132,7 @@ class FakeBox(checks.Box):
         self.titles = {"701": f"test: release-candidate test plan for {RC}"}
         self.containers: dict[str, str] = {}  # name -> label
         self.stopped: set[str] = set()
+        self.rm_interrupted = 0  # how many of its own removals a Ctrl-C cuts
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
@@ -265,6 +267,8 @@ class FakeBox(checks.Box):
             return 0, json.dumps(self.issues), ""
         if args[:2] == ["issue", "view"] and args[2] == "703":
             return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
+        if args[:2] == ["issue", "view"] and args[2] == "704":
+            return 0, json.dumps({"title": self.titles["704"]}), ""
         if args[:2] == ["issue", "view"]:
             url = f"https://github.com/LS-Instruments/op-mcp/issues/{args[2]}"
             title = self.titles.get(args[2], "Something else")
@@ -306,8 +310,16 @@ class FakeBox(checks.Box):
                 "",
             )
         if args[0] == "rm":
-            self.containers.pop(args[-1], None)
+            if self.rm_interrupted and args[-1].startswith("op-mcp-rc-test-"):
+                self.rm_interrupted -= 1
+                raise KeyboardInterrupt  # a Ctrl-C while docker rm runs
+            for name in args[args.index("-v") + 1 :]:
+                self.containers.pop(name, None)
             return 0, "", ""
+        if args[:2] == ["ps", "-aq"]:
+            wanted = args[args.index("--filter") + 1].removeprefix("label=")
+            found = [n for n, label in self.containers.items() if label == wanted]
+            return 0, "".join(f"{n}\n" for n in found), ""
         raise AssertionError(f"unexpected docker {args}")
 
     def spawn(self, args, *, env, cwd, log):
@@ -1156,15 +1168,15 @@ sys.exit(code)
 def test_an_ignored_hang_up_stays_ignored():
     """F3: under nohup, SIGHUP is ignored on purpose."""
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    replaced = {}
+    stops = checks._Stops()
     try:
-        replaced = checks._stop_on_signals()
+        stops.install()
         assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
-        assert signal.SIGTERM in replaced
+        assert signal.getsignal(signal.SIGTERM) == stops.handle
     finally:
-        for number, handler in replaced.items():
-            signal.signal(number, handler)
+        stops.restore()
         signal.signal(signal.SIGHUP, before)
+    assert signal.getsignal(signal.SIGTERM) != stops.handle
 
 
 def test_a_hang_up_from_a_closed_terminal_still_reports(tmp_path):
@@ -1197,3 +1209,171 @@ sys.exit(code)
     assert (top / "cleaned").read_text() == "yes"
     assert (top / ".release" / RC / "test" / "report.md").is_file()
     assert (top / "exit").read_text() == "130"
+
+
+# --- the fourth review's findings (#566, PR #607) -----------------------------
+
+
+def test_a_timeout_holds_when_a_grandchild_keeps_the_output_open(monkeypatch):
+    """MF1: the direct child exits, its own child keeps stdout open: the step
+    still ends at its timeout (plus GRACE at most), as a timeout."""
+    monkeypatch.setattr(checks, "GRACE", 1)
+    started = time.monotonic()
+    status, _, err = checks.Box().run(
+        ["sh", "-c", "echo start; sleep 12 & exit 0"], live=True, timeout=2
+    )
+    assert time.monotonic() - started < 6
+    assert status == 124, err
+
+
+def _with_cleanup(box, cleanup, ran):
+    real = checks.RUNNERS["publication"]
+
+    def part(s):
+        s.cleanups.append(lambda: ran.append("first registered"))
+        s.cleanups.append(cleanup)
+        return real(s)
+
+    return part
+
+
+def test_a_ctrl_c_in_a_cleanup_marks_the_run_interrupted(box, capsys):
+    """SF1: on a run that wasn't interrupted, a Ctrl-C during a cleanup is no
+    success: the next cleanup still runs, nothing is posted, exit 130."""
+    ran: list[str] = []
+
+    def cut():
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(checks.RUNNERS, "publication", _with_cleanup(box, cut, ran))
+        status = _run(box, "--only", "publication", "--post")
+    assert status == 130
+    assert ran == ["first registered"]
+    assert _writes(box) == []
+    assert _report(box)
+
+
+def test_a_sigterm_in_a_cleanup_marks_the_run_interrupted(box):
+    """SF1: the same for a SIGTERM, through the run's own handler."""
+    ran: list[str] = []
+
+    def term():
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.2)
+
+    handler = signal.getsignal(signal.SIGTERM)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(checks.RUNNERS, "publication", _with_cleanup(box, term, ran))
+        status = _run(box, "--only", "publication", "--post")
+    assert status == 130
+    assert ran == ["first registered"]
+    assert _writes(box) == []
+    assert signal.getsignal(signal.SIGTERM) == handler  # put back
+
+
+_UNWIND = """
+def part(s):
+    try:
+        (top / "ready").write_text("1")
+        time.sleep(30)
+    finally:  # as docker_server's `docker rm -f -v` does, 2 s here
+        (top / "rm-started").write_text("1")
+        s.box.run(["sleep", "2"], timeout=60)
+        (top / "rm-done").write_text("1")
+
+
+t.checks.RUNNERS["publication"] = part
+sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
+"""
+
+
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM])
+def test_a_second_signal_in_a_runners_finally_is_only_counted(tmp_path, number):
+    """SF2 and N1: a second Ctrl-C (or SIGTERM) while a runner's own finally
+    removes its container must not cut that removal short."""
+    process, top = _child(
+        tmp_path,
+        _UNWIND.replace("s.box.run(", "t.checks.Box.run(s.box, "),
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    for _ in range(200):
+        if (top / "ready").exists():
+            break
+        time.sleep(0.05)
+    process.send_signal(number)
+    for _ in range(200):
+        if (top / "rm-started").exists():
+            break
+        time.sleep(0.05)
+    time.sleep(0.5)
+    process.send_signal(number)
+    _, err = process.communicate(timeout=60)
+    assert process.returncode == 130, err
+    assert (top / "rm-done").exists()
+    assert (top / ".release" / RC / "test" / "report.md").is_file()
+    assert "interrupted: cleaning up (further Ctrl-C is ignored)" in err
+
+
+def test_its_own_containers_are_swept_at_the_end(box):
+    """A removal cut short by a Ctrl-C leaves a container: the last cleanup
+    removes every container of this run's own label, and no other."""
+    box.containers["someone-elses"] = "op-mcp-rc-test=another-run"
+    box.rm_interrupted = 1
+    assert _run(box, "--only", "install") == 130
+    assert box.containers == {"someone-elses": "op-mcp-rc-test=another-run"}
+    sweep = [c for c in box.log if c[:3] == ["docker", "ps", "-aq"]]
+    assert len(sweep) == 1
+
+
+def test_a_run_that_starts_no_container_sweeps_none(box):
+    assert _run(box, "--only", "publication") == 0
+    assert not [c for c in box.log if c[:2] == ["docker", "ps"]]
+
+
+def _entries(pairs) -> bytes:
+    buffer = io.BytesIO()
+    with warnings.catch_warnings(), zipfile.ZipFile(buffer, "w") as archive:
+        warnings.simplefilter("ignore")  # zipfile warns of a duplicate name
+        for name, data in pairs:
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ("openproject_mcp/server.py", b"import os\n"),  # read last, installed first
+        (f"{DIST}/ENTRY_POINTS.txt", b"[console_scripts]\nop-mcp = x:y\n"),
+    ],
+)
+def test_a_wheel_with_two_entries_of_one_name_fails(box, extra):
+    """SF3: zipfile reads the last of two entries, an installer may write
+    the first; on a case-insensitive disk, case twins are one file."""
+    box.wheel = _entries([extra, *WHEEL.items()])
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "twice" in check.note
+
+
+def test_test_refuses_where_it_cant_stop_a_process_group(box, monkeypatch, capsys):
+    """N2: macOS and Linux only (Windows is #507)."""
+    monkeypatch.delattr(os, "killpg")
+    assert _run(box, "--only", "publication") == 2
+    assert "macOS and Linux" in capsys.readouterr().err
+    assert box.log == []
+
+
+def test_help_says_where_it_runs(capsys):
+    with pytest.raises(SystemExit):
+        checks.main(["--help"])
+    assert "macOS and Linux" in capsys.readouterr().out
+
+
+def test_an_answer_without_a_url_posts_nothing(box, capsys):
+    """N3: gh's answer without the issue's url is a refusal."""
+    box.titles["704"] = f"test: release-candidate test plan for {RC}"
+    assert _run(box, "--only", "publication", "--post", "--issue", "704") == 1
+    assert _writes(box) == []
+    assert "no url" in capsys.readouterr().err

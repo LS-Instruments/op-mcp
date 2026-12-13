@@ -56,7 +56,8 @@ test, checked out with a clean working tree:
   previous candidate's plan. The one this checkout opened
   (`.release/X.Y.ZrcN/test-plan.url`), or an open one on GitHub with the
   same title, is reused; two open issues with that title stop the step (and
-  the guide's): it can't tell which is the plan. Any failure there, a Ctrl-C
+  the guide's): it can't tell which is the plan. `guide` searches closed
+  issues too, so `--issue N` names the plan for it. Any failure there, a Ctrl-C
   included, stops that step only: the candidate stays prepared, and the summary (stdout) says
   what is left, with the `gh issue create` command once the body is written
   (`.release/X.Y.ZrcN/test-plan.md`). A failed lookup opens nothing: it
@@ -1893,6 +1894,10 @@ class _PlanStopped(Exception):
     """A step of the test plan's issue failed: why, said in its summary."""
 
 
+class _TwoPlans(_PlanStopped):
+    """Two issues have the plan's title: which one is the plan is unknown."""
+
+
 def _fill(text: str, values: dict[str, str]) -> str:
     for key, value in values.items():
         text = text.replace("{{" + key + "}}", value)
@@ -1941,14 +1946,13 @@ def _plan_issue(
     except ValueError:
         found = None
     if not isinstance(found, list):
-        raise _PlanStopped(f"Looking for the issue {title!r} gave {out[:80]!r}")
+        raise _PlanStopped(
+            f"Looking for the issue {title!r}: gh answered {out[:80]!r}, not JSON"
+        )
     exact = [i for i in found if isinstance(i, dict) and i.get("title") == title]
     if only and len(exact) > 1:
         numbers = ", ".join(f"#{i.get('number')}" for i in exact)
-        raise _PlanStopped(
-            f"{len(exact)} issues are titled {title!r} ({numbers}): close the "
-            "ones that aren't the plan"
-        )
+        raise _TwoPlans(f"{len(exact)} issues are titled {title!r} ({numbers})")
     return exact[0] if exact else None
 
 
@@ -2042,6 +2046,15 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
         url = out.strip().splitlines()[-1] if out.strip() else ""
         if not url.startswith("https://"):
             raise _PlanStopped(f"Opening the test plan's issue gave {out[:80]!r}")
+    except _TwoPlans as stopped:
+        # guide searches closed issues too: --issue settles it, closing the
+        # other one settles only this search.
+        return (
+            f"The test plan isn't settled: {stopped}. Close the ones that "
+            "aren't the plan, then post the guide on it with: "
+            f"{GUIDE_COMMAND.format(rc.version)} --issue N",
+            None,
+        )
     except (_PlanStopped, OSError, ValueError, KeyboardInterrupt) as stopped:
         why = "interrupted" if isinstance(stopped, KeyboardInterrupt) else stopped
         written = body.is_file()
@@ -2198,14 +2211,19 @@ def _plan_url(ctx: Context, rc: Candidate, top: Path, issue: int | None = None) 
                 f"Issue {issue} is {named.get('title')!r}, not the test plan "
                 f"{title!r}: nothing posted."
             )
-        return str(named["url"])
+        if not isinstance(url := named.get("url"), str) or not url:
+            raise Refused(f"Reading issue {issue}: gh's answer has no url.")
+        return url
     opened = rc.folder / "test-plan.url"
     if opened.is_file() and (url := opened.read_text().strip()):
         return url
     try:
         found = _plan_issue(ctx, title, "all")
+    except _TwoPlans as stopped:
+        # guide searches closed issues too: closing one doesn't help here.
+        raise Refused(f"{stopped}: name the plan with --issue N.") from None
     except _PlanStopped as stopped:
-        raise Refused(f"{stopped}, or name it with --issue N.") from None
+        raise Refused(f"{stopped}.") from None
     if not found or not found.get("url"):
         raise Refused(f"No issue titled {title!r}: prepare opens it.")
     return str(found["url"])

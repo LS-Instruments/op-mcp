@@ -105,7 +105,7 @@ PARTS = ("publication", "tools", "evals", "install", "upgrade")
 EXTRA = ("client-check", "client-check-cleanup")
 CLIENT_CHECK = "op-mcp-client-check"
 CLIENT_CHECK_LABEL = "op-mcp-client-check"
-OWN_LABEL = "op-mcp-rc-test=1"
+OWN_LABEL = "op-mcp-rc-test"  # its value: the run's own id (Session.own_label)
 PASS, FAIL, LOOK, SKIP = "pass", "fail", "look", "skip"
 SYMBOL = {PASS: "✅", FAIL: "❌", LOOK: "⚠️", SKIP: "➖"}
 ASSETS = (
@@ -276,10 +276,13 @@ class Box:
             finally:
                 signal_group(signal.SIGKILL)
 
+        done = threading.Event()  # the step's output ended and it exited
         expired = threading.Event()
 
         def expire() -> None:
-            if process.poll() is None:  # still running when the time ran out
+            # Not process.poll(): the direct child may have exited while one
+            # of its own keeps the output open; the step isn't done then.
+            if not done.is_set():
                 expired.set()
                 stop()
 
@@ -292,10 +295,11 @@ class Box:
                 lines.append(line)
                 _write("stderr", f"    {line}")
             status = process.wait()
+            done.set()
         except KeyboardInterrupt:
             # The terminal's Ctrl-C reaches only this group: pass it on, so the
-            # tests clean up after themselves, then stop what is left.
-            _shutting_down()
+            # tests clean up after themselves, then stop what is left. Later
+            # signals are only counted (_Stops), so nothing cuts this short.
             timer.cancel()
             stop()
             raise
@@ -492,6 +496,12 @@ class Session:
     _openproject: tuple[str, str, str] | None = None
     _scratch: Path | None = None
     cleanups: list[Callable[[], None]] = field(default_factory=list)
+    run_id: str = field(default_factory=lambda: secrets.token_hex(6))
+    containers_started: bool = False  # the sweep looks for them only then
+
+    @property
+    def own_label(self) -> str:
+        return f"{OWN_LABEL}={self.run_id}"
 
     @property
     def final(self) -> str:
@@ -908,6 +918,12 @@ def _wheel_matches(s: Session) -> Check:
         )
     dist = f"op_mcp-{s.version}.dist-info/"
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        # Two entries of one name (or, on a case-insensitive disk, case
+        # twins): zipfile reads the last, an installer may write the first.
+        seen: dict[str, int] = {}
+        for name in archive.namelist():
+            seen[name.casefold()] = seen.get(name.casefold(), 0) + 1
+        twice = sorted(name for name, count in seen.items() if count > 1)
         names = [n for n in archive.namelist() if not n.endswith("/")]
         published = {
             name: _blob(archive.read(name))
@@ -934,6 +950,8 @@ def _wheel_matches(s: Session) -> Check:
         p for p in set(published) | set(tagged) if published.get(p) != tagged.get(p)
     )
     problems = []
+    if twice:
+        problems.append("names twice: " + ", ".join(twice[:5]))
     if differ:
         problems.append("differ: " + ", ".join(differ[:5]))
     if outside:
@@ -1231,10 +1249,11 @@ def docker_server(
     """The image of `version` serving HTTP on 127.0.0.1, removed afterwards."""
     name = f"op-mcp-rc-test-{secrets.token_hex(4)}"
     port = s.box.free_port()
+    s.containers_started = True
     try:  # an interrupt during `docker run` may leave the container too
         status, out, err = s.run(
             [
-                "docker", "run", "-d", "--name", name, "--label", OWN_LABEL,
+                "docker", "run", "-d", "--name", name, "--label", s.own_label,
                 "-p", f"127.0.0.1:{port}:8000", "--env-file", str(settings),
                 f"{IMAGE}:{version}",
             ],
@@ -1263,10 +1282,11 @@ def _docker_refusal(
     s: Session, version: str, settings: Path, expected: str
 ) -> tuple[bool, str]:
     name = f"op-mcp-rc-test-{secrets.token_hex(4)}"
+    s.containers_started = True
     try:
         return _refuses(
             s,
-            ["docker", "run", "--rm", "--name", name, "--label", OWN_LABEL,
+            ["docker", "run", "--rm", "--name", name, "--label", s.own_label,
              "--env-file", str(settings), f"{IMAGE}:{version}"],
             expected,
         )  # fmt: skip
@@ -1898,7 +1918,9 @@ def _plan_url(s: Session, issue: int | None) -> str:
                 f"Issue {issue} is {named.get('title')!r}, not the test plan "
                 f"{title!r}: nothing posted."
             )
-        return str(named["url"])
+        if not isinstance(url := named.get("url"), str) or not url:
+            raise Stop(f"Reading issue {issue}: gh's answer has no url.")
+        return url
     opened = s.folder / "test-plan.url"
     if opened.is_file() and (url := opened.read_text().strip()):
         return url
@@ -1918,7 +1940,11 @@ def _plan_url(s: Session, issue: int | None) -> str:
         f"Looking for the issue {title!r}",
         list,
     )
-    exact = [i["url"] for i in found if isinstance(i, dict) and i.get("title") == title]
+    exact = [
+        i.get("url") for i in found if isinstance(i, dict) and i.get("title") == title
+    ]
+    if any(not isinstance(url, str) or not url for url in exact):
+        raise Stop(f"Looking for the issue {title!r}: gh's answer has no url.")
     if len(exact) != 1:
         raise Stop(
             f"{'No' if not exact else len(exact)} issues titled {title!r}: "
@@ -2110,41 +2136,80 @@ def _parts(text: str | None) -> list[str]:
     return names
 
 
-_STOPPING = ("SIGINT", "SIGTERM", "SIGHUP")
+class _Stops:
+    """How `test` stops, in one place (#566).
 
+    - From the start of main, one handler takes SIGINT, SIGTERM and SIGHUP; a
+      signal ignored already (SIGHUP under nohup) stays ignored.
+    - The first signal says so and raises KeyboardInterrupt, once. Later ones
+      are only counted: a second Ctrl-C cuts nothing short.
+    - A live step, interrupted or out of time, gets SIGINT for its process
+      group, up to GRACE to clean up, then a SIGKILL for what is left; a
+      step out of time is 124 whatever its own exit status.
+    - Every cleanup runs, on every path, the handler still in place; one cut
+      short by a KeyboardInterrupt marks the run interrupted, and the next
+      still runs. The sweep of the run's own labelled containers runs last.
+    - An interrupted run writes its report first, posts nothing, exits 130.
+    - The handlers are put back at the end, whatever happens.
+    """
 
-def _shutting_down() -> None:
-    """From the first stop signal on, the others are ignored until main puts
-    the handlers back: a second Ctrl-C or SIGTERM must not cut the shutdown
-    short (the SIGKILL of a step's group, a cleanup, the report)."""
-    for name in _STOPPING:
-        if (number := getattr(signal, name, None)) is not None:
+    NAMES = ("SIGINT", "SIGTERM", "SIGHUP")
+
+    def __init__(self) -> None:
+        self.count = 0
+        self._previous: dict[int, Any] = {}
+
+    def install(self) -> None:
+        for name in self.NAMES:
+            if (number := getattr(signal, name, None)) is None:
+                continue
             with contextlib.suppress(ValueError):  # not the main thread
-                signal.signal(number, signal.SIG_IGN)
+                current = signal.getsignal(number)
+                if current != signal.SIG_IGN:
+                    self._previous[number] = current
+                    signal.signal(number, self.handle)
+
+    def handle(self, number: int, frame: object) -> None:
+        self.count += 1
+        if self.count == 1:
+            _write(
+                "stderr",
+                f"[rc-test {time.strftime('%H:%M:%S')}] interrupted: cleaning up "
+                "(further Ctrl-C is ignored)\n",
+            )
+            raise KeyboardInterrupt
+
+    def restore(self) -> None:
+        for number, handler in self._previous.items():
+            with contextlib.suppress(ValueError, TypeError):
+                signal.signal(number, handler)
+        self._previous.clear()
 
 
-def _interrupted(number: int, frame: object) -> None:
-    _shutting_down()
-    raise KeyboardInterrupt
+def _sweep(s: Session) -> None:
+    """The run's own containers, by its own label: a removal a Ctrl-C cut
+    short leaves one. Another run's containers carry another label."""
+    if not s.containers_started:
+        return
+    status, out, _ = s.run(
+        ["docker", "ps", "-aq", "--filter", f"label={s.own_label}"], timeout=60
+    )
+    if status == 0 and (left := out.split()):
+        s.run(["docker", "rm", "-f", "-v", *left], timeout=120)
 
 
-def _stop_on_signals() -> dict[int, object]:
-    """A SIGTERM or SIGHUP (a closed terminal) stops the run as a Ctrl-C does:
-    the live step's process group is told, the cleanups run (containers,
-    worktree, scratch folder), and what ran is reported. Without it, the
-    process dies at once and its children run on in their own group. A
-    signal ignored already (SIGHUP under nohup) stays ignored. The handlers
-    of the three stop signals, SIGINT's included, to put back."""
-    replaced: dict[int, object] = {}
-    for name in _STOPPING:
-        if (number := getattr(signal, name, None)) is None:
-            continue
-        with contextlib.suppress(ValueError):  # not the main thread
-            current = signal.getsignal(number)
-            replaced[number] = current
-            if name != "SIGINT" and current != signal.SIG_IGN:
-                signal.signal(number, _interrupted)
-    return replaced
+def _clean_up(s: Session) -> bool:
+    """Every cleanup, the last registered first, then the sweep. True when a
+    KeyboardInterrupt cut one short: the run is interrupted then."""
+    cut = False
+    for cleanup in [*reversed(s.cleanups), lambda: _sweep(s)]:
+        try:
+            cleanup()
+        except KeyboardInterrupt:
+            cut = True
+        except Exception:  # noqa: S110 - the next cleanup runs all the same
+            pass
+    return cut
 
 
 def _say(text: str, err: bool = False) -> None:
@@ -2154,7 +2219,8 @@ def _say(text: str, err: bool = False) -> None:
 def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="release_candidate.py test",
-        description=__doc__.split("\n\n")[0],
+        description=__doc__.split("\n\n")[0]
+        + "\n\nRuns on macOS and Linux only (Windows is #507).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Parts: " + ", ".join(RUNNERS) + " (the last two only when named).",
     )
@@ -2203,6 +2269,13 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     if args.issue is not None and args.issue < 1:
         print("release_candidate test: --issue is an issue number.", file=sys.stderr)
         return 2
+    if not hasattr(os, "killpg"):
+        print(
+            "release_candidate test runs on macOS and Linux only (Windows is "
+            "#507): it stops a step's whole process group, which needs os.killpg.",
+            file=sys.stderr,
+        )
+        return 2
     selected = _parts(args.only) or list(PARTS)
     skipped = set(_parts(args.skip))
     selected = [p for p in selected if p not in skipped]
@@ -2226,7 +2299,8 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     outcomes: list[Outcome] = []
     commit = None
     interrupted = False
-    handlers = _stop_on_signals()
+    stops = _Stops()
+    stops.install()
     try:
         try:
             for part in selected:
@@ -2257,9 +2331,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
             with contextlib.suppress(Stop):
                 commit = s.commit()
         except KeyboardInterrupt:
-            _shutting_down()
             interrupted = True
-            box.progress("interrupted: cleaning up, and reporting what ran")
             # The parts that didn't finish are in the report, as failed: a
             # report without them would read as "all passed".
             for part in selected[len(outcomes) :]:
@@ -2268,19 +2340,20 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
                         part, [Check(f"{part}: not finished", FAIL, "interrupted")], 0
                     )
                 )
-        finally:
-            for cleanup in reversed(s.cleanups):
-                with contextlib.suppress(BaseException):  # each one runs
-                    cleanup()
+        interrupted = _clean_up(s) or interrupted
         # Written before anything is printed: after a hang-up, the terminal
-        # may be gone.
-        text = report(s, outcomes, commit)
+        # may be gone. A first signal here is the only one that can raise.
         path = s.logs / "report.md"
-        path.write_text(text, encoding="utf-8")
+        for _ in range(2):
+            try:
+                text = report(s, outcomes, commit)
+                path.write_text(text, encoding="utf-8")
+                break
+            except KeyboardInterrupt:
+                interrupted = True
+        interrupted = interrupted or stops.count > 0
     finally:
-        for number, handler in handlers.items():
-            with contextlib.suppress(ValueError, TypeError):
-                signal.signal(number, handler)  # type: ignore[arg-type]
+        stops.restore()
     _say(text)
     _say(f"The report: {path}")
     if s._openproject:

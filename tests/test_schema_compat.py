@@ -1,9 +1,11 @@
-"""scripts/schema_compat.py: output schemas against the last release (#321).
+"""scripts/schema_compat.py: output and input schemas against the last
+release (#321, #458).
 
 ADR 0002, D2 (a) and part 6. The comparison is checked case by case with
 synthetic schemas, one case per item of D2's lists and per keyword the script
-understands; the marks on sample commit messages; and the whole check once in a
-throwaway git repository. No network.
+understands; the input side (#458) per kind of narrowing and widening; the
+marks on sample commit messages; and the whole check in a throwaway git
+repository. No network.
 """
 
 import importlib.util
@@ -293,6 +295,22 @@ def test_tightening_a_bound_or_adding_a_format_is_not_breaking():
     assert kinds(old, new) == {"not breaking"}
 
 
+def test_a_closed_object_dropping_a_required_field_says_it_was_required():
+    old = {**obj(id=INT, name=STR), "additionalProperties": False}
+    new = {**obj(id=INT), "additionalProperties": False}
+    assert found(old, new) == {("name", "breaking", "required field removed")}
+
+
+def test_a_default_added_removed_or_changed_is_not_breaking_in_an_output():
+    assert found(INT, {**INT, "default": 1}) == {("", "not breaking", "default added")}
+    assert found({**INT, "default": 1}, INT) == {
+        ("", "not breaking", "default removed")
+    }
+    assert found({**INT, "default": 1}, {**INT, "default": 2}) == {
+        ("", "not breaking", "default changed")
+    }
+
+
 def test_a_closed_object_dropping_an_optional_field_is_not_breaking():
     old = {**obj(required=False, id=INT, name=STR), "additionalProperties": False}
     new = {**obj(required=False, id=INT), "additionalProperties": False}
@@ -366,6 +384,7 @@ def test_the_snapshot_loads_every_tool_with_its_schema_or_none():
         if "experimental" in tool["_meta"]["fastmcp"]["tags"]
     }
     assert snapshot.experimental == tagged
+    assert snapshot.inputs == {tool["name"]: tool["inputSchema"] for tool in listing}
 
 
 def test_the_snapshot_names_the_experimental_tools():
@@ -381,6 +400,473 @@ def test_the_snapshot_names_the_experimental_tools():
 
 def test_a_missing_snapshot_loads_as_none():
     assert schema_compat.load_snapshot(lambda path: None) is None
+
+
+# --- input schemas (#458) -----------------------------------------------------
+
+
+def args(*required: str, **properties):
+    """A tool's arguments, as fastmcp publishes them: a closed object."""
+    schema = {"type": "object", "properties": properties, "additionalProperties": False}
+    if required:
+        schema["required"] = sorted(required)
+    return schema
+
+
+def param(**schema):
+    return {"description": "A parameter.", **schema}
+
+
+def inputs(old, new) -> set[tuple[str, str, str]]:
+    changes = schema_compat.compare_inputs({"t": old}, {"t": new}).get("t", [])
+    return {(c.path, c.kind.value, c.what) for c in changes}
+
+
+# Breaking: the new schema refuses a call the release's accepted.
+
+
+def test_removing_a_parameter_is_breaking():
+    assert inputs(args(a=param(type="integer")), args()) == {
+        ("a", "breaking", "parameter removed")
+    }
+
+
+def test_renaming_a_parameter_is_breaking():
+    old = args("a", a=param(type="integer"))
+    new = args("b", b=param(type="integer"))
+    assert inputs(old, new) == {
+        ("a", "breaking", "parameter removed"),
+        ("b", "breaking", "required parameter added"),
+    }
+
+
+def test_a_new_required_parameter_is_breaking():
+    assert inputs(args(), args("a", a=param(type="integer"))) == {
+        ("a", "breaking", "required parameter added")
+    }
+
+
+def test_making_a_parameter_required_is_breaking():
+    old = args(a=param(type="integer", default=1))
+    new = args("a", a=param(type="integer"))
+    assert inputs(old, new) == {
+        ("a", "breaking", "default removed"),
+        ("a", "breaking", "now required"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({"type": ["integer", "string"]}, {"type": "integer"}, "type string removed"),
+        (
+            {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+            {"type": "integer"},
+            "type string removed",
+        ),
+        (
+            {"type": "number"},
+            {"type": "integer"},
+            "type narrowed from number to integer",
+        ),
+        (
+            {"type": "string"},
+            {"type": "integer"},
+            "type changed from string to integer",
+        ),
+    ],
+)
+def test_narrowing_a_parameters_type_is_breaking(old, new, what):
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == {
+        ("a", "breaking", what)
+    }
+
+
+def test_removing_an_enum_value_from_a_parameter_is_breaking():
+    old = args(a=param(type="string", enum=["x", "y"]))
+    new = args(a=param(type="string", enum=["x"]))
+    assert inputs(old, new) == {("a", "breaking", 'value "y" removed')}
+
+
+def test_limiting_a_free_parameter_to_values_is_breaking():
+    old = args(a=param(type="string"))
+    new = args(a=param(type="string", enum=["x"]))
+    assert inputs(old, new) == {("a", "breaking", 'now limited to ["x"]')}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({}, {"minimum": 1}, "lower bound added"),
+        ({"minimum": 1}, {"minimum": 2}, "lower bound tightened"),
+        ({"minimum": 0}, {"exclusiveMinimum": 0}, "lower bound tightened"),
+        ({}, {"exclusiveMinimum": 0}, "lower bound added"),
+        ({}, {"maximum": 100}, "upper bound added"),
+        ({"maximum": 100}, {"maximum": 50}, "upper bound tightened"),
+    ],
+)
+def test_adding_or_tightening_a_bound_is_breaking(old, new, what):
+    old, new = {"type": "integer", **old}, {"type": "integer", **new}
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == {
+        ("a", "breaking", what)
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({}, {"minLength": 1}, "minLength added"),
+        ({"minLength": 1}, {"minLength": 2}, "minLength tightened"),
+        ({}, {"maxLength": 120}, "maxLength added"),
+        ({"maxLength": 120}, {"maxLength": 100}, "maxLength tightened"),
+        ({}, {"pattern": "^[a-z]+$"}, "pattern added"),
+        ({"pattern": "^[a-z]+$"}, {"pattern": "^[a-y]+$"}, "pattern changed"),
+        ({}, {"format": "date"}, "format date added"),
+        (
+            {"format": "date"},
+            {"format": "date-time"},
+            "format changed from date to date-time",
+        ),
+    ],
+)
+def test_adding_or_tightening_a_string_limit_is_breaking(old, new, what):
+    old, new = {"type": "string", **old}, {"type": "string", **new}
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == {
+        ("a", "breaking", what)
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({}, {"minItems": 1}, "minItems added"),
+        ({"maxItems": 10}, {"maxItems": 5}, "maxItems tightened"),
+    ],
+)
+def test_adding_or_tightening_an_item_count_is_breaking(old, new, what):
+    old = {"type": "array", "items": {"type": "integer"}, **old}
+    new = {"type": "array", "items": {"type": "integer"}, **new}
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == {
+        ("a", "breaking", what)
+    }
+
+
+def test_narrowing_a_list_parameters_items_is_breaking():
+    old = args(a=param(type="array", items={"type": ["integer", "string"]}))
+    new = args(a=param(type="array", items={"type": "integer"}))
+    assert inputs(old, new) == {("a[]", "breaking", "type string removed")}
+
+
+def test_closing_the_arguments_is_breaking():
+    old = {**args(a=param(type="integer")), "additionalProperties": True}
+    assert inputs(old, args(a=param(type="integer"))) == {
+        ("", "breaking", "closed to other parameters")
+    }
+
+
+def test_closing_a_nested_object_is_breaking_and_names_its_fields():
+    nested = {"type": "object", "properties": {"x": {"type": "integer"}}}
+    old = args(a=param(**nested))
+    new = args(a=param(**nested, additionalProperties=False))
+    assert inputs(old, new) == {("a", "breaking", "closed to other fields")}
+
+
+def test_removing_a_field_from_an_open_nested_object_is_breaking():
+    # The new object still takes y, but pydantic ignores a field a model
+    # doesn't name: the call no longer passes it on.
+    def m(*names):
+        props = {n: {"type": "integer"} for n in names}
+        return args(m=param(type="object", properties=props, required=list(names)))
+
+    assert inputs(m("x", "y"), m("x")) == {
+        (
+            "m.y",
+            "breaking",
+            "field removed; the new schema takes it only as an unnamed field",
+        )
+    }
+
+
+def test_a_field_of_a_nested_object_is_a_field_not_a_parameter():
+    nested = {"type": "object", "additionalProperties": False}
+    old = args(a=param(**nested, properties={"x": {"type": "integer"}}))
+    new = args(a=param(**nested, properties={}))
+    assert inputs(old, new) == {("a.x", "breaking", "field removed")}
+
+
+def test_making_a_nullable_parameter_non_null_is_breaking():
+    old = args(a=param(anyOf=[{"type": "integer"}, {"type": "null"}], default=None))
+    new = args(a=param(type="integer", default=1))
+    assert inputs(old, new) == {
+        ("a", "breaking", "no longer nullable"),
+        ("a", "breaking", "default changed"),
+    }
+
+
+def test_changing_a_default_is_breaking():
+    old = args(a=param(type="integer", default=50))
+    new = args(a=param(type="integer", default=100))
+    assert inputs(old, new) == {("a", "breaking", "default changed")}
+
+
+def test_removing_a_default_is_breaking():
+    old = args(a=param(type="integer", default=50))
+    assert inputs(old, args(a=param(type="integer"))) == {
+        ("a", "breaking", "default removed")
+    }
+
+
+def test_the_same_default_written_another_way_is_no_change():
+    old = args(a=param(type="number", default=1))
+    assert inputs(old, args(a=param(type="number", default=1.0))) == set()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({"exclusiveMinimum": 0}, {"minimum": 1}, None),
+        ({"minimum": 1}, {"exclusiveMinimum": 0}, None),
+        ({"exclusiveMaximum": 10}, {"maximum": 9}, None),
+        ({"minimum": 0.5}, {"minimum": 1}, None),
+        ({"exclusiveMinimum": 0}, {"minimum": 2}, "lower bound tightened"),
+        ({"exclusiveMaximum": 10}, {"maximum": 8}, "upper bound tightened"),
+    ],
+)
+def test_an_integers_exclusive_bound_is_the_inclusive_one_it_equals(old, new, what):
+    old, new = {"type": "integer", **old}, {"type": "integer", **new}
+    expected = {("a", "breaking", what)} if what else set()
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == expected
+    # The output side reads it the same way.
+    assert kinds(new, old) == ({"breaking"} if what else set())
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ({"type": "integer", "exclusiveMinimum": 0}, {"type": "number", "minimum": 1}),
+        (
+            {"type": "integer", "minimum": 1},
+            {"type": "number", "exclusiveMinimum": 0.5},
+        ),
+    ],
+)
+def test_a_bound_against_integers_is_read_as_an_integer_bound(old, new):
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == set()
+    # Output side: a number at least 1 against integers above 0.
+    output_old = {"type": "number", "minimum": 1}
+    assert kinds(output_old, {"type": "integer", "exclusiveMinimum": 0}) == set()
+    output_old = {"type": "number", "exclusiveMinimum": 0.5}
+    assert kinds(output_old, {"type": "integer", "exclusiveMinimum": 0}) == set()
+
+
+def test_reordering_an_anyof_of_open_objects_is_no_break():
+    a = {"type": "object", "properties": {"p": INT, "q": STR}}
+    b = {"type": "object", "properties": {"p": INT}}
+    old = args(x=param(anyOf=[a, b]))
+    assert inputs(old, args(x=param(anyOf=[b, a]))) == set()
+    # A branch's annotations aren't compared; a real change still breaks.
+    changed = {**a, "description": "Another.", "properties": {"p": INT, "q": INT}}
+    found_ = inputs(old, args(x=param(anyOf=[b, changed])))
+    assert {(path, kind) for path, kind, _ in found_} == {("x.q", "breaking")}
+
+
+def test_a_numbers_exclusive_bound_stays_exclusive():
+    old = args(a=param(type="number", exclusiveMinimum=0))
+    new = args(a=param(type="number", minimum=1))
+    assert inputs(old, new) == {("a", "breaking", "lower bound tightened")}
+
+
+def test_what_it_cant_prove_for_an_input_is_breaking():
+    old = args(a=param(oneOf=[{"type": "integer"}, {"type": "string"}]))
+    new = args(a=param(oneOf=[{"type": "integer"}]))
+    assert inputs(old, new) == {
+        ("a", "breaking", "can't prove compatible: unsupported keyword oneOf")
+    }
+
+
+def test_removing_the_input_schema_is_breaking():
+    changes = schema_compat.compare_inputs({"t": args()}, {"t": None})
+    assert [(c.kind, c.what) for c in changes["t"]] == [
+        (Kind.BREAKING, "input schema removed")
+    ]
+
+
+# Not breaking: every call the release's schema accepted is still accepted.
+
+
+def test_a_new_optional_parameter_is_additive():
+    assert inputs(args(), args(a=param(type="integer", default=1))) == {
+        ("a", "additive", "optional parameter added")
+    }
+
+
+def test_making_a_parameter_optional_is_not_breaking():
+    old = args("a", a=param(type="integer"))
+    new = args(a=param(type="integer", default=1))
+    assert inputs(old, new) == {
+        ("a", "not breaking", "default added"),
+        ("a", "not breaking", "no longer required"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({"type": "integer"}, {"type": ["integer", "string"]}, None),
+        ({"type": "integer"}, {"type": "number"}, None),
+        (
+            {"type": "string", "enum": ["x"]},
+            {"type": "string", "enum": ["x", "y"]},
+            'value "y" added',
+        ),
+        ({"type": "string", "enum": ["x"]}, {"type": "string"}, None),
+        ({"type": "integer", "minimum": 1}, {"type": "integer"}, "lower bound removed"),
+        (
+            {"type": "integer", "maximum": 5},
+            {"type": "integer", "maximum": 9},
+            "upper bound relaxed",
+        ),
+        ({"type": "string", "maxLength": 5}, {"type": "string"}, "maxLength removed"),
+        (
+            {"type": "string", "minLength": 2},
+            {"type": "string", "minLength": 1},
+            "minLength relaxed",
+        ),
+        ({"type": "string", "pattern": "^a"}, {"type": "string"}, "pattern removed"),
+        (
+            {"type": "string", "format": "date"},
+            {"type": "string"},
+            "format date removed",
+        ),
+        ({"type": "integer"}, {"type": ["integer", "null"]}, "made nullable"),
+    ],
+)
+def test_widening_a_parameter_is_not_breaking(old, new, what):
+    # compare() lists no narrowing, so a type widened isn't listed either way.
+    expected = {("a", "not breaking", what)} if what else set()
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == expected
+
+
+def test_opening_the_arguments_is_not_breaking():
+    new = {**args(a=param(type="integer")), "additionalProperties": True}
+    assert inputs(args(a=param(type="integer")), new) == {
+        ("", "not breaking", "opened to other parameters")
+    }
+
+
+def test_a_description_change_is_not_breaking():
+    old = args(a=param(type="integer"))
+    new = args(a={**param(type="integer"), "description": "Another."})
+    assert inputs(old, new) == {("a", "not breaking", "description changed")}
+
+
+def test_input_changes_of_an_experimental_tool_are_never_breaking():
+    changes = schema_compat.compare_inputs(
+        {"t": args(a=param(type="integer"))}, {"t": args()}, experimental={"t"}
+    )
+    assert [(c.kind, c.what) for c in changes["t"]] == [
+        (Kind.COMPATIBLE, "parameter removed (experimental in the release)")
+    ]
+
+
+def test_only_tools_in_both_snapshots_have_input_changes():
+    # u is new; v is gone: the output side reports "tool removed".
+    old = {"t": args(), "v": args()}
+    assert schema_compat.compare_inputs(old, {"t": args(), "u": args()}) == {}
+    assert schema_compat.compare_inputs(None, {"t": args()}) == {}
+
+
+# Every wording compare() has, read the other way round (INVERSE). Each pair
+# is compared both ways; together they reach every INVERSE entry.
+_WORDINGS = [
+    (obj(id=INT, name=STR), obj(id=INT)),  # field removed / added
+    (args("a", a=param(type="integer")), args()),  # required field removed
+    (args(a=param(type="integer")), args()),  # optional field removed
+    (
+        {"properties": {"x": INT}, "additionalProperties": {"type": "integer"}},
+        {"properties": {}, "additionalProperties": {"type": "number"}},
+    ),  # field removed; additionalProperties allows more
+    (
+        {**obj(id=INT), "additionalProperties": {"type": "integer"}},
+        {
+            **obj(id=INT, x={"type": "number"}),
+            "additionalProperties": {"type": "integer"},
+        },
+    ),  # field added; the old additionalProperties rejects it
+    ({**obj(id=INT), "required": []}, obj(id=INT)),  # (no longer) required
+    (args(), {**args(), "additionalProperties": True}),  # closed / opened
+    ({"type": "integer", "default": 1}, {"type": "integer", "default": 2}),
+    ({"type": "integer", "default": 1}, {"type": "integer"}),
+    ({"type": "integer", "description": "A."}, {"type": "integer"}),
+    ({"type": "integer", "$schema": "x"}, {"type": "integer"}),
+    ({"type": "array", "items": False}, {"type": "array", "items": INT}),
+    (obj(id=INT), obj(id={"description": "Anything."})),
+    ({"type": "integer"}, {"type": ["integer", "null"]}),
+    ({"type": "integer"}, {"anyOf": [{"type": "integer"}, {"format": "x"}]}),
+    ({"type": "string", "enum": ["x"]}, {"type": "string", "enum": ["x", "y"]}),
+    ({"type": "string", "enum": ["x"]}, {"type": "string", "format": "x"}),
+    ({"type": "string", "enum": ["x"]}, {"enum": ["x", 1]}),
+    ({"type": "integer"}, {"type": "number"}),
+    ({"type": "integer"}, {"type": ["integer", "string"]}),
+    ({"type": "integer"}, {"type": "string"}),
+    (obj(), {"type": "array"}),  # root shape changed
+    ({"type": "string", "format": "date"}, {"type": "string", "format": "time"}),
+    ({"type": "string", "format": "date"}, {"type": "string"}),
+    ({"type": "string", "pattern": "a"}, {"type": "string", "pattern": "b"}),
+    ({"type": "string", "pattern": "a"}, {"type": "string"}),
+    ({"type": "integer", "minimum": 1}, {"type": "integer", "minimum": 2}),
+    ({"type": "integer", "minimum": 1}, {"type": "integer"}),
+    ({"type": "string", "maxLength": 1}, {"type": "string", "maxLength": 2}),
+    ({"type": "string", "maxLength": 1}, {"type": "string"}),
+    (obj(a={"oneOf": [INT]}), obj(a={"oneOf": [STR]})),  # can't prove compatible
+]
+
+
+def test_every_wording_reads_the_other_way_round():
+    used = set()
+    for a, b in _WORDINGS:
+        for change in [*compare(a, b), *compare(b, a)]:
+            inverted = schema_compat.invert(change)
+            assert "(read the other way)" not in inverted.what, change
+            what = change.what.removeprefix(schema_compat.ROOT_SHAPE)
+            used.update(
+                i
+                for i, (pattern, _, _) in enumerate(schema_compat.INVERSE)
+                if pattern.fullmatch(what)
+            )
+    unused = [
+        schema_compat.INVERSE[i][0].pattern
+        for i in range(len(schema_compat.INVERSE))
+        if i not in used
+    ]
+    assert unused == []
+
+
+def test_every_literal_wording_reads_the_other_way_round():
+    # A wording added to compare() later must join INVERSE (and _WORDINGS).
+    # Those built with an f-string are left to the test above.
+    source = (ROOT / "scripts" / "schema_compat.py").read_text(encoding="utf-8")
+    comparison = source[source.index("# --- values") : source.index("def _exempt")]
+    literals = {
+        m.group(1)
+        for m in re.finditer(
+            r'(?:Kind\.\w+,|what =|why =)\s*"((?:[^"\\]|\\.)*)"', comparison
+        )
+    }
+    assert "required field removed" in literals  # the scan finds them
+    unmatched = sorted(
+        what
+        for what in literals - {"tightened", "relaxed"}  # halves of one wording
+        if not any(p.fullmatch(what) for p, _, _ in schema_compat.INVERSE)
+    )
+    assert unmatched == []
+
+
+def test_an_unknown_wording_keeps_its_kind():
+    change = schema_compat.Change("a", Kind.BREAKING, "something new")
+    assert schema_compat.invert(change) == schema_compat.Change(
+        "a", Kind.BREAKING, "something new (read the other way)"
+    )
 
 
 # --- schema corrections (ADR 0003) --------------------------------------------
@@ -881,10 +1367,13 @@ def _git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def _snapshot(repo: Path, experimental=(), **schemas) -> None:
+def _snapshot(repo: Path, experimental=(), inputs=None, **schemas) -> None:
+    """The tools/list snapshot: each tool's output schema, and its input
+    schema from `inputs` (none when it isn't there)."""
     listing = [
         {
             "name": n,
+            **({"inputSchema": inputs[n]} if n in (inputs or {}) else {}),
             "outputSchema": s,
             "_meta": {
                 "fastmcp": {"tags": ["experimental"] if n in experimental else []}
@@ -926,6 +1415,8 @@ def test_against_a_release_without_a_snapshot_everything_passes(repo, capsys):
     assert _run(repo, "--against", "v1.0.0") == 0
     out = capsys.readouterr().out
     assert "v1.0.0 has no tests/snapshots/tools_list.json" in out
+    assert "no input schema to compare with" in out
+    assert "No input schema changed." not in out
     assert "output schema published" in out
 
 
@@ -979,7 +1470,7 @@ def test_a_new_break_on_a_field_the_base_broke_needs_its_own_mark(repo, capsys):
     _git(repo, "merge", "-q", "--no-ff", "-m", "Merge pr into main", "pr")
     assert schema_compat.main(["--base", main], cwd=repo) == 1
     out = capsys.readouterr().out
-    assert "t: name: maxLength removed" in out
+    assert "t (output): name: maxLength removed" in out
     assert "Failed: no commit" in out
 
 
@@ -1037,7 +1528,7 @@ def test_a_schema_correction_doesnt_pass_a_break_elsewhere(repo, capsys):
     _commit(repo, "fix(t): name may be null; drop id")
     assert _run(repo) == 1
     out = capsys.readouterr().out
-    assert "t: id: field removed" in out
+    assert "t (output): id: field removed" in out
     assert "Failed: no commit" in out
 
 
@@ -1097,7 +1588,7 @@ def test_a_released_schema_correction_doesnt_pass_a_later_widening(repo, capsys)
     assert _run(repo) == 1
     out = capsys.readouterr().out
     assert "schema correction (ADR 0003" not in out
-    assert "t: name: type integer added" in out
+    assert "t (output): name: type integer added" in out
     assert "Failed: no commit" in out
     assert "Failed: 1 stale schema correction(s)" in out
     assert "t: name (#7): against the release, the check reports no made" in out
@@ -1141,6 +1632,112 @@ def test_a_schema_correction_with_a_narrowing_passes_nothing(repo, capsys):
     assert "that pass nothing (ADR 0003):" in out
     assert "t: name (#7): the field also accepts less than in the release" in out
     assert "Failed: no commit" in out
+
+
+@pytest.fixture
+def inputs_repo(repo):
+    """repo, with t's input schema released in v2.1.0: an optional limit
+    (default 50, at most 100) and a required name."""
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, inputs={"t": RELEASED_ARGS}, t=obj(id=INT, name=STR), u=None)
+    _commit(repo, "feat(t): limit")
+    _git(repo, "tag", "v2.1.0")
+    _git(repo, "checkout", "-q", "-B", "topic")
+    return repo
+
+
+RELEASED_ARGS = args(
+    "name",
+    name=param(type="string"),
+    limit=param(type="integer", maximum=100, default=50),
+)
+
+
+def _arguments(repo: Path, schema) -> None:
+    _snapshot(repo, inputs={"t": schema}, t=obj(id=INT, name=STR), u=None)
+
+
+def test_an_unmarked_input_break_fails_and_is_reported(inputs_repo, capsys):
+    _arguments(inputs_repo, args("name", name=param(type="string")))
+    _commit(inputs_repo, "refactor(t): drop limit")
+    assert _run(inputs_repo) == 1
+    out = capsys.readouterr().out
+    assert "Input schemas: v2.1.0 against the working tree" in out
+    assert "breaking      limit: parameter removed" in out
+    assert "t (input): limit: parameter removed" in out
+    assert "Failed: no commit" in out
+
+
+def test_a_changed_default_fails_unmarked(inputs_repo, capsys):
+    limit = param(type="integer", maximum=100, default=20)
+    _arguments(inputs_repo, args("name", name=param(type="string"), limit=limit))
+    _commit(inputs_repo, "fix(t): a smaller page")
+    assert _run(inputs_repo) == 1
+    assert "t (input): limit: default changed" in capsys.readouterr().out
+
+
+def test_a_marked_input_break_passes(inputs_repo, capsys):
+    limit = param(type="integer", maximum=10, default=50)
+    _arguments(inputs_repo, args("name", name=param(type="string"), limit=limit))
+    _commit(inputs_repo, "feat(t)!: at most 10")
+    assert _run(inputs_repo) == 0
+    out = capsys.readouterr().out
+    assert "t (input): limit: upper bound tightened" in out
+    assert "feat(t)!: at most 10" in out
+
+
+def test_an_input_widening_passes_without_a_mark(inputs_repo, capsys):
+    widened = args(
+        name=param(type=["string", "null"], default=None),
+        limit=param(type="integer", default=50),
+        offset=param(type="integer", default=0),
+    )
+    _arguments(inputs_repo, widened)
+    _commit(inputs_repo, "feat(t): an offset, and no limit on limit")
+    assert _run(inputs_repo) == 0
+    out = capsys.readouterr().out
+    assert "additive      offset: optional parameter added" in out
+    assert "not breaking  limit: upper bound removed" in out
+    assert "not breaking  name: no longer required" in out
+    assert "Passed: no breaking change." in out
+
+
+def test_an_input_break_already_on_the_base_doesnt_need_a_new_mark(inputs_repo, capsys):
+    _git(inputs_repo, "checkout", "-q", "main")
+    _arguments(inputs_repo, args("name", name=param(type="string")))
+    _commit(inputs_repo, "feat(t)!: drop limit")
+    _git(inputs_repo, "checkout", "-q", "-b", "other")
+    _commit(inputs_repo, "docs: something else")
+    assert _run(inputs_repo) == 0
+    assert "the base already had them" in capsys.readouterr().out
+
+
+def test_input_and_output_breaks_of_one_name_are_kept_apart(inputs_repo, capsys):
+    # The base drops the output field "name" (marked) and lifts the input
+    # limit on the parameter "name"; the branch puts the release's limit
+    # back. That breaks the base's input, not the release's: nothing to mark.
+    def name(**limit):
+        return {
+            **RELEASED_ARGS,
+            "properties": {
+                **RELEASED_ARGS["properties"],
+                "name": param(type="string", **limit),
+            },
+        }
+
+    _git(inputs_repo, "checkout", "-q", "main")
+    _snapshot(inputs_repo, inputs={"t": name(maxLength=10)}, t=obj(id=INT, name=STR))
+    _commit(inputs_repo, "feat(t): a short name")
+    _git(inputs_repo, "tag", "v2.2.0")
+    _snapshot(inputs_repo, inputs={"t": name()}, t=obj(id=INT))
+    _commit(inputs_repo, "feat(t)!: drop name from the result; any length")
+    _git(inputs_repo, "checkout", "-q", "-b", "other")
+    _snapshot(inputs_repo, inputs={"t": name(maxLength=10)}, t=obj(id=INT))
+    _commit(inputs_repo, "fix(t): a short name again")
+    assert _run(inputs_repo) == 0
+    out = capsys.readouterr().out
+    assert "t (output): name: field removed" not in out  # not the branch's
+    assert "this branch introduces 0" in out
 
 
 def test_a_malformed_schema_corrections_file_stops_the_check(repo, capsys):

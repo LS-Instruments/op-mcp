@@ -100,6 +100,22 @@ possible, deprecation first):*
   the text is a fix, and one that loses a fact from it is a bug, not a
   breaking change.
 
+*Input schemas:* the structural part of the first two items above is
+checked automatically by the schema-compatibility check
+(`scripts/schema_compat.py`, #458), which CI runs on every pull request. It
+applies the output schemas' rule (below) the other way round: a change is
+compatible when every call valid under the previous release's input schema
+is valid under the new one. So it fails, unless a commit marks the change
+as breaking, a parameter removed or renamed, newly required, a type
+narrowed, a value removed from an `enum`, a bound, length, format or
+pattern added or tightened, the arguments closed to other parameters, a
+nullable parameter made non-null, and a default changed or removed. A field
+removed from an object open to other fields counts as removed: pydantic
+ignores a field a model doesn't name. Tools tagged `experimental` in the
+release are listed, never breaking (*Experimental tools*, below). A change
+of meaning that rejects or reinterprets calls with the same schema is
+judged in review.
+
 *Error categories:* the text of a failed call starts with one of nine
 categories, listed in `openproject_mcp/tool_errors.py` and in
 [tools.md](tools.md). "Invalid input" means the request itself is wrong: the

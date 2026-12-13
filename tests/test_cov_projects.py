@@ -184,21 +184,21 @@ async def test_hierarchy_nests_children_and_marks_orphans(tool_text):
         "list_projects", fake, show_hierarchy=True, active_only=False
     )
     assert (
-        "- **Root** (ID: 1, identifier: root, kind: project)\n  Status: Active\n"
+        "- **Root** (ID: 1, identifier: root, kind: project)\n  Active: Yes\n"
     ) in result
     assert (
         "  - **Child** (ID: 2, identifier: child, kind: project)\n"
-        "    Status: Active\n"
+        "    Active: Yes\n"
         "    Parent: Unknown (ID: 1, kind: project)\n"
     ) in result
     assert (
         "    - **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
-        "      Status: Inactive\n"
+        "      Active: No\n"
         "      Parent: Unknown (ID: 2, kind: project)\n"
     ) in result
     assert (
         "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Parent: Unknown (ID: 77, kind: project) (not in this list)\n"
     ) in result
     assert "- **Odd** (ID: 5, identifier: odd, kind: project)\n" in result
@@ -327,7 +327,7 @@ async def test_get_project_recorded_response(tool_text, version):
     result = await tool_text("get_project", fake, project_id=body["identifier"])
     assert result.startswith(f"✅ Project #{body['id']}\n\n**Name**: {body['name']}\n")
     assert f"**Identifier**: {body['identifier']}\n" in result
-    assert f"**Status**: {'Active' if body['active'] else 'Inactive'}\n" in result
+    assert f"**Active**: {'Yes' if body['active'] else 'No'}\n" in result
     assert f"**Created**: {body['createdAt']}\n" in result
     assert f"**Updated**: {body['updatedAt']}\n" in result
     parent = body["_links"].get("parent") or {}
@@ -382,6 +382,7 @@ async def test_create_project_sends_all_fields(tool_text):
         "**Kind**: project\n"
         "**Public**: Yes\n"
         "**Active**: Yes\n"
+        "**Project status**: not set\n"
         "**Parent**: CS Tasks (ID: 98, kind: project)\n"
         "\n**Created**: 2026-10-01T08:00:00.431Z\n"
         "**Updated**: 2026-11-02T09:30:00.120Z\n"
@@ -405,6 +406,7 @@ async def test_create_project_minimal(tool_text):
         "**Kind**: project\n"
         "**Public**: No\n"
         "**Active**: Yes\n"
+        "**Project status**: not set\n"
         "**Parent**: none (top-level project)\n"
         "\n**Created**: 2026-10-01T08:00:00.431Z\n"
         "**Updated**: 2026-11-02T09:30:00.120Z\n"
@@ -614,6 +616,7 @@ async def test_update_project_sends_only_given_fields(tool_text):
         "**Kind**: project\n"
         "**Public**: Yes\n"
         "**Active**: Yes\n"
+        "**Project status**: not set\n"
         "**Parent**: CS Tasks (ID: 98, kind: project)\n"
         "\n**Created**: 2026-10-01T08:00:00.431Z\n"
         "**Updated**: 2026-11-02T09:30:00.120Z\n"
@@ -739,19 +742,19 @@ async def test_the_flat_list_gives_each_projects_kind_and_parent(tool_text):
     assert text == (
         "✅ Found 5 projects:\n\n"
         "- **Root** (ID: 1, identifier: root, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Description: Root work\n\n"
         "- **Child** (ID: 2, identifier: child, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Parent: Root (ID: 1, kind: project)\n\n"
         "- **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
-        "  Status: Inactive\n"
+        "  Active: No\n"
         "  Parent: Child (ID: 2, kind: project)\n\n"
         "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Parent: Gone (ID: 77, kind: project)\n\n"
         "- **Hidden parent** (ID: 5, identifier: hidden parent, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         f"  Parent: {HIDDEN}\n\n" + WHOLE_LIST.format(5)
     )
 
@@ -765,19 +768,19 @@ async def test_the_tree_nests_each_project_under_its_parent(tool_text):
     assert text == (
         "✅ Found 5 projects in hierarchical view:\n\n"
         "- **Root** (ID: 1, identifier: root, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Description: Root work\n"
         "  - **Child** (ID: 2, identifier: child, kind: project)\n"
-        "    Status: Active\n"
+        "    Active: Yes\n"
         "    Parent: Root (ID: 1, kind: project)\n"
         "    - **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
-        "      Status: Inactive\n"
+        "      Active: No\n"
         "      Parent: Child (ID: 2, kind: project)\n"
         "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         "  Parent: Gone (ID: 77, kind: project) (not in this list)\n"
         "- **Hidden parent** (ID: 5, identifier: hidden parent, kind: project)\n"
-        "  Status: Active\n"
+        "  Active: Yes\n"
         f"  Parent: {HIDDEN}\n" + WHOLE_LIST.format(5)
     )
 
@@ -928,8 +931,9 @@ async def test_the_detail_gives_the_kind_and_the_parents(
         f"**Name**: {name}\n"
         f"**Identifier**: {name.lower()}\n"
         f"**Kind**: {kind}\n"
-        "**Status**: Active\n"
+        "**Active**: Yes\n"
         "**Public**: No\n"
+        "**Project status**: not set\n"
         f"**Parent**: {parent}\n\n"
         "**Created**: 2026-10-01T08:00:00.431Z\n"
         "**Updated**: 2026-11-02T09:30:00.120Z\n"
@@ -948,20 +952,28 @@ async def test_the_detail_gives_the_description_as_sent(tool_text):
     )
 
 
-# A project created in a program (OpenProject 17+), with a description.
+# A project created in a program (OpenProject 17+), with a description and
+# a project status with its explanation (#484).
 CREATED_IN_PROGRAM = _detail(
     121,
     "Website",
     parent=PROGRAM_PARENT,
     description={"format": "markdown", "raw": "Front end\n\n- login", "html": ""},
+    statusExplanation={"format": "markdown", "raw": "Late **API**\n\n- v2", "html": ""},
     active=False,
 )
+CREATED_IN_PROGRAM["_links"]["status"] = {
+    "href": "/api/v3/project_statuses/at_risk",
+    "title": "At risk",
+}
 WRITTEN = (
     "**Kind**: project\n"
     "**Public**: No\n"
     "**Active**: No\n"
+    "**Project status**: at_risk\n"
     "**Parent**: Launch (ID: 2, kind: program)\n\n"
     "**Description**:\nFront end\n\n- login\n\n"
+    "**Status explanation**:\nLate **API**\n\n- v2\n\n"
     "**Created**: 2026-10-01T08:00:00.431Z\n"
     "**Updated**: 2026-11-02T09:30:00.120Z\n"
 )
@@ -1101,6 +1113,8 @@ async def test_a_list_publishes_each_project_with_its_parent(call_tool):
             "parent": {"id": 1, "name": "Strategy"},
             "parent_kind": "portfolio",
             "description": None,
+            "status_code": None,
+            "status_explanation": None,
         },
         {
             "id": 3,
@@ -1111,6 +1125,8 @@ async def test_a_list_publishes_each_project_with_its_parent(call_tool):
             "parent": {"id": 2, "name": "Launch"},
             "parent_kind": "program",
             "description": None,
+            "status_code": None,
+            "status_explanation": None,
         },
     ]
     assert data["page"] == {
@@ -1177,3 +1193,56 @@ async def test_writes_publish_the_project_and_a_delete_its_id(call_tool):
     assert updated.structured_content["id"] == 120
     deleted = await call_tool("delete_project", {"project_id": 120}, _Client())
     assert deleted.structured_content == {"id": 120}
+
+
+# --- the project status and its explanation (#484) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("link", "code"),
+    [
+        ({"href": "/api/v3/project_statuses/at_risk", "title": "At risk"}, "at_risk"),
+        # A server installed under a path, and a code OpenProject adds later.
+        ({"href": "/op/api/v3/project_statuses/paused/"}, "paused"),
+        ({"href": None}, None),  # no status set
+        (None, None),  # left out: the API key may not see it
+        ({"href": "/api/v3/statuses/1"}, None),  # not a project status
+        ({"href": "/api/v3/project_statuses/"}, None),
+        ({"href": "/api/v3/project_statuses/a/b"}, None),
+    ],
+    ids=["set", "under a path", "not set", "left out", "other", "empty", "nested"],
+)
+def test_the_status_code_is_read_from_the_href(link, code):
+    project = _detail(7, "Optics")
+    if link is not None:
+        project["_links"]["status"] = link
+    assert projects_mapping.project(project).status_code == code
+
+
+async def test_a_list_gives_the_status_and_cuts_its_explanation(call_tool):
+    """A list item gives the status code and the explanation on one line,
+    cut at 100 characters with "..."; one without either leaves both out."""
+    flagged = _project(1, "Flagged")
+    flagged["_links"]["status"] = {
+        "href": "/api/v3/project_statuses/off_track",
+        "title": "Off track",
+    }
+    flagged["statusExplanation"] = {"raw": "Late\n\n" + "x" * 120}
+    plain = _project(2, "Plain")
+    plain["_links"]["status"] = {"href": None}
+    plain["statusExplanation"] = {"raw": ""}
+    result = await call_tool("list_projects", {}, _Client(projects=[flagged, plain]))
+    text = result.content[0].text
+    assert (
+        "- **Flagged** (ID: 1, identifier: flagged, kind: project)\n"
+        "  Active: Yes\n"
+        "  Project status: off_track\n"
+        f"  Status explanation: Late {'x' * 95}...\n\n"
+        "- **Plain** (ID: 2, identifier: plain, kind: project)\n"
+        "  Active: Yes\n\n"
+    ) in text
+    items = result.structured_content["items"]
+    assert [(i["status_code"], i["status_explanation"]) for i in items] == [
+        ("off_track", "Late\n\n" + "x" * 120),
+        (None, None),
+    ]

@@ -671,6 +671,22 @@ def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
 # A sprint's status is a URN with a fixed set of values: the check changes it
 # only to the others (ADR 0006, Q6).
 _SPRINT_STATUS = "urn:openproject-org:api:v3:sprints:status:"
+# The project statuses OpenProject 15-18 link (Project.status_code; #484),
+# and none.
+_PROJECT_STATUSES = (
+    *(
+        "/api/v3/project_statuses/" + code
+        for code in (
+            "on_track",
+            "at_risk",
+            "off_track",
+            "not_started",
+            "finished",
+            "discontinued",
+        )
+    ),
+    None,
+)
 _SPRINT_STATUSES = tuple(
     _SPRINT_STATUS + value for value in ("in_planning", "active", "completed")
 )
@@ -1781,6 +1797,15 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("program", "project_program"),
             ("in a program", "project_in_program"),
         )
+    ),
+    # A project status and its explanation (#484): the check changes the
+    # status href only to what OpenProject 15-18 send (another code, none).
+    ResultCase(
+        "get_project",
+        {"get_project": "project_with_status"},
+        lambda bodies: {"project_id": bodies["get_project"]["id"]},
+        label="with a status",
+        values={"_links.status.href": _PROJECT_STATUSES},
     ),
     # The parent href is the undisclosed URN: the check changes it only to
     # what OpenProject 15-18 send instead (no parent, a visible parent), not

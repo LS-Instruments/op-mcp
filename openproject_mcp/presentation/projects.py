@@ -17,6 +17,12 @@ area 10):
   "..." only when it was cut, and whole in get_project and both write
   confirmations; and when the project was created and last changed, in the
   confirmations too;
+- the project's status as its code ("Project status: at_risk") and its
+  explanation, cut like the description in the list and whole elsewhere
+  (#484). A list leaves out a status or an explanation that isn't set; the
+  detail and the confirmations say "not set" for no status. The active flag
+  is "Active: Yes" (it was "Status: Active" before #484), so that "status"
+  means one thing;
 - whether the call asked for the hierarchy view (``show_hierarchy``): the
   list is then a tree, under a heading that says so;
 - in the list, the notices, the safety limit's warning and the footer,
@@ -79,10 +85,6 @@ def _label(project: ProjectItem) -> str:
     return label + f", kind: {project.kind})"
 
 
-def _status(project: ProjectItem) -> str:
-    return "Active" if project.active else "Inactive"
-
-
 def _parent(project: ProjectItem, *, listed: bool = False) -> str | None:
     """The parent by name, ID and kind ("Launch (ID: 2, kind: program)"),
     "hidden" for one the API key can't see, None for none; ``listed``, its
@@ -102,8 +104,9 @@ def _parent(project: ProjectItem, *, listed: bool = False) -> str | None:
 
 
 def _preview(description: str | None) -> str:
-    """A description as a list shows it: on one line (#423), its first
-    ``DESCRIPTION_PREVIEW`` characters, and "..." only when it was cut."""
+    """A description, or a status explanation, as a list shows it: on one
+    line (#423), its first ``DESCRIPTION_PREVIEW`` characters, and "..."
+    only when it was cut."""
     text = one_line(description or "")
     if len(text) > DESCRIPTION_PREVIEW:
         return text[:DESCRIPTION_PREVIEW] + "..."
@@ -117,7 +120,9 @@ def _item(
     ``unlisted_parent``, at the top of the tree: the parent isn't in the
     list."""
     text = f"{prefix}- {_label(project)}\n"
-    text += f"{prefix}  Status: {_status(project)}\n"
+    text += f"{prefix}  Active: {yes_no(project.active)}\n"
+    if project.status_code is not None:
+        text += f"{prefix}  Project status: {project.status_code}\n"
     parent = _parent(project, listed=True)
     if parent is not None:
         unlisted = unlisted_parent and parent != HIDDEN_PARENT
@@ -125,6 +130,9 @@ def _item(
     preview = _preview(project.description)
     if preview:
         text += f"{prefix}  Description: {preview}\n"
+    explanation = _preview(project.status_explanation)
+    if explanation:
+        text += f"{prefix}  Status explanation: {explanation}\n"
     return text
 
 
@@ -197,12 +205,19 @@ def _parent_line(result: Project) -> str:
     return f"**Parent**: {parent}\n"
 
 
+def _status_line(result: Project) -> str:
+    """The project's status as get_project and the confirmations give it."""
+    return f"**Project status**: {result.status_code or 'not set'}\n"
+
+
 def _description_and_times(result: Project) -> str:
-    """The description, as OpenProject sent it, and when the project was
-    created and last changed."""
+    """The description and the status explanation, as OpenProject sent
+    them, and when the project was created and last changed."""
     text = ""
     if result.description:
         text += f"\n**Description**:\n{result.description}\n"
+    if result.status_explanation:
+        text += f"\n**Status explanation**:\n{result.status_explanation}\n"
     text += f"\n**Created**: {sent_time(result.created_at)}\n"
     text += f"**Updated**: {sent_time(result.updated_at)}\n"
     return text
@@ -214,8 +229,9 @@ def _(result: Project) -> str:
     text += f"**Name**: {result.name}\n"
     text += f"**Identifier**: {result.identifier}\n"
     text += f"**Kind**: {result.kind}\n"
-    text += f"**Status**: {_status(result)}\n"
+    text += f"**Active**: {yes_no(result.active)}\n"
     text += f"**Public**: {yes_no(result.public)}\n"
+    text += _status_line(result)
     text += _parent_line(result)
     return text + _description_and_times(result)
 
@@ -227,6 +243,7 @@ def _confirmed(result: Project) -> str:
     text += f"**Kind**: {result.kind}\n"
     text += f"**Public**: {yes_no(result.public)}\n"
     text += f"**Active**: {yes_no(result.active)}\n"
+    text += _status_line(result)
     # The project's own parent link (#277, Q27 (a)).
     text += _parent_line(result)
     return text + _description_and_times(result)

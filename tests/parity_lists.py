@@ -57,6 +57,14 @@ EXEMPT: dict[Key, Exempt] = {
         "(presentation/projects.py, _preview, DESCRIPTION_PREVIEW); "
         "get_project gives it whole",
     ),
+    # The status explanation is cut like the description (#484).
+    ("list_projects", "items[].status_explanation", ABRIDGED): Exempt(
+        "abridged",
+        "the list, in both views, joins a status explanation's lines with "
+        "single spaces and shows its first 100 characters and then '...' "
+        "(presentation/projects.py, _preview, DESCRIPTION_PREVIEW); "
+        "get_project gives it whole",
+    ),
 }
 
 GAPS: dict[Key, Gap] = {

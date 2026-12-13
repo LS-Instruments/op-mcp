@@ -6181,7 +6181,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the projects visible to the API key, all of them (not a page).\n\nEach project comes with its numeric ID and its identifier. On\nOpenProject 17+ the list also has the portfolios and programs, each with\nits kind. Project names are not unique (e.g. \"Tasks\" vs \"Team Tasks\"), so check the identifier\nbefore using a project, or narrow the list with name_contains. The filters\ncombine (AND). The answer gives the total reported by OpenProject and\nsays if the list was cut at the safety limit.",
+    "description": "List the projects visible to the API key, all of them (not a page).\n\nEach project comes with its numeric ID, its identifier, and its project\nstatus (such as on_track or at_risk) when one is set. On\nOpenProject 17+ the list also has the portfolios and programs, each with\nits kind. Project names are not unique (e.g. \"Tasks\" vs \"Team Tasks\"), so check the identifier\nbefore using a project, or narrow the list with name_contains. The filters\ncombine (AND). The answer gives the total reported by OpenProject and\nsays if the list was cut at the safety limit.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -6315,6 +6315,28 @@
                   }
                 ],
                 "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
+              },
+              "status_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description)."
+              },
+              "status_explanation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description)."
               }
             },
             "required": [
@@ -6325,7 +6347,9 @@
               "active",
               "parent",
               "parent_kind",
-              "description"
+              "description",
+              "status_code",
+              "status_explanation"
             ],
             "type": "object"
           },
@@ -6445,7 +6469,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get a project: ID, name, identifier, active, public, its parent project\n(or that it is top-level), description, and when it was created and last\nupdated. On OpenProject 17+ it may be a portfolio or program; its kind\nsays so.",
+    "description": "Get a project: ID, name, identifier, active, public, its parent project\n(or that it is top-level), description, its project status as set in\nOpenProject (such as on_track, at_risk or off_track) with the status's\nexplanation, and when it was created and last updated. On OpenProject\n17+ it may be a portfolio or program; its kind says so.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -6563,6 +6587,28 @@
           "description": "Whether the project is public: visible to every user.",
           "type": "boolean"
         },
+        "status_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description)."
+        },
+        "status_explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description)."
+        },
         "updated_at": {
           "description": "When it last changed.",
           "format": "date-time",
@@ -6578,6 +6624,8 @@
         "parent",
         "parent_kind",
         "description",
+        "status_code",
+        "status_explanation",
         "public",
         "created_at",
         "updated_at"
@@ -6756,6 +6804,28 @@
           "description": "Whether the project is public: visible to every user.",
           "type": "boolean"
         },
+        "status_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description)."
+        },
+        "status_explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description)."
+        },
         "updated_at": {
           "description": "When it last changed.",
           "format": "date-time",
@@ -6771,6 +6841,8 @@
         "parent",
         "parent_kind",
         "description",
+        "status_code",
+        "status_explanation",
         "public",
         "created_at",
         "updated_at"
@@ -6963,6 +7035,28 @@
           "description": "Whether the project is public: visible to every user.",
           "type": "boolean"
         },
+        "status_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description)."
+        },
+        "status_explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description)."
+        },
         "updated_at": {
           "description": "When it last changed.",
           "format": "date-time",
@@ -6978,6 +7072,8 @@
         "parent",
         "parent_kind",
         "description",
+        "status_code",
+        "status_explanation",
         "public",
         "created_at",
         "updated_at"
@@ -7307,6 +7403,28 @@
                   "description": "Whether the project is public: visible to every user.",
                   "type": "boolean"
                 },
+                "status_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description)."
+                },
+                "status_explanation": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description)."
+                },
                 "updated_at": {
                   "description": "When it last changed.",
                   "format": "date-time",
@@ -7322,6 +7440,8 @@
                 "parent",
                 "parent_kind",
                 "description",
+                "status_code",
+                "status_explanation",
                 "public",
                 "created_at",
                 "updated_at"

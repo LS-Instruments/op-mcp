@@ -9,6 +9,10 @@ for a top-level project), and for a single project the public flag and both
 timestamps (results/projects.py; #277, Q5 (a), Q6 (a)). An answer without
 them is op-mcp's error to report.
 
+A project's status is the code at the end of its status link
+(/api/v3/project_statuses/at_risk); the link's title is translated, and a
+null href means none is set (#484).
+
 A copy (copy_project, #61) is read from three answers: the template's copy
 form, whose schema offers one Boolean per part that can be copied
 (``copyWorkPackages``, at ``_meta``), named and counted in the API key's
@@ -76,6 +80,30 @@ def _parent_kind(link: Mapping[str, Any] | None) -> str | None:
     return workspace_kind_of_href(href)
 
 
+# OpenProject links a project's status as this path followed by its code
+# (project_representer.rb, 15-18).
+STATUS_PATH = "/api/v3/project_statuses/"
+
+
+def status_code_of(project: Mapping[str, Any]) -> str | None:
+    """A project's status code, the end of ``_links.status`` after
+    ``STATUS_PATH``, as sent, so a code OpenProject adds later is kept; None
+    when the link, its href or the code is missing (no status set, or one
+    the API key may not see), or the href isn't a status's."""
+    link = (project.get("_links") or {}).get("status")
+    href = link.get("href") if isinstance(link, Mapping) else None
+    if not isinstance(href, str) or STATUS_PATH not in href:
+        return None
+    code = href.rsplit(STATUS_PATH, 1)[1].strip("/")
+    return code if code and "/" not in code else None
+
+
+def _raw(formattable: Any) -> str | None:
+    """A formattable's raw Markdown; None for none, or an empty one."""
+    raw = formattable.get("raw") if isinstance(formattable, Mapping) else None
+    return raw if isinstance(raw, str) and raw else None
+
+
 def _item_fields(project: Project) -> dict[str, Any]:
     """The fields of ``ProjectItem``."""
     parent = project["_links"]["parent"]
@@ -88,6 +116,8 @@ def _item_fields(project: Project) -> dict[str, Any]:
         "parent": ref_of_link(parent),
         "parent_kind": _parent_kind(parent),
         "description": (project.get("description") or {}).get("raw") or None,
+        "status_code": status_code_of(project),
+        "status_explanation": _raw(project.get("statusExplanation")),
     }
 
 

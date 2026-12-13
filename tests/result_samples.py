@@ -968,7 +968,10 @@ SPRINT = Sprint(
 
 # projects: a subproject with a description, a program in a portfolio, a
 # top-level project, one whose parent the API key can't see, and (for the
-# detail and the confirmations) one with a long, padded description
+# detail and the confirmations) one with a long, padded description. Their
+# project statuses (#484): one at risk with a long explanation, which a list
+# cuts; one on track without an explanation; none; and a long, padded
+# explanation, which the detail prints whole
 PROJECT = Project(
     id=8501,
     identifier="platform-web-8501",
@@ -979,6 +982,9 @@ PROJECT = Project(
     parent_kind="project",
     description="The **web** front end of the platform, from the login page "
     "to the account settings: 8503 words of goals.\n\nSecond paragraph.",
+    status_code="at_risk",
+    status_explanation="The **login** supplier is late: the single sign-on "
+    "module ships in week 8521, two weeks after the release.\n\nPlan B.",
     public=True,
     created_at=datetime(2026, 7, 9, 10, 11, 12, 345000, tzinfo=UTC),
     updated_at=datetime(2026, 11, 20, 16, 17, 18, 901000, tzinfo=UTC),
@@ -992,6 +998,8 @@ PROGRAM = Project(
     parent=Ref(id=8505, name="Strategy group"),
     parent_kind="portfolio",
     description=None,
+    status_code=None,
+    status_explanation=None,
     public=False,
     created_at=datetime(2026, 6, 1, 8, 0, 0, 7000, tzinfo=UTC),
     updated_at=datetime(2026, 6, 2, 9, 30, 1, 8000, tzinfo=UTC),
@@ -1005,6 +1013,8 @@ TOP_LEVEL_PROJECT = Project(
     parent=None,
     parent_kind=None,
     description="Short note 8507.",
+    status_code="on_track",
+    status_explanation=None,
     public=False,
     created_at=datetime(2026, 5, 4, 3, 2, 1, 9000, tzinfo=UTC),
     updated_at=datetime(2026, 5, 5, 3, 2, 1, 10000, tzinfo=UTC),
@@ -1018,6 +1028,8 @@ HIDDEN_PARENT_PROJECT = Project(
     parent=Ref(id=None, name=None),
     parent_kind=None,
     description=None,
+    status_code=None,
+    status_explanation=None,
     public=False,
     created_at=datetime(2026, 4, 3, 2, 1, 0, 11000, tzinfo=UTC),
     updated_at=datetime(2026, 4, 4, 2, 1, 0, 12000, tzinfo=UTC),
@@ -1038,6 +1050,10 @@ SPACED_PROJECT = Project(
     parent_kind="project",
     description="  Indented first line, 8514.\r\n\n"
     + "A long paragraph of goals and milestones for the writers. " * 100
+    + "\n\tlast line\n",
+    status_code="finished",
+    status_explanation="  Indented explanation, 8516.\r\n\n"
+    + "Every chapter is written and reviewed. " * 40
     + "\n\tlast line\n",
     public=True,
     created_at=datetime(2026, 3, 2, 1, 0, 59, 13000, tzinfo=UTC),
@@ -1122,6 +1138,8 @@ PROJECT_ITEMS = [
         parent=None,
         parent_kind=None,
         description=None,
+        status_code="off_track",
+        status_explanation="Two teams short 8517:\nhiring in progress.",
     ),
     *(
         _project_item(project)
@@ -1136,6 +1154,9 @@ PROJECT_ITEMS = [
         parent=None,
         parent_kind=None,
         description=None,
+        # An explanation without a status: OpenProject keeps both apart.
+        status_code=None,
+        status_explanation="Explained, but no status chosen yet 8518.",
     ),
 ]
 

@@ -973,7 +973,9 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
 - **What op-mcp doesn't cover**, because the API doesn't offer it, is listed
   under [Not covered](docs/compatibility.md#not-covered). That list is
   generated from `NOT_COVERED` in `openproject_mcp/utils/compat_docs.py`: add
-  a row there when a spike shows the API can't do something.
+  a row there when a spike shows the API can't do something, and the step's
+  click path to the skill's `references/ui-paths.md` (`tests/test_skill.py`
+  checks that the two match).
 - **The tool interface follows semantic versioning** from the first release
   (1.0.0). Removing or renaming a tool or parameter, narrowing a type or value
   set, making a parameter required, or changing how a failure is reported is a

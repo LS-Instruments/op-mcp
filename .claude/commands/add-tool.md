@@ -214,6 +214,13 @@ per pull request.
      or removed tool or parameter must also go from the skill
      (`plugins/op-mcp/skills/`): `tests/test_skill.py` lists where it is
      still named.
+   - If the tool does a step the skill sends the user to the web interface
+     for (`references/ui-paths.md` in the skill, "Not in op-mcp yet"),
+     remove that row in the same change, and add the tool under "What the
+     connector already does" there, or as the read-back of the rows it can
+     check. A "Not in the API" row goes only with its `NOT_COVERED` row
+     (`openproject_mcp/utils/compat_docs.py`): `tests/test_skill.py` checks
+     that the two lists match.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
      let exceptions propagate; don't wrap the body in `try` to re-raise. The
      helper's wrapper turns what the body raises, rendering included, into a

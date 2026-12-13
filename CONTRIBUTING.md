@@ -337,11 +337,12 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   change is not breaking when every result valid under the new schema is
   also valid under the release's. Input schemas follow the same rule the
   other way round: a change is not breaking when every call valid under the
-  release's schema is also valid under the new one. So a parameter removed
-  or renamed, newly required, a type narrowed, an enum value removed, a
-  bound, length, format or pattern added or tightened, the arguments closed
-  to other parameters, or a default changed or removed is breaking; a new
-  optional parameter and every widening are not. It lists every change as
+  release's schema is also valid under the new one. So a parameter, or a
+  field of one, removed or renamed, newly required, a type narrowed, an
+  enum value removed, a bound, length, format or pattern added or
+  tightened, the arguments closed to other parameters, or a default changed
+  or removed is breaking; a new optional parameter and every widening are
+  not. It lists every change as
   breaking, additive or not breaking, and reports what it can't prove
   compatible as breaking, with the reason. Changes of meaning or unit,
   notice codes (values of a string field) and what a parameter's value does
@@ -357,10 +358,10 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   correction of an output schema under
   [ADR 0003](docs/adr/0003-output-schema-corrections.md) passes without a mark
   only through a reviewed entry in `.github/schema-corrections.toml` (its
-  header gives the format); input schemas need none, as a widening passes. The entry lists the widenings of that one field
-  it was reviewed for, as the check reports them, and passes those and
-  nothing else: any other change to the field, a later widening included,
-  still needs a mark. Once the check no longer reports a listed change
+  header gives the format); input schemas need none, as a widening passes.
+  The entry lists the widenings of that one field it was reviewed for, as
+  the check reports them, and passes those and nothing else: any other
+  change to the field, a later widening included, still needs a mark. Once the check no longer reports a listed change
   against the last release (the release contains the correction), the entry
   is stale and fails the check, even with `--allow-breaking`, until it is
   removed. Locally it needs the tags (`git fetch --tags`) and takes the merge

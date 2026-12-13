@@ -14,8 +14,10 @@ breaking when every result valid under the new schema is also valid under
 the release's. The check proves that structurally, for the JSON Schema subset
 op-mcp publishes: type (lists included), anyOf, properties, required,
 additionalProperties, items, enum, const, format, pattern, and numeric, length
-and item-count bounds. What it can't prove compatible is reported as breaking,
-with the reason; it never passes a change it doesn't understand.
+and item-count bounds; an integer's exclusive bound is read as the inclusive
+one it equals (exclusiveMinimum 0 is minimum 1). What it can't prove
+compatible is reported as breaking, with the reason; it never passes a change
+it doesn't understand.
 
 Breaking: a tool or its schema removed; a field removed or renamed; a type
 changed (the root's included); a non-null field made nullable; a value added
@@ -27,9 +29,11 @@ value removed; a bound tightened; descriptions and other annotations.
 Input schemas (#458; docs/versioning.md, "The MCP tool interface"): the
 same comparison the other way round, compare(new, release), with the wording
 inverted (INVERSE): a change is not breaking when every call valid under the
-release's schema is also valid under the new one. Breaking: a parameter
-removed or renamed, or newly required; a type narrowed; a value removed from
-an enum or const; a bound, length, format or pattern added or tightened;
+release's schema is also valid under the new one, and still reaches the
+tool. Breaking: a parameter, or a field of one, removed or renamed (even
+from an object open to other fields: pydantic ignores fields a model doesn't
+name), or newly required; a type narrowed; a value removed from an enum or
+const; a bound, length, format or pattern added or tightened;
 additionalProperties closed; a nullable parameter made non-null; a default
 changed or removed (for inputs a default is no annotation: a call that
 omits the argument gets it; only the default of a property, not one inside
@@ -81,6 +85,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -323,12 +328,27 @@ def _bound(schema: dict[str, Json], side: str) -> tuple[float, bool] | None:
     return max(found, key=lambda b: (sign * b[0], b[1]))
 
 
+def _integer_bound(
+    bound: tuple[float, bool] | None, side: str
+) -> tuple[float, bool] | None:
+    """An integer's bound, inclusive: exclusiveMinimum 0 is minimum 1."""
+    if bound is None:
+        return None
+    value, exclusive = bound
+    if side == "min":
+        return (math.floor(value) + 1 if exclusive else math.ceil(value), False)
+    return (math.ceil(value) - 1 if exclusive else math.floor(value), False)
+
+
 def _compare_bounds(
     old: dict[str, Json], new: dict[str, Json], path: str
 ) -> list[Change]:
     changes = []
+    integers = old.get("type") == new.get("type") == "integer"
     for side, word in (("min", "lower"), ("max", "upper")):
         before, after = _bound(old, side), _bound(new, side)
+        if integers:
+            before, after = _integer_bound(before, side), _integer_bound(after, side)
         if before == after or before is None:
             if before != after:
                 changes.append(Change(path, Kind.COMPATIBLE, f"{word} bound added"))
@@ -699,7 +719,13 @@ INVERSE: tuple[tuple[re.Pattern[str], str, Kind | None], ...] = tuple(
             "{noun} added; it accepts less than the release's additionalProperties",
             None,
         ),
-        (r"field added", "{noun} removed", Kind.COMPATIBLE),
+        # The new object still takes the value, as one of its other fields,
+        # but pydantic ignores a field a model doesn't name.
+        (
+            r"field added",
+            "{noun} removed; the new schema takes it only as an unnamed field",
+            Kind.BREAKING,
+        ),
         (r"field added to a closed object", "{noun} removed", None),
         (
             r"field added; the old additionalProperties rejects it",
@@ -1126,7 +1152,10 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
     }
     _show(found[OUTPUT], "\nNo output schema changed.", say)
     say(f"\nInput schemas: {release} against the working tree")
-    _show(found[INPUT], "\nNo input schema changed.", say)
+    if old is None:
+        say(f"{release} has no {SNAPSHOT}: no input schema to compare with.")
+    else:
+        _show(found[INPUT], "\nNo input schema changed.", say)
     say(
         "\nLeft to review: changes of meaning or unit, notice codes (values of a "
         "string field), and what a parameter's value does are not structural, "

@@ -1,9 +1,11 @@
-"""scripts/schema_compat.py: output schemas against the last release (#321).
+"""scripts/schema_compat.py: output and input schemas against the last
+release (#321, #458).
 
 ADR 0002, D2 (a) and part 6. The comparison is checked case by case with
 synthetic schemas, one case per item of D2's lists and per keyword the script
-understands; the marks on sample commit messages; and the whole check once in a
-throwaway git repository. No network.
+understands; the input side (#458) per kind of narrowing and widening; the
+marks on sample commit messages; and the whole check in a throwaway git
+repository. No network.
 """
 
 import importlib.util
@@ -569,6 +571,22 @@ def test_closing_a_nested_object_is_breaking_and_names_its_fields():
     assert inputs(old, new) == {("a", "breaking", "closed to other fields")}
 
 
+def test_removing_a_field_from_an_open_nested_object_is_breaking():
+    # The new object still takes y, but pydantic ignores a field a model
+    # doesn't name: the call no longer passes it on.
+    def m(*names):
+        props = {n: {"type": "integer"} for n in names}
+        return args(m=param(type="object", properties=props, required=list(names)))
+
+    assert inputs(m("x", "y"), m("x")) == {
+        (
+            "m.y",
+            "breaking",
+            "field removed; the new schema takes it only as an unnamed field",
+        )
+    }
+
+
 def test_a_field_of_a_nested_object_is_a_field_not_a_parameter():
     nested = {"type": "object", "additionalProperties": False}
     old = args(a=param(**nested, properties={"x": {"type": "integer"}}))
@@ -601,6 +619,31 @@ def test_removing_a_default_is_breaking():
 def test_the_same_default_written_another_way_is_no_change():
     old = args(a=param(type="number", default=1))
     assert inputs(old, args(a=param(type="number", default=1.0))) == set()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({"exclusiveMinimum": 0}, {"minimum": 1}, None),
+        ({"minimum": 1}, {"exclusiveMinimum": 0}, None),
+        ({"exclusiveMaximum": 10}, {"maximum": 9}, None),
+        ({"minimum": 0.5}, {"minimum": 1}, None),
+        ({"exclusiveMinimum": 0}, {"minimum": 2}, "lower bound tightened"),
+        ({"exclusiveMaximum": 10}, {"maximum": 8}, "upper bound tightened"),
+    ],
+)
+def test_an_integers_exclusive_bound_is_the_inclusive_one_it_equals(old, new, what):
+    old, new = {"type": "integer", **old}, {"type": "integer", **new}
+    expected = {("a", "breaking", what)} if what else set()
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == expected
+    # The output side reads it the same way.
+    assert kinds(new, old) == ({"breaking"} if what else set())
+
+
+def test_a_numbers_exclusive_bound_stays_exclusive():
+    old = args(a=param(type="number", exclusiveMinimum=0))
+    new = args(a=param(type="number", minimum=1))
+    assert inputs(old, new) == {("a", "breaking", "lower bound tightened")}
 
 
 def test_what_it_cant_prove_for_an_input_is_breaking():
@@ -767,6 +810,26 @@ def test_every_wording_reads_the_other_way_round():
         if i not in used
     ]
     assert unused == []
+
+
+def test_every_literal_wording_reads_the_other_way_round():
+    # A wording added to compare() later must join INVERSE (and _WORDINGS).
+    # Those built with an f-string are left to the test above.
+    source = (ROOT / "scripts" / "schema_compat.py").read_text(encoding="utf-8")
+    comparison = source[source.index("# --- values") : source.index("def _exempt")]
+    literals = {
+        m.group(1)
+        for m in re.finditer(
+            r'(?:Kind\.\w+,|what =|why =)\s*"((?:[^"\\]|\\.)*)"', comparison
+        )
+    }
+    assert "required field removed" in literals  # the scan finds them
+    unmatched = sorted(
+        what
+        for what in literals - {"tightened", "relaxed"}  # halves of one wording
+        if not any(p.fullmatch(what) for p, _, _ in schema_compat.INVERSE)
+    )
+    assert unmatched == []
 
 
 def test_an_unknown_wording_keeps_its_kind():
@@ -1322,6 +1385,8 @@ def test_against_a_release_without_a_snapshot_everything_passes(repo, capsys):
     assert _run(repo, "--against", "v1.0.0") == 0
     out = capsys.readouterr().out
     assert "v1.0.0 has no tests/snapshots/tools_list.json" in out
+    assert "no input schema to compare with" in out
+    assert "No input schema changed." not in out
     assert "output schema published" in out
 
 

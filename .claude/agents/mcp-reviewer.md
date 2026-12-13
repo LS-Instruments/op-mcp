@@ -302,8 +302,8 @@ breaking change). Read the sections that apply to the change.
      unit or effect changes, so the same call does something else or the
      same value means something else; a notice code removed or repurposed;
      a call reported as success that was an error (`isError`), or the
-     reverse, or another error category. Each needs a `!` mark; flag one hidden in a
-     `fix:` or `feat:` commit.
+     reverse, or another error category. Each needs a `!` mark; flag one
+     hidden in a `fix:` or `feat:` commit.
    - The mark sits on the commit that makes the break, as release-please
      takes the notes from it, not on an unrelated commit of the pull
      request. A new tool or a new optional parameter is `feat:`; a schema

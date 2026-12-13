@@ -109,9 +109,12 @@ is valid under the new one. So it fails, unless a commit marks the change
 as breaking, a parameter removed or renamed, newly required, a type
 narrowed, a value removed from an `enum`, a bound, length, format or
 pattern added or tightened, the arguments closed to other parameters, a
-nullable parameter made non-null, and a default changed or removed. A
-change of meaning that rejects or reinterprets calls with the same schema
-is judged in review.
+nullable parameter made non-null, and a default changed or removed. A field
+removed from an object open to other fields counts as removed: pydantic
+ignores a field a model doesn't name. Tools tagged `experimental` in the
+release are listed, never breaking (*Experimental tools*, below). A change
+of meaning that rejects or reinterprets calls with the same schema is
+judged in review.
 
 *Error categories:* the text of a failed call starts with one of nine
 categories, listed in `openproject_mcp/tool_errors.py` and in

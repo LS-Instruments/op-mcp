@@ -1,0 +1,98 @@
+{
+ "body": {
+  "_embedded": {
+   "status": {
+    "_links": {
+     "self": {
+      "href": "/api/v3/project_statuses/at_risk",
+      "title": "At risk"
+     }
+    },
+    "_type": "ProjectStatus",
+    "id": "at_risk",
+    "name": "At risk"
+   }
+  },
+  "_links": {
+   "ancestors": [],
+   "categories": {
+    "href": "/api/v3/workspaces/9/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/workspaces/9/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/workspaces/9/work_packages",
+    "method": "post"
+   },
+   "delete": {
+    "href": "/api/v3/projects/9",
+    "method": "delete"
+   },
+   "favor": {
+    "href": "/api/v3/workspaces/9/favorite",
+    "method": "post"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%229%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": null
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%229%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/9",
+    "title": "contract-status-ab0783c3"
+   },
+   "status": {
+    "href": "/api/v3/project_statuses/at_risk",
+    "title": "At risk"
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/workspaces/9/types"
+   },
+   "update": {
+    "href": "/api/v3/projects/9/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/projects/9",
+    "method": "patch"
+   },
+   "versions": {
+    "href": "/api/v3/workspaces/9/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/workspaces/9/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-13T01:57:23.279Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "favorited": false,
+  "id": 9,
+  "identifier": "contract-status-ab0783c3",
+  "name": "contract-status-ab0783c3",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Supplier <strong>late</strong>: boards ship in week 12.</p>\n<p class=\"op-uc-p\">Second paragraph</p>",
+   "raw": "Supplier **late**: boards ship in week 12.\n\nSecond paragraph"
+  },
+  "updatedAt": "2026-12-13T01:57:23.333Z"
+ },
+ "coreVersion": "18.0.2",
+ "status": 200
+}

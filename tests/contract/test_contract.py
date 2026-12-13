@@ -379,7 +379,21 @@ PROJECTS = [
     "project_program",
     "project_in_program",
     "project_created_in_program",
+    "project_with_status",
 ]
+
+
+def test_a_real_project_status_is_published(version):
+    """A project set to "At risk" with an explanation, as recorded on
+    OpenProject 15-18 (#484): its status code from the link's href, the
+    explanation as raw Markdown, and a project without either as null."""
+    flagged = projects_mapping.project(load(version, "project_with_status")["body"])
+    assert flagged.status_code == "at_risk"
+    assert flagged.status_explanation == (
+        "Supplier **late**: boards ship in week 12.\n\nSecond paragraph"
+    )
+    plain = projects_mapping.project(load(version, "project")["body"])
+    assert (plain.status_code, plain.status_explanation) == (None, None)
 
 
 @pytest.mark.parametrize("fixture", PROJECTS)

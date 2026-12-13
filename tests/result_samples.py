@@ -103,6 +103,7 @@ from openproject_mcp.results.work_packages import (
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
+    DroppedCustomField,
     FieldChange,
     FieldError,
     KeptWorkPackage,
@@ -1306,6 +1307,17 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
             after=False,
         ),
     ],
+    # hidden by a move: one named (a name a list quotes, on two lines), one
+    # whose name couldn't be read, its value on two lines (#568)
+    custom_fields_hidden=[
+        DroppedCustomField(
+            key="customField10",
+            name="Coating **grade**\nfinal",
+            value="Grade A (ID: 8141)",
+        ),
+        DroppedCustomField(key="customField12", name=None, value="Polish\ntwice"),
+    ],
+    custom_fields_removed=[],
     rescheduled=WRITE_RESCHEDULED_CUT,
     notices=[
         Notice(
@@ -1334,6 +1346,8 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
     },
     custom_fields_set=[],
     changes=[],
+    custom_fields_hidden=[],
+    custom_fields_removed=[],
     rescheduled=WRITE_NONE_RESCHEDULED,
     notices=[],
 )
@@ -1344,7 +1358,14 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
 HIDDEN_WRITTEN = UpdatedWorkPackage(
     **{
         **CLEARED_WORK_PACKAGE.model_dump(
-            exclude={"custom_fields_set", "changes", "rescheduled", "notices"}
+            exclude={
+                "custom_fields_set",
+                "changes",
+                "custom_fields_hidden",
+                "custom_fields_removed",
+                "rescheduled",
+                "notices",
+            }
         ),
         "id": 8157,
         "lock_version": 8158,
@@ -1352,6 +1373,8 @@ HIDDEN_WRITTEN = UpdatedWorkPackage(
         "parent": ParentRef(id=None, name=None, display_id=None),
     },
     custom_fields_set=[],
+    custom_fields_hidden=[],
+    custom_fields_removed=[],
     changes=[
         FieldChange(
             field="responsible",
@@ -2245,12 +2268,33 @@ SAMPLES: list[ResultModel] = [
             "id": 8203,
             "lock_version": 8204,
             "notices": [],
+            "custom_fields_hidden": [],
+            "custom_fields_removed": [],
             "changes": [
                 FieldChange(
                     field="date", before=date(2027, 2, 4), after=date(2027, 2, 5)
                 )
             ],
         },
+    ),
+    # removed by a type change: one named (a name a list quotes), one by its
+    # key, a value on two lines (#568)
+    UPDATED_WORK_PACKAGE.model_copy(
+        update={
+            "id": 8241,
+            "lock_version": 8242,
+            "custom_fields_hidden": [],
+            "custom_fields_removed": [
+                DroppedCustomField(
+                    key="customField13",
+                    name="Batch `id`",
+                    value="B-8243",
+                ),
+                DroppedCustomField(
+                    key="customField14", name=None, value="Second\nline 8244"
+                ),
+            ],
+        }
     ),
     # the rescheduling report of each write: moved, none moved and failed
     UPDATED_WORK_PACKAGE.model_copy(
@@ -2292,6 +2336,7 @@ SAMPLES: list[ResultModel] = [
     DELETION.kept[0],
     CREATED_WORK_PACKAGE.changes[0],
     CREATED_WORK_PACKAGE.custom_fields_set[0],
+    UPDATED_WORK_PACKAGE.custom_fields_hidden[0],
     COMMENT,
     PUBLIC_COMMENT,
     HIDDEN_USER_COMMENT,

@@ -2438,7 +2438,7 @@
       }
     },
     "annotations": null,
-    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field as it is now, as\nget_work_package does; fields OpenProject changes on its own as a\nconsequence (e.g. a type change resetting the status) are listed\nseparately. A milestone has a single date: change it by passing\nstart_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, category_id,\n    schedule_manually, parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project, and the category is replaced by the\n    target project's category of the same name, or cleared if it has\n    none; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    The work package as updated, with the fields OpenProject changed on\n    its own and the other work packages it rescheduled",
+    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field as it is now, as\nget_work_package does; fields OpenProject changes on its own as a\nconsequence (e.g. a type change resetting the status) are listed\nseparately, and so are the custom fields a move hides (OpenProject keeps\ntheir values) or a type change removes (OpenProject deletes their\nvalues). A milestone has a single date: change it by passing start_date\nand due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, category_id,\n    schedule_manually, parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached; the answer lists the changes to the\n    moved work package's own fields only, not its children's. The\n    version is cleared if it is not available in the target project,\n    and the category is replaced by the target project's category of\n    the same name, or cleared if it has none. A custom field the target project doesn't use is hidden, not\n    deleted: OpenProject keeps its value, which comes back if the field\n    is enabled there. A type change, with a move or not, deletes the\n    values of the custom fields the new type doesn't use. On OpenProject\n    15, any update, a move or a type change included, is refused while a\n    custom field the work package requires is empty; 16-18 check only the\n    values the call sets. Check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    The work package as updated, with the fields OpenProject changed on\n    its own and the other work packages it rescheduled",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2587,7 +2587,7 @@
             }
           ],
           "default": null,
-          "description": "Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project, and it changes the category to the target project's category of the same name, or else empties it; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...)."
+          "description": "Move the work package to this project. OpenProject refuses the move (422) when the target project doesn't have the work package's type (pass type_id with one it has), and on OpenProject 15 while a custom field the target requires is empty. It changes the category to the target project's category of the same name, or else empties it, and hides the custom fields the target doesn't use (their values are kept); the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...)."
         },
         "schedule_manually": {
           "anyOf": [
@@ -2651,7 +2651,7 @@
             }
           ],
           "default": null,
-          "description": "New type ID (see list_types)"
+          "description": "New type ID (see list_types). OpenProject deletes the values of the custom fields the new type doesn't use; the answer lists them."
         },
         "version_id": {
           "anyOf": [
@@ -2975,6 +2975,74 @@
           "description": "When it was created.",
           "format": "date-time",
           "type": "string"
+        },
+        "custom_fields_hidden": {
+          "description": "The custom fields that had a value and that a move to another project hid, the type unchanged, because the target project doesn't use them. OpenProject keeps each value, and it comes back if the field is enabled there; [] for none. A field the call set is in custom_fields_set instead.",
+          "items": {
+            "description": "A custom field that had a value before the call and that the work\npackage no longer shows: its new project or type doesn't use it (#568).\nWhether OpenProject kept the value depends on the list it is in.",
+            "properties": {
+              "key": {
+                "description": "The custom field, as the custom_fields parameter names it ('customField3').",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, from the schema of the work package's former project and type; null when op-mcp couldn't read it there."
+              },
+              "value": {
+                "description": "Its value before the call, in the form custom_fields_set gives a value.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "custom_fields_removed": {
+          "description": "The custom fields that had a value and that a type change, with a move or not, removed because the new type doesn't use them there. OpenProject deleted each value: enabling the field again doesn't bring it back, and only the work package's activity still shows it; [] for none. A field the call set is in custom_fields_set instead.",
+          "items": {
+            "description": "A custom field that had a value before the call and that the work\npackage no longer shows: its new project or type doesn't use it (#568).\nWhether OpenProject kept the value depends on the list it is in.",
+            "properties": {
+              "key": {
+                "description": "The custom field, as the custom_fields parameter names it ('customField3').",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, from the schema of the work package's former project and type; null when op-mcp couldn't read it there."
+              },
+              "value": {
+                "description": "Its value before the call, in the form custom_fields_set gives a value.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "custom_fields_set": {
           "description": "The custom fields the call set or cleared, by key, as OpenProject stored them; [] for none.",
@@ -3538,6 +3606,8 @@
         "updated_at",
         "custom_fields_set",
         "changes",
+        "custom_fields_hidden",
+        "custom_fields_removed",
         "rescheduled",
         "notices"
       ],

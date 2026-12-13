@@ -3,6 +3,7 @@ comment on them, and list the types, categories, statuses and priorities
 they use."""
 
 import json
+import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date
 from typing import Annotated, Any, Literal, cast
@@ -10,7 +11,11 @@ from typing import Annotated, Any, Literal, cast
 from pydantic import Field
 
 from openproject_mcp import compat
-from openproject_mcp.api.errors import AuthError, NotFound
+from openproject_mcp.api.errors import (
+    AuthError,
+    NotFound,
+    OpenProjectError,
+)
 from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
@@ -66,6 +71,7 @@ from openproject_mcp.utils.paging import (
 )
 
 AREA = Area("work_packages", "Work packages")
+logger = logging.getLogger(__name__)
 
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
@@ -760,7 +766,13 @@ async def update_work_package(
         str | None, Field(description="New description (markdown)")
     ] = None,
     type_id: Annotated[
-        int | None, Field(gt=0, description="New type ID (see list_types)")
+        int | None,
+        Field(
+            gt=0,
+            description="New type ID (see list_types). OpenProject deletes the "
+            "values of the custom fields the new type doesn't use; the answer "
+            "lists them.",
+        ),
     ] = None,
     status_id: Annotated[
         int | None,
@@ -830,10 +842,13 @@ async def update_work_package(
         Field(
             gt=0,
             description="Move the work package to this project. OpenProject "
-            "may reject the move (422, e.g. for custom fields that aren't valid "
-            "there) or adjust the type or status to fit the target project, and "
-            "it changes the category to the target project's category of the "
-            "same name, or else empties it; the answer lists any such changes. "
+            "refuses the move (422) when the target project doesn't have the "
+            "work package's type (pass type_id with one it has), and on "
+            "OpenProject 15 while a custom field the target requires is empty. "
+            "It changes the category to the target project's category of the "
+            "same name, or else empties it, and hides the custom fields the "
+            "target doesn't use (their values are kept); the answer lists any "
+            "such changes. "
             "Preview with "
             "get_work_package_allowed_values(work_package_id, project_id=...).",
         ),
@@ -855,8 +870,10 @@ async def update_work_package(
     it in clear. The answer shows every field as it is now, as
     get_work_package does; fields OpenProject changes on its own as a
     consequence (e.g. a type change resetting the status) are listed
-    separately. A milestone has a single date: change it by passing
-    start_date and due_date as the same day.
+    separately, and so are the custom fields a move hides (OpenProject keeps
+    their values) or a type change removes (OpenProject deletes their
+    values). A milestone has a single date: change it by passing start_date
+    and due_date as the same day.
 
     Args:
         work_package_id: Work package to update.
@@ -867,10 +884,17 @@ async def update_work_package(
         clear: Fields to empty.
         project_id: Moves the work package to another project (same work
         package ID; relations and comments are kept). Its child work packages
-        move with it and stay attached. The version is cleared if it is not
-        available in the target project, and the category is replaced by the
-        target project's category of the same name, or cleared if it has
-        none; check the response.
+        move with it and stay attached; the answer lists the changes to the
+        moved work package's own fields only, not its children's. The
+        version is cleared if it is not available in the target project,
+        and the category is replaced by the target project's category of
+        the same name, or cleared if it has none. A custom field the target project doesn't use is hidden, not
+        deleted: OpenProject keeps its value, which comes back if the field
+        is enabled there. A type change, with a move or not, deletes the
+        values of the custom fields the new type doesn't use. On OpenProject
+        15, any update, a move or a type change included, is refused while a
+        custom field the work package requires is empty; 16-18 check only the
+        values the call sets. Check the response.
 
     Note:
         Whether percentage_done can be written depends on the instance's
@@ -1008,6 +1032,7 @@ async def update_work_package(
     # Other work packages OpenProject moved as a consequence (#176).
     moved = await rescheduling.outcome(client, knock_on, {wp_id})
     try:
+        names = await _dropped_field_names(client, current, result, requested_keys)
         return wp_mapping.updated_work_package(
             current,
             result,
@@ -1015,9 +1040,39 @@ async def update_work_package(
             requested_keys,
             rescheduled=moved,
             percentage_done_skipped=skipped,
+            custom_field_names=names,
         )
     except Exception as e:
         raise after_write(e, f"updated work package #{wp_id}", check) from e
+
+
+async def _dropped_field_names(
+    client: Any,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    requested: set[str],
+) -> dict[str, str]:
+    """The names of the custom fields an update dropped
+    (``wp_mapping.dropped_custom_fields``, #568), by key, read only when it
+    dropped one: from the schema of the project and type the work package
+    had, as its new ones don't have them. {} when it dropped none, and when
+    that schema can't be read for any reason: the names are optional, the
+    update is made, and the answer then names the fields by key."""
+    keys = wp_mapping.dropped_custom_fields(before, after, requested)
+    schema_link = (before.get("_links") or {}).get("schema")
+    href = schema_link.get("href") if isinstance(schema_link, Mapping) else None
+    if not keys or not href:
+        return {}
+    try:
+        schema = await client.get_by_href(href)
+    except OpenProjectError, ValueError:
+        # Not found or refused, a server or network error, an answer that
+        # isn't JSON, a link op-mcp can't follow.
+        logger.debug("custom field names unread from %s", href, exc_info=True)
+        return {}
+    if not isinstance(schema, Mapping):
+        return {}
+    return wp_mapping.custom_field_names(schema, keys)
 
 
 # The API attributes a rejected milestone date change is reported on: the

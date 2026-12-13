@@ -117,7 +117,12 @@ NOTES = {
     ),
     "update_work_package": (
         "`percentage_done` is read-only in status-based progress mode; it is "
-        "then skipped (see the README)."
+        "then skipped (see the README). When a move hides custom fields, or "
+        "a type change removes them, it reads the schema the work package had "
+        "(`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for "
+        "their names. A required custom field left empty is refused (422) "
+        "only on 15, on any update, a move or a type change included: 15 "
+        "checks every custom field, 16–18 only the values the call sets."
     ),
     "get_work_package_allowed_values": (
         "Also follows the allowed-values links in the form (e.g. "

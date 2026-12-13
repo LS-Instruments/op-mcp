@@ -19,7 +19,13 @@ import pytest
 from fastmcp.exceptions import ToolError
 from fixtures import hal
 from pydantic import ValidationError
-from result_cases import NOTHING_MOVES, VERSIONS, load, run_tool, tools_by_name
+from result_cases import (
+    UPDATE_READS,
+    VERSIONS,
+    load,
+    run_tool,
+    tools_by_name,
+)
 from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
@@ -344,7 +350,7 @@ async def test_a_move_reports_what_became_of_the_category(
             "work_package_id": new["id"],
             "project_id": int(new["_links"]["project"]["href"].rsplit("/", 1)[1]),
         },
-        fixed=NOTHING_MOVES,
+        fixed=UPDATE_READS,
     )
     was = old["_links"]["category"]
     was_id = int(was["href"].rsplit("/", 1)[1])

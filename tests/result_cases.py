@@ -28,6 +28,7 @@ in turn.
 import atexit
 import copy
 import json
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Mapping
@@ -726,6 +727,30 @@ NOTHING_MOVES = {
     "get_work_packages": EMPTY_COLLECTION,
     "list_work_package_relations": EMPTY_COLLECTION,
 }
+
+
+def custom_field_schema(bodies: Bodies, href: str) -> dict[str, Any]:
+    """The schema of the work package an update read before it
+    (``get_work_package``), as far as an update reads it: the name of each
+    of its custom fields, for those a move hid or a type change removed
+    (#568). No recording has a
+    work package schema with a custom field: the names are made up, in the
+    shape every form's schema gives a field (``name``)."""
+    before = bodies["get_work_package"]
+    keys = {*before, *(before.get("_links") or {})}
+    return {
+        "_type": "Schema",
+        **{
+            key: {"type": "String", "name": f"Contract field {key[11:]}"}
+            for key in keys
+            if re.fullmatch(r"customField\d+", key)
+        },
+    }
+
+
+# What an update reads: nothing moves, and the schema names the custom fields
+# a move hid or a type change removed.
+UPDATE_READS = {**NOTHING_MOVES, "get_by_href": custom_field_schema}
 
 
 def _created_work_package(
@@ -1569,7 +1594,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "update_work_package",
             {"get_work_package": before, "update_work_package": after},
             _updated_work_package(*fields, clear=clear),
-            fixed=NOTHING_MOVES,
+            fixed=UPDATE_READS,
             label=label,
         )
         for label, before, after, fields, clear in (
@@ -1603,7 +1628,8 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 ("description",),
             ),
             # a move: the category relinked to the target's of the same
-            # name, and emptied where the target has none (#57, #571)
+            # name, and emptied where the target has none (#57, #571); the
+            # second hides a custom field the target doesn't use (#568)
             (
                 "move, category relinked",
                 "work_package_with_category",

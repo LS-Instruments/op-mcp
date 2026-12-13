@@ -273,11 +273,15 @@ def is_list(model: type[ResultModel]) -> bool:
 # where an agent picks an ID, so it prints their names as a list does
 # (``list_value``, #463). update_version lists the work packages a narrower
 # sharing took the version from, one per line (#58). get_wiki_page lists the
-# files on the page as list_attachments does (#539).
+# files on the page as list_attachments does (#539). update_work_package
+# lists the custom fields a move hid or a type change removed, one per line,
+# each name as a list prints it (#568).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
         (UpdatedWorkPackage, "changes"),
+        (UpdatedWorkPackage, "custom_fields_hidden"),
+        (UpdatedWorkPackage, "custom_fields_removed"),
         (Deletion, "descendants"),
         (Deletion, "relations"),
         (Deletion, "kept"),

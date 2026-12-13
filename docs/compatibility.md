@@ -28,6 +28,7 @@ where the server offers it; older versions get the one it replaces.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
+| `copy_project` | all (15+) | `/api/v3/job_statuses/{id}`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/copy`, `/api/v3/projects/{id}/copy/form` | Waits up to 60 s for OpenProject's copy job. The parts it can copy depend on the version: `phases` from 16, `sprints` and `backlog_buckets` from 17. |
 | `create_project` | all (15+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
 | `delete_project` | all (15+) | `/api/v3/projects/{id}` |  |
 | `get_project` | all (15+) | `/api/v3/projects/{id}` |  |

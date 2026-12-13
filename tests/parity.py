@@ -113,6 +113,7 @@ from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
 from openproject_mcp.results.attachments import WikiPage
+from openproject_mcp.results.projects import ProjectCopy
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
     BacklogWorkPackageList,
@@ -286,6 +287,8 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (AllowedField, "allowed_values"),
         (UpdatedVersion, "unlinked_work_packages"),
         (WikiPage, "attachments"),
+        (ProjectCopy, "parts"),
+        (ProjectCopy, "errors"),
     }
 )
 

@@ -50,9 +50,11 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 from openproject_mcp.results.projects import (
+    CopyPart,
     CreatedProject,
     DeletedProject,
     Project,
+    ProjectCopy,
     ProjectItem,
     ProjectList,
     UpdatedProject,
@@ -1004,6 +1006,61 @@ SPACED_PROJECT = Project(
     public=True,
     created_at=datetime(2026, 3, 2, 1, 0, 59, 13000, tzinfo=UTC),
     updated_at=datetime(2026, 3, 3, 1, 0, 59, 14000, tzinfo=UTC),
+)
+
+
+# copy_project (#61): a part copied with its count, one left out whose
+# count OpenProject words in another language (null), the members left out
+# (with the notice that says what that takes with it), and what OpenProject
+# 18 reports it couldn't copy. The copy was put under another parent than
+# the one asked for. A copy that still runs has no project yet.
+COPY_PARTS = [
+    CopyPart(part="work_packages", name="Work packages", copied=True, in_template=8601),
+    CopyPart(part="versions", name="Versions", copied=True, in_template=8602),
+    CopyPart(part="wiki", name="Wiki-Seiten", copied=False, in_template=None),
+    CopyPart(part="members", name="Project `members`", copied=False, in_template=8603),
+]
+MEMBERS_LEFT_OUT = Notice(
+    code="members_not_copied",
+    field="copy",
+    message="Members are left out of the copy (sample 8604).",
+)
+PROJECT_COPY = ProjectCopy(
+    template_id=8605,
+    finished=True,
+    project=PROJECT,
+    job_id="5d1c8606-0000-4000-8000-000000008606",
+    job_status="success",
+    job_message="Created project Platform web 8607",
+    parts=COPY_PARTS,
+    errors=["Wiki page 8608 could not be copied:\nits title is taken."],
+    notices=[
+        MEMBERS_LEFT_OUT,
+        Notice(
+            code="parent_not_applied",
+            field="parent_id",
+            message="OpenProject put the copy under project #8502, not under "
+            "project #8609 as asked.",
+        ),
+    ],
+)
+RUNNING_COPY = ProjectCopy(
+    template_id=8610,
+    finished=False,
+    project=None,
+    job_id="5d1c8611-0000-4000-8000-000000008611",
+    job_status="in_process",
+    job_message=None,
+    parts=[*COPY_PARTS[:1], *COPY_PARTS[3:]],
+    errors=[],
+    notices=[
+        MEMBERS_LEFT_OUT,
+        Notice(
+            code="copy_running",
+            field=None,
+            message="The copy was still running after 60 s (sample 8612).",
+        ),
+    ],
 )
 
 
@@ -2307,6 +2364,40 @@ SAMPLES: list[ResultModel] = [
     UpdatedProject(**PROGRAM.model_dump()),
     UpdatedProject(**SPACED_PROJECT.model_dump()),
     DeletedProject(id=8510),
+    *COPY_PARTS,
+    PROJECT_COPY,
+    RUNNING_COPY,
+    # A copy that kept the template's parent, none being asked for (#61).
+    ProjectCopy(
+        template_id=8618,
+        finished=True,
+        project=PROJECT,
+        job_id="5d1c8619-0000-4000-8000-000000008619",
+        job_status="success",
+        job_message=None,
+        parts=COPY_PARTS[:2],
+        errors=[],
+        notices=[
+            Notice(
+                code="parent_inherited",
+                field="parent_id",
+                message="OpenProject put the copy under project #8502, the "
+                "template's parent (sample 8620).",
+            )
+        ],
+    ),
+    # Nothing copied, nothing left out: a form that offers no part.
+    ProjectCopy(
+        template_id=8613,
+        finished=True,
+        project=TOP_LEVEL_PROJECT,
+        job_id="5d1c8614-0000-4000-8000-000000008614",
+        job_status="success",
+        job_message=None,
+        parts=[],
+        errors=[],
+        notices=[],
+    ),
     # sprints (#277 area 6)
     *SPRINT_ITEMS,
     SPRINT,

@@ -133,17 +133,15 @@ the maintainers on 2026-12-12).
     what it delays.
   - Give a recommendation, and ask for a short reply ("reply A or B").
   - No file paths, record numbers or jargon unless the reader asks for them.
-- **Reporting progress:** keep it short, and cover:
-  - what is done, with what was checked (for example "the tag exists, the
-    prerelease is created");
-  - what is still running, and how that shows (for example "PyPI still shows
-    the previous version");
-  - a rough time to finish, from timings seen before;
-  - that Claude is watching it and will report when it ends;
-  - what Claude does next, and what the reader can do then.
-
-  In a long piece of work, give the time to finish for each item and for the
-  whole goal, even when nothing moved.
+- **Reporting progress:** as CONTRIBUTING.md's "Reporting progress" says
+  (for every contributor, #593): what is done and what was checked; what is
+  still running and how that shows; a rough time to finish, worked out again
+  from what is left; what happens next and what the reader can do then. In a
+  long piece of work, give the time for each item and for the whole goal,
+  even when nothing moved ("no change"); for several items, add the block
+  with a progress bar per item and a line for the whole goal. Also say that
+  Claude is watching it and will report when it ends, and have agents report
+  the same way.
 
 ## Adding tools
 

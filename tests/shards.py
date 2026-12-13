@@ -42,6 +42,9 @@ SECONDS = {
     "tests/test_integration_work_package_output.py": 56,
     "tests/test_integration_versions.py": 52,
     "tests/test_integration_activity_users.py": 38,
+    # An estimate until a run measures it (#61): two copies of a small
+    # template, each waited for, read back and deleted.
+    "tests/test_integration_copy_project.py": 30,
     "tests/test_integration_write_path.py": 23,
     "tests/test_integration_agent_evals.py": 18,
     "tests/test_integration_relations.py": 15,

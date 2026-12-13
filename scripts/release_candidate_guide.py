@@ -185,6 +185,40 @@ def tool_count(readme: str) -> str:
     return match[1] if match else "as many as Claude's automated test counted"
 
 
+_FLOOR = re.compile(r">=((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))")
+
+
+def desktop_floor(manifest: str) -> str:
+    """The oldest Claude Desktop the extension installs on: the version in
+    bundle/manifest.json's `compatibility.claude_desktop`, which must be a
+    single `>=X.Y.Z` (#462)."""
+    try:
+        found = json.loads(manifest)["compatibility"]["claude_desktop"]
+    except ValueError, KeyError, TypeError:
+        found = None
+    match = _FLOOR.fullmatch(found) if isinstance(found, str) else None
+    if not match:
+        raise GuideError(
+            f"bundle/manifest.json's compatibility.claude_desktop is {found!r}, "
+            "not a single >=X.Y.Z the guide can name."
+        )
+    return match[1]
+
+
+def _around(floor: str) -> tuple[str, str]:
+    """A Desktop version later than the floor and one older, for the guide's
+    example of how to compare them."""
+    major, minor, patch = (int(n) for n in floor.split("."))
+    later = f"{major + 1}.0.0"
+    if patch:
+        older = f"{major}.{minor}.{patch - 1}"
+    elif minor:
+        older = f"{major}.{minor - 1}.0"
+    else:
+        older = f"{max(major - 1, 0)}.0.0"
+    return later, older
+
+
 def what_changed(folder: Path) -> str:
     """Part 4: the candidate's own file, or the stub that says it isn't
     written. The stub is copied there first, for whoever writes it."""
@@ -215,11 +249,13 @@ def values(
     changed: str,
     seeded: dict[str, object] | None = None,
     variant: str = "full",
+    desktop_floor: str,
 ) -> dict[str, str]:
     """Every value the templates name. Without `seeded` (the test
     OpenProject's numbers, from `test --only client-check`), placeholders
-    stand where they go."""
+    stand where they go. `desktop_floor` is the manifest's (desktop_floor)."""
     m = _parts(version)
+    desktop_later, desktop_older = _around(desktop_floor)
     plan_number = plan_url.rsplit("/", 1)[-1] if plan_url else ""
     seed = seeded or {}
     unseeded = {
@@ -243,6 +279,9 @@ def values(
         "python": python,
         "tool_count": tools,
         "bundle_version": bundle_version(version),
+        "desktop_floor": desktop_floor,
+        "desktop_later": desktop_later,
+        "desktop_older": desktop_older,
         "identifier": identifier(version),
         "variant_reason": variant_reason,
         "what_changed": changed,
@@ -394,6 +433,7 @@ def build(
         changed=what_changed(folder),
         seeded=seeded,
         variant=chosen,
+        desktop_floor=desktop_floor(_show(run, commit, "bundle/manifest.json")),
     )
     return chosen, render(chosen, filled), filled
 

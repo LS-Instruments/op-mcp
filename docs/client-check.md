@@ -209,9 +209,13 @@ ADR 0007 also asks for the oldest Desktop that runs the extension, written
 to the manifest's `compatibility.claude_desktop`
 ([Consequences](adr/0007-desktop-and-cowork-install.md#consequences)):
 `>=18.57950.2`, the Desktop 2.0.0rc2 passed on (#462). When a candidate's
-check passes, add its Desktop version to `tests/desktop_versions.toml`;
-`tests/test_build_bundle.py` checks that the manifest's range includes every
-version listed there and starts at the oldest.
+check passes, add its Desktop version to `tests/desktop_versions.toml`: the
+oldest, if its runs used more than one. `tests/test_build_bundle.py` checks
+that the manifest's range includes every version listed there and starts at
+the oldest. The guide has the steps: the person checks the version against
+the range before installing (step 2.1) and that the install isn't refused
+(step 2.13), and asks Claude for the entry at the end (the full guide's
+8.6, the short plan's 5.4).
 
 ## How to tell which part the model got
 

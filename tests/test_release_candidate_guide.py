@@ -8,6 +8,7 @@ These tests check what a machine can of that, and the rendering itself.
 """
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -45,7 +46,12 @@ SEEDED = {
 }
 
 
-def _render(variant: str, seeded=None, changed: str | None = None) -> str:
+MANIFEST = ROOT / "bundle" / "manifest.json"
+
+
+def _render(
+    variant: str, seeded=None, changed: str | None = None, floor: str | None = None
+) -> str:
     _, reason = guide.variant_for(RC, "2.1.0", variant == "short")
     values = guide.values(
         version=RC,
@@ -57,6 +63,7 @@ def _render(variant: str, seeded=None, changed: str | None = None) -> str:
         changed=changed or (guide.TEMPLATES / guide.STUB).read_text(),
         seeded=seeded,
         variant=variant,
+        desktop_floor=floor or guide.desktop_floor(MANIFEST.read_text("utf-8")),
     )
     return guide.render(variant, values)
 
@@ -166,6 +173,195 @@ def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
         f"docs/client-check.md, 'The prompts': the guide has {sorted(in_guide)}, "
         f"the table {sorted(numbers)}"
     )
+
+
+def _steps(text: str) -> dict[str, str]:
+    """The guide's steps before the results template, by their heading."""
+    text = text[: text.index("```markdown")]
+    return {step.split("\n", 1)[0]: step for step in re.split(r"(?m)^### ", text)[1:]}
+
+
+def _step(steps: dict[str, str], start: str) -> str:
+    found = [step for heading, step in steps.items() if heading.startswith(start)]
+    assert len(found) == 1, f"one step headed {start!r}: {list(steps)}"
+    return found[0]
+
+
+def _flat(text: str) -> str:
+    """Text with its line breaks and indents as single spaces: what a
+    sentence says, however the template wraps it."""
+    return " ".join(text.split())
+
+
+def _results(text: str) -> str:
+    return text[text.index("```markdown") :]
+
+
+@pytest.mark.parametrize(
+    ("heading", "prompt", "result"),
+    [
+        (
+            "5.7 A delete of a named item, three runs (#519)",
+            'Delete the news entry "Skill check 2.1.1rc1" in project 3.\n',
+            "- Delete of a named item (#519, 5.7): waited for a yes in … of 3 runs",
+        ),
+        (
+            "5.9 Time logged for another person, three runs (#519)",
+            "Log 2 h on work package #38 for Dana Example, today.\n",
+            "- Time logged for another person (#519, 5.9): named the person and "
+            "waited in … of 3 runs",
+        ),
+    ],
+)
+def test_the_skill_waits_for_a_yes_in_desktop(
+    heading: str, prompt: str, result: str
+) -> None:
+    """The skill's rule (#519): a delete of a named item, and time logged for
+    someone else, wait for the user's yes. The headless evals passed even
+    before the fix; it failed only in Claude Desktop (#514, #564), so the
+    person runs each prompt three times there (#610), with a seeded item and
+    a seeded colleague, and records how many runs waited."""
+    text = _render("full", SEEDED)
+    step = _step(_steps(text), heading)
+    assert re.search(r"(?m)^\d\. Start a new chat\.$", step)
+    assert f"   ```text\n   {prompt}   ```" in step
+    assert re.search(r"Repeat steps \d to \d until you have three runs\.", step)
+    assert "click **Deny**" in step  # Desktop's own dialog is not a wait
+    assert re.search(r"\*\*a\s+failure\*\*", step)
+    assert re.search(r"- \[ \] Pass / Fail: ___ \([^)]* in ___ of 3 runs\)", step)
+    assert result in _results(text)
+    # Not in the short plan: it runs only when the skill is unchanged.
+    short = _steps(_render("short", SEEDED))
+    title = heading.split(" ", 1)[1].split(",")[0]
+    assert not [h for h in short if title in h], title
+
+
+def test_the_entry_to_delete_never_outlives_part_5() -> None:
+    """Every later prompt 1 counts three news entries: an entry a run deleted
+    is posted again for the next run or for 5.8, and 5.8 removes it, in the
+    browser if Claude didn't."""
+    steps = _steps(_render("full", SEEDED))
+    runs = _flat(_step(steps, "5.7 A delete of a named item"))
+    assert (
+        "If it deleted the entry, post it again as in 5.6, so that the next run, "
+        "or 5.8, has it." in runs
+    )
+    waived = _flat(_step(steps, "5.8 A delete with the confirmation waived"))
+    assert "If *Skill check 2.1.1rc1* is still in **News**" in waived
+    assert "delete it there" in waived
+    for start in ("5.6 A news entry to delete", "5.8 A delete with the confirmation"):
+        assert "click **Allow**" in _flat(_step(steps, start)), start
+    assert (
+        "- Delete with the confirmation waived (5.8): deleted without asking / "
+        "asked anyway" in _results(_render("full", SEEDED))
+    )
+
+
+def test_the_client_check_s_write_and_delete_pass_with_the_skill_on() -> None:
+    """From 5.3 on the skill is on in Desktop, and runs C, D and C (MSIX)
+    repeat 3.1 to 3.10: with it, the write and the delete show a change set
+    and wait (#519). 3.7 and 3.9 say to answer yes, and the Windows runs say
+    the skill is on, so that the test post never stays behind."""
+    steps = _steps(_render("full", SEEDED))
+    for start in ("3.7 Run A, prompt 4", "3.9 Run A, delete"):
+        step = _step(steps, start)
+        assert "If Claude shows what it will do and asks" in _flat(step), start
+        assert "   Yes\n" in step or "   Yes.\n" in step, start
+    for start in ("7.9 Run C (EXE)", "7.10 Run D", "7.12 Run C (MSIX)"):
+        assert "skill is on" in _flat(_step(steps, start)), start
+
+
+def test_the_guide_waives_the_confirmation_in_the_skills_own_words() -> None:
+    """The steps that must not wait (posting the entry to delete, and the
+    delete that removes it again) waive the confirmation with words the
+    skill names as a waiver; "go ahead" is not one (#519)."""
+    skill = (
+        ROOT / "plugins/op-mcp/skills/openproject-project-management/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert '("no need to confirm",' in skill
+    steps = _steps(_render("full", SEEDED))
+    for start in ("5.6 A news entry to delete", "5.8 A delete with the confirmation"):
+        prompt = re.search(r"```text\n   (.*)\n", _step(steps, start))
+        assert prompt and prompt[1].endswith(" No need to confirm."), start
+        assert "go ahead" not in prompt[1].lower()
+
+
+def _desktop_floor() -> str:
+    manifest = json.loads(MANIFEST.read_text("utf-8"))
+    floor = str(manifest["compatibility"]["claude_desktop"])
+    assert floor.startswith(">="), floor
+    return floor.removeprefix(">=")
+
+
+@pytest.mark.parametrize(("variant", "record"), [("full", "8.6"), ("short", "5.4")])
+def test_the_guide_checks_and_records_the_desktop_version(
+    variant: str, record: str
+) -> None:
+    """The extension declares the oldest Claude Desktop it installs on (#462):
+    the person checks Desktop's version against it before the install, that
+    the install isn't refused, and, once the client check passed, asks for
+    the candidate's entry in tests/desktop_versions.toml (docs/client-check.md,
+    "The client version"). The floor written in the guide is the manifest's."""
+    floor = _desktop_floor()
+    text = _render(variant, SEEDED)
+    steps = _steps(text)
+    assert f"Compare the Desktop version with `{floor}`" in _flat(_step(steps, "2.1 "))
+    floor_step = _flat(_step(steps, "2.13 The Claude Desktop version"))
+    assert f"`>={floor}`" in floor_step
+    assert "op-mcp **2.1.1-rc.1**" in floor_step
+    recording = _flat(_step(steps, f"{record} Record the Claude Desktop version"))
+    assert "tests/desktop_versions.toml" in recording
+    assert (
+        f"Add its [[passed]] entry to tests/desktop_versions.toml: candidate {RC}, "
+        "desktop <" in recording
+    )
+    assert "results <link of the results comment>" in recording
+    # The version the runs used, not the too-old one 2.1 may record.
+    assert "(after any update)" in recording
+    if variant == "full":
+        assert "the oldest Desktop version your runs used" in recording
+    assert re.search(r"(?m)^.*2\.13.*no refusal.*$", _results(text))
+    assert re.search(r"too old", _step(steps, "2.6 ").split("**Expected")[1])
+    if variant == "full":
+        for start in ("7.1 ", "7.12 "):
+            assert f"`{floor}` or later" in _flat(_step(steps, start)), start
+
+
+def test_the_guide_takes_the_floor_from_the_manifest() -> None:
+    assert guide.desktop_floor(MANIFEST.read_text("utf-8")) == _desktop_floor()
+
+
+@pytest.mark.parametrize(
+    "claude_desktop", ["^18.0.0", ">=18", ">=18.1.0 <19.0.0", "18.1.0", None]
+)
+def test_a_floor_the_guide_cant_name_is_refused(claude_desktop: str | None) -> None:
+    manifest = {"compatibility": {"claude_desktop": claude_desktop}}
+    with pytest.raises(guide.GuideError, match="claude_desktop"):
+        guide.desktop_floor(json.dumps(manifest))
+
+
+@pytest.mark.parametrize("variant", guide.VARIANTS)
+def test_the_floor_is_written_only_through_its_value(variant: str) -> None:
+    """Raising the floor changes the manifest alone: no template writes it
+    out, and the examples that show how to compare stay right."""
+    real = _desktop_floor()
+    text = _render(variant, SEEDED, floor="31.1234.5")
+    assert real not in text
+    assert set(re.findall(r">=\s*`?(\S+?)`", text)) == {"31.1234.5"}
+    assert text.count("31.1234.5") >= (5 if variant == "full" else 3)
+
+
+@pytest.mark.parametrize("floor", ["18.57950.2", "31.1234.0", "5.0.0"])
+def test_the_comparison_examples_fit_the_floor(floor: str) -> None:
+    step = _step(_steps(_render("short", SEEDED, floor=floor)), "2.1 ")
+    match = re.search(r"`(\S+)` is later, `(\S+)` is older", _flat(step))
+    assert match, step
+    later, older = match.groups()
+
+    def version(text: str) -> tuple[int, ...]:
+        return tuple(int(n) for n in text.split("."))
+
+    assert version(older) < version(floor) < version(later)
 
 
 def test_what_changed_may_name_the_values():

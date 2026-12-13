@@ -146,6 +146,9 @@ class FakeBox(checks.Box):
             "pyproject.toml": PYPROJECT,
             ".python-version": "3.14\n",
             "README.md": "The connector gives Claude 55 tools.\n",
+            "bundle/manifest.json": json.dumps(
+                {"compatibility": {"claude_desktop": ">=18.57950.2"}}
+            ),
             "plugins/op-mcp/constraints.txt": f"op-mcp=={RC}  # x-release-please-version\n",
             "plugins/op-mcp/.claude-plugin/plugin.json": json.dumps({"version": RC}),
         }

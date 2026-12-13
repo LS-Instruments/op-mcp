@@ -204,11 +204,10 @@ breaking change). Read the sections that apply to the change.
    - A tool that needs a feature newer than the oldest supported major
      (listed in `compat.FEATURES`) says so with
      `@AREA.tool(..., requires="<feature>")` and takes
-     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does; it
-     doesn't call `compat.require` or `compat.explain_unavailable` itself.
-     The wrapper refuses the call on a server without the feature and
-     explains a 404 when the version is unknown, and docs/compatibility.md
-     reads `requires=` for the tool's minimum version.
+     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does.
+     `tests/test_compat_docs.py` fails when a tool body, or a helper of its
+     module it calls, calls `compat.require` or `compat.explain_unavailable`
+     itself; check the reason of a new `GATE_CALLS_ALLOWED` entry there.
    - Behaviour that differs between versions is handled in
      `openproject_mcp/compat.py` and covered by contract tests
      (`tests/contract/`) or integration tests on every supported version.

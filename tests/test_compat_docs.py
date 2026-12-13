@@ -152,3 +152,182 @@ def test_unlisted_endpoints_need_a_recording():
     """The content endpoint isn't in the spec; only a recorded download counts."""
     assert cd.offered("/attachments/{}/content", set(), major=None) is False
     assert cd.offered("/spec.json", set()) is True
+
+
+# --- version gates stay in the declaration (#549) -----------------------------
+
+# What Area.tool(requires=...) calls for a gated tool (registry.py): it refuses
+# the call before the body runs, and explains a 404 on a server whose version it
+# can't tell. A body that calls them itself loses both. The parameter-level gates
+# (require_internal_comments, require_semantic_ids) are meant for bodies.
+WRAPPER_GATES = {"require", "explain_unavailable"}
+
+# (tool, function) -> why that function may call a wrapper gate itself.
+GATE_CALLS_ALLOWED: dict[tuple[str, str], str] = {}
+
+
+def _gate_calls(fn):
+    return [
+        f"compat.{node.func.attr} on line {node.lineno}"
+        for node in ast.walk(fn)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "compat"
+        and node.func.attr in WRAPPER_GATES
+    ]
+
+
+def _gate_calls_in_tools():
+    """(tool, function) -> its gate calls, in each tool's body and the helpers of
+    its module it calls, transitively (compat_docs' call graph)."""
+    return {
+        (tool, name): calls
+        for tool, code in cd.tool_code().items()
+        for name, fn in code.functions.items()
+        if (calls := _gate_calls(fn))
+    }
+
+
+def test_no_tool_calls_the_wrappers_version_gates_itself():
+    found = {
+        key: calls
+        for key, calls in _gate_calls_in_tools().items()
+        if key not in GATE_CALLS_ALLOWED
+    }
+    assert found == {}, (
+        "name the feature in the decorator instead, "
+        '@AREA.tool(..., requires="<feature>"), or add the call to '
+        "GATE_CALLS_ALLOWED with the reason"
+    )
+
+
+def test_every_allowed_gate_call_is_still_made():
+    assert set(GATE_CALLS_ALLOWED) <= set(_gate_calls_in_tools())
+
+
+def _hiding(tree):
+    """What in a tool module could reach a gate without the scan seeing it.
+
+    A tool module imports compat only as ``from openproject_mcp import
+    compat``, uses the name only as ``compat.<attribute>``, and a gate only
+    as the function of a call. That catches the accidents: a gate imported
+    by name, compat renamed or imported as a dotted module, a gate or compat
+    itself put in a variable, passed on, or read with getattr. It is no
+    defence against code written to hide a call (exec, importlib, a helper
+    in another module); the review is.
+    """
+    parents = {
+        child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)
+    }
+    hiding = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            hiding += [
+                f"line {node.lineno}: import {alias.name}"
+                for alias in node.names
+                if alias.name.endswith("compat")
+            ]
+        elif isinstance(node, ast.ImportFrom):
+            from_compat = (node.module or "").endswith("compat")
+            hiding += [
+                f"line {node.lineno}: from {node.module} import {alias.name}"
+                for alias in node.names
+                if from_compat or (alias.name == "compat" and alias.asname)
+            ]
+        elif isinstance(node, ast.Name) and node.id == "compat":
+            parent = parents.get(node)
+            if not (isinstance(parent, ast.Attribute) and parent.value is node):
+                hiding.append(f"line {node.lineno}: compat used as a value")
+            elif parent.attr in WRAPPER_GATES:
+                call = parents.get(parent)
+                if not (isinstance(call, ast.Call) and call.func is parent):
+                    hiding.append(
+                        f"line {node.lineno}: compat.{parent.attr} not called"
+                    )
+    return hiding
+
+
+def test_the_tool_modules_reach_the_gates_only_through_compat():
+    """The scan sees ``compat.<gate>(...)`` calls; see _hiding for what else
+    would hide one from it."""
+    hiding = {}
+    for module in cd.compat_order_modules():
+        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text())
+        if found := _hiding(tree):
+            hiding[module] = found
+    assert hiding == {}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from openproject_mcp.compat import require",
+        "from openproject_mcp import compat as c",
+        "import openproject_mcp.compat as c",
+        "import openproject_mcp.compat\nopenproject_mcp.compat.require(client, 'x')",
+        "require = compat.require",
+        "def f():\n    gate = compat.explain_unavailable",
+        "def f():\n    return getattr(compat, 'require')",
+        "c = compat",
+        "def f():\n    helper(compat)",
+    ],
+    ids=[
+        "gate-by-name",
+        "compat-renamed",
+        "module-renamed",
+        "dotted-module",
+        "gate-aliased",
+        "gate-referenced",
+        "getattr",
+        "compat-aliased",
+        "compat-passed-on",
+    ],
+)
+def test_what_would_hide_a_gate_from_the_scan_is_caught(source):
+    assert _hiding(ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from openproject_mcp import compat",
+        "async def f(client):\n    await compat.require_semantic_ids(client)",
+        "async def f(client):\n    return await compat.project_scope(client)",
+    ],
+)
+def test_the_usual_ways_of_using_compat_pass(source):
+    assert _hiding(ast.parse(source)) == []
+
+
+GATED_MODULE = """
+@AREA.tool(annotations=READ_ONLY)
+async def get_thing(client=CLIENT):
+    return await _load(client)
+
+
+async def _load(client):
+    await compat.require(client, "sprints")
+    return await _fetch(client)
+
+
+async def _fetch(client):
+    try:
+        return await client.get_thing()
+    except Exception as exc:
+        return await compat.explain_unavailable(client, "sprints", exc)
+
+
+async def _unused(client):
+    await compat.require(client, "sprints")
+"""
+
+
+def test_the_scan_follows_a_tool_into_its_modules_helpers(monkeypatch, tmp_path):
+    (tmp_path / "things.py").write_text(GATED_MODULE)
+    monkeypatch.setattr(cd, "TOOLS_DIR", tmp_path)
+    monkeypatch.setattr(cd, "compat_order_modules", lambda: ["things"])
+    assert _gate_calls_in_tools() == {
+        ("get_thing", "_load"): ["compat.require on line 8"],
+        ("get_thing", "_fetch"): ["compat.explain_unavailable on line 16"],
+    }

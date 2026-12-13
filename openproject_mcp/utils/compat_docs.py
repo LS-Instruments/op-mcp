@@ -350,9 +350,16 @@ def _direct_uses(
     return client, features, helpers
 
 
-def tool_uses() -> dict[str, ToolUse]:
-    """Tool name -> the client methods and compat features it uses."""
-    uses: dict[str, ToolUse] = {}
+@dataclass
+class ToolCode:
+    module: str
+    # The tool's function, then the module's functions it calls, transitively.
+    functions: dict[str, ast.AST]
+
+
+def tool_code() -> dict[str, ToolCode]:
+    """Tool name -> its body and the same-module helpers it reaches."""
+    code: dict[str, ToolCode] = {}
     for module in compat_order_modules():
         tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text())
         functions: dict[str, ast.AST] = {
@@ -363,21 +370,31 @@ def tool_uses() -> dict[str, ToolUse]:
         for name, fn in functions.items():
             if not _is_mcp_tool(fn):
                 continue
-            use = ToolUse(module)
-            if (feature := _required_feature(fn)) is not None:
-                use.features.add(feature)
-                use.client_methods |= REQUIRES_CALLS
-            todo, seen = [name], set()
-            while todo:  # the tool and the module helpers it calls, transitively
+            reached: dict[str, ast.AST] = {}
+            todo = [name]
+            while todo:
                 current = todo.pop()
-                if current in seen:
+                if current in reached:
                     continue
-                seen.add(current)
-                client, features, helpers = _direct_uses(functions[current], functions)
-                use.client_methods |= client
-                use.features |= features
-                todo.extend(helpers)
-            uses[name] = use
+                reached[current] = functions[current]
+                todo.extend(_direct_uses(functions[current], functions)[2])
+            code[name] = ToolCode(module, reached)
+    return code
+
+
+def tool_uses() -> dict[str, ToolUse]:
+    """Tool name -> the client methods and compat features it uses."""
+    uses: dict[str, ToolUse] = {}
+    for name, code in tool_code().items():
+        use = ToolUse(code.module)
+        if (feature := _required_feature(code.functions[name])) is not None:
+            use.features.add(feature)
+            use.client_methods |= REQUIRES_CALLS
+        for fn in code.functions.values():
+            client, features, _ = _direct_uses(fn, code.functions)
+            use.client_methods |= client
+            use.features |= features
+        uses[name] = use
     return uses
 
 

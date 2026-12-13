@@ -1157,6 +1157,31 @@ def record_relations(instance, save, links: dict) -> None:
         ),
     )
     save("error_422_relation_exists", *relate(pred, succ, type="relates"))
+    record_relation_candidates(instance, save, work_package, pred)
+
+
+def record_relation_candidates(instance, save, work_package, pred: int) -> None:
+    """list_relation_candidates (#241): the work packages a "follows" from
+    the predecessor may point to, matched by their subjects, as the tool asks
+    for them (its first page): the successor follows it and the other one
+    relates to it, so the one unrelated work package is left; and the 400 of
+    a blank query, which the tool refuses before asking."""
+    work_package("Contract relation candidate")
+
+    def candidates(**params: Any):
+        query = "&".join(f"{key}={quote(str(value))}" for key, value in params.items())
+        return instance.call(
+            "GET", f"/work_packages/{pred}/available_relation_candidates?{query}"
+        )
+
+    save(
+        "relation_candidates",
+        *candidates(type="follows", query="Contract relation", offset=1, pageSize=20),
+    )
+    save(
+        "error_400_relation_candidates_blank_query",
+        *candidates(type="follows", query=" "),
+    )
 
 
 def _project_body(name: str, parent_id: int | None = None, **fields: Any) -> dict:

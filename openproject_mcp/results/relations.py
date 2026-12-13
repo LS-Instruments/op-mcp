@@ -13,6 +13,11 @@ Q24 (a)), an exception to ADR 0002's Units row. A write also publishes what
 OpenProject rescheduled on its own (``rescheduled``,
 results/rescheduling.py). No hidden fields: the text prints only what the
 payload carries.
+
+The work packages a new relation may point to (list_relation_candidates,
+#241) are a list of their own: each candidate's ID, the ID OpenProject
+shows, its subject, type, status and project, as read from the work package
+collection OpenProject answers with, which links them (15-18).
 """
 
 from pydantic import Field
@@ -109,3 +114,46 @@ class DeletedRelation(ResultModel):
         "on it; checked counts the successor too. null when the relation "
         "didn't schedule, for which op-mcp doesn't check."
     )
+
+
+class RelationCandidate(ResultModel):
+    """A work package a new relation may point to."""
+
+    id: int = Field(
+        description="Work package ID: what create_work_package_relation takes as to_id."
+    )
+    display_id: str | None = Field(
+        description="The ID OpenProject shows: the ID as text, or a "
+        "project-based ID such as 'PROJ-42' where the instance uses them; null "
+        "where OpenProject doesn't send it (before 17.4)."
+    )
+    subject: str = Field(description="Its subject.")
+    type: Ref = Field(description="Its type (see list_types).")
+    status: Ref = Field(description="Its status (see list_statuses).")
+    project: Ref = Field(
+        description="The project it belongs to, which may be another project "
+        "than the work package's own."
+    )
+
+
+class RelationCandidateList(ResultModel):
+    """The work packages a new relation of one type from a work package may
+    point to: those OpenProject would accept."""
+
+    work_package_id: int = Field(
+        description="The work package the relation would start from (a "
+        "project-based ID given resolved to its numeric ID)."
+    )
+    type: str = Field(
+        description="The relation type the call asked for (type), read as "
+        '"work_package_id <type> candidate": relates, duplicates, duplicated, '
+        "blocks, blocked, precedes, follows, includes, partof, requires or "
+        "required."
+    )
+    query: str | None = Field(
+        description="The text or ID the candidates were matched against "
+        "(query); null when the call gave none."
+    )
+    items: list[RelationCandidate] = Field(description="The candidates.")
+    page: Page = Field(description="Where these candidates sit in the whole list.")
+    notices: list[Notice] = Field(description="What to know about this answer.")

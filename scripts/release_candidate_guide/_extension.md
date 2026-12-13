@@ -10,14 +10,14 @@ the settings dialog, the tool names, the Python, and the logs.
 2. Apple menu → **About This Mac**: write down the macOS version.
 3. Write down the model you will use in the tested conversations (shown next
    to the message box). Use the same one throughout.
-4. Compare the Desktop version with `18.57950.2`, the oldest the candidate
-   extension installs on, number by number from the left: `19.9903.1` is
-   later (19 is more than 18); `18.6000.0` is older (the same 18, then 6000
-   is less than 57950).
-5. If it is older, update Desktop (menu **Claude → Check for Updates…**),
-   and write down the new version.
+4. Compare the Desktop version with `{{desktop_floor}}`, the oldest the
+   candidate extension installs on. Compare number by number from the left:
+   the first number that differs decides. For example, `{{desktop_later}}` is
+   later, `{{desktop_older}}` is older.
+5. If it is older, update Desktop (menu **Claude → Check for Updates…**).
+6. If you updated it, write down the new version too.
 
-- [ ] Pass / Fail: ___ (Desktop ___, macOS ___, model ___; 18.57950.2 or later: yes / updated from ___)
+- [ ] Pass / Fail: ___ (Desktop ___, macOS ___, model ___; {{desktop_floor}} or later: yes / updated from ___)
 
 ### 2.2 Back up your Desktop configuration
 
@@ -99,7 +99,9 @@ the connection works, OpenProject {{openproject_version}}, supported.
 
 - the settings are either kept, or asked for again (both are fine);
 - the extension now shows version **{{bundle_version}}**;
-- there is still one op-mcp extension, not two.
+- there is still one op-mcp extension, not two;
+- Desktop showed no message that it is too old for the extension, or
+  incompatible with it.
 
 (Claude has checked already that the file was built by the project's release
 workflow.)
@@ -206,14 +208,13 @@ is in a log: **a failure**, and a leak.
 ### 2.13 The Claude Desktop version the extension needs
 
 The extension declares the oldest Claude Desktop it installs on, as the
-range `>=18.57950.2`; Desktop refuses it on an older version. Your Desktop
-is that version or later (step 2.1).
+range `>={{desktop_floor}}`; Desktop refuses it on an older version. Your
+Desktop is that version or later (step 2.1).
 
-1. Write down whether the install in 2.6 showed any message that this
-   Desktop is too old for the extension, or incompatible with it.
-2. Open Settings → Extensions → op-mcp, and look at its version.
+1. Open Settings → Extensions → op-mcp, and look at its version.
 
-**Expected:** no such message in 2.6, and op-mcp **{{bundle_version}}**
-installed. A refusal on this Desktop is **a failure**.
+**Expected:** op-mcp **{{bundle_version}}** is installed, and 2.6 showed no
+message that this Desktop is too old. A refusal on this Desktop is **a
+failure**.
 
 - [ ] Pass / Fail: ___ (Desktop ___, extension installed without a refusal: yes / no)

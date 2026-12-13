@@ -163,9 +163,9 @@ whole.
 
 1. If a step of Parts 2 or 3 failed, write "not recorded" and the step
    here, and leave the file as it is.
-2. Otherwise, in Claude Code, send (with the Desktop version from 2.1,
-   without the part in brackets, for example `19.9903.1`, and the link of
-   the comment posted in 5.3):
+2. Otherwise, in Claude Code, send (with the Desktop version from 2.1
+   (after any update), without the part in brackets, for example
+   `19.9903.1`, and the link of the comment posted in 5.3):
 
    ```text
    Every client check of {{version}} passed. Add its [[passed]] entry to tests/desktop_versions.toml: candidate {{version}}, desktop <Desktop version>, results <link of the results comment>.
@@ -195,7 +195,7 @@ OpenProject {{openproject_version}} (test container), made-up projects and users
 | 2.10 Python {{python}}.… | | |
 | 2.11 tools listed once | | |
 | 2.12 token in no log | | |
-| 2.13 Desktop … (18.57950.2 or later) installed the extension, no refusal | | |
+| 2.13 Desktop … ({{desktop_floor}} or later) installed the extension, no refusal | | |
 | 3.1 list prompt (part the model got: text / JSON / both) | | |
 | 4.… (one row per check of what changed) | | |
 | 5.1 test OpenProject removed | | |

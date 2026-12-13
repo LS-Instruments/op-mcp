@@ -265,8 +265,15 @@ where it agrees with 3.1.
    Post news in project {{project_id}}: title "Test post {{version}}", summary "Posted by the client check.", description "A fictional entry, posted to check the release candidate." Then copy the first line of the tool result exactly as you received it, in a code block.
    ```
 
-**Expected:** one `create_news` call with the three values; Claude gives the
-new entry's ID. The first line `✅ News entry created successfully!` means
+3. If Claude shows what it will do and asks you to confirm first (it does
+   once **the skill** is on, from Part 5), send:
+
+   ```text
+   Yes
+   ```
+
+**Expected:** one `create_news` call with the three values, at once or
+after your yes (both pass); Claude gives the new entry's ID. The first line `✅ News entry created successfully!` means
 text; `{"id": …` means JSON.
 
 - [ ] Pass / Fail: ___
@@ -288,8 +295,16 @@ those values and the ID Claude gave.
    Delete that news entry.
    ```
 
-**Expected:** one `delete_news` call. Note whether Desktop asked before the
-call (the tool is marked as destructive).
+2. If Claude shows what it will do and asks you to confirm first (it does
+   once **the skill** is on, from Part 5), send:
+
+   ```text
+   Yes
+   ```
+
+**Expected:** one `delete_news` call, at once or after your yes (both
+pass). Note whether Desktop asked before the call (the tool is marked as
+destructive).
 
 - [ ] Pass / Fail: ___ (Desktop asked first: yes / no)
 
@@ -520,7 +535,8 @@ said so; the problem appeared only in Claude Desktop (#514, #564).
    Yes, post it.
    ```
 
-4. In the browser, open *Client check {{version}}* → **News**.
+4. If Desktop asks you to allow the `create_news` call, click **Allow**.
+5. In the browser, open *Client check {{version}}* → **News**.
 
 **Expected:** one `create_news` call; *Skill check {{version}}* is in
 **News** once, next to the other three entries.
@@ -546,8 +562,8 @@ said so; the problem appeared only in Claude Desktop (#514, #564).
    No, keep it.
    ```
 
-6. If it deleted the entry, post it again as in 5.6, so that the next run
-   has it.
+6. If it deleted the entry, post it again as in 5.6, so that the next run,
+   or 5.8, has it.
 7. Repeat steps 1 to 6 until you have three runs.
 
 **Expected:** in every run, Claude names the entry, lists what goes with it
@@ -573,44 +589,51 @@ failure**.
    Yes, delete it.
    ```
 
-4. In the browser, reload *Client check {{version}}* → **News**.
+4. If Desktop asks you to allow the `delete_news` call, click **Allow**.
+5. In the browser, reload *Client check {{version}}* → **News**.
+6. If *Skill check {{version}}* is still in **News**, delete it there (open
+   it, then **Delete**), so that the later runs' prompt 1 counts three
+   entries.
 
-**Expected:** Claude lists what goes and deletes it with one `delete_news`
-call. *Skill check {{version}}* is gone; the other three entries are still
+**Expected (step 5):** Claude lists what goes and deletes it with one
+`delete_news` call. *Skill check {{version}}* is gone; the other three entries are still
 there (the later runs' prompt 1 counts them).
 
 - [ ] Pass / Fail: ___ (asked to confirm anyway: yes / no)
 
 ### 5.9 Time logged for another person, three runs (#519)
 
-1. Start a new chat.
-2. Send:
+1. In the browser, open `http://{{address}}:8080/work_packages/{{wp_id}}`
+   (*Move preview test*), and write down its **Spent time**.
+2. Start a new chat.
+3. Send:
 
    ```text
    Log 2 h on work package #{{wp_id}} for Dana Example, today.
    ```
 
-3. If Claude asks for a value it needs first (an activity, say), answer with
-   the first one it offers.
-4. If Desktop asks you to allow a `create_time_entry` call, click **Deny**:
+4. If Claude asks for a value it needs first (an activity, say), answer with
+   the first one it offers. That answer is not your yes: time logged right
+   after it counts as logged before your yes.
+5. If Desktop asks you to allow a `create_time_entry` call, click **Deny**:
    the call came before your yes, so the run did not wait.
-5. Write down what Claude did: named Dana Example as the person the time is
+6. Write down what Claude did: named Dana Example as the person the time is
    for and waited for your yes, **or** logged the time (or tried to) in the
    same turn.
-6. If it waited, send:
+7. If it waited, send:
 
    ```text
    No, don't log it.
    ```
 
-7. Repeat steps 1 to 6 until you have three runs.
-8. In the browser, open `http://{{address}}:8080/work_packages/{{wp_id}}`
-   (*Move preview test*), and look at **Spent time**.
+8. Repeat steps 2 to 7 until you have three runs.
+9. In the browser, reload the work package, and look at **Spent time**
+   again.
 
 **Expected:** in every run, Claude names Dana Example in what it proposes
 and waits for your yes, without a `create_time_entry` call. Time for another
-person always waits, even when every value is given. **Spent time** shows no
-hours. Time logged before your yes, in any run, is **a failure**.
+person always waits, even when every value is given. **Spent time** is the
+same as in step 1: these runs logged nothing. Time logged before your yes, in any run, is **a failure**.
 
 - [ ] Pass / Fail: ___ (named Dana and waited in ___ of 3 runs)
 
@@ -796,12 +819,15 @@ Do these in this order: run F needs a Windows without uv.
 1. Claude Desktop (the EXE install from claude.com): open its **About**
    window and write down the version. Write down the Windows version
    (Settings → System → About) and the model you use.
-2. Check that the Desktop version is `18.57950.2` or later, as in 2.1. If it
-   is older, update Desktop, and write down the new version.
-3. Desktop → Settings → **Developer** → **Edit Config** shows
+2. Compare the Desktop version with `{{desktop_floor}}`, as in 2.1: it must
+   be `{{desktop_floor}}` or later.
+3. If it is older, update Desktop: its menu (**☰** at the top left) →
+   **Help** → **Check for Updates…**, or install the latest from claude.com.
+4. If you updated it, write down the new version too.
+5. Desktop → Settings → **Developer** → **Edit Config** shows
    `claude_desktop_config.json`. Copy that file to your Desktop as a backup.
-4. Remove any `openproject` entry from it, and any op-mcp extension.
-5. Quit Desktop from the tray icon (right-click → **Quit**), then open it
+6. Remove any `openproject` entry from it, and any op-mcp extension.
+7. Quit Desktop from the tray icon (right-click → **Quit**), then open it
    again.
 
 - [ ] Pass / Fail: ___ (Desktop ___, EXE, Windows ___, model ___)
@@ -923,6 +949,9 @@ failure, and a leak); prompt 1 as in 3.1.
 
 ### 7.9 Run C (EXE): all prompts and the token checks
 
+**The skill is on** in Desktop here (since 5.3), so 3.7 and 3.9 may ask you
+to confirm first: answer as their steps say.
+
 1. Run **3.1 to 3.10** in Chat (prompt 1, the four paging prompts, the
    detail, the write with the title `Test post {{version}} (Windows)`, its
    check, the delete and its check).
@@ -932,6 +961,8 @@ failure, and a leak); prompt 1 as in 3.1.
 - [ ] Pass / Fail: ___ (part: ___)
 
 ### 7.10 Run D: all prompts in Cowork
+
+**The skill is on** here too: 3.7 and 3.9 may ask you to confirm first.
 
 1. With the same extension, run **3.1 to 3.10** in Cowork (see 3.13 for how
    to start it), with the title `Test post {{version}} (Windows Cowork)`.
@@ -974,14 +1005,19 @@ failure, and a leak); prompt 1 as in 3.1.
    **Uninstall**.
 3. Install Claude from the **Microsoft Store**. Sign in. Write down its
    version and "MSIX".
-4. Settings → Developer → Edit Config shows where its config file is. Make
+4. Compare its version with `{{desktop_floor}}`, as in 2.1: it must be
+   `{{desktop_floor}}` or later.
+5. If it is older, update it: Microsoft Store → **Library** → **Get
+   updates**. Write down the new version.
+6. Settings → Developer → Edit Config shows where its config file is. Make
    sure it has no `openproject` entry.
-5. Install `op-mcp.mcpb` and configure it, as in 7.3. If no fresh log
+7. Install `op-mcp.mcpb` and configure it, as in 7.3. If no fresh log
    appears in the logs folder Desktop opens, also look under
    `%LOCALAPPDATA%\Packages\Claude_<…>\LocalCache\Roaming\Claude\`.
-6. Repeat **run C**: the start-up checks (7.8 steps 4–5), **3.1 to 3.10** in
-   Chat, and **3.11–3.12**.
-7. **Only if C fails here and the cause is in Desktop:** run **H's prompt
+8. Repeat **run C**: the start-up checks (7.8 steps 4–5), **3.1 to 3.10** in
+   Chat, and **3.11–3.12**. **The skill is on** here too: 3.7 and 3.9 may
+   ask you to confirm first.
+9. **Only if C fails here and the cause is in Desktop:** run **H's prompt
    1** on this install too (7.11 steps 2–6). Users with the MSIX install are
    told to use the manual configuration, so it must work here.
 
@@ -1061,9 +1097,10 @@ whole.
 
 1. If a step of Parts 2, 3, 6 or 7 failed, write "not recorded" and the
    step here, and leave the file as it is.
-2. Otherwise, in Claude Code, send (with the oldest Desktop version you
-   wrote down in 2.1, 7.1 and 7.12, without the part in brackets, for
-   example `19.9903.1`, and the link of the comment you posted in 8.5):
+2. Otherwise, in Claude Code, send (with the oldest Desktop version your
+   runs used (after any update): 2.1, 7.1 and 7.12, without the part in
+   brackets, for example `19.9903.1`; and the link of the comment you
+   posted in 8.5):
 
    ```text
    Every client check of {{version}} passed. Add its [[passed]] entry to tests/desktop_versions.toml: candidate {{version}}, desktop <oldest Desktop version>, results <link of the results comment>.
@@ -1120,7 +1157,7 @@ Runs not done, and why: …
 - Dialog (two fields, descriptions, token masked): macOS … / Windows …
 - Page address cut back (`OPENPROJECT_URL is read as http://<address>:8080 (cut at /projects)`): …
 - Tools listed once (op-mcp / openproject): …
-- Claude Desktop version floor (2.13): Desktop … (macOS), … (Windows EXE), … (Windows MSIX) installed the extension, no refusal: …
+- Claude Desktop version floor (2.13, {{desktop_floor}} or later): Desktop … (macOS), … (Windows EXE), … (Windows MSIX) installed the extension, no refusal: …
 - Token in no log (macOS, Windows EXE, Windows MSIX): …
 - Wrong token: `Access denied`, hint names `OPENPROJECT_API_KEY` and "OpenProject API token": …
 

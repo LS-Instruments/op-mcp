@@ -1,9 +1,9 @@
 # Example requests
 
 Requests a project manager types, with the op-mcp tools that answer them
-(for OpenProject's own MCP server, see "Which server" in SKILL.md). Names in
-angle brackets are placeholders. Every write below follows the two hard rules
-in SKILL.md: propose a change set first, verify after.
+(for OpenProject's own MCP server, see [which-server.md](which-server.md)).
+Names in angle brackets are placeholders. Every write below follows the two
+hard rules in SKILL.md: propose a change set first, verify after.
 
 ## Planning and sprints
 
@@ -36,7 +36,7 @@ in SKILL.md: propose a change set first, verify after.
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,
   `list_sprint_work_packages(sprint_id, active_only=true)` (it includes closed
-  work by default), `list_backlog_work_packages(priority_ids)`.
+  work by default), `list_backlog_work_packages(project_id, priority_ids)`.
   Neither list filters by assignee, so keep the unassigned items from the
   result. Without them: `list_work_packages(version_ids, unassigned_only,
   priority_ids)`.

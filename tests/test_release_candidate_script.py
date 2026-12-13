@@ -599,6 +599,109 @@ def test_a_candidate_may_follow_a_lower_one_or_another_finals(world):
     assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 0
 
 
+# --- an earlier candidate's draft release (#590) -------------------------------
+
+
+def _delete(tag: str) -> str:
+    return f"gh release delete {tag} -R {REPO}"
+
+
+def _release_run(tag: str, status: str) -> dict:
+    return {
+        "databaseId": 7,
+        "headBranch": tag,
+        "headSha": "0" * 40,
+        "status": status,
+        "conclusion": "failure" if status == "completed" else "",
+        "url": f"https://github.com/{REPO}/actions/runs/7",
+    }
+
+
+def test_prepare_refuses_while_an_earlier_candidate_is_a_draft(world, capsys):
+    """A candidate that won't be published leaves no draft behind: prepare
+    names the command that deletes it, which keeps the tag, and changes
+    nothing."""
+    root, fake = world
+    fake.tags |= {"v2.0.0rc1", "v2.0.0rc2"}
+    fake.releases |= {"v2.0.0rc1": True, "v2.0.0rc2": False, "v1.9.0rc1": True}
+    fake.runs.append(_release_run("v2.0.0rc1", "completed"))
+    assert script.main(["prepare", "2.0.0rc3"], _ctx(fake)) == 1
+    err = capsys.readouterr().err
+    assert "still a draft GitHub release: v2.0.0rc1." in err
+    assert _delete("v2.0.0rc1") in err
+    assert "--yes" not in err  # gh asks to confirm: a last look
+    assert "its tag stays" in err
+    assert "run publish 2.0.0rc1 in the checkout that prepared it" in err
+    assert "Then run prepare 2.0.0rc3 again." in err
+    # The published rc2 and another final's draft are left alone.
+    assert "v2.0.0rc2" not in err
+    assert "v1.9.0rc1" not in err
+    assert ["uv", "run", "--locked", "pytest"] not in fake.log
+    assert fake.writes() == []
+    assert not any(command[:3] == ["gh", "release", "delete"] for command in fake.log)
+    assert _git(root, "status", "--porcelain") == ""
+
+
+def test_prepare_names_every_earlier_draft(world, capsys):
+    _, fake = world
+    fake.tags |= {"v2.0.0rc1", "v2.0.0rc2"}
+    fake.releases |= {"v2.0.0rc1": True, "v2.0.0rc2": True}
+    assert script.main(["prepare", "2.0.0rc3"], _ctx(fake)) == 1
+    err = capsys.readouterr().err
+    assert "are still draft GitHub releases: v2.0.0rc1, v2.0.0rc2." in err
+    assert err.index(_delete("v2.0.0rc1")) < err.index(_delete("v2.0.0rc2"))
+    assert fake.writes() == []
+
+
+def test_a_draft_whose_release_run_is_in_progress_is_not_deleted(world, capsys):
+    """Its run may still publish it, and deleting the draft under it would
+    fail the run after PyPI: prepare says to wait, and names no deletion."""
+    _, fake = world
+    fake.tags.add("v2.0.0rc1")
+    fake.releases["v2.0.0rc1"] = True
+    fake.runs.append(_release_run("v2.0.0rc1", "in_progress"))
+    assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 1
+    err = capsys.readouterr().err
+    run = f"https://github.com/{REPO}/actions/runs/7"
+    assert f"A Release run on v2.0.0rc1 is in progress ({run})" in err
+    assert "delete nothing while it runs" in err
+    assert "gh release delete" not in err
+    assert fake.writes() == []
+
+
+def test_a_draft_whose_runs_cant_be_listed_is_deleted_only_once_none_runs(
+    world, capsys
+):
+    _, fake = world
+    fake.tags.add("v2.0.0rc1")
+    fake.releases["v2.0.0rc1"] = True
+    fake.fail.add("run list")
+    assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 1
+    err = capsys.readouterr().err
+    assert "Could not list the runs on v2.0.0rc1" in err
+    caveat = err.index(
+        "Only once gh run list --workflow release.yml --branch v2.0.0rc1"
+    )
+    assert caveat < err.index(_delete("v2.0.0rc1"))
+    assert fake.writes() == []
+
+
+def test_prepare_fails_closed_when_a_draft_cant_be_looked_up(world, capsys):
+    _, fake = world
+    fake.tags.add("v2.0.0rc1")
+    fake.fail.add("rc release lookup")
+    assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 1
+    assert "Could not list the GitHub releases" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+def test_a_published_earlier_candidate_lets_prepare_go_on(world):
+    _, fake = world
+    fake.tags.add("v2.0.0rc1")
+    fake.releases["v2.0.0rc1"] = False
+    assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 0
+
+
 def test_prepare_refuses_when_the_tests_fail(world, capsys):
     """And undoes the version: a 2.0.0 candidate fails them while a tool is
     pending (#277) or a gap is listed (ADR 0008)."""

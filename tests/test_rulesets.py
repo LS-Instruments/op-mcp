@@ -286,6 +286,7 @@ def test_a_publishing_job_runs_when_a_job_up_its_chain_was_skipped():
         "bundle-verify",
         "bundle-attest",
         "make-public",
+        "deploy-site",
     }
     for name, job in publishing.items():
         condition = " ".join(job["if"].split())

@@ -86,8 +86,9 @@ def _run(
     job: str, name: str, tmp_path: Path, cwd: Path | None = None, **env: str
 ) -> Ran:
     """A step's run block as GitHub runs it (bash -eo pipefail), with a fake
-    gh on PATH that logs each call and answers `.sha` for commits/, and a
-    fake uv that logs each call and exits with UV_STATUS (default 0)."""
+    gh on PATH that logs each call, answers `.sha` for commits/ and otherwise
+    exits with GH_STATUS (default 0), and a fake uv that logs each call and
+    exits with UV_STATUS (default 0)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
@@ -98,6 +99,7 @@ def _run(
         "  *commits/*) echo 0123456789abcdef ;;\n"
         '  *git/ref/heads/release*) exit "${RELEASE_BRANCH_MISSING:-0}" ;;\n'
         "esac\n"
+        'exit "${GH_STATUS:-0}"\n'
     )
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     uv = bin_dir / "uv"
@@ -139,7 +141,7 @@ def _run(
 def test_no_run_block_reads_an_expression_directly():
     """Every value reaches the publishing steps through env: (zizmor's
     template-injection rule), so the bash run here is the bash run there."""
-    for job in ("build", "ghcr", "bundle", "make-public"):
+    for job in ("build", "ghcr", "bundle", "make-public", "deploy-site"):
         for step in JOBS[job]["steps"]:
             assert "${{" not in step.get("run", ""), (job, step.get("name"))
 
@@ -369,6 +371,87 @@ def test_publishing_a_release_candidate_never_marks_it_latest(tmp_path: Path):
         ran = _run("make-public", name, tmp_path, KIND=kind, TAG="v2.1.0")
         assert ran.status == 1, kind
         assert ran.gh == [], kind
+
+
+# --- the site, once a final release is public (#590) ---------------------------
+
+
+def test_only_a_final_release_made_public_deploys_the_site():
+    """A candidate is a prerelease, never the latest release the site is
+    built from; a dry run publishes nothing. The kind is make-public's own,
+    checked against the version and the tag."""
+    job = JOBS["deploy-site"]
+    assert job["needs"] == ["plan", "make-public"]
+    condition = " ".join(job["if"].split())
+    assert condition.startswith("!cancelled() &&")
+    for part in (
+        "github.event_name != 'pull_request'",
+        "needs.plan.outputs.publish == 'true'",
+        "needs.plan.result == 'success'",
+        "needs.make-public.result == 'success'",
+        "needs.make-public.outputs.kind == 'final'",
+    ):
+        assert part in condition, part
+    assert JOBS["make-public"]["outputs"] == {"kind": "${{ steps.kind.outputs.kind }}"}
+    # It only starts a workflow: no contents, no checkout, no action.
+    assert job["permissions"] == {"actions": "write"}
+    assert job["timeout-minutes"] <= 10
+    assert all("uses" not in step for step in job["steps"])
+
+
+def test_the_site_deploy_is_pages_yml_on_main(tmp_path: Path):
+    ran = _run("deploy-site", "Start the Pages workflow", tmp_path)
+    assert ran.status == 0
+    (call,) = ran.gh
+    assert call.split() == [
+        "api", "-X", "POST",
+        "repos/LS-Instruments/op-mcp/actions/workflows/pages.yml/dispatches",
+        "-f", "ref=main", "--silent",
+    ]  # fmt: skip
+    assert "::warning::" not in ran.stdout
+    assert (ROOT / ".github" / "workflows" / "pages.yml").is_file()
+    pages = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    )
+    assert "workflow_dispatch" in pages[True]  # YAML 1.1: on is True
+
+
+def test_a_site_deploy_that_cant_start_only_warns(tmp_path: Path):
+    """The release is public by then; pages.yml's nightly run catches up."""
+    ran = _run("deploy-site", "Start the Pages workflow", tmp_path, GH_STATUS="1")
+    assert ran.status == 0
+    assert "::warning::Couldn't start pages.yml" in ran.stdout
+    assert "gh workflow run pages.yml --ref main" in ran.stdout
+
+
+def _needs(**results: str) -> str:
+    """The result job's `needs`, every job passed but those given."""
+    jobs = JOBS["result"]["needs"]
+    return json.dumps(
+        {job: {"result": results.get(job, "success"), "outputs": {}} for job in jobs}
+    )
+
+
+@pytest.mark.parametrize("deploy", ["success", "skipped", "failure", "cancelled"])
+def test_the_site_deploy_never_fails_the_release_result(deploy: str, tmp_path: Path):
+    """deploy-site runs once the release is public: a timeout or a runner fault
+    there warns, and the result stays green (#590)."""
+    needs = _needs(**{"deploy-site": deploy})
+    ran = _run("result", "Every job passed or was skipped", tmp_path, RESULTS=needs)
+    assert ran.status == 0
+    assert f"deploy-site: {deploy}" in ran.stdout
+    name = "The site's deploy started, or a warning"
+    ran = _run("result", name, tmp_path, RESULTS=needs)
+    assert ran.status == 0
+    warned = "::warning::Deploy the site ended" in ran.stdout
+    assert warned == (deploy not in ("success", "skipped"))
+
+
+@pytest.mark.parametrize("job", ["pypi", "make-public", "plan"])
+def test_every_other_job_still_fails_the_release_result(job: str, tmp_path: Path):
+    needs = _needs(**{job: "failure"})
+    ran = _run("result", "Every job passed or was skipped", tmp_path, RESULTS=needs)
+    assert ran.status != 0
 
 
 # --- the Claude Desktop extension (#203) ---------------------------------------

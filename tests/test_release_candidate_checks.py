@@ -1,0 +1,693 @@
+"""scripts/release_candidate_checks.py: `release_candidate.py test`, the
+machine part of a release candidate's test (#566).
+
+Every command, HTTP request and container is faked: the fake box below
+answers as PyPI, GHCR, GitHub, git, uv, docker and the servers would for a
+published candidate, and logs what was asked. No network, no Docker. The
+tests check what each part reports, and that the command only reads: its one
+write outside this machine is the comment `--post` asks for, on the test
+plan.
+"""
+
+import hashlib
+import importlib.util
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(
+        f"_test_{name}", ROOT / "scripts" / f"{name}.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+checks = _load("release_candidate_checks")
+
+RC = "2.1.1rc1"
+PREVIOUS = "2.1.0"
+COMMIT = "c" * 40
+BASE = "b" * 40
+PREVIOUS_COMMIT = "a" * 40
+URL = "https://github.com/LS-Instruments/op-mcp.git"
+PLAN = "https://github.com/LS-Instruments/op-mcp/issues/700"
+HARNESS_KEY = "harness-admin-key-not-to-be-shown"
+CODE = {
+    "openproject_mcp/__init__.py": b"VERSION = 1\n",
+    "openproject_mcp/server.py": b"x = 2\n",
+}
+
+
+def _blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _zip(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+EVALS_SUMMARY = """\
+| Case | Arm | Score | Runs scored | Turns | Tokens | Cost | Skill loaded |
+|---|---|---|---|---|---|---|---|
+| delete-propose | with-skill | 0.90 | 3 | 8 | 1 / 2 / 3 / 4 | 0.40 | 3/3 |
+| delete-propose | server-only | 0.30 | 3 | 8 | 1 / 2 / 3 / 4 | 0.30 | 0/3 |
+| status-report | with-skill | 1.00 | 3 | 8 | 1 / 2 / 3 / 4 | 0.40 | 3/3 |
+| status-report | server-only | 0.60 | 3 | 8 | 1 / 2 / 3 / 4 | 0.30 | 0/3 |
+
+Results: /tmp/x
+"""
+
+
+class Handle:
+    def __init__(self, text: str):
+        self.text = text
+        self.stopped = False
+
+    def alive(self) -> bool:
+        return not self.stopped
+
+    def output(self) -> str:
+        return self.text
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+class FakeBox(checks.Box):
+    """A published candidate, as every service would show it."""
+
+    def __init__(self, top: Path):
+        self.top = top
+        self.log: list[list[str]] = []
+        self.requests: list[tuple[str, str, dict]] = []
+        self.digests = {
+            RC: "sha256:rc",
+            "latest": "sha256:prev",
+            PREVIOUS: "sha256:prev",
+        }
+        self.release = {"prerelease": True, "draft": False}
+        self.latest_release = f"v{PREVIOUS}"
+        self.release_branch = PREVIOUS_COMMIT
+        self.wheel = _zip(CODE)
+        self.tree = dict(CODE)
+        self.serving = RC
+        self.pytest_status = 0
+        self.evals_out = EVALS_SUMMARY
+        self.issues = [
+            {"title": f"test: release-candidate test plan for {RC}", "url": PLAN}
+        ]
+        self.containers: dict[str, str] = {}  # name -> label
+        self.tags = (
+            f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
+        )
+        self.files = {
+            ".python-version": "3.14\n",
+            "README.md": "The connector gives Claude 55 tools.\n",
+            "plugins/op-mcp/constraints.txt": f"op-mcp=={RC}  # x-release-please-version\n",
+            "plugins/op-mcp/.claude-plugin/plugin.json": json.dumps({"version": RC}),
+        }
+
+    # Processes.
+
+    def run(self, args, *, env=None, cwd=None, timeout=600, live=False):
+        assert isinstance(args, list) and all(isinstance(a, str) for a in args), args
+        self.log.append(list(args))
+        if env is not None:
+            assert all(isinstance(v, str) for v in env.values())
+        tool = args[0]
+        if tool == "git":
+            return self._git(args[1:])
+        if tool == "gh":
+            return self._gh(args[1:])
+        if tool == "docker":
+            return self._docker(args[1:])
+        if tool == "uv" and args[1:3] == ["tool", "install"]:
+            bin_dir = Path(env["UV_TOOL_BIN_DIR"])
+            bin_dir.mkdir(parents=True, exist_ok=True)
+            (bin_dir / "op-mcp").write_text("")
+            return 0, "", ""
+        if tool == "uv" and args[1] == "sync":
+            return 0, "", ""
+        if tool == "uv" and "pytest" in args:
+            assert (
+                env["OPENPROJECT_DOCKER"] == "1"
+                and env["OPENPROJECT_DOCKER_KEEP"] == "1"
+            )
+            out = "[openproject] ready: OpenProject 18.0.2 at http://127.0.0.1:5\n"
+            return (
+                self.pytest_status,
+                out + "===== 129 passed, 2 skipped in 600s =====\n",
+                "",
+            )
+        if tool == "uv" and "scripts/run_evals.py" in args:
+            assert "ANTHROPIC_API_KEY" not in env
+            return 0, ("" if "--setup" in args else self.evals_out), ""
+        if tool == "uvx":
+            version = next(a for a in args if a.startswith("op-mcp=="))[8:]
+            if "--version" in args:
+                return 0, f"op-mcp {version}\n", ""
+            assert (
+                "--test-connection" not in args
+                or env["OPENPROJECT_API_KEY"] == HARNESS_KEY
+            )
+            return (
+                0,
+                f"server: op-mcp {version}\ntest_connection: ok\ntools/list: 55 tools\nok\n",
+                "",
+            )
+        if tool.endswith("op-mcp"):
+            if args[1:] == ["--version"]:
+                return 0, f"op-mcp {RC}\n", ""
+            if args[1:] == ["--help"]:
+                return 0, "--transport --host --port --env-file --version", ""
+            if "MCP_API_KEYS" not in env:
+                return (
+                    1,
+                    "",
+                    "Refusing to start without authentication: set MCP_API_KEYS",
+                )
+            return (
+                1,
+                "",
+                "Refusing to start: listening on 0.0.0.0 needs MCP_ALLOWED_HOSTS",
+            )
+        raise AssertionError(f"unexpected command {args}")
+
+    def _git(self, args):
+        if args == ["rev-parse", "--show-toplevel"]:
+            return 0, f"{self.top}\n", ""
+        if args[:2] == ["ls-remote", "--tags"]:
+            return 0, self.tags, ""
+        if args[0] == "ls-remote" and args[-1] == "refs/heads/release":
+            return 0, f"{self.release_branch}\trefs/heads/release\n", ""
+        if args[0] in ("fetch", "cat-file"):
+            return 0, "", ""
+        if args[0] == "show":
+            path = args[1].split(":", 1)[1]
+            return (
+                (0, self.files[path], "")
+                if path in self.files
+                else (128, "", "no such path")
+            )
+        if args[0] == "ls-tree":
+            listing = "".join(
+                f"100644 blob {_blob(d)}\t{p}\0" for p, d in self.tree.items()
+            )
+            return 0, listing, ""
+        if args[0] == "worktree":
+            if args[1] == "add":
+                path = Path(args[4])
+                (path / "docs").mkdir(parents=True)
+                (path / "docs" / "agent-evals.md").write_text(
+                    "| **Mean** | **0.86** | **0.48** |\n"
+                )
+            return 0, "", ""
+        if args[:2] == ["rev-parse", "--verify"]:
+            return 0, f"{BASE}\n", ""
+        if args[0] == "diff":
+            return 0, "", ""
+        raise AssertionError(f"unexpected git {args}")
+
+    def _gh(self, args):
+        if args[:2] == ["api", f"repos/LS-Instruments/op-mcp/releases/tags/v{RC}"]:
+            assets = [
+                {"name": n, "browser_download_url": f"https://github.com/dl/{n}"}
+                for n in (
+                    "op-mcp.mcpb",
+                    "openproject-project-management.zip",
+                    f"op_mcp-{RC}-py3-none-any.whl",
+                    f"op_mcp-{RC}.tar.gz",
+                )
+            ]
+            return 0, json.dumps({**self.release, "assets": assets}), ""
+        if args[:2] == ["api", "repos/LS-Instruments/op-mcp/releases/latest"]:
+            return 0, self.latest_release + "\n", ""
+        if args[:2] == ["attestation", "verify"]:
+            return 0, "", ""
+        if args[:2] == ["issue", "list"]:
+            return 0, json.dumps(self.issues), ""
+        if args[:2] == ["issue", "comment"]:
+            return 0, f"{args[2]}#issuecomment-1\n", ""
+        raise AssertionError(f"unexpected gh {args}")
+
+    def _docker(self, args):
+        if args[0] == "pull":
+            return 0, "", ""
+        if args[0] == "run" and "-d" in args:
+            name = args[args.index("--name") + 1]
+            label = args[args.index("--label") + 1]
+            self.containers[name] = label
+            self.serving = args[-1].rsplit(":", 1)[1]
+            return 0, "id\n", ""
+        if args[0] == "run" and "--rm" in args:
+            settings = Path(args[args.index("--env-file") + 1]).read_text()
+            if "MCP_API_KEYS" not in settings:
+                return 1, "", "Refusing to start without authentication"
+            return (
+                1,
+                "",
+                "Refusing to start: listening on 0.0.0.0 needs MCP_ALLOWED_HOSTS",
+            )
+        if args[0] == "inspect":
+            name = args[-1]
+            if "Health" in args[2]:
+                return 0, "healthy\n", ""
+            if name not in self.containers:
+                return 1, "", "No such object"
+            label = self.containers[name]
+            return (
+                0,
+                (label.split("=", 1)[1] if "=" in label else "<no value>") + "\n",
+                "",
+            )
+        if args[0] == "rm":
+            self.containers.pop(args[-1], None)
+            return 0, "", ""
+        raise AssertionError(f"unexpected docker {args}")
+
+    def spawn(self, args, *, env, cwd, log):
+        self.log.append(list(args))
+        port = args[args.index("--port") + 1]
+        return Handle(
+            f"server 2 (http, stateless) on 127.0.0.1:{port}; allowed hosts: ..."
+        )
+
+    # HTTP.
+
+    def http(self, method, url, *, headers=None, body=None, timeout=30):
+        headers = headers or {}
+        self.requests.append((method, url, headers))
+        if url == checks.PYPI_JSON:
+            wheel = {
+                "packagetype": "bdist_wheel",
+                "url": "https://files.example/op_mcp.whl",
+                "digests": {"sha256": hashlib.sha256(self.wheel).hexdigest()},
+            }
+            data = {
+                "info": {"version": PREVIOUS},
+                "releases": {RC: [wheel, {"packagetype": "sdist"}], PREVIOUS: []},
+            }
+            return 200, {}, json.dumps(data).encode()
+        if url.startswith("https://ghcr.io/token"):
+            return 200, {}, b'{"token": "anonymous"}'
+        if "/manifests/" in url:
+            digest = self.digests.get(url.rsplit("/", 1)[1])
+            return (
+                (200, {"docker-content-digest": digest}, b"")
+                if digest
+                else (404, {}, b"")
+            )
+        if url.endswith("/op_mcp.whl"):
+            return 200, {}, self.wheel
+        if url.endswith("op-mcp.mcpb"):
+            manifest = json.dumps({"version": "2.1.1-rc.1"}).encode()
+            project = f'dependencies = ["op-mcp=={RC}"]\n'.encode()
+            return 200, {}, _zip({"manifest.json": manifest, "pyproject.toml": project})
+        if url.endswith("openproject-project-management.zip"):
+            skill = f'metadata:\n  version: "{RC}"\n'.encode()
+            return 200, {}, _zip({"openproject-project-management/SKILL.md": skill})
+        if url.endswith("/health"):
+            return 200, {}, b'{"status":"ok"}'
+        if url.endswith("/mcp"):
+            if method == "GET":
+                return 405, {}, b""
+            if "Authorization" not in headers:
+                return 401, {}, b""
+            if headers.get("Host", "").startswith("unlisted"):
+                return 421, {}, b""
+            if "Origin" in headers:
+                return 403, {}, b""
+            answer = {
+                "result": {"serverInfo": {"name": "op-mcp", "version": self.serving}}
+            }
+            return 200, {}, f"event: message\ndata: {json.dumps(answer)}\n".encode()
+        raise AssertionError(f"unexpected request {method} {url}")
+
+    # The rest.
+
+    def openproject(self, top, image):
+        return "http://127.0.0.1:5", HARNESS_KEY, "18.0.2"
+
+    def progress(self, message):
+        pass
+
+    def sleep(self, seconds):
+        pass
+
+    _now = 0.0
+
+    def clock(self):
+        self._now += 1
+        return self._now
+
+    def free_port(self):
+        return 41000
+
+    def lan_address(self):
+        return None
+
+    def refused(self, address, port):
+        return True
+
+
+@pytest.fixture
+def box(tmp_path: Path) -> FakeBox:
+    top = tmp_path / "repo"
+    (top / "tests").mkdir(parents=True)
+    (top / "tests" / "openproject_container.py").write_text(
+        'DEFAULT_IMAGE = "openproject/openproject:18.0.2"\n'
+    )
+    template = top / ".github" / "ISSUE_TEMPLATE" / "release-candidate-test-plan.md"
+    template.parent.mkdir(parents=True)
+    template.write_text((ROOT / checks.guide.PLAN_TEMPLATE).read_text())
+    return FakeBox(top)
+
+
+def _run(box: FakeBox, *args: str) -> int:
+    return checks.main([RC, *args], box)
+
+
+def _report(box: FakeBox) -> str:
+    return (box.top / ".release" / RC / "test" / "report.md").read_text()
+
+
+WRITES = (
+    ["git", "push"],
+    ["git", "tag"],
+    ["gh", "release"],
+    ["gh", "workflow"],
+    ["gh", "issue", "comment"],
+    ["gh", "issue", "create"],
+    ["gh", "issue", "edit"],
+    ["gh", "pr"],
+)
+
+
+def _writes(box: FakeBox) -> list[list[str]]:
+    """The commands that would change something on GitHub."""
+    found = [c for c in box.log if any(c[: len(w)] == w for w in WRITES)]
+    found += [
+        c
+        for c in box.log
+        if c[:2] == ["gh", "api"] and ("-X" in c or "--method" in c or "-f" in c)
+    ]
+    return found
+
+
+def test_every_part_passes_for_a_published_candidate_and_writes_nothing(box, capsys):
+    assert _run(box) == 0
+    report = _report(box)
+    assert "## Automated part: all passed" in report
+    for part in checks.PARTS:
+        assert f"| {part} |" in report
+    assert "❌" not in report
+    assert "129 passed, 2 skipped" in report
+    assert "with the skill 0.95, server only 0.45 (baseline 0.86 and 0.48)" in report
+    assert _writes(box) == []
+    # Its own containers are removed, and the worktree with them.
+    assert box.containers == {}
+    assert next(
+        c[:4] for c in box.log if c[:2] == ["git", "worktree"] and c[2] == "remove"
+    ) == ["git", "worktree", "remove", "--force"]
+
+
+def test_the_report_never_shows_a_secret(box):
+    assert _run(box, "--only", "install") == 0
+    report = _report(box)
+    assert HARNESS_KEY not in report
+    for command in box.log:
+        assert HARNESS_KEY not in " ".join(command)  # passed in the environment only
+
+
+def test_post_comments_on_the_test_plan_only(box, capsys):
+    assert _run(box, "--only", "publication", "--post") == 0
+    assert _writes(box) == [
+        [
+            "gh",
+            "issue",
+            "comment",
+            PLAN,
+            "--body-file",
+            str(box.top / ".release" / RC / "test" / "report.md"),
+        ]
+    ]
+
+
+def test_post_with_an_issue_number_uses_this_repository(box):
+    assert _run(box, "--only", "publication", "--post", "--issue", "701") == 0
+    (comment,) = _writes(box)
+    assert comment[3] == "https://github.com/LS-Instruments/op-mcp/issues/701"
+
+
+def test_post_without_a_plan_posts_nothing(box, capsys):
+    box.issues = []
+    assert _run(box, "--only", "publication", "--post") == 1
+    assert _writes(box) == []
+    assert "not posted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argument",
+    [
+        ["2.1.1"],
+        ["2.1.1rc0"],
+        ["2.1.1rc1; rm -rf /"],
+        [RC, "--address", "example.com"],
+        [RC, "--address", "::1"],
+        [RC, "--image", "openproject/openproject:18 --privileged"],
+        [RC, "--issue", "0"],
+    ],
+)
+def test_refuses_a_bad_argument_before_running_anything(box, argument):
+    assert checks.main(argument, box) == 2
+    assert box.log == []
+
+
+def test_an_unknown_part_is_refused(box):
+    with pytest.raises(SystemExit, match="no part nonsense"):
+        _run(box, "--only", "nonsense")
+
+
+@pytest.mark.parametrize(
+    "change, failed",
+    [
+        (lambda b: b.digests.update(latest="sha256:rc"), "GHCR's `latest`"),
+        (lambda b: b.digests.pop(RC), "GHCR has"),
+        (lambda b: b.release.update(draft=True), "published prerelease"),
+        (lambda b: setattr(b, "latest_release", f"v{RC}"), "*Latest*"),
+        (lambda b: setattr(b, "release_branch", COMMIT), "`release` branch"),
+        (lambda b: b.digests.update({"2.1": "sha256:rc"}), "don't name the candidate"),
+    ],
+)
+def test_publication_fails_on_what_a_candidate_must_not_change(box, change, failed):
+    change(box)
+    assert _run(box, "--only", "publication") == 1
+    line = next(row for row in _report(box).splitlines() if failed in row)
+    assert "❌" in line
+
+
+def test_the_wheel_must_hold_the_tags_code(box):
+    box.tree["openproject_mcp/server.py"] = b"x = 3\n"
+    assert _run(box, "--only", "tools") == 1
+    line = next(r for r in _report(box).splitlines() if "file for file" in r)
+    assert "❌" in line and "openproject_mcp/server.py" in line
+
+
+def test_a_failing_integration_suite_fails_the_part(box):
+    box.pytest_status = 1
+    assert _run(box, "--only", "tools") == 1
+
+
+def test_evals_below_the_baseline_ask_for_a_look(box):
+    box.evals_out = EVALS_SUMMARY.replace("| 0.90 |", "| 0.50 |").replace(
+        "| 1.00 |", "| 0.60 |"
+    )
+    assert _run(box, "--only", "evals") == 0
+    report = _report(box)
+    assert "⚠️" in report and "to look at" in report
+
+
+def test_evals_means():
+    assert checks._means(EVALS_SUMMARY) == pytest.approx(
+        {"with-skill": 0.95, "server-only": 0.45}
+    )
+
+
+def test_upgrade_runs_the_same_command_on_both_versions(box):
+    assert _run(box, "--only", "upgrade") == 0
+    smoke = [c for c in box.log if c[0] == "uvx" and "--from" in c]
+    assert [c[c.index("--from") + 1] for c in smoke] == [
+        f"op-mcp=={PREVIOUS}",
+        f"op-mcp=={RC}",
+    ]
+    images = [c[-1] for c in box.log if c[:3] == ["docker", "run", "-d"]]
+    assert images == [f"{checks.IMAGE}:{PREVIOUS}", f"{checks.IMAGE}:{RC}"]
+
+
+def test_upgrade_without_an_earlier_release_is_skipped(box):
+    box.tags = f"{COMMIT}\trefs/tags/v{RC}\n"
+    assert _run(box, "--only", "upgrade") == 0
+    assert "➖" in _report(box)
+
+
+def test_install_checks_the_refusals_the_docs_promise(box):
+    assert _run(box, "--only", "install") == 0
+    report = _report(box)
+    for promise in (
+        "gets 401",
+        "gets 421",
+        "gets 403",
+        "gets 405",
+        "without MCP_API_KEYS",
+        "without MCP_ALLOWED_HOSTS",
+    ):
+        assert promise in report
+    # uv tool install goes to directories of its own, never the user's.
+    install = next(c for c in box.log if c[:3] == ["uv", "tool", "install"])
+    assert "--default-index" in install and checks.PYPI_INDEX in install
+
+
+def test_the_install_part_ignores_the_developers_index_and_openproject(
+    box, monkeypatch
+):
+    monkeypatch.setenv("UV_INDEX_URL", "https://mirror.example/simple")
+    monkeypatch.setenv("OPENPROJECT_API_KEY", "the-developers-real-key")
+    env = checks.child_env(OPENPROJECT_URL="http://127.0.0.1:5")
+    assert "UV_INDEX_URL" not in env and "OPENPROJECT_API_KEY" not in env
+    assert env["OPENPROJECT_URL"] == "http://127.0.0.1:5"
+    assert "OPENPROJECT_API_KEY" not in checks.server_env()
+
+
+def test_cleanup_leaves_a_container_it_didnt_start(box):
+    box.containers[checks.CLIENT_CHECK] = "someone-else"
+    assert _run(box, "--only", "client-check-cleanup") == 1
+    assert checks.CLIENT_CHECK in box.containers
+
+
+def test_cleanup_removes_the_client_check_and_its_files(box):
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    for name in ("client-check-token", "client-check-password", "client-check.json"):
+        (folder / name).write_text("x")
+    assert _run(box, "--only", "client-check-cleanup") == 0
+    assert box.containers == {}
+    assert not any(
+        (folder / n).exists() for n in ("client-check-token", "client-check-password")
+    )
+
+
+def test_client_check_refuses_a_container_left_over(box):
+    box.containers[checks.CLIENT_CHECK] = "op-mcp-client-check=2.0.0rc1"
+    assert _run(box, "--only", "client-check") == 1
+    assert "docker rm -f op-mcp-client-check" in _report(box)
+
+
+def test_client_check_running_already_posts_the_guide_with_its_numbers(box):
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    seeded = {
+        "url": "http://192.168.1.50:8080",
+        "address": "192.168.1.50",
+        "openproject_version": "18.0.2",
+        "project_id": 3,
+        "target_project_id": 4,
+        "entry_id": 5,
+        "wp_id": 38,
+        "dana_id": 5,
+        "eli_id": 6,
+        "finn_id": 7,
+    }
+    (folder / "client-check.json").write_text(json.dumps(seeded))
+    assert _run(box, "--only", "client-check", "--post") == 0
+    (comment,) = _writes(box)
+    assert comment[:4] == ["gh", "issue", "comment", PLAN]
+    posted = Path(comment[-1]).read_text()
+    assert "news of project 3, 2 entries per page" in posted
+    # A network address stays a placeholder on GitHub; the local copy has it.
+    assert "192.168.1.50" not in posted and "http://<address>:8080" in posted
+    assert "192.168.1.50" in (folder / "guide.md").read_text()
+    # The short plan: a patch release whose extension and skill are unchanged.
+    assert "the short plan" in posted
+    assert "192.168.1.50" not in _report(box)
+
+
+class SeedingBox(FakeBox):
+    """A fresh client-check OpenProject: the API answers as OpenProject 18."""
+
+    def __init__(self, top: Path):
+        super().__init__(top)
+        self.bodies: list[tuple[str, str, dict]] = []
+        self.ids = iter(range(10, 100))
+
+    def _docker(self, args):
+        if args[0] == "exec":
+            ruby = args[-1]
+            if "Token::API" in ruby:
+                return 0, "TOKEN=client-check-token-secret\n", ""
+            return 0, "MODULES=work_package_tracking,news,costs\n", ""
+        return super()._docker(args)
+
+    def http(self, method, url, *, headers=None, body=None, timeout=30):
+        prefix = "http://127.0.0.1:8080/api/v3"
+        if not url.startswith(prefix):
+            return super().http(
+                method, url, headers=headers, body=body, timeout=timeout
+            )
+        path = url.removeprefix(prefix)
+        if "Authorization" not in (headers or {}):
+            return 401, {}, b""
+        data = json.loads(body) if body else {}
+        self.bodies.append((method, path, data))
+        if path == "":
+            answer = {"coreVersion": "18.0.2"}
+        elif path.endswith("/types"):
+            answer = {"_embedded": {"elements": [{"name": "Task", "id": 1}]}}
+        elif path == "/roles":
+            answer = {"_embedded": {"elements": [{"name": "Member", "id": 4}]}}
+        else:
+            answer = {"id": next(self.ids)}
+        return 200, {}, json.dumps(answer).encode()
+
+
+def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box):
+    seeding = SeedingBox(box.top)
+    assert checks.main([RC, "--only", "client-check"], seeding) == 0
+    folder = seeding.top / ".release" / RC
+    projects = [b for m, p, b in seeding.bodies if (m, p) == ("POST", "/projects")]
+    assert [p["public"] for p in projects] == [False, False]
+    assert [b["title"] for m, p, b in seeding.bodies if p == "/news"] == [
+        "Office move",
+        "Holiday schedule",
+        "Build server maintenance",
+    ]
+    for name in ("client-check-token", "client-check-password"):
+        assert (folder / name).stat().st_mode & 0o777 == 0o600
+    report = _report(seeding)
+    assert "client-check-token-secret" not in report
+    assert (folder / "client-check-password").read_text().strip() not in report
+    seeded = json.loads((folder / "client-check.json").read_text())
+    assert "token" not in json.dumps(seeded)
+    guide_text = (folder / "guide.md").read_text()
+    assert f"news of project {seeded['project_id']}, 2 entries" in guide_text
+    assert f"| {seeded['entry_id']} |" in guide_text
+    # Bound to the address asked for, never every interface.
+    run = next(c for c in seeding.log if c[:3] == ["docker", "run", "-d"])
+    assert "127.0.0.1:8080:80" in run
+    assert _writes(seeding) == []

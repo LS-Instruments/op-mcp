@@ -105,3 +105,22 @@ def test_scratch_directory_removed_once_released(smoke, monkeypatch):
         pass
     assert len(calls) == 2
     assert not os.path.exists(path)
+
+
+def test_placeholders_unless_a_connection_is_tested(smoke, monkeypatch):
+    """The release-candidate test (#566) calls test_connection with the
+    harness's settings; otherwise a developer's own never reach the server."""
+    monkeypatch.setenv("OPENPROJECT_URL", "http://127.0.0.1:5")
+    monkeypatch.setenv("OPENPROJECT_API_KEY", "harness-key")
+    assert smoke.openproject_settings(False)["OPENPROJECT_API_KEY"] == "placeholder"
+    assert smoke.openproject_settings(True) == {
+        "OPENPROJECT_URL": "http://127.0.0.1:5",
+        "OPENPROJECT_API_KEY": "harness-key",
+    }
+
+
+def test_test_connection_needs_the_settings(smoke, monkeypatch):
+    monkeypatch.delenv("OPENPROJECT_URL", raising=False)
+    monkeypatch.delenv("OPENPROJECT_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="OPENPROJECT_URL and OPENPROJECT_API_KEY"):
+        smoke.openproject_settings(True)

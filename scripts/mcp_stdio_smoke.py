@@ -13,6 +13,11 @@ connects (``initialize``, or the newer sessionless discovery) and sends ``tools/
 and tools. No OpenProject is needed: the settings are placeholders, and
 listing tools makes no API call. Only the public fastmcp client API is used,
 so the script works with any op-mcp release.
+
+With ``--test-connection`` (scripts/release_candidate_checks.py, #566) the
+server gets this process's OPENPROJECT_URL and OPENPROJECT_API_KEY instead,
+and the script also calls ``test_connection``, which must answer without an
+error.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import os
 import shutil
 import sys
 import tempfile
@@ -101,18 +107,31 @@ def server_info(client: Client) -> Any:
     return info if info is not None else client.initialize_result.serverInfo
 
 
+def openproject_settings(test_connection: bool) -> dict[str, str]:
+    """The server's OpenProject settings. The MCP SDK passes the server only
+    these and a few basics (PATH, HOME, ...), so a developer's real settings
+    don't leak in. Placeholders, unless a connection is to be tested: the
+    server checks they are set, but calls nothing until a tool runs."""
+    if not test_connection:
+        return {
+            "OPENPROJECT_URL": "https://openproject.invalid",
+            "OPENPROJECT_API_KEY": "placeholder",
+        }
+    names = ("OPENPROJECT_URL", "OPENPROJECT_API_KEY")
+    missing = [name for name in names if not os.environ.get(name)]
+    if missing:
+        raise SystemExit(f"--test-connection needs {' and '.join(missing)}")
+    return {name: os.environ[name] for name in names}
+
+
 async def handshake(
-    expect_version: str | None, server: list[str] | None = None
+    expect_version: str | None,
+    server: list[str] | None = None,
+    test_connection: bool = False,
 ) -> list[str]:
     command, *args = server or op_mcp_command()
     print(f"starting: {' '.join([command, *args])}")
-    # The MCP SDK passes the server only these and a few basics (PATH, HOME,
-    # ...), so a developer's real settings don't leak in. Placeholders: the
-    # server checks they are set, but calls nothing until a tool runs.
-    env = {
-        "OPENPROJECT_URL": "https://openproject.invalid",
-        "OPENPROJECT_API_KEY": "placeholder",
-    }
+    env = openproject_settings(test_connection)
     # An empty working directory, so no .env is picked up by accident.
     with scratch_directory() as cwd:
         transport = StdioTransport(command=command, args=args, env=env, cwd=cwd)
@@ -127,6 +146,11 @@ async def handshake(
                     f"expected {expect_version!r}"
                 )
             tools = [tool.name for tool in await client.list_tools()]
+            if test_connection:
+                result = await client.call_tool(EXPECTED_TOOL, {})
+                if getattr(result, "is_error", False):
+                    raise SystemExit(f"{EXPECTED_TOOL} failed: {result}")
+                print(f"{EXPECTED_TOOL}: ok")
     print(f"tools/list: {len(tools)} tools")
     if EXPECTED_TOOL not in tools:
         raise SystemExit(f"{EXPECTED_TOOL!r} is missing from tools/list")
@@ -139,6 +163,12 @@ def main(argv: list[str] | None = None) -> int:
         "--expect-version", help="fail unless the server reports this version"
     )
     parser.add_argument(
+        "--test-connection",
+        action="store_true",
+        help="also call test_connection, with OPENPROJECT_URL and "
+        "OPENPROJECT_API_KEY from this environment",
+    )
+    parser.add_argument(
         "server",
         nargs="*",
         help="after --: the command that starts the server (default: op-mcp "
@@ -148,7 +178,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"python: {sys.version.split()[0]} ({sys.executable})")
     asyncio.run(
         asyncio.wait_for(
-            handshake(options.expect_version, options.server), TIMEOUT_SECONDS
+            handshake(options.expect_version, options.server, options.test_connection),
+            TIMEOUT_SECONDS,
         )
     )
     print("ok")

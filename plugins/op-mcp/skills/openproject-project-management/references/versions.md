@@ -57,6 +57,23 @@ loses it. Before proposing it:
    packages the API key can see: say so when the user may have work the
    key can't see.
 
+**Moving a project under another parent**
+(`update_project(project_id, parent_id=<new parent>)`) does the same,
+without asking. Some versions' sharing no longer reaches across the new
+hierarchy: versions the moved project and its subprojects use from
+elsewhere, and versions of theirs that other projects use. OpenProject
+removes each such version from those work packages. Before proposing the move:
+
+1. `list_versions(project_id=<project>)` for the moved project and each
+   subproject gives the versions they can use, with each one's project and
+   sharing. Work out which of them the sharing won't reach after the move,
+   and which versions of the moved projects other projects use beyond what
+   their sharing will reach.
+2. List those versions' work packages, as in step 1 above, and name in the
+   change set each one that will lose its version. With none, say so.
+3. `update_project`'s answer doesn't list them: after the move, list them
+   again and report which lost their version.
+
 ## Close or lock a version
 
 Lock a version at the last review of a round (it takes no new work

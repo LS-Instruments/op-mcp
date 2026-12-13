@@ -480,7 +480,8 @@ Never say "listed above" unless it is.
 - [references/reporting.md](references/reporting.md): report recipes and
   shapes, caveats, project news, and a report filed on a wiki page.
 - [references/versions.md](references/versions.md): rename, share, lock,
-  close or delete a version, and its wiki page.
+  close or delete a version, and its wiki page; what moving a project under
+  another parent does to the versions its work uses.
 - [references/ui-paths.md](references/ui-paths.md): where to click in
   OpenProject for each step the connector can't do, and how to read it back.
 - [references/which-server.md](references/which-server.md): when

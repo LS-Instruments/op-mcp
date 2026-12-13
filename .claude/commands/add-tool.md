@@ -236,8 +236,11 @@ per pull request.
      that names the tool. No to all of them, as for a plain read or the
      obvious partner of a tool the skill already teaches: add it to
      `LEFT_TO_DESCRIPTION` in `tests/test_skill.py`, with that reason in
-     one line. A tool with neither fails
-     `test_every_tool_is_taught_or_left_to_its_description`. The skill's
+     one line. A tool the skill doesn't name fails
+     `test_every_tool_is_taught_or_left_to_its_description`, unless it is
+     on that list or a recipe test calls it under a section that asks for
+     the step (`IMPLIED_TOOLS` in
+     `tests/test_integration_skill_recipes.py`). The skill's
      body is at its 500-line limit, and every change to it costs a skill
      acceptance run and the evals at release time: add only what changes
      how the agent works.

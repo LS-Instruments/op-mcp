@@ -562,12 +562,13 @@ def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
 # method, not a catalogue; an agent finds these by their descriptions. A tool
 # goes here only when none of the four questions in /add-tool ("The skill's
 # part") is a yes. Tools a recipe section asks for without naming them are in
-# IMPLIED_TOOLS (tests/test_integration_skill_recipes.py), not here.
+# IMPLIED_TOOLS (tests/test_integration_skill_recipes.py), not here. Every tool
+# a reason names (a partner) must be one the skill names.
 LEFT_TO_DESCRIPTION = {
     "delete_attachment": "the partner of upload_attachment; deleting is proposed first like every write",
     "delete_membership": "the partner of create_membership; removing is proposed first like every write",
     "delete_time_entry": "the partner of create_time_entry; deleting is proposed first like every write",
-    "download_attachment": "a plain read",
+    "download_attachment": "reads an attachment; with save_path it writes a local file, and its description says it replaces one there",
     "get_membership": "a plain read; the skill reads members with list_memberships",
     "get_role": "a plain read; the skill reads roles with list_roles",
     "get_sprint": "a plain read; the skill reads sprints with list_sprints",
@@ -575,7 +576,6 @@ LEFT_TO_DESCRIPTION = {
     "get_work_package_relation": "a plain read; the skill reads relations with list_work_package_relations",
     "list_attachments": "a plain read; the skill reads one with get_attachment",
     "update_membership": "the partner of create_membership; changing roles is proposed first like every write",
-    "update_project": "the partner of the project tools the skill teaches; changing it is proposed first like every write",
     "update_time_entry": "the partner of create_time_entry; changing it is proposed first like every write",
 }
 
@@ -624,6 +624,11 @@ def test_tools_left_to_their_description_are_current(registered):
             f"{tool} is in IMPLIED_TOOLS: remove it from LEFT_TO_DESCRIPTION"
         )
         assert why.strip() and "\n" not in why, tool
+        for partner in re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", why):
+            if partner in registered.params:
+                assert _names(partner, text), (
+                    f"{tool}'s reason names {partner}, which the skill doesn't"
+                )
 
 
 # --- where to click when the connector can't do a step (#538) -----------------

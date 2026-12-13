@@ -69,9 +69,9 @@ other must print unquoted, as before; the ellipsis check allows the closing
 quote between a value and "...".
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
-  footer's statement of a complete list and an empty page's notices
-  included, and a list that says so names a total of 1 in the singular
-  (#418).
+  footer's statement of a complete list and the notices of an empty list
+  and of an empty page past the end included, and a list that says so
+  names a total of 1 in the singular (#418).
 - ``description_findings`` (Q9): tool and parameter descriptions, the server
   instructions and the skill's references that point at one form only.
 
@@ -1042,10 +1042,12 @@ def _parts(piece: str) -> list[str]:
 
 
 # The cases found missing as the fact they state: the footers of a list of
-# one, and the notices of an empty page (#481).
+# one, and the notices of an empty list and of an empty page past the end
+# (#481).
 _SAME_FACT = {
     "complete list of one": "complete list",
     "past the end of one": "past the end",
+    "notices[].message when empty": "notices[].message",
     "notices[].message past the end": "notices[].message",
 }
 
@@ -1079,8 +1081,9 @@ def list_piece_findings(
     empty page past the end, which must still give the total ("past the end");
     the text must hold what ``notices_block``, ``truncation_warning`` and
     ``pagination_footer`` write for them (apart from the list's noun). The
-    empty page past the end is also rendered with the notice, which it must
-    print as a page with items does (#481), as the same fact. The
+    empty page past the end, and an empty list (a total of 0), are also
+    rendered with the notice, which they must print as a page with items
+    does (#481), as the same fact. The
     same two footers are asked of a list of one, as the same facts, and a list
     that says it is complete must name a total of 1 with its singular noun,
     not with the noun it gives a longer list (#418: ``singular``): a renderer
@@ -1125,6 +1128,14 @@ def list_piece_findings(
             offset=0,
             count=count,
             total=count,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        empty = Page(
+            offset=0,
+            count=0,
+            total=0,
             total_exact=True,
             next_offset=None,
             truncated=False,
@@ -1196,6 +1207,11 @@ def list_piece_findings(
                 "past the end",
                 {"items": [], "page": past, "notices": []},
                 _parts(pagination_footer(past, _NOUN)),
+            ),
+            (
+                "notices[].message when empty",
+                {"items": [], "page": empty, "notices": [PARITY_NOTICE]},
+                [notices_block([PARITY_NOTICE]).strip()],
             ),
             (
                 "notices[].message past the end",

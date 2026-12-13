@@ -1,5 +1,54 @@
 # Changelog
 
+## [2.1.0](https://github.com/LS-Instruments/op-mcp/compare/v2.0.1...v2.1.0) (2026-12-13)
+
+
+### Features
+
+* **attachments:** publish an attachment's container and its kind ([cf8cb75](https://github.com/LS-Instruments/op-mcp/commit/cf8cb7587989efe7c1453f30fb82e5eb5f364b76))
+* **attachments:** read a wiki page and attach files to it ([3474e98](https://github.com/LS-Instruments/op-mcp/commit/3474e98037b5ff93a1cd8fda95f3daacb8e5bc6c))
+* **attachments:** say when a file isn't a finished upload ([989061b](https://github.com/LS-Instruments/op-mcp/commit/989061b84bad40d7fd714860c7e3151556e9ea07))
+* **attachments:** say which work package or wiki page a file is on ([7669afc](https://github.com/LS-Instruments/op-mcp/commit/7669afcb214f0a6a8207eb26dc9274903475340f))
+* **bundle:** the extension needs Claude Desktop 18.57950.2 or later ([#462](https://github.com/LS-Instruments/op-mcp/issues/462)) ([43e6d64](https://github.com/LS-Instruments/op-mcp/commit/43e6d6424ca977e2f3837a1710bde5a447a37eb7))
+* **projects:** copy a project from a template with copy_project ([209aa48](https://github.com/LS-Instruments/op-mcp/commit/209aa486d66aae5f034a9c6756eef070c744cce6))
+* **projects:** publish the project status and its explanation ([811b1c0](https://github.com/LS-Instruments/op-mcp/commit/811b1c0f2377eb9daf34fd3455077641109ec129))
+* **relations:** list the work packages a relation can link to ([4b177f5](https://github.com/LS-Instruments/op-mcp/commit/4b177f5f3079b1e10a83e91808c3be29ed9e5919))
+* **skill:** tell the user where to click when the connector can't do a step ([6807e0b](https://github.com/LS-Instruments/op-mcp/commit/6807e0bd028833c473aad31ec9b433cff449c24f))
+* **time_entries:** filter time entries by project, and name each entry's project ([cb6811a](https://github.com/LS-Instruments/op-mcp/commit/cb6811a13c1eacd95e1c24b988ac8460cb548d3b))
+* **versions:** get, update and delete a version, and its sharing ([699345c](https://github.com/LS-Instruments/op-mcp/commit/699345cca320aa45232ebe53dc2ac61e6b206937))
+* **versions:** report the work packages a narrower sharing unlinks ([294ab19](https://github.com/LS-Instruments/op-mcp/commit/294ab1963af4f8740f66aea7e513e1d4ce65731a))
+* **work_packages:** a move's answer names the custom fields it hid ([a47d44b](https://github.com/LS-Instruments/op-mcp/commit/a47d44bb31067e52800ef53cc1103660ca3325b7))
+* **work_packages:** list a project's categories and file work packages under them ([78543f4](https://github.com/LS-Instruments/op-mcp/commit/78543f4d380df2b705acb9b275b9529ab33a4ff3))
+* **work_packages:** publish whether a status is closed, and the parent's project-based ID ([f24b75c](https://github.com/LS-Instruments/op-mcp/commit/f24b75c8e8873e188fdd3df75833b86e107e9d78))
+
+
+### Bug Fixes
+
+* **attachments:** read a container's kind from a fixed table ([df91848](https://github.com/LS-Instruments/op-mcp/commit/df91848111bf87718390c7cfd4f3e82c1a414d92))
+* **attachments:** say how to fix three path errors ([b3a755e](https://github.com/LS-Instruments/op-mcp/commit/b3a755e27c82b4db31239bc2246e4b0b8ad2bd72))
+* **cli:** start without FastMCP's banner and its update check ([95b3b67](https://github.com/LS-Instruments/op-mcp/commit/95b3b67e25cd35511049429b979dccde158d64b7))
+* **presentation:** quote a list value that could read as another entry ([345e863](https://github.com/LS-Instruments/op-mcp/commit/345e8637e183650ca3edb66fa2be013a448403f8))
+* **presentation:** quote an allowed value's name on its Allowed line ([99f2d6e](https://github.com/LS-Instruments/op-mcp/commit/99f2d6e28485a82ec1bd014e464fdabf54cbc26a))
+* **projects:** a copy request without a usable answer may have started the copy ([ad45c1b](https://github.com/LS-Instruments/op-mcp/commit/ad45c1bf946243b3b4e47c972e632e7ddc7c1b12))
+* **projects:** name the copy permission as OpenProject 18 labels it ([47d1519](https://github.com/LS-Instruments/op-mcp/commit/47d15190e0ff5c073d929a66a35025fe374cbe64))
+* **projects:** say that a copy without parent_id keeps the template's parent ([8797e2f](https://github.com/LS-Instruments/op-mcp/commit/8797e2f5bc81b6848c6edcbe9a1f4c9685acbdcf))
+* **server:** the instructions fit Claude Code's 4,096-character limit ([aaec992](https://github.com/LS-Instruments/op-mcp/commit/aaec9928204542519684d447e0407c58ed9e1cb6))
+* **server:** the instructions name what each line covers ([3b3242f](https://github.com/LS-Instruments/op-mcp/commit/3b3242f16ccdb1d70d1ee49f854f55d092508cbc))
+* **skill:** a named delete or a full create waits for a separate yes ([7bc6c9e](https://github.com/LS-Instruments/op-mcp/commit/7bc6c9e03295ba8122adf29a4fdaf4e8336ec622))
+* **skill:** moving a project under another parent can unlink versions ([3f760e6](https://github.com/LS-Instruments/op-mcp/commit/3f760e64524351b14f8d4775cb45f9e37e3c4ed0))
+* **skill:** only words that waive the confirmation pre-approve ([e41f015](https://github.com/LS-Instruments/op-mcp/commit/e41f015b5cf1af79476e3cc71a78b78b5764e8fb))
+* **test:** wire the custom field through 18's writable association ([6ce7bcb](https://github.com/LS-Instruments/op-mcp/commit/6ce7bcb717ad6dbf38e917c8d1ab228c0a6d9433))
+* **users:** who may see a user's login includes those who may create users ([850cc9b](https://github.com/LS-Instruments/op-mcp/commit/850cc9b701ad256fd6e19be912a18b9649b36a48))
+* **versions:** read the version's work packages in every project ([27d8e1b](https://github.com/LS-Instruments/op-mcp/commit/27d8e1b3c6f7672b4138a5f259f17d32ca1abd5e))
+* **work_packages:** a missing work package or project is a plain check, not an assert ([7df7d53](https://github.com/LS-Instruments/op-mcp/commit/7df7d538121007c1aa0700badbb30856fd0f0199))
+* **work_packages:** a type change removes custom field values, not hides them ([f612fa2](https://github.com/LS-Instruments/op-mcp/commit/f612fa2cf506b35bded9bd7ccbdc12251b264e98))
+* **work_packages:** keep the statuses answer 5 minutes, and word an unknown closed-ness without a cause ([8ebdb8d](https://github.com/LS-Instruments/op-mcp/commit/8ebdb8d7fe5516be25292c0a86dedba13defb02b))
+
+
+### Packaging
+
+* the pitch as PyPI's summary, the image label and the extension's description ([#535](https://github.com/LS-Instruments/op-mcp/issues/535)) ([8c49067](https://github.com/LS-Instruments/op-mcp/commit/8c49067508d3d183d988617e8bdfbac45dcb8539))
+
 ## [2.0.1](https://github.com/LS-Instruments/op-mcp/compare/v2.0.0...v2.0.1) (2026-12-12)
 
 

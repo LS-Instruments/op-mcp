@@ -58,7 +58,7 @@ Every write reports what OpenProject rescheduled on its own, and every delete wh
 
 Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth. op-mcp is a companion to it, not a replacement. What op-mcp adds:
 
-- wider coverage: creating, changing and deleting projects; deleting work packages; listing children and filtering by parent; memberships, news, attachments, sprints and backlog; richer work-package filters (62 tools);
+- wider coverage: creating, copying, changing and deleting projects; deleting work packages; listing children and filtering by parent; memberships, versions, categories, news, attachments, wiki pages, sprints and backlog; richer work-package filters (62 tools);
 - answers that list the work packages OpenProject rescheduled after a write;
 - lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
 - failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;

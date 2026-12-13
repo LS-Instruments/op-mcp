@@ -1073,6 +1073,33 @@ def _updated_project(bodies: Bodies) -> dict[str, Any]:
 ACTIVE_PARENT = {"_type": "Project", "id": 1, "active": True}
 
 
+def _copied_project(*, parts: list[str] | None) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded copy (#571): the template the form belongs to, whose ID
+    is in its self href (".../projects/3/copy/form"), the copy's name,
+    identifier and parent, and the parts to copy (None: every one)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        form = bodies["get_project_copy_form"]["_links"]["self"]["href"]
+        project = bodies["get_project"]
+        given = {
+            "template_id": int(form.rstrip("/").split("/")[-3]),
+            "name": project["name"],
+            "identifier": project["identifier"],
+            "parent_id": id_of_href(project["_links"]["parent"]["href"]),
+        }
+        if parts is not None:
+            given["copy"] = parts
+        return given
+
+    return arguments
+
+
+def _copy_job_id(bodies: Bodies, *args: Any, **kwargs: Any) -> str:
+    """The ID of the copy's job, as the copy's redirect names it: the
+    recorded job status's."""
+    return str(bodies["get_job_status"]["jobId"])
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -1740,6 +1767,22 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_project",
         arguments=lambda bodies: {"project_id": 5},
         fixed={"delete_project": True},
+    ),
+    # The copy (#61): every part, and none (members left out, so a notice
+    # says what that takes with it). A copy that still runs is a sample's.
+    *(
+        ResultCase(
+            "copy_project",
+            {
+                "get_project_copy_form": "project_copy_form",
+                "get_job_status": "job_status_ended",
+                "get_project": "project_copied",
+            },
+            _copied_project(parts=parts),
+            fixed={"copy_project": _copy_job_id},
+            label=label,
+        )
+        for label, parts in (("every part", None), ("no part", []))
     ),
     # sprints: a project's, every one, and those in progress (the status
     # filter reads every sprint and keeps them); a sprint in progress and one

@@ -1,21 +1,33 @@
 """Project management tools."""
 
+import asyncio
 import json
+import re
+import time
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from pydantic import Field
 
-from openproject_mcp.api.errors import AuthError, NotFound
+from openproject_mcp.api.errors import (
+    AuthError,
+    NotFound,
+    OpenProjectAPIError,
+    UnreadableAnswer,
+    ValidationError,
+)
+from openproject_mcp.api.types import JobStatus
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import projects as projects_mapping
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, NameList
 from openproject_mcp.registry import Area
 from openproject_mcp.results.projects import (
     CreatedProject,
     DeletedProject,
     Project,
+    ProjectCopy,
     ProjectList,
     UpdatedProject,
 )
@@ -31,6 +43,26 @@ from openproject_mcp.tool_errors import (
 )
 
 AREA = Area("projects", "Projects")
+
+# How long copy_project waits for OpenProject's copy job: its own cap, until
+# a per-call deadline (#293) can replace it (#61, decided in the 2.1.0
+# grooming: 60-120 s). A copy of 25 work packages took 1.6-2.7 s on
+# OpenProject 15-18 (#571).
+COPY_WAIT_SECONDS = 60.0
+# The pause between two reads of the job: the first, growing by half each
+# time up to the last.
+COPY_POLL_FIRST, COPY_POLL_MAX = 0.5, 3.0
+# A copy job that still runs, and one that failed (OpenProject's job
+# statuses: in_queue, in_process, success, failure, error, cancelled). A
+# failed copy can also end with "success" and no new project (#571).
+_RUNNING = frozenset({"in_queue", "in_process"})
+_FAILED = frozenset({"failure", "error", "cancelled"})
+# What a copy needs, for a refusal (#61).
+_COPY_PERMISSIONS = (
+    'Copying needs the permission "Copy projects" ("Duplicate projects" in '
+    'OpenProject 18) in the template project, and with parent_id "Create '
+    'subprojects" in the parent project.'
+)
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -322,3 +354,235 @@ async def delete_project(
     if success:
         return projects_mapping.deleted_project(project_id)
     raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")
+
+
+def _part(text: str) -> str:
+    """A part as the caller wrote it, as copy_project names it:
+    "work_packages", also "Work packages", "work-packages",
+    "workPackages" or OpenProject's "copyWorkPackages"."""
+    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", text.strip())
+    text = re.sub(r"[\s-]+", "_", text).lower()
+    return text.removeprefix("copy_")
+
+
+def _parts_to_copy(asked: Sequence[str] | None, offered: Sequence[str]) -> set[str]:
+    """The parts to copy: every one the form offers when none are named,
+    else those named, each of which the form must offer: OpenProject
+    ignores a part it doesn't know, so an unknown one is refused here
+    (#571)."""
+    if asked is None:
+        return set(offered)
+    wanted = {_part(text) for text in asked if text.strip()}
+    unknown = sorted(wanted - set(offered))
+    if unknown:
+        raise InvalidArgument(
+            f"unknown part(s) to copy: {', '.join(unknown)}; this OpenProject "
+            f"can copy: {', '.join(offered)}"
+        )
+    return wanted
+
+
+def _copy_refused(e: AuthError | ValidationError, parent_id: int | None) -> bool:
+    """Whether a refused copy is about a permission: a 403, or a parent
+    OpenProject won't take (422 on "parent": "Subproject of does not exist"
+    on 15-16, "is invalid" on 17-18, for a parent the key isn't a member
+    of; #571)."""
+    if isinstance(e, AuthError):
+        return e.status == 403
+    return parent_id is not None and e.has("PropertyConstraintViolation", "parent")
+
+
+async def _copy_job(client: OpenProjectClient, job_id: str) -> JobStatus:
+    """The copy job's status once it ended, or as it was when the wait
+    (``COPY_WAIT_SECONDS``) ran out."""
+    deadline = time.monotonic() + COPY_WAIT_SECONDS
+    pause = COPY_POLL_FIRST
+    while True:
+        job = await client.get_job_status(job_id)
+        left = deadline - time.monotonic()
+        if job.get("status") not in _RUNNING or left <= 0:
+            return job
+        await asyncio.sleep(min(pause, left))
+        pause = min(pause * 1.5, COPY_POLL_MAX)
+
+
+@AREA.tool(annotations=ADDITIVE, failing="copy project #{template_id}")
+async def copy_project(
+    template_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="ID of the project to copy, the template (see list_projects)",
+        ),
+    ],
+    name: Annotated[
+        str,
+        Field(
+            description="The new project's name (need not be unique)",
+            min_length=1,
+            max_length=255,
+        ),
+    ],
+    identifier: Annotated[
+        str,
+        Field(
+            description="The new project's unique identifier, used in its URLs "
+            "(same rules as in create_project)",
+            min_length=1,
+            max_length=100,
+        ),
+    ],
+    parent_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Make the copy a subproject of this project (ID). Omit "
+            "to keep the template's parent (top level if the template has "
+            "none, or if the API key may not create subprojects in its "
+            "parent); the answer gives the parent the copy got.",
+        ),
+    ] = None,
+    copy: Annotated[
+        NameList,
+        Field(
+            description="The parts to copy, such as work_packages, members, "
+            "categories, versions, wiki, queries, boards. Omit to copy every "
+            "part the server offers; [] copies none of them, only the project "
+            "itself. A part the server doesn't offer is refused, with the list "
+            "of those it does."
+        ),
+    ] = None,
+    client: OpenProjectClient = CLIENT,
+) -> ProjectCopy:
+    """Copy a project, such as a template, into a new project, and wait for
+    the copy.
+
+    OpenProject copies in the background; this waits up to 60 seconds for
+    it, then reads the new project back. The answer lists the parts copied
+    and those left out, with how many of each the template holds, and what
+    leaving a part out takes with it: without members, work assigned to a
+    member comes out unassigned. A copy still running after the wait is
+    reported with how to check on it later; a copy that failed is an error
+    that names the copy job's status. If the call is cancelled or times
+    out, the copy keeps running in OpenProject: look for it with
+    list_projects before copying again.
+
+    Without parent_id, the copy keeps the template's parent, or goes to
+    the top level if the template has none or the API key may not create
+    subprojects in it.
+
+    Needs the permission "Copy projects" ("Duplicate projects" in
+    OpenProject 18) in the template and, with parent_id, "Create
+    subprojects" in the parent.
+
+    Example:
+        {"template_id": 7, "name": "Assembly X", "identifier": "assembly-x",
+         "parent_id": 3, "copy": ["work_packages", "categories", "versions"]}
+    """
+    target: dict[str, Any] = {"name": name, "identifier": identifier}
+    if parent_id is not None:
+        target["_links"] = {"parent": {"href": f"/api/v3/projects/{parent_id}"}}
+    look = f"list_projects(name_contains={json.dumps(identifier)})"
+    try:
+        form = await client.get_project_copy_form(template_id, target)
+        options = projects_mapping.copy_options(form)
+        if not options:
+            raise ValueError("the copy form offers no part to copy")
+        copied = _parts_to_copy(copy, [option.part for option in options])
+        meta: dict[str, bool] = {o.key: o.part in copied for o in options}
+        meta["sendNotifications"] = False
+        try:
+            job_id = await client.copy_project(template_id, {**target, "_meta": meta})
+        except Exception as e:
+            if isinstance(e, OpenProjectAPIError) and e.status < 500:
+                raise  # refused: no copy started
+            # No answer, a server's failure or an answer without a job: the
+            # copy may have started, since OpenProject copies once before it
+            # queues the job, and a big template can outlast the request.
+            hint = (
+                f"Look for it with {look} before retrying."
+                if isinstance(e, UnreadableAnswer)  # says it may have started
+                else "OpenProject may have started the copy: look for it with "
+                f"{look} before retrying."
+            )
+            why = str(e) or type(e).__name__
+            raise tool_error(
+                e, f"Failed to copy project #{template_id}: {why} {hint}"
+            ) from e
+    except (AuthError, ValidationError) as e:
+        if not _copy_refused(e, parent_id):
+            raise
+        raise tool_error(
+            e, f"Failed to copy project #{template_id}: {e} {_COPY_PERMISSIONS}"
+        ) from e
+
+    status_at = f"/api/v3/job_statuses/{job_id}"
+    # OpenProject has started the copy: a failure from here on says so, and
+    # keeps its category (no answer op-mcp couldn't read).
+    try:
+        job = await _copy_job(client, job_id)
+    except Exception as e:
+        why = str(e) or type(e).__name__
+        raise tool_error(
+            e,
+            f"Failed to copy project #{template_id}: OpenProject started the "
+            f"copy, but op-mcp couldn't follow it ({why}). Its status is at "
+            f"{status_at}. Look for the copy with {look} before retrying.",
+        ) from e
+
+    status = job.get("status")
+    new_id = projects_mapping.copied_project_id(job)
+    if status in _RUNNING:
+        project = None
+    elif new_id is None or status in _FAILED:
+        made = (
+            f" It links project #{new_id} all the same: check it with "
+            f"get_project (project_id={new_id})."
+            if new_id is not None
+            else f" Look for a copy with {look} before retrying."
+        )
+        raise failure(
+            OPENPROJECT_ERROR,
+            f"Failed to copy project #{template_id}: OpenProject's copy job "
+            f"ended {json.dumps(status)} without the new project: "
+            f"{job.get('message') or 'no message'}. Its status is at "
+            f"{status_at}.{made}",
+        )
+    else:
+        try:
+            project = await client.get_project(new_id)
+        except Exception as e:
+            why = str(e) or type(e).__name__
+            raise tool_error(
+                e,
+                f"Failed to copy project #{template_id}: OpenProject copied it "
+                f"as project #{new_id}, but op-mcp couldn't read that back "
+                f"({why}). Check it with get_project (project_id={new_id}) "
+                "before retrying.",
+            ) from e
+
+    try:
+        notices = projects_mapping.copy_notices(
+            options,
+            copied,
+            project=project,
+            parent_id=parent_id,
+            identifier=identifier,
+            job_id=job_id,
+            waited=COPY_WAIT_SECONDS,
+        )
+        return projects_mapping.project_copy(
+            template_id, job_id, job, project, options, copied, notices
+        )
+    except Exception as e:
+        done = (
+            f"copied project #{template_id} as project #{new_id}"
+            if project is not None
+            else f"started copying project #{template_id} (job {job_id})"
+        )
+        check = (
+            f"Check it with get_project (project_id={new_id})"
+            if project is not None
+            else f"Look for the copy with {look}"
+        )
+        raise after_write(e, done, check) from e

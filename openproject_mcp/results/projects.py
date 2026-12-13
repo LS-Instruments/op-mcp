@@ -108,3 +108,69 @@ class DeletedProject(ResultModel):
     can still find it, archived."""
 
     id: int = Field(description="The deleted project's ID.")
+
+
+class CopyPart(ResultModel):
+    """A part of a project that copy_project can copy, as the template's copy
+    form offers it on this OpenProject version."""
+
+    part: str = Field(
+        description="The part, as copy_project's copy takes it, such as "
+        "work_packages or members. Which parts exist depends on the "
+        "OpenProject version: phases from 16, sprints and backlog_buckets "
+        "from 17. New parts may be added."
+    )
+    name: str = Field(
+        description="Its name in OpenProject, such as 'Work packages: categories'."
+    )
+    copied: bool = Field(
+        description="Whether it is copied: the call asked for it. A part not "
+        "copied is left out of the new project; OpenProject doesn't report "
+        "that, nor what it takes with it."
+    )
+    in_template: int | None = Field(
+        description="How many of it the template holds, as OpenProject's copy "
+        "form counts them before the copy; null when op-mcp can't read the "
+        "count (OpenProject words it in the API key's language)."
+    )
+
+
+class ProjectCopy(ResultModel):
+    """What copy_project did: the copy OpenProject made of a template project
+    in a background job, read back once the job finished, and the parts it
+    copied and left out. A copy that failed is an error, not this result."""
+
+    template_id: int = Field(description="The project copied: the template.")
+    finished: bool = Field(
+        description="Whether the copy finished while op-mcp waited for it. "
+        "false: OpenProject still runs it in the background, and project is "
+        "null; a notice says how to check for it later."
+    )
+    project: Project | None = Field(
+        description="The new project, read back after the copy: its parent is "
+        "the one it got. null while the copy still runs."
+    )
+    job_id: str = Field(
+        description="The ID of OpenProject's background job for the copy; its "
+        "status is at /api/v3/job_statuses/ followed by this ID."
+    )
+    job_status: str = Field(
+        description="The job's status as OpenProject last reported it: "
+        "in_queue, in_process or success. New values may be added."
+    )
+    job_message: str | None = Field(
+        description="The job's message, such as 'Created project ...'; null "
+        "when it has none."
+    )
+    parts: list[CopyPart] = Field(
+        description="Every part the template's copy form offers, copied or not."
+    )
+    errors: list[str] = Field(
+        description="What OpenProject reported it couldn't copy (OpenProject "
+        "18 lists it with a finished copy); [] when it reported nothing."
+    )
+    notices: list[Notice] = Field(
+        description="What to know about the copy: what leaving a part out "
+        "takes with it, a parent other than the one asked for, how to check "
+        "on a copy that still runs."
+    )

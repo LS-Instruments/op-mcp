@@ -44,8 +44,13 @@ FIXTURES = ROOT / "tests" / "contract" / "fixtures"
 ALWAYS_AVAILABLE = {"/spec.json"}
 
 # Endpoints the spec doesn't list, offered only where a recording proves they
-# work: endpoint -> the fixture (per major) that must show a successful call.
-RECORDED_EVIDENCE = {"/attachments/{}/content": "attachment_content"}
+# work: endpoint -> the fixture (per major) that must show a successful call,
+# and a key of its body with the value that proves it.
+RECORDED_EVIDENCE = {
+    "/attachments/{}/content": ("attachment_content", "matchesUpload", True),
+    # A project copy's background job (#61, #571).
+    "/job_statuses/{}": ("job_status_ended", "_type", "JobStatus"),
+}
 
 # Endpoints a client method requests instead of another where the server
 # offers them: newer form -> the one used where it doesn't (compat picks;
@@ -128,6 +133,11 @@ NOTES = {
     ),
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."
+    ),
+    "copy_project": (
+        "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
+        "depend on the version: `phases` from 16, `sprints` and "
+        "`backlog_buckets` from 17."
     ),
     "list_sprints": "Needs the Backlogs module in the project.",
     "get_sprint": "Needs the Backlogs module in the project.",
@@ -432,12 +442,13 @@ def _matches(endpoint: str, spec_path: str) -> bool:
     )
 
 
-def _recorded_ok(major: int, fixture: str) -> bool:
+def _recorded_ok(major: int, evidence: tuple[str, str, object]) -> bool:
+    fixture, key, value = evidence
     path = FIXTURES / str(major) / f"{fixture}.json"
     if not path.exists():
         return False
     recorded = json.loads(path.read_text())
-    return recorded["status"] == 200 and recorded["body"].get("matchesUpload") is True
+    return bool(recorded["status"] == 200 and recorded["body"].get(key) == value)
 
 
 def offered(endpoint: str, paths: Iterable[str], major: int | None = None) -> bool:

@@ -188,4 +188,12 @@ DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
     ("skill openproject-project-management/references/reporting.md", "updated_at"): (
         Allowed("value", "the example's sort_by value, not the result field")
     ),
+    # copy_project (#61): a part to copy is named as the call takes it, and
+    # one of them matches the rescheduling report's field
+    ("copy_project", "work_packages"): Allowed(
+        "value", "the example's copy value, not the result field"
+    ),
+    ("copy_project copy", "work_packages"): Allowed(
+        "value", "a copy value, not the result field"
+    ),
 }

@@ -197,5 +197,5 @@ API key.
 Clients keep the twelve shared tool names apart by server: Claude Code, for
 example, calls them `mcp__<server>__<tool>`. An agent still has to know which
 server a call is meant for. The skill's tool names are op-mcp's, and its
-section "Which server" says what changes when OpenProject's server is
+reference `which-server.md` says what changes when OpenProject's server is
 connected too, or instead.

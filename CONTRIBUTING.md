@@ -126,7 +126,8 @@ that haven't been checked yet.
    milestone's description.
 5. **Build it.** One issue, one pull request, following
    [Workflow](#workflow):
-   - keep each issue's status current;
+   - keep each issue's status current, and report progress as
+     [Reporting progress](#reporting-progress) says;
    - review as [CLAUDE.md](CLAUDE.md) ("Reviewing") says;
    - merge once it is reviewed and the checks are green.
 6. **Release it.** Follow [Releasing](#releasing):
@@ -141,17 +142,20 @@ that haven't been checked yet.
 
 *For every contributor,* inside the team or not (#593, decided by the
 maintainers on 2026-12-13). When others wait on your work, report it the same
-way wherever you write: in issue and pull request comments, in chat, and in
-the reports of tools and agents that work for you. Keep it short and plain,
+way wherever you write: in issue and pull request comments, in any other
+message to the people waiting, and in the reports of AI agents that work for
+you. Keep it short and plain,
 and cover:
 
 - **what is done,** with what you checked (for example "the tag exists, the
-  prerelease is created", "CI passed on OpenProject 15–18");
+  prerelease is created", "CI passed on every supported OpenProject");
 - **what is still running,** and how that shows (for example "PyPI still
   shows the previous version");
 - **a rough time to finish,** from timings seen before (a CI run, a review
   round, a release). In a long piece of work, give it for each item and for
-  the whole goal;
+  the whole goal. Work the times out again each time from what is left, not
+  by counting down an earlier estimate (decided by the maintainers on
+  2026-12-12);
 - **what happens next,** and what the reader can do then.
 
 For work with several items, such as a milestone or a batch of pull
@@ -160,9 +164,9 @@ percentage, and what is left with its time. End with a line for the whole
 goal:
 
 ```text
-#61  copy from template    ███████░░░  70%  review fixes (~30 min), CI, merge
-#568 move hides fields     █████░░░░░  50%  review (~15 min), then CI
-2.1.0 overall              ████░░░░░░  15 of 37 closed; ~9 h of work left
+#568 move hides fields     ███████░░░  70%  review fixes (~30 min), CI, merge
+#569 closed + parent ID    █████░░░░░  50%  review (~15 min), then CI
+2.1.0 overall              ████░░░░░░  40%  15 of 37 closed; ~9 h of work left
 ```
 
 A bar shows how far along an item is, not when it finishes: the times say

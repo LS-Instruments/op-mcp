@@ -133,13 +133,15 @@ the maintainers on 2026-12-12).
     what it delays.
   - Give a recommendation, and ask for a short reply ("reply A or B").
   - No file paths, record numbers or jargon unless the reader asks for them.
-- **Reporting progress:** as CONTRIBUTING.md says ("Reporting progress",
-  for every contributor, #593): what is done and what was checked, what is
-  still running, a rough time to finish, what happens next; for several
-  items, the block with a progress bar per item and a line for the whole
-  goal. Recount the times from the milestone, not from an earlier
-  estimate. Also say that Claude is watching it and will report when it
-  ends, and tell agents to report the same way.
+- **Reporting progress:** as CONTRIBUTING.md's "Reporting progress" says
+  (for every contributor, #593): what is done and what was checked; what is
+  still running and how that shows; a rough time to finish, worked out again
+  from what is left; what happens next and what the reader can do then. In a
+  long piece of work, give the time for each item and for the whole goal,
+  even when nothing moved ("no change"); for several items, add the block
+  with a progress bar per item and a line for the whole goal. Also say that
+  Claude is watching it and will report when it ends, and have agents report
+  the same way.
 
 ## Adding tools
 

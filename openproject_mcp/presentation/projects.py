@@ -21,7 +21,7 @@ area 10):
   explanation, cut like the description in the list and whole elsewhere
   (#484). A list leaves out a status or an explanation that isn't set; the
   detail and the confirmations say "not set" for no status. The active flag
-  is "Active: yes" (it was "Status: Active" before #484), so that "status"
+  is "Active: Yes" (it was "Status: Active" before #484), so that "status"
   means one thing;
 - whether the call asked for the hierarchy view (``show_hierarchy``): the
   list is then a tree, under a heading that says so;

@@ -38,6 +38,14 @@ def frozen_today(monkeypatch):
     monkeypatch.setattr(wp, "date", _FrozenDate)
 
 
+# The statuses the rows link, as GET /statuses sends them: "Done" is a
+# closed one (#569).
+STATUSES = [
+    *hal.STATUSES,
+    {"id": 12, "name": "Done", "position": 12, "isClosed": True, "isDefault": False},
+]
+
+
 class _Client:
     """Serves a fixed collection, a page at a time, for the list tools, and
     one work package for get_work_package."""
@@ -46,6 +54,9 @@ class _Client:
         self.elements = [copy.deepcopy(e) for e in elements]
         self.total = len(self.elements) if total is None else total
         self.single = single
+
+    async def get_statuses(self):
+        return hal.collection(copy.deepcopy(STATUSES))
 
     async def get_work_packages(self, **kwargs):
         page = kwargs.get("offset") or 1
@@ -547,7 +558,7 @@ async def test_get_work_package_without_names_or_a_project_based_id(tool_text):
     single["_embedded"] = {
         **single["_embedded"],
         "type": {"id": 1},
-        "status": {"id": 1},
+        "status": {"id": 1, "isClosed": False},
         "priority": {"id": 8},
     }
     for link in ("type", "status", "priority"):
@@ -566,25 +577,24 @@ async def test_get_work_package_without_names_or_a_project_based_id(tool_text):
 @pytest.mark.parametrize(
     ("status", "line"),
     [
-        ({"id": 8, "name": "Rejected", "isClosed": True}, "### ⚪ #1: S\n"),
+        ({"id": 8, "name": "Rejected", "isClosed": True}, "### ✅ #1: S\n"),
         (
             {"id": 9, "name": "Done (review)", "isClosed": False},
-            "### ✅ #1: S\n",
+            "### ⚪ #1: S\n",
         ),
     ],
     ids=["closed, by its flag only", "open, named done"],
 )
-async def test_a_listed_status_is_closed_by_its_name_alone(status, line, tool_text):
-    """A deliberate departure from 1.x: its lists took an embedded status's
-    isClosed, the result model keeps only the status's name, and the text
-    reads closed-ness from it. No list collection of OpenProject 15-18
-    embeds a status, so no real answer changes; the sprint lists (area 6)
-    already read it from the name the same way (presentation/sprints.py,
-    _status_label)."""
+async def test_an_embedded_status_is_closed_by_its_flag_not_its_name(
+    status, line, tool_text
+):
+    """An embedded status's isClosed decides, as 1.x's lists read it, not
+    its name, as 2.0's did until #569: a status's name says nothing about
+    whether it is closed."""
     row = {**hal.listed_work_package(1, "S"), "_embedded": {"status": status}}
     text = await tool_text("list_work_packages", _Client([row]))
     assert line in text
-    assert ("(CLOSED)" in text) is (status["name"] == "Done (review)")
+    assert ("(CLOSED)" in text) is status["isClosed"]
 
 
 # --- the structured content -----------------------------------------------------
@@ -599,9 +609,10 @@ async def test_list_work_packages_publishes_each_item(call_tool):
         "subject": "Calibrate",
         "type": {"id": 1, "name": "Task"},
         "status": {"id": 1, "name": "New"},
+        "is_closed": False,
         "priority": {"id": 7, "name": "Immediate"},
         "assignee": {"id": 5, "name": "Ada Lovelace"},
-        "parent": {"id": 9, "name": "Bench"},
+        "parent": {"id": 9, "name": "Bench", "display_id": None},
         "start_date": "2026-11-02",
         "due_date": "2026-11-21",
         "is_milestone": False,
@@ -708,6 +719,7 @@ async def test_get_work_package_publishes_the_work_package(call_tool):
         "description": "Full text",
         "type": {"id": 1, "name": "Task"},
         "status": {"id": 1, "name": "New"},
+        "is_closed": False,
         "priority": {"id": 8, "name": "Normal"},
         "project": {"id": 98, "name": "CS Tasks", "identifier": "tasks"},
         "assignee": None,

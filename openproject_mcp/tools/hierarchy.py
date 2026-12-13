@@ -11,6 +11,7 @@ from openproject_mcp.mapping import hierarchy as hierarchy_mapping
 from openproject_mcp.params import READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
 from openproject_mcp.results.hierarchy import WorkPackageChildList
+from openproject_mcp.services import statuses as status_queries
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.utils.paging import fetch_window
 
@@ -57,5 +58,8 @@ async def list_work_package_children(
 
     # fetch_window keeps the collection's shape: a window of work packages.
     return hierarchy_mapping.child_list(
-        cast(Collection[WorkPackage], result), offset, wp_id
+        cast(Collection[WorkPackage], result),
+        offset,
+        wp_id,
+        closed=await status_queries.closed_statuses_in(client, result),
     )

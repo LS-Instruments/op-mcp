@@ -504,6 +504,30 @@ async def test_created_within_days_wins_over_created_after(dataset, op_tool):
     assert set(listed) == set(state) - {"old"}, sorted(listed)
 
 
+@integration
+async def test_each_listed_work_package_says_whether_it_is_closed(dataset, op_tool):
+    """Closed or open is the status's own setting, read from the statuses
+    list (#569): "(CLOSED)" follows exactly the dataset's closed ones."""
+    text = await op_tool(
+        "list_work_packages",
+        project_id=dataset.project_id,
+        page_size=100,
+        active_only=False,
+    )
+    state = await dataset.state()
+    for block in re.split(r"^(?=### )", text, flags=re.M)[1:]:
+        head = re.match(r"### \S+ (?:\S+ \()?#(\d+)\)?: ", block)
+        assert head, block
+        label = dataset.label(int(head.group(1)))
+        if label is None:
+            continue
+        status = re.search(r"^\*\*Status\*\*: (.*)$", block, re.M)
+        assert status, block
+        closed = not dataset.is_open(state[label])
+        assert status.group(1).endswith(" (CLOSED)") is closed, (label, block)
+        assert "unknown" not in status.group(1), block
+
+
 # --- sort_by ----------------------------------------------------------------
 
 

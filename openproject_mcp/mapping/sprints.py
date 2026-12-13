@@ -161,26 +161,26 @@ def _first_page(result: Collection[WorkPackage]) -> tuple[list[WorkPackage], Pag
 
 
 def sprint_work_package_list(
-    result: Collection[WorkPackage], sprint_id: int
+    result: Collection[WorkPackage], sprint_id: int, *, closed: Mapping[int, bool]
 ) -> SprintWorkPackageList:
     """The first page of sprint ``sprint_id``'s work packages."""
     elements, page = _first_page(result)
     return SprintWorkPackageList(
         sprint_id=sprint_id,
-        items=[work_package_item(wp) for wp in elements],
+        items=[work_package_item(wp, closed=closed) for wp in elements],
         page=page,
         notices=[],
     )
 
 
 def backlog_work_package_list(
-    result: Collection[WorkPackage], project_id: int
+    result: Collection[WorkPackage], project_id: int, *, closed: Mapping[int, bool]
 ) -> BacklogWorkPackageList:
     """The first page of project ``project_id``'s product backlog."""
     elements, page = _first_page(result)
     return BacklogWorkPackageList(
         project_id=project_id,
-        items=[work_package_item(wp) for wp in elements],
+        items=[work_package_item(wp, closed=closed) for wp in elements],
         page=page,
         notices=[],
     )

@@ -19,6 +19,10 @@ one date, which OpenProject sends as ``date``: it is published as both
 ``start_date`` and ``due_date``, with ``is_milestone`` true (#277, Q19 (a)),
 as update_work_package takes it.
 
+Whether a work package's status is closed is published as ``is_closed``,
+from the status's own setting, not its name (#569), and a parent as
+``ParentRef``, with the ID OpenProject shows for it (17.5+).
+
 ``WorkPackageSearchList`` publishes the call's query, project and open-only
 flag, which its text states: a value the call gave that the text echoes is
 a fact in both forms (ADR 0006, Q4; #277 area 5, decision 4 (a)), as
@@ -79,6 +83,26 @@ class ProjectRef(Ref):
     )
 
 
+class ParentRef(Ref):
+    """A work package's parent, with the ID OpenProject shows for it
+    (#569)."""
+
+    display_id: str | None = Field(
+        description="The ID OpenProject shows for it: the ID as text, or a "
+        "project-based ID such as 'PROJ-42' where the instance uses them; null "
+        "where OpenProject doesn't send it (before 17.5), and when the API key "
+        "can't see the parent."
+    )
+
+
+IS_CLOSED = (
+    "true when its status is a closed one, as the status's own setting says "
+    "(see list_statuses), not its name; false for an open one; null when "
+    "op-mcp couldn't tell. A change to a status's closed setting shows "
+    "within 5 minutes."
+)
+
+
 class WorkPackageItem(ResultModel):
     """A work package, as a list shows it."""
 
@@ -94,12 +118,13 @@ class WorkPackageItem(ResultModel):
     subject: str = Field(description="Its subject.")
     type: Ref = Field(description="Its type (see list_types).")
     status: Ref = Field(description="Its status (see list_statuses).")
+    is_closed: bool | None = Field(description=IS_CLOSED)
     priority: Ref = Field(description="Its priority (see list_priorities).")
     assignee: Ref | None = Field(
         description="Who it is assigned to: a user, group or placeholder user; "
         "null when nobody is."
     )
-    parent: Ref | None = Field(
+    parent: ParentRef | None = Field(
         description="Its parent work package; null when it has none, or when "
         "the API key can't see it: OpenProject sends both the same way."
     )
@@ -182,13 +207,14 @@ class WorkPackage(ResultModel):
     )
     type: Ref = Field(description="Its type (see list_types).")
     status: Ref = Field(description="Its status (see list_statuses).")
+    is_closed: bool | None = Field(description=IS_CLOSED)
     priority: Ref = Field(description="Its priority (see list_priorities).")
     project: ProjectRef = Field(description="The project it belongs to.")
     assignee: Ref | None = Field(
         description="Who it is assigned to: a user, group or placeholder user; "
         "null when nobody is."
     )
-    parent: Ref | None = Field(
+    parent: ParentRef | None = Field(
         description="Its parent work package; null when it has none, or when "
         "the API key can't see it: OpenProject sends both the same way."
     )

@@ -58,7 +58,10 @@ FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
 # work packages carry ``displayId``. An administrator can switch an instance
 # to project-based IDs from 17.5 on (17.4 still needed a feature flag);
 # finding a work package by one doesn't depend on that setting. Before 17.4
-# the path's ID is an integer, and a string gets 400 Bad Request.
+# the path's ID is an integer, and a string gets 400 Bad Request. A work
+# package's parent link carries the parent's ``displayId`` from 17.5 on, not
+# on 17.4 (work_package_representer.rb in v17.4.0 and v17.5.0; #569): the
+# mapping reads it where it is sent.
 SEMANTIC_IDS = (17, 4)
 SEMANTIC_IDS_LABEL = "Work package IDs like 'PROJ-42'"
 

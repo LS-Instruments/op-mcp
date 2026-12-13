@@ -63,6 +63,8 @@ from openproject_mcp.results.relations import (
     CreatedRelation,
     DeletedRelation,
     Relation,
+    RelationCandidate,
+    RelationCandidateList,
     RelationList,
     UpdatedRelation,
 )
@@ -589,6 +591,33 @@ MILESTONE = WorkPackage(
         "assignee": Ref(id=8638, name=None),
         "parent": ParentRef(id=8639, name=None, display_id="8639"),
     }
+)
+
+
+# relation candidates (#241)
+CANDIDATE = RelationCandidate(
+    id=8941,
+    display_id="BENCH-17",
+    subject="Calibrate the bench",
+    type=Ref(id=8942, name="Task"),
+    status=Ref(id=8943, name="In progress"),
+    project=Ref(id=8944, name="Bench rebuild"),
+)
+NUMBERED_CANDIDATE = RelationCandidate(
+    id=8945,
+    display_id="8945",
+    subject="Order the optics",
+    type=Ref(id=8946, name="Milestone"),
+    status=Ref(id=8947, name="New"),
+    project=Ref(id=8948, name="Lab move"),
+)
+BARE_CANDIDATE = RelationCandidate(
+    id=8949,
+    display_id=None,
+    subject="Line one\nline **two**",
+    type=Ref(id=8950, name=None),
+    status=Ref(id=8951, name="Done (ID: 3)"),
+    project=Ref(id=8952, name="`quoted` project"),
 )
 
 
@@ -2594,6 +2623,59 @@ SAMPLES: list[ResultModel] = [
     ),
     _created(BARE_RELATION, None),
     _updated(BARE_RELATION, None),
+    # relation candidates (#241): a candidate with a project-based ID, one
+    # whose ID OpenProject shows as the number, one without displayId
+    # (before 17.4) and with names that could read as list syntax; a page
+    # with more after it and a query, the whole list without one, an empty
+    # list, and an empty page past the end
+    CANDIDATE,
+    BARE_CANDIDATE,
+    RelationCandidateList(
+        work_package_id=8931,
+        type="follows",
+        query="Bench",
+        items=[CANDIDATE, NUMBERED_CANDIDATE],
+        page=Page(
+            offset=20,
+            count=2,
+            total=8934,
+            total_exact=True,
+            next_offset=22,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    RelationCandidateList(
+        work_package_id=8935,
+        type="relates",
+        query=None,
+        items=[CANDIDATE, NUMBERED_CANDIDATE, BARE_CANDIDATE],
+        page=page_of_list([CANDIDATE, NUMBERED_CANDIDATE, BARE_CANDIDATE]),
+        notices=[],
+    ),
+    RelationCandidateList(
+        work_package_id=8936,
+        type="blocked",
+        query="Nothing like it",
+        items=[],
+        page=page_of_list([]),
+        notices=[],
+    ),
+    RelationCandidateList(
+        work_package_id=8937,
+        type="partof",
+        query=None,
+        items=[],
+        page=Page(
+            offset=40,
+            count=0,
+            total=8938,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
 ]
 
 

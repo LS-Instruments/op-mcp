@@ -1246,11 +1246,6 @@ async def get_work_package_allowed_values(
         Per field: its current value, its value after the proposed change and
         the values it accepts; then any validation errors
     """
-    if work_package_id is None and project_id is None:
-        raise InvalidArgument(
-            "pass work_package_id, or project_id for a new work package"
-        )
-
     changes: dict[str, Any] = {}
     if type_id is not None:
         changes["type_id"] = type_id
@@ -1270,10 +1265,13 @@ async def get_work_package_allowed_values(
         )
         if project_id is not None and project_id != project_now:
             moving_to = project_id
-    else:
-        assert project_id is not None  # checked above: one of the two is given
+    elif project_id is not None:
         form = await client.get_create_form(
             project_id, changes, scope=await compat.project_scope(client)
+        )
+    else:
+        raise InvalidArgument(
+            "pass work_package_id, or project_id for a new work package"
         )
 
     requested = (

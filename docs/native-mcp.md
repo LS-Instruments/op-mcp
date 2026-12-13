@@ -178,7 +178,7 @@ differ.
 op-mcp tools with no counterpart: `test_connection`; `create_project`,
 `copy_project`, `update_project`, `delete_project`; `delete_work_package`,
 `list_work_package_children`, `list_priorities`, `list_categories`;
-`get_work_package_relation`;
+`get_work_package_relation`, `list_relation_candidates`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership
 tools; `create_version`, `update_version`, `delete_version`; the five news
 tools; the five attachment tools and `get_wiki_page`; the four sprint and

@@ -23,6 +23,13 @@ area 9):
   when it failed, and each change by its published field name; each moved
   work package's subject is on one line, as the report is a bullet list
   (#423).
+
+list_relation_candidates' list (#241) heads with the relation it asked
+about, "#38 follows <candidate>", and the query, and gives each candidate's
+ID (the ID OpenProject shows first where it differs, "PROJ-42 (#42)"), its
+subject, and its type, status and project by name and ID, each name on one
+line and quoted where it could read as list syntax (``list_value``, #463);
+then the shared pieces.
 """
 
 from openproject_mcp.presentation.base import render
@@ -39,12 +46,16 @@ from openproject_mcp.results.relations import (
     CreatedRelation,
     DeletedRelation,
     Relation,
+    RelationCandidate,
+    RelationCandidateList,
     RelationList,
     UpdatedRelation,
 )
 
 NOUN = "relations"
 SINGULAR = "relation"
+CANDIDATES = "candidates"
+CANDIDATE = "candidate"
 
 
 def _ends(relation: Relation, from_label: str, to_label: str, *, listed: bool) -> str:
@@ -140,3 +151,46 @@ def _(result: UpdatedRelation) -> str:
 def _(result: DeletedRelation) -> str:
     text = f"✅ Relation #{result.id} deleted successfully\n"
     return text + rescheduled(result.rescheduled)
+
+
+def _candidate_id(candidate: RelationCandidate) -> str:
+    """ "#42", or the ID OpenProject shows first where it differs (a
+    project-based ID, "PROJ-42 (#42)"), as the work package lists print it."""
+    shown = candidate.display_id
+    if shown and shown != str(candidate.id):
+        return f"{list_value(shown)} (#{candidate.id})"
+    return f"#{candidate.id}"
+
+
+def _reference(ref: Ref) -> str:
+    """A candidate's type, status or project: its name with its ID,
+    "Unknown" without a name, "hidden (one you can't see)" where OpenProject
+    says the API key can't see it."""
+    if ref.id is None and ref.name is None:
+        return "hidden (one you can't see)"
+    name = list_value(ref.name) if ref.name else "Unknown"
+    return name if ref.id is None else f"{name} (ID: {ref.id})"
+
+
+def _candidate(candidate: RelationCandidate) -> str:
+    text = f"- **{_candidate_id(candidate)}**: {list_value(candidate.subject)}\n"
+    text += f"  Type: {_reference(candidate.type)}\n"
+    text += f"  Status: {_reference(candidate.status)}\n"
+    return text + f"  Project: {_reference(candidate.project)}\n"
+
+
+@render.register
+def _(result: RelationCandidateList) -> str:
+    relation = f'"#{result.work_package_id} {result.type} <candidate>"'
+    matching = f" matching '{result.query}'" if result.query is not None else ""
+    footer = pagination_footer(result.page, CANDIDATES, singular=CANDIDATE)
+    end = footer + notices_block(result.notices)
+    if not result.items and not result.page.total:
+        return f"No work package can complete {relation}{matching}." + end
+    total = result.page.total
+    noun = CANDIDATE if total == 1 else CANDIDATES
+    found = "" if total is None else f": {total} {noun}"
+    text = f"✅ **Candidates for {relation}**{matching}{found}\n\n"
+    text += truncation_warning(result.page, CANDIDATES, singular=CANDIDATE)
+    text += "".join(_candidate(candidate) for candidate in result.items)
+    return text + end

@@ -85,6 +85,12 @@ PARAMETERS = [
     ),
     (relations, "list_work_package_relations", "work_package_id", {}),
     (
+        relations,
+        "list_relation_candidates",
+        "work_package_id",
+        {"type": "relates"},
+    ),
+    (
         time_entries,
         "create_time_entry",
         "work_package_id",

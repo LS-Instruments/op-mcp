@@ -14,17 +14,26 @@ A single relation and a write's answer also embed both work packages; the
 relation list only links them (#172). As 1.x's text did, an end is read
 from the embedded work package when there is one with an ID, else from the
 link.
+
+The candidates of a new relation (list_relation_candidates, #241) come as a
+work package collection whose work packages embed nothing and link their
+type, status and project, each titled with its name (15-18; every recorded
+response). They are read as strictly: a candidate without its ID, subject,
+type, status or project is an "Internal error".
 """
 
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from openproject_mcp.api.types import Collection, Relation
-from openproject_mcp.mapping.base import page_of_fetch_all, ref_of_link
+from openproject_mcp.api.types import Collection, Relation, WorkPackage
+from openproject_mcp.mapping.base import page_of_fetch_all, page_of_window, ref_of_link
+from openproject_mcp.mapping.work_packages import display_id
 from openproject_mcp.results import Ref
 from openproject_mcp.results.relations import (
     CreatedRelation,
     DeletedRelation,
+    RelationCandidate,
+    RelationCandidateList,
     RelationList,
     UpdatedRelation,
 )
@@ -113,3 +122,45 @@ def deleted_relation(
     """The relation delete_work_package_relation deleted, and what
     OpenProject rescheduled."""
     return DeletedRelation(id=relation_id, rescheduled=rescheduled)
+
+
+def _linked(wp: WorkPackage, name: str) -> Ref:
+    """A candidate's type, status or project, from its link. Raises
+    ValueError for none (OpenProject 15-18 always link them)."""
+    ref = ref_of_link((wp.get("_links") or {}).get(name))
+    if ref is None:
+        raise ValueError(f"the work package has no '{name}'")
+    return ref
+
+
+def relation_candidate(wp: WorkPackage) -> RelationCandidate:
+    """A work package a new relation may point to."""
+    return RelationCandidate(
+        id=wp["id"],
+        display_id=display_id(wp),
+        subject=wp["subject"],
+        type=_linked(wp, "type"),
+        status=_linked(wp, "status"),
+        project=_linked(wp, "project"),
+    )
+
+
+def relation_candidate_list(
+    result: Collection[WorkPackage],
+    offset: int,
+    *,
+    work_package_id: int,
+    relation_type: str,
+    query: str | None,
+) -> RelationCandidateList:
+    """The page of candidates list_relation_candidates read from ``offset``
+    (``fetch_window``), with the call's work package, type and query."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    return RelationCandidateList(
+        work_package_id=work_package_id,
+        type=relation_type,
+        query=query,
+        items=[relation_candidate(wp) for wp in elements],
+        page=page_of_window(result, offset),
+        notices=[],
+    )

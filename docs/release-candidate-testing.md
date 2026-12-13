@@ -59,34 +59,59 @@ OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
 local containers and tools; its one write is the report, posted as a
 comment on the test plan with `--post` (`--issue N` names the plan when it
-can't be found, and must carry the plan's title). Its heading says "all
+can't be found, and must carry the plan's title). The posted report names no
+private network: addresses that aren't public (but loopback) and host names
+under a private suffix (`.corp`, `.internal`, `.local`, `.lan`, `.home` and
+the like) in an error from docker, git or gh are replaced, and a report that
+still names a private address isn't posted. Its heading says "all
 passed" only for the whole test: with `--only` or `--skip` it names the
 parts not run. It never tags, pushes, publishes or releases. The report
 is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
 
 | Part | What it checks | About |
 |---|---|---|
-| `publication` | PyPI has the wheel and sdist, and a final stays the default; GHCR has the tag, and `latest`, `X.Y` and `X` don't name it; the GitHub release is a published prerelease, not *Latest*, with its four assets; the `release` branch is at the newest final; the extension's manifest and pin and the skill zip name the candidate; the extension and the image are attested by the release workflow on the tag | 20 s |
-| `tools` | The published wheel's `openproject_mcp/` is the tag's, file for file, with nothing beside it but its own dist-info and the tag's entry points; then the tag's integration suite, from a temporary worktree, against the harness's OpenProject container (kept and shared: `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1`) | 15–25 min on a quiet machine, 5 more if the container must boot; about 50 min while other test suites run |
+| `publication` | PyPI has one wheel, `op_mcp-X.Y.ZrcN-py3-none-any.whl`, and an sdist, and a final stays the default; GHCR has the tag, and `latest`, `X.Y` and `X` don't name it; the GitHub release is a published prerelease, not *Latest*, with its four assets; the `release` branch is at the newest final; the extension's manifest and pin and the skill zip name the candidate; the extension and the image are attested by the release workflow on the tag | 20 s |
+| `tools` | The published wheel (the only one: a second, for a platform, would be what an installer there picks) has the tag's `openproject_mcp/`, file for file, nothing beside it but its own dist-info, and the tag's entry points, requirements and `requires-python` in its `METADATA`; then the tag's integration suite, from a temporary worktree, against the harness's OpenProject container (kept and shared: `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1`) | 15–25 min on a quiet machine, 5 more if the container must boot; about 50 min while other test suites run |
 | `evals` | The agent evals with and without the skill ([agent-evals.md](agent-evals.md)), in the same worktree and container; `run_evals.py` refuses an API key, so they run on the subscription. Below the documented baseline by more than 0.10, or no better than the server alone, the check asks for a person's look (⚠️) | 20–30 min |
 | `install` | `uvx` and `uv tool install` from PyPI (in directories of their own): `--version`, a stdio handshake and a `test_connection` against the container, `--help`'s options; HTTP without Docker (127.0.0.1 by default, a client key, no key 401, the refusals without `MCP_API_KEYS` and on `0.0.0.0` without `MCP_ALLOWED_HOSTS`); the GHCR image over HTTP (`healthy`, a client key, 401, an unlisted Host 421, a foreign Origin 403, `GET /mcp` 405, the two refusals); the plugin's pins at the tag | 1–3 min |
 | `upgrade` | The same stdio command on the last release, then the candidate (each with `test_connection`); the same Docker settings on both images (`healthy`, `initialize` answering with its version) | 1 min |
 
 `--only` and `--skip` take a comma-separated list of parts; `--image` names
-another OpenProject image. Each check is ✅ passed, ❌ failed, ⚠️ to look at,
+another OpenProject image. Without it, the harness's own
+`OPENPROJECT_DOCKER_IMAGE`, when set, is the image, and it and
+`OPENPROJECT_DOCKER_BOOT_TIMEOUT` reach the tag's suite and the evals too:
+the container the command starts and the one they look for are the same.
+Each check is ✅ passed, ❌ failed, ⚠️ to look at,
 or ➖ skipped; the command exits 1 when one failed. Long steps print their
 progress. One OpenProject container runs at a time (the harness's, never
 stopped by the command: another session may share it); the command's own
 containers (`op-mcp-rc-test-…`) are removed with their volumes as each step
 ends, and swept by the run's own label at the end, so one a Ctrl-C cut short
-is removed too (never another run's).
+is removed too (never another run's). When that sweep fails, the report
+and the terminal say which containers may be left, with the command that
+removes them.
 
 A Ctrl-C, a SIGTERM or a hang-up stops it, once: it prints "interrupted:
-cleaning up (further Ctrl-C is ignored)", gives the running step SIGINT and
-up to two minutes to clean up, then stops what is left of it; every cleanup
-runs, the report is written, nothing is posted, and it exits 130. Further
+cleaning up (further Ctrl-C is ignored)" and stops the running step; every
+cleanup runs, the report is written, nothing is posted (a stop while posting
+included), and it exits 130. Every command runs in a process group of its
+own, so a terminal's Ctrl-C reaches the command itself only, and further
 signals are ignored until it ends; under `nohup`, a hang-up stays ignored.
-A step out of time is stopped the same way and counts as failed (124).
+How a step is stopped:
+
+- A live step (the tag's integration suite and the evals, which print
+  their progress) gets one SIGINT for its process group and up to two
+  minutes to clean up (pytest tears its scratch projects down), then a
+  SIGKILL for what is left of the group.
+- Any other command gets its process group killed at once.
+- A step out of time is stopped the same way and counts as failed (124),
+  whatever its own exit status.
+
+Two limits remain. A command started with SIGINT ignored already (from a
+non-interactive shell's background job, say) passes that on to its steps,
+so a timed-out step waits out the two minutes before its SIGKILL. And a
+step's child that leaves the process group (`setsid`) and keeps the output
+open can outlive the step's timeout and those two minutes.
 
 The candidate's own code, as `uvx` and `uv tool install` fetch and run it,
 gets only what uv needs from the environment: no `GH_TOKEN`, cloud keys or

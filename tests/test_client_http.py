@@ -886,6 +886,43 @@ async def test_create_relation(client, http):
         await client.create_work_package_relation({"to_id": 1})
 
 
+async def test_relation_candidates_send_the_type_query_and_page(client, http):
+    """GET /work_packages/{id}/available_relation_candidates (#241): the
+    type, the query (spaces and "#" encoded) and OpenProject's page number
+    and size; a collection without ``_embedded`` is normalized."""
+    http.get(
+        re.compile(
+            rf"{re.escape(API)}/work_packages/7/available_relation_candidates.*"
+        ),
+        payload={"_type": "WorkPackageCollection", "total": 0, "count": 0},
+    )
+    result = await client.list_relation_candidates(
+        7, "follows", query="#12 bench", offset=2, page_size=20
+    )
+    assert result["_embedded"] == {"elements": []}
+    ((_, url, _),) = _calls(http)
+    assert urlsplit(url).path == "/api/v3/work_packages/7/available_relation_candidates"
+    assert "query=%2312" in url  # not a fragment
+    assert _query(url) == {
+        "type": "follows",
+        "query": "#12 bench",
+        "offset": "2",
+        "pageSize": "20",
+    }
+
+
+async def test_relation_candidates_without_query_or_page(client, http):
+    http.get(
+        re.compile(
+            rf"{re.escape(API)}/work_packages/7/available_relation_candidates.*"
+        ),
+        payload={"_type": "WorkPackageCollection", "_embedded": {"elements": []}},
+    )
+    await client.list_relation_candidates(7, "relates")
+    ((_, url, _),) = _calls(http)
+    assert _query(url) == {"type": "relates"}
+
+
 @pytest.mark.parametrize(
     "call,path",
     [

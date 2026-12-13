@@ -66,6 +66,7 @@ where the server offers it; older versions get the one it replaces.
 | `create_work_package_relation` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/relations` |  |
 | `delete_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
 | `get_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
+| `list_relation_candidates` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/available_relation_candidates` |  |
 | `list_work_package_relations` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `update_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
 
@@ -159,6 +160,7 @@ unavailable; numeric IDs work on every supported version.
 | `get_work_package` | `work_package_id` |
 | `get_work_package_allowed_values` | `work_package_id` |
 | `list_attachments` | `work_package_id` |
+| `list_relation_candidates` | `work_package_id` |
 | `list_time_entries` | `work_package_id` |
 | `list_time_entry_activities` | `work_package_id` |
 | `list_work_package_activities` | `work_package_id` |

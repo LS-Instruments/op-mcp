@@ -9146,7 +9146,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores each reverse type (duplicated, blocked, precedes,\npartof, required) as its counterpart with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\", \"A blocked B\" as \"B blocks A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
+    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores each reverse type (duplicated, blocked, precedes,\npartof, required) as its counterpart with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\", \"A blocked B\" as \"B blocks A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead. To find a to_id OpenProject\naccepts, call list_relation_candidates with the same from_id and type.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -9202,7 +9202,7 @@
               "type": "string"
             }
           ],
-          "description": "The work package the relation points to (B in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+          "description": "The work package the relation points to (B in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). list_relation_candidates lists the ones OpenProject accepts"
         },
         "type": {
           "description": "How from_id relates to to_id, read as \"from_id <type> to_id\"; e.g. \"follows\": from_id starts after to_id finishes. The tool description lists every type.",
@@ -9737,6 +9737,344 @@
       "type": "object"
     },
     "title": "List Work Package Relations"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the work packages a new relation from a work package can point to,\na page at a time, ordered by ID: the to_id values\ncreate_work_package_relation would accept for that from_id and type.\n\nOpenProject leaves out the work package itself, those already related to\nit (one relation per pair, of any type), its ancestors and descendants\n(for relates, its parent and children), and those the relation would\nclose a cycle with (e.g. for \"follows\", the\nwork packages that already follow it, directly or through others). It\nincludes work packages of other projects where the instance allows\nrelations across projects (its default), among those the API key can\nsee. Each candidate comes with its subject, type, status and project.\n\nParent/child hierarchy is not a relation: for a parent's candidates, see\nget_work_package_allowed_values(fields=['parent']).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first candidate to show; each answer gives the offset of the next page when there is one",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of candidates to show (1-100)",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only candidates that match every word of this text, ignoring case. A word matches the subject or the project's name (from OpenProject 17 on, also the type's or status's name); '#' and a number match the IDs that contain it (#42 also finds #142). Omitted: every candidate."
+        },
+        "type": {
+          "description": "The type of the new relation, read as \"work_package_id <type> candidate\", as create_work_package_relation takes it; e.g. \"follows\": the work packages work_package_id could follow.",
+          "enum": [
+            "relates",
+            "duplicates",
+            "duplicated",
+            "blocks",
+            "blocked",
+            "precedes",
+            "follows",
+            "includes",
+            "partof",
+            "requires",
+            "required"
+          ],
+          "type": "string"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the new relation would start from (from_id of create_work_package_relation): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "name": "list_relation_candidates",
+    "outputSchema": {
+      "description": "The work packages a new relation of one type from a work package may\npoint to: those OpenProject would accept.",
+      "properties": {
+        "items": {
+          "description": "The candidates.",
+          "items": {
+            "description": "A work package a new relation may point to.",
+            "properties": {
+              "display_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4)."
+              },
+              "id": {
+                "description": "Work package ID: what create_work_package_relation takes as to_id.",
+                "type": "integer"
+              },
+              "project": {
+                "description": "The project it belongs to, which may be another project than the work package's own.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "description": "Its status (see list_statuses).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "subject": {
+                "description": "Its subject.",
+                "type": "string"
+              },
+              "type": {
+                "description": "Its type (see list_types).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "display_id",
+              "subject",
+              "type",
+              "status",
+              "project"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these candidates sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The text or ID the candidates were matched against (query); null when the call gave none."
+        },
+        "type": {
+          "description": "The relation type the call asked for (type), read as \"work_package_id <type> candidate\": relates, duplicates, duplicated, blocks, blocked, precedes, follows, includes, partof, requires or required.",
+          "type": "string"
+        },
+        "work_package_id": {
+          "description": "The work package the relation would start from (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "type",
+        "query",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List Relation Candidates"
   },
   {
     "_meta": {

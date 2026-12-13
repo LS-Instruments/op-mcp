@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, get_args
+from urllib.parse import parse_qs, urlsplit
 
 from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
@@ -941,6 +942,29 @@ def _listed_relations(bodies: Bodies) -> dict[str, Any]:
     return {"work_package_id": work_package_id}
 
 
+def _relation_candidates(*, query: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded call's work package, type and query, read from the
+    filters OpenProject echoes in the collection's self href (the
+    ``relatable`` filter's operator and value, the ``typeahead`` filter's
+    value); its first page. Without ``query``, the same list unmatched."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        href = bodies["list_relation_candidates"]["_links"]["self"]["href"]
+        (raw,) = parse_qs(urlsplit(href).query)["filters"]
+        filters = {
+            key: value for item in json.loads(raw) for key, value in item.items()
+        }
+        return {
+            "work_package_id": int(filters["relatable"]["values"][0]),
+            "type": filters["relatable"]["operator"],
+            "query": filters["typeahead"]["values"][0] if query else None,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
 # --- projects ---------------------------------------------------------------------
 
 
@@ -1836,6 +1860,15 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"list_work_package_relations": "relations_collection"},
         _listed_relations,
         values={"_embedded.elements[].type": RELATION_TYPES},
+    ),
+    *(
+        ResultCase(
+            "list_relation_candidates",
+            {"list_relation_candidates": "relation_candidates"},
+            _relation_candidates(query=query),
+            label=label,
+        )
+        for label, query in (("", True), ("without query", False))
     ),
     *(
         ResultCase(

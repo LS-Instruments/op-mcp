@@ -2,10 +2,10 @@
 
 import logging
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from openproject_mcp.api.transport import Transport
-from openproject_mcp.api.types import Collection, Relation
+from openproject_mcp.api.transport import Transport, normalize_collection
+from openproject_mcp.api.types import Collection, Relation, WorkPackage
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,38 @@ class RelationsGateway(Transport):
         return cast(
             Collection[Relation], await self._get_all_pages(endpoint, max_items)
         )
+
+    async def list_relation_candidates(
+        self,
+        work_package_id: int,
+        relation_type: str,
+        query: str | None = None,
+        offset: int | None = None,
+        page_size: int | None = None,
+    ) -> Collection[WorkPackage]:
+        """One page of the work packages a new relation of ``relation_type``
+        from ``work_package_id`` may point to.
+
+        GET /work_packages/{id}/available_relation_candidates (15-18): a
+        work package collection, ordered by ID. Each word of ``query`` must
+        match, ignoring case: part of the subject or the project's name (17+:
+        also the type's or status's name), or "#" and a number part of the
+        ID (typeahead_filter.rb); OpenProject refuses a blank one (400).
+        ``offset`` is OpenProject's 1-based page number.
+        """
+        params: dict[str, Any] = {"type": relation_type}
+        if query is not None:
+            params["query"] = query
+        if offset is not None:
+            params["offset"] = offset
+        if page_size is not None:
+            params["pageSize"] = page_size
+        endpoint = (
+            f"/work_packages/{work_package_id}/available_relation_candidates?"
+            + urlencode(params, quote_via=quote)
+        )
+        result = await self._request("GET", endpoint)
+        return cast(Collection[WorkPackage], normalize_collection(result))
 
     async def get_work_package_relation(self, relation_id: int) -> Relation:
         """

@@ -74,8 +74,8 @@ open work only, whatever active_only says. \
 list_sprint_work_packages shows open and closed work by default. \
 list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
-list_sprints and list_news return a page at a time: pass offset for the \
-next one. list_sprint_work_packages and list_backlog_work_packages return \
+list_relation_candidates, list_sprints and list_news return a page at a \
+time: pass offset for the next one. list_sprint_work_packages and list_backlog_work_packages return \
 only the first page (up to 100). list_projects returns every project at \
 once, saying if a safety limit cut the list. Other list tools take no \
 offset.

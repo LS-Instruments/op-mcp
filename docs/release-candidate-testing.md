@@ -125,6 +125,8 @@ step is stopped:
   their progress) gets one SIGINT for its process group and up to two
   minutes to clean up (pytest tears its scratch projects down; its output
   is still read meanwhile), then a SIGKILL for what is left of the group.
+- A stop that comes while a step is starting waits until the step is
+  running, then stops it the same way: no step is left behind.
 - Any other command runs in a session of its own, without the terminal and
   with no input (a prompt, such as ssh's passphrase, fails at once), and
   gets its process group killed at once.

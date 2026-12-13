@@ -1,9 +1,9 @@
 # Example requests
 
 Requests a project manager types, with the op-mcp tools that answer them
-(for OpenProject's own MCP server, see "Which server" in SKILL.md). Names in
-angle brackets are placeholders. Every write below follows the two hard rules
-in SKILL.md: propose a change set first, verify after.
+(for OpenProject's own MCP server, see [which-server.md](which-server.md)).
+Names in angle brackets are placeholders. Every write below follows the two
+hard rules in SKILL.md: propose a change set first, verify after.
 
 ## Planning and sprints
 

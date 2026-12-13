@@ -2,7 +2,7 @@
 name: openproject-project-management
 description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project or copy one from a template, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
 license: MIT
-compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see the section Which server.
+compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see references/which-server.md.
 metadata:
   version: "2.0.1"  # x-release-please-version
 ---
@@ -15,7 +15,8 @@ OpenProject MCP server (op-mcp). Tools are named here without a prefix, e.g.
 lists them with a prefix, such as `mcp__<server>__create_work_package` or
 `mcp__plugin_<plugin>_<server>__create_work_package`: they are the same
 tools. If OpenProject's own MCP server is connected too, or instead, read
-the section Which server, near the end, before the first call.
+[references/which-server.md](references/which-server.md) before the first
+call.
 
 The server's own instructions, which every MCP client receives, describe what
 OpenProject does by itself: how it stores relations, when it reschedules work
@@ -459,43 +460,6 @@ Never say "listed above" unless it is.
   error" on a write, check whether the change was made (get or list it)
   before retrying: OpenProject may have applied it.
 
-## Which server
-
-OpenProject 18 and later has its own MCP server, built into OpenProject.
-Twelve of its tools have the same names as op-mcp's, with other parameters
-and answers. The tool names in this skill and its references are op-mcp's.
-Tell the servers apart by their other tools: op-mcp's has `test_connection`
-and `list_work_package_children`; OpenProject's has neither, but has tools
-to search labels and to read a work package's form.
-
-- **Both connected:** make the calls this skill names with op-mcp's tools:
-  the steps above rely on op-mcp's answers. Use OpenProject's own server
-  only for what op-mcp has no tool for, such as labels and custom fields,
-  and say which server you used.
-- **Only OpenProject's own server:** the two hard rules, the core model, the
-  order of calls and the change-set and report formats still apply. Map each
-  call to its tools by their descriptions, and expect these differences:
-  - it sends no server instructions: what this skill says OpenProject does
-    by itself (successors moving, a parent taking its children's dates) is
-    all you have, so read dates back instead of assuming them;
-  - its write answers don't list what OpenProject changed on its own: after
-    every write that can move dates, read back the successors, the parent
-    and the children;
-  - it has no list of children and no parent filter: read the parent with
-    its `search_work_packages` at the full level of detail and follow the
-    `children` links;
-  - its updates need the work package's current lock version: read the work
-    package first; on a conflict, read it again and re-send only the fields
-    you are changing, and if someone else changed one of them, ask the user
-    before overwriting it;
-  - a call that fails in OpenProject (not found, invalid, a stale lock
-    version) is not flagged as an error: it returns an ordinary result with
-    an `error` field holding OpenProject's message, without op-mcp's
-    categories. Check every answer for it before you treat a write as done;
-  - it can't create, change or delete projects, create versions, delete
-    work packages, manage memberships, news or attachments, or read sprints
-    and the backlog: say so instead of working around it.
-
 ## References
 
 - [references/requests.md](references/requests.md): example requests a
@@ -504,3 +468,5 @@ to search labels and to read a work package's form.
   shapes, caveats, project news, and a report filed on a wiki page.
 - [references/versions.md](references/versions.md): rename, share, lock,
   close or delete a version, and its wiki page.
+- [references/which-server.md](references/which-server.md): when
+  OpenProject's own MCP server is connected too, or instead.

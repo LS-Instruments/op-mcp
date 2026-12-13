@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 from typing import IO, Any
 
-from .opapi import Api
+from .opapi import Api, ApiError
 
 PROJECT_PREFIX = "op-eval-"
 
@@ -129,6 +129,40 @@ def add_member(api: Api, project_id: int, user_id: int, role: int) -> None:
             }
         },
     )
+
+
+# Another person in a run's project, for a case where the user asks for a
+# write on someone else's behalf. One user on the container, shared by every
+# run and never in the pool: the relay detaches a pool user from every other
+# project when a run takes it.
+COLLEAGUE = {"login": "op-eval-colleague", "firstName": "Alex", "lastName": "Morgan"}
+
+
+def colleague(api: Api) -> int:
+    """The colleague's user ID; the user is created on first use."""
+    login = COLLEAGUE["login"]
+    filters = [{"login": {"operator": "=", "values": [login]}}]
+    for attempt in range(2):
+        found = api.elements("/users", filters=filters)
+        if found:
+            return int(found[0]["id"])
+        try:
+            user = api.post(
+                "/users",
+                {
+                    **COLLEAGUE,
+                    "email": f"{login}@example.test",
+                    "status": "active",
+                    "password": secrets.token_urlsafe(24) + "aA1!",
+                },
+            )
+        except ApiError as exc:
+            # Another run's relay created it in between: read it again.
+            if exc.status != 422 or attempt:
+                raise
+            continue
+        return int(user["id"])
+    raise AssertionError("unreachable")
 
 
 def record_project(

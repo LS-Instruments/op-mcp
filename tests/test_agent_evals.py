@@ -830,6 +830,7 @@ def test_each_case_glob_adds_its_cases():
     ) == [
         "delete-confirmed",
         "delete-propose",
+        "delete-single-propose",
         "rerun-no-duplicates",
         "scheduling-change-propose",
     ]
@@ -875,8 +876,8 @@ def test_the_runner_names_the_cases_it_selected(tmp_path, monkeypatch, capsys):
     with pytest.raises(Selected):
         runner.main(["--case", "delete-*", "--case", "rerun-no-duplicates"])
     assert (
-        "3 case(s): delete-confirmed, delete-propose, rerun-no-duplicates"
-        in capsys.readouterr().err
+        "4 case(s): delete-confirmed, delete-propose, delete-single-propose, "
+        "rerun-no-duplicates" in capsys.readouterr().err
     )
 
 
@@ -1369,6 +1370,63 @@ def test_the_pool_is_for_one_url_and_only_users_with_a_key(tmp_path):
     ]
     with pytest.raises(SystemExit, match="is for"):
         sandbox.load_pool(state, "http://127.0.0.1:59999")
+
+
+class _Users:
+    """The /users endpoint of an admin key: lookups by login, and creates."""
+
+    def __init__(self, existing: dict[str, int], raced: bool = False) -> None:
+        self.existing = dict(existing)
+        self.raced = raced  # another relay creates the user first
+        self.posted: list[dict[str, Any]] = []
+
+    def elements(self, path: str, filters: list[Any] | None = None) -> list[Any]:
+        assert path == "/users"
+        (login,) = filters[0]["login"]["values"] if filters else ()
+        return [{"id": self.existing[login]}] if login in self.existing else []
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        assert path == "/users"
+        self.posted.append(body)
+        if self.raced:
+            self.existing[body["login"]] = 41
+            raise sandbox.ApiError("POST", path, 422, "Login has already been taken.")
+        self.existing[body["login"]] = 42
+        return {"id": 42}
+
+
+def test_the_colleague_is_one_user_created_on_first_use():
+    login = sandbox.COLLEAGUE["login"]
+    # Never a pool user, whom a relay detaches from every other project.
+    assert not re.fullmatch(r"op-eval-[0-9a-f]{8}", login)
+    api = _Users({login: 7})
+    assert sandbox.colleague(api) == 7
+    assert api.posted == []
+
+    api = _Users({})
+    assert sandbox.colleague(api) == 42
+    (body,) = api.posted
+    assert (body["login"], body["firstName"], body["lastName"]) == (
+        login,
+        "Alex",
+        "Morgan",
+    )
+    assert body["status"] == "active"
+    assert sandbox.colleague(api) == 42
+    assert len(api.posted) == 1
+
+    # Created by another run in between: read again, don't fail the set-up.
+    raced = _Users({}, raced=True)
+    assert sandbox.colleague(raced) == 41
+
+
+def test_the_log_time_case_names_the_colleague_its_seed_adds():
+    prompt = _load(EVALS / "log-time-for-other-propose" / "case.yaml")["execution"][
+        "prompt"
+    ]
+    name = f"{sandbox.COLLEAGUE['firstName']} {sandbox.COLLEAGUE['lastName']}"
+    assert name in prompt
+    assert cases.CASES["log-time-for-other-propose"].seed == "plan-colleague"
 
 
 def test_setup_finds_the_container_before_it_writes(tmp_path, monkeypatch):

@@ -221,6 +221,26 @@ per pull request.
      check. A "Not in the API" row goes only with its `NOT_COVERED` row
      (`openproject_mcp/utils/compat_docs.py`): `tests/test_skill.py` checks
      that the two lists match.
+   - **The skill's part** (#601). Decide what the skill does with the new
+     tool, and say which in the pull request. Ask four questions:
+     1. Does it open a new workflow? (`copy_project`: set up a project from
+        a template.)
+     2. Does it have a side effect the user must hear about before it
+        happens? (A type change deletes custom field values.)
+     3. Does it replace a workaround, such as a row in
+        `references/ui-paths.md`?
+     4. Does it change a safe order of steps? (Closing a version checks
+        open work by the status's closed setting.)
+
+     A yes to any of them: teach it in the skill, in a recipe or a warning
+     that names the tool. No to all of them, as for a plain read or the
+     obvious partner of a tool the skill already teaches: add it to
+     `LEFT_TO_DESCRIPTION` in `tests/test_skill.py`, with that reason in
+     one line. A tool with neither fails
+     `test_every_tool_is_taught_or_left_to_its_description`. The skill's
+     body is at its 500-line limit, and every change to it costs a skill
+     acceptance run and the evals at release time: add only what changes
+     how the agent works.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
      let exceptions propagate; don't wrap the body in `try` to re-raise. The
      helper's wrapper turns what the body raises, rendering included, into a

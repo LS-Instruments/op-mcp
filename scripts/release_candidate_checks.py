@@ -13,7 +13,8 @@ outside this machine. It never tags, pushes, publishes or releases.
 
 The parts (the first five run by default, in this order):
 
-- `publication`: PyPI has the candidate (wheel and sdist), and a final stays
+- `publication`: PyPI has the candidate (its one wheel, the pure-Python
+  one, and an sdist), and a final stays
   its default; GHCR has its tag, and `latest`, `X.Y` and `X` don't name it;
   its GitHub release is a published prerelease, not *Latest*, with its four
   assets; the `release` branch is still at the newest final; the extension
@@ -21,7 +22,8 @@ The parts (the first five run by default, in this order):
   skill zip; the extension and the image are attested by the release
   workflow on the tag.
 - `tools`: the published wheel's `openproject_mcp/` is the tag's, file for
-  file (git blob hashes); then the tag's integration suite against an
+  file (git blob hashes), with nothing beside it but its dist-info, and the
+  tag's entry points, requirements and requires-python; then the tag's integration suite against an
   OpenProject container (tests/openproject_container.py, kept and shared:
   OPENPROJECT_DOCKER=1, OPENPROJECT_DOCKER_KEEP=1), from a temporary
   worktree of the tag.
@@ -50,8 +52,10 @@ One OpenProject container runs at a time, besides the client check's when
 it is named: the harness's, which is kept (another session may share it;
 this command never stops it). The command's own containers are named
 `op-mcp-rc-test-…` and always removed. Commands run from argument lists,
-never through a shell. Secrets (API keys, client keys, the password) never
-reach the report: it is checked for them before it is written.
+never through a shell, each in a process group of its own. Secrets (API
+keys, client keys, the password) never reach the report, nor does the
+organisation's network (private addresses and host names in an error tail):
+it is checked for them before it is posted.
 
 Standard library only, besides git, gh, uv, docker, and claude for the
 evals.
@@ -63,6 +67,7 @@ import argparse
 import base64
 import configparser
 import contextlib
+import email.parser
 import hashlib
 import http.client
 import importlib.util
@@ -218,25 +223,36 @@ class Box:
         live: bool = False,
     ) -> tuple[int, str, str]:
         """(exit status, stdout, stderr). live: each line is shown as it
-        comes (stderr merged into stdout). A timeout is exit status 124."""
+        comes (stderr merged into stdout). A timeout is exit status 124.
+
+        Every command runs in a process group of its own, so a terminal's
+        Ctrl-C reaches only this process (_Stops). A command that isn't live
+        gets its group killed at its timeout or at the run's
+        KeyboardInterrupt; a live one gets SIGINT and GRACE first (_live)."""
         if live:
             return self._live(args, env, cwd, timeout)
         try:
-            done = subprocess.run(
+            process = subprocess.Popen(
                 args,
                 env=env,
                 cwd=cwd,
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 errors="replace",
-                timeout=timeout,
-                check=False,
+                process_group=0,
             )
-        except subprocess.TimeoutExpired as expired:
-            return 124, _text(expired.stdout), f"timed out after {timeout:.0f}s"
         except FileNotFoundError:
             return 127, "", f"{args[0]}: not found"
-        return done.returncode, done.stdout, done.stderr
+        try:
+            out, err = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            out, _ = _end(process)
+            return 124, out, f"timed out after {timeout:.0f}s"
+        except KeyboardInterrupt:
+            _end(process)
+            raise
+        return process.returncode, out, err
 
     def _live(
         self,
@@ -262,8 +278,7 @@ class Box:
             return 127, "", f"{args[0]}: not found"
 
         def signal_group(number: int) -> None:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(process.pid, number)
+            _signal_group(process, number)
 
         def stop() -> None:
             """A SIGINT first, as a Ctrl-C would send: pytest tears its
@@ -276,15 +291,21 @@ class Box:
             finally:
                 signal_group(signal.SIGKILL)
 
-        done = threading.Event()  # the step's output ended and it exited
-        expired = threading.Event()
+        # Who stops the step, the timer or the main thread, is decided once,
+        # under the lock: the step gets one SIGINT, never two (a second
+        # Ctrl-C makes pytest abort its teardown).
+        claim = threading.Lock()
+        done = threading.Event()  # the step ended, or the main thread stops it
+        expired = threading.Event()  # the timer stops it
 
         def expire() -> None:
             # Not process.poll(): the direct child may have exited while one
             # of its own keeps the output open; the step isn't done then.
-            if not done.is_set():
+            with claim:
+                if done.is_set():
+                    return
                 expired.set()
-                stop()
+            stop()
 
         lines: list[str] = []
         timer = threading.Timer(timeout, expire)
@@ -295,13 +316,22 @@ class Box:
                 lines.append(line)
                 _write("stderr", f"    {line}")
             status = process.wait()
-            done.set()
+            with claim:
+                done.set()
         except KeyboardInterrupt:
-            # The terminal's Ctrl-C reaches only this group: pass it on, so the
-            # tests clean up after themselves, then stop what is left. Later
+            # The terminal's Ctrl-C reaches only this process: pass it on, so
+            # the tests clean up after themselves, then stop what is left.
+            # When the timer has stopped the step already, its SIGINT and
+            # GRACE are under way: wait for them, and send nothing more. Later
             # signals are only counted (_Stops), so nothing cuts this short.
             timer.cancel()
-            stop()
+            with claim:
+                timers = expired.is_set()
+                done.set()
+            if timers:
+                timer.join()
+            else:
+                stop()
             raise
         finally:
             timer.cancel()
@@ -432,10 +462,21 @@ def _write(stream: str, text: str) -> None:
         setattr(sys, stream, open(os.devnull, "w"))  # noqa: SIM115
 
 
-def _text(value: str | bytes | None) -> str:
-    if isinstance(value, bytes):
-        return value.decode(errors="replace")
-    return value or ""
+def _signal_group(process: subprocess.Popen[str], number: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, number)
+
+
+def _end(process: subprocess.Popen[str]) -> tuple[str, str]:
+    """A command's whole group killed, and what it wrote. A child that left
+    the group (setsid) may hold the output open: not waited for long."""
+    _signal_group(process, signal.SIGKILL)
+    try:
+        return process.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        return "", ""
 
 
 def child_env(**extra: str) -> dict[str, str]:
@@ -498,6 +539,7 @@ class Session:
     cleanups: list[Callable[[], None]] = field(default_factory=list)
     run_id: str = field(default_factory=lambda: secrets.token_hex(6))
     containers_started: bool = False  # the sweep looks for them only then
+    left_behind: str = ""  # what a failed sweep may have left
 
     @property
     def own_label(self) -> str:
@@ -691,13 +733,14 @@ def publication(s: Session) -> Outcome:
 
     # PyPI.
     data = s.pypi()
-    files = [f for f in data.get("releases", {}).get(v, []) if not f.get("yanked")]
+    files = _files(s)
     kinds = sorted({str(f.get("packagetype")) for f in files})
+    _, wrong = _the_wheel(s)
     add(
         Check(
-            f"PyPI has op-mcp=={v} (wheel and sdist)",
-            PASS if {"bdist_wheel", "sdist"} <= set(kinds) else FAIL,
-            ", ".join(kinds) or "not on PyPI",
+            f"PyPI has op-mcp=={v} (its one wheel, {_wheel_name(v)}, and an sdist)",
+            PASS if "sdist" in kinds and not wrong else FAIL,
+            wrong or ", ".join(kinds) or "not on PyPI",
         )
     )
     default = str(data.get("info", {}).get("version"))
@@ -892,21 +935,135 @@ def _tag_entry_points(pyproject: str) -> dict[str, dict[str, str]]:
     return {group: dict(names) for group, names in groups.items() if names}
 
 
+def _files(s: Session) -> list[dict]:
+    """The candidate's files on PyPI, but the yanked ones."""
+    return [
+        f
+        for f in s.pypi().get("releases", {}).get(s.version, [])
+        if isinstance(f, dict) and not f.get("yanked")
+    ]
+
+
+def _wheel_name(version: str) -> str:
+    return ASSETS[2].format(version=version)  # the release's own wheel
+
+
+def _the_wheel(s: Session) -> tuple[dict | None, str]:
+    """(the candidate's one wheel, "") or (None, what is wrong). One, and the
+    pure-Python one the release builds: an installer prefers a wheel for its
+    own platform to it, so a second wheel would install code never looked at."""
+    wheels = [f for f in _files(s) if f.get("packagetype") == "bdist_wheel"]
+    names = [str(f.get("filename")) for f in wheels]
+    if not wheels:
+        return None, "no wheel on PyPI"
+    if len(wheels) > 1:
+        return None, f"{len(wheels)} wheels: " + ", ".join(names[:5])
+    if names[0] != _wheel_name(s.version):
+        return None, f"its wheel is {names[0]}, not {_wheel_name(s.version)}"
+    return wheels[0], ""
+
+
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _unwrap(marker: str) -> str:
+    """A marker without the parentheses around the whole of it."""
+    while marker.startswith("(") and marker.endswith(")"):
+        depth = 0
+        for i, char in enumerate(marker):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if depth == 0 and i < len(marker) - 1:
+                return marker
+        marker = marker[1:-1]
+    return marker
+
+
+_REQUIREMENT = re.compile(
+    r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?([^;]*)(?:;(.*))?",
+    re.DOTALL,
+)
+
+
+def _requirement(text: str, extra: str = "") -> tuple[str, ...]:
+    """A requirement, as one compares however it is written: the name and
+    extras normalised, the specifiers sorted, the marker without its
+    whitespace, quotes or outer parentheses, and the extra it is under
+    (METADATA writes that into the marker: `; extra == 'dev'`)."""
+    match = _REQUIREMENT.fullmatch(text.strip())
+    if not match:
+        return (f"unreadable {text.strip()!r}", "", "", "", "")
+    name, extras, specifiers, marker = match.groups()
+    marker = re.sub(r"\s+", "", (marker or "").replace("'", '"'))
+    if under := re.fullmatch(r'(?:(.*)and)?extra=="([^"]+)"', marker):
+        marker, extra = under[1] or "", under[2]
+    return (
+        _canonical(name),
+        ",".join(sorted(_canonical(e) for e in (extras or "").split(",") if e.strip())),
+        _specifiers(specifiers),
+        _unwrap(marker),
+        _canonical(extra) if extra else "",
+    )
+
+
+def _specifiers(text: str) -> str:
+    text = re.sub(r"\s+", "", text)
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1]
+    return ",".join(sorted(p for p in text.split(",") if p))
+
+
+def _metadata_differs(metadata: str, pyproject: str) -> list[str]:
+    """What the wheel's METADATA requires otherwise than the tag's
+    pyproject.toml: an installer installs what METADATA says."""
+    headers = email.parser.HeaderParser().parsestr(metadata)
+    project = tomllib.loads(pyproject).get("project", {})
+    if {"dependencies", "optional-dependencies", "requires-python"} & set(
+        project.get("dynamic", [])
+    ):
+        return ["the tag's pyproject.toml leaves its requirements dynamic"]
+    tagged = sorted(_requirement(r) for r in project.get("dependencies", []))
+    for group, requirements in project.get("optional-dependencies", {}).items():
+        tagged += [_requirement(r, group) for r in requirements]
+    published = [_requirement(r) for r in headers.get_all("Requires-Dist") or []]
+    problems = []
+    for side, more, less in (
+        ("requires what the tag doesn't", published, tagged),
+        ("lacks what the tag requires", tagged, published),
+    ):
+        rest = list(less)
+        extra = []
+        for requirement in more:
+            if requirement in rest:
+                rest.remove(requirement)
+            else:
+                extra.append(requirement)
+        if extra:
+            shown = (
+                r[0]
+                + (f"[{r[1]}]" if r[1] else "")
+                + r[2]
+                + (f" (extra {r[4]})" if r[4] else "")
+                for r in extra[:5]
+            )
+            problems.append(f"its METADATA {side}: " + ", ".join(shown))
+    wanted = _specifiers(str(project.get("requires-python", "")))
+    if _specifiers(headers.get("Requires-Python") or "") != wanted:
+        problems.append(
+            f"its METADATA's Requires-Python is {headers.get('Requires-Python')!r}, "
+            f"the tag's {project.get('requires-python')!r}"
+        )
+    return problems
+
+
 def _wheel_matches(s: Session) -> Check:
     """The published wheel against the tag: its openproject_mcp/ by git blob
     hash, file for file; nothing beside it but its own dist-info (a .pth file
-    or another package would run code the tag doesn't have); and the entry
-    points the tag's pyproject.toml declares."""
-    wheels = [
-        f
-        for f in s.pypi().get("releases", {}).get(s.version, [])
-        if f.get("packagetype") == "bdist_wheel"
-    ]
-    if not wheels:
-        return Check(
-            "The published wheel's code is the tag's", FAIL, "no wheel on PyPI"
-        )
-    wheel = wheels[0]
+    or another package would run code the tag doesn't have); the entry
+    points and the requirements the tag's pyproject.toml declares."""
+    wheel, wrong = _the_wheel(s)
+    if wheel is None:
+        return Check("The published wheel's code is the tag's", FAIL, wrong)
     status, _, body = s.box.http("GET", str(wheel["url"]), timeout=120)
     if status != 200:
         raise Stop(f"Downloading the wheel answered {status}")
@@ -940,6 +1097,11 @@ def _wheel_matches(s: Session) -> Check:
             if f"{dist}entry_points.txt" in names
             else ""
         )
+        metadata = (
+            archive.read(f"{dist}METADATA").decode(errors="replace")
+            if f"{dist}METADATA" in names
+            else None
+        )
     tree = s.git("ls-tree", "-r", "-z", s.commit(), "--", "openproject_mcp")
     tagged = {}
     for entry in tree.split("\0"):
@@ -958,16 +1120,21 @@ def _wheel_matches(s: Session) -> Check:
         problems.append(
             f"outside openproject_mcp/ and {dist}: " + ", ".join(outside[:5])
         )
+    pyproject = s.show("pyproject.toml")
     try:
         declared = _entry_points(entry_points)
     except configparser.Error as error:
         problems.append(f"its entry_points.txt can't be read: {str(error)[:120]}")
     else:
-        if declared != _tag_entry_points(s.show("pyproject.toml")):
+        if declared != _tag_entry_points(pyproject):
             problems.append("its entry points aren't the tag's [project.scripts]")
+    if metadata is None:
+        problems.append(f"it has no {dist}METADATA")
+    else:
+        problems += _metadata_differs(metadata, pyproject)
     return Check(
         "The published wheel's `openproject_mcp/` is the tag's, file for file, "
-        "with nothing beside it and the tag's entry points",
+        "with nothing beside it, and the tag's entry points and requirements",
         FAIL if problems else PASS,
         "; ".join(problems) if problems else f"{len(published)} files",
     )
@@ -978,12 +1145,23 @@ _COUNTS = re.compile(
 )
 
 
+def _harness_settings(s: Session) -> dict[str, str]:
+    """The harness's settings for the tag's own tests, the same as `test`
+    started or found its container with (Box.openproject): child_env drops
+    every OPENPROJECT_ setting of the developer's, these come back."""
+    settings = {}
+    if s.image:  # --image, else OPENPROJECT_DOCKER_IMAGE (main)
+        settings["OPENPROJECT_DOCKER_IMAGE"] = s.image
+    if boot := os.environ.get("OPENPROJECT_DOCKER_BOOT_TIMEOUT"):
+        settings["OPENPROJECT_DOCKER_BOOT_TIMEOUT"] = boot
+    return settings
+
+
 def tools(s: Session) -> Outcome:
     checks = [_wheel_matches(s)]
     path = s.workspace()
     env = child_env(OPENPROJECT_DOCKER="1", OPENPROJECT_DOCKER_KEEP="1")
-    if s.image:
-        env["OPENPROJECT_DOCKER_IMAGE"] = s.image
+    env.update(_harness_settings(s))
     s.box.progress(
         "the integration suite, from the tag, against the harness container ..."
     )
@@ -1037,9 +1215,7 @@ def _means(summary: str) -> dict[str, float]:
 def evals(s: Session) -> Outcome:
     path = s.workspace()
     s.openproject()  # run_evals binds to the running container, never starts one
-    env = child_env()
-    if s.image:
-        env["OPENPROJECT_DOCKER_IMAGE"] = s.image
+    env = child_env(**_harness_settings(s))
     s.box.progress("the agent evals: set-up ...")
     status, out, err = s.run(
         ["uv", "run", "--locked", "python", "scripts/run_evals.py", "--setup"],
@@ -2060,6 +2236,8 @@ def _duration(seconds: float) -> str:
 
 def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
     states = [c.status for o in outcomes for c in o.checks]
+    if s.left_behind:
+        states.append(LOOK)
     ran = {o.part for o in outcomes}
     not_run = [part for part in PARTS if part not in ran]
     if FAIL in states:
@@ -2097,6 +2275,8 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
     for outcome in outcomes:
         if outcome.details:
             lines += ["", outcome.details]
+    if s.left_behind:
+        lines += ["", f"⚠️ {s.left_behind}"]
     text = "\n".join(lines) + "\n"
     for secret in s.secrets:
         if secret and secret in text:
@@ -2111,7 +2291,54 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
         # An address on the network never reaches GitHub (CLAUDE.md, "Public
         # repository"): an error from docker or a check may name it.
         text = re.sub(rf"(?<![0-9.]){re.escape(s.address)}(?![0-9])", "<address>", text)
-    return text
+    # Nor does any other of the organisation's network: an error tail from
+    # docker, git or gh may name a proxy, a mirror or a registry on it.
+    return _scrub(text)
+
+
+# What may name an organisation's network in an error from docker, git or gh:
+# an address (IPv6 with its zone), and a host under a suffix no public DNS
+# answers for. "~/.local/bin" names no host: a host has a label before it.
+_IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
+_IPV6 = re.compile(
+    r"(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\w.-]+)?(?![\w:])"
+)
+_PRIVATE_HOST = re.compile(
+    r"(?<![\w.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+"
+    r"(?:corp|internal|intranet|intra|local|localdomain|lan|home|home\.arpa|private|priv)"
+    r"(?![\w-])",
+    re.IGNORECASE,
+)
+
+
+def _on_a_private_network(candidate: str) -> bool:
+    """An address of a network of its own: private, link-local, unique
+    local, shared (CGNAT); not loopback or unspecified (0.0.0.0, ::), which
+    name no network."""
+    try:
+        address = ipaddress.ip_address(candidate.partition("%")[0])
+    except ValueError:
+        return False
+    return not (address.is_global or address.is_loopback or address.is_unspecified)
+
+
+def _private_addresses(text: str) -> list[str]:
+    return [
+        m[0]
+        for pattern in (_IPV4, _IPV6)
+        for m in pattern.finditer(text)
+        if _on_a_private_network(m[0])
+    ]
+
+
+def _scrub(text: str) -> str:
+    """The text without the network addresses and host names of an
+    organisation's own network (CLAUDE.md, "Public repository")."""
+    for pattern in (_IPV4, _IPV6):
+        text = pattern.sub(
+            lambda m: "<private address>" if _on_a_private_network(m[0]) else m[0], text
+        )
+    return _PRIVATE_HOST.sub("<private host>", text)
 
 
 def _previous_shown(s: Session) -> str:
@@ -2139,17 +2366,26 @@ def _parts(text: str | None) -> list[str]:
 class _Stops:
     """How `test` stops, in one place (#566).
 
-    - From the start of main, one handler takes SIGINT, SIGTERM and SIGHUP; a
-      signal ignored already (SIGHUP under nohup) stays ignored.
+    - Once the arguments are checked and the checkout found, before the
+      first part, one handler takes SIGINT, SIGTERM and SIGHUP; a signal
+      ignored already (SIGHUP under nohup) stays ignored.
+    - Every command runs in a process group of its own (Box.run): a
+      terminal's Ctrl-C, sent to its whole foreground group, reaches only
+      this process, and the handler decides.
     - The first signal says so and raises KeyboardInterrupt, once. Later ones
       are only counted: a second Ctrl-C cuts nothing short.
-    - A live step, interrupted or out of time, gets SIGINT for its process
-      group, up to GRACE to clean up, then a SIGKILL for what is left; a
-      step out of time is 124 whatever its own exit status.
+    - A live step, interrupted or out of time, gets one SIGINT for its
+      process group, up to GRACE to clean up, then a SIGKILL for what is
+      left; a step out of time is 124 whatever its own exit status. A
+      command that isn't live gets its group killed at its timeout, or at
+      the run's KeyboardInterrupt.
     - Every cleanup runs, on every path, the handler still in place; one cut
       short by a KeyboardInterrupt marks the run interrupted, and the next
-      still runs. The sweep of the run's own labelled containers runs last.
+      still runs. The sweep of the run's own labelled containers runs last,
+      and says what may be left when it fails.
     - An interrupted run writes its report first, posts nothing, exits 130.
+      The report is posted inside the handlers' window: a stop while
+      posting takes the same path.
     - The handlers are put back at the end, whatever happens.
     """
 
@@ -2188,14 +2424,23 @@ class _Stops:
 
 def _sweep(s: Session) -> None:
     """The run's own containers, by its own label: a removal a Ctrl-C cut
-    short leaves one. Another run's containers carry another label."""
+    short leaves one. Another run's containers carry another label. When
+    the sweep fails, the report says what may be left, and how to remove it."""
     if not s.containers_started:
         return
-    status, out, _ = s.run(
-        ["docker", "ps", "-aq", "--filter", f"label={s.own_label}"], timeout=60
-    )
-    if status == 0 and (left := out.split()):
-        s.run(["docker", "rm", "-f", "-v", *left], timeout=120)
+    status = 1
+    try:
+        status, out, _ = s.run(
+            ["docker", "ps", "-aq", "--filter", f"label={s.own_label}"], timeout=60
+        )
+        if status == 0 and (left := out.split()):
+            status, _, _ = s.run(["docker", "rm", "-f", "-v", *left], timeout=120)
+    finally:
+        if status:
+            s.left_behind = (
+                f"Containers labelled `{s.own_label}` may be left; remove them "
+                f"with: `docker rm -f -v $(docker ps -aq --filter label={s.own_label})`"
+            )
 
 
 def _clean_up(s: Session) -> bool:
@@ -2258,11 +2503,17 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.image and not re.fullmatch(
-        r"[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+", args.image
-    ):
+    # The harness's own setting, when --image doesn't name one: the container
+    # `test` starts and the one the tag's suite looks for are then the same.
+    image, image_from = args.image, "--image"
+    if not image and os.environ.get("OPENPROJECT_DOCKER_IMAGE"):
+        image, image_from = (
+            os.environ["OPENPROJECT_DOCKER_IMAGE"],
+            "OPENPROJECT_DOCKER_IMAGE",
+        )
+    if image and not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+", image):
         print(
-            f"release_candidate test: --image {args.image!r} is not an image:tag.",
+            f"release_candidate test: {image_from} {image!r} is not an image:tag.",
             file=sys.stderr,
         )
         return 2
@@ -2291,7 +2542,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
         box,
         Path(out.strip()),
         args.version,
-        args.image,
+        image,
         str(address),
         args.post,
         args.issue,
@@ -2351,39 +2602,60 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
                 break
             except KeyboardInterrupt:
                 interrupted = True
+        _say(text)
+        _say(f"The report: {path}")
+        if s._openproject:
+            _say(
+                "The harness's OpenProject container is kept for other sessions: never remove it while one may use it."
+            )
+        if s.left_behind:
+            _say(f"release_candidate test: {s.left_behind}", err=True)
+        any_failed = any(c.status == FAIL for o in outcomes for c in o.checks)
+        if args.post and [o for o in outcomes if o.part not in EXTRA]:
+            # Inside the handlers' window: a stop during the lookup or the
+            # comment takes the interrupted path, like one anywhere else.
+            interrupted = interrupted or stops.count > 0
+            try:
+                if not interrupted and (
+                    refused := _post_report(s, args.issue, path, text)
+                ):
+                    return refused
+            except KeyboardInterrupt:
+                interrupted = True
+            if interrupted:
+                _say(
+                    "release_candidate test: interrupted: the report is not posted.",
+                    err=True,
+                )
         interrupted = interrupted or stops.count > 0
     finally:
         stops.restore()
-    _say(text)
-    _say(f"The report: {path}")
-    if s._openproject:
-        _say(
-            "The harness's OpenProject container is kept for other sessions: never remove it while one may use it."
-        )
-    any_failed = any(c.status == FAIL for o in outcomes for c in o.checks)
-    ran_report = [o for o in outcomes if o.part not in EXTRA]
-    if args.post and ran_report and interrupted:
-        _say("release_candidate test: interrupted: the report is not posted.", err=True)
-        return 130
-    if args.post and ran_report:
-        if any(secret and secret in text for secret in s.secrets):
-            _say(
-                "release_candidate test: the report holds a secret: not posted.",
-                err=True,
-            )
-            return 1
-        try:
-            url = _plan_url(s, args.issue)
-            if not guide.ISSUE_URL.fullmatch(url):
-                raise Stop(f"{url} is not an issue of {REPO}.")
-            posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
-            _say(f"Posted: {posted}")
-        except Stop as stopped:
-            _say(f"release_candidate test: not posted: {stopped}", err=True)
-            return 1
     if interrupted:
         return 130
     return 1 if any_failed else 0
+
+
+def _post_report(s: Session, issue: int | None, path: Path, text: str) -> int:
+    """The report, posted on the test plan: 0, or 1 when it is refused."""
+    refusal = ""
+    if any(secret and secret in text for secret in s.secrets):
+        refusal = "the report holds a secret"
+    elif _private_addresses(text):
+        # The last guard (CLAUDE.md, "Public repository"): report() scrubs
+        # them, and a report that still names one isn't posted.
+        refusal = "the report names a private network address"
+    try:
+        if refusal:
+            raise Stop(refusal)
+        url = _plan_url(s, issue)
+        if not guide.ISSUE_URL.fullmatch(url):
+            raise Stop(f"{url} is not an issue of {REPO}.")
+        posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
+    except Stop as stopped:
+        _say(f"release_candidate test: not posted: {stopped}", err=True)
+        return 1
+    _say(f"Posted: {posted}")
+    return 0
 
 
 if __name__ == "__main__":

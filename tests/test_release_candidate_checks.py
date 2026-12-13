@@ -9,6 +9,7 @@ write outside this machine is the comment `--post` asks for, on the test
 plan.
 """
 
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -133,6 +134,8 @@ class FakeBox(checks.Box):
         self.containers: dict[str, str] = {}  # name -> label
         self.stopped: set[str] = set()
         self.rm_interrupted = 0  # how many of its own removals a Ctrl-C cuts
+        self.ps_fails = False  # the sweep's docker ps
+        self.more_files: list[dict] = []  # on PyPI for RC, beside the two
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
@@ -317,6 +320,8 @@ class FakeBox(checks.Box):
                 self.containers.pop(name, None)
             return 0, "", ""
         if args[:2] == ["ps", "-aq"]:
+            if self.ps_fails:
+                return 1, "", "Cannot connect to the Docker daemon"
             wanted = args[args.index("--filter") + 1].removeprefix("label=")
             found = [n for n, label in self.containers.items() if label == wanted]
             return 0, "".join(f"{n}\n" for n in found), ""
@@ -337,12 +342,14 @@ class FakeBox(checks.Box):
         if url == checks.PYPI_JSON:
             wheel = {
                 "packagetype": "bdist_wheel",
+                "filename": f"op_mcp-{RC}-py3-none-any.whl",
                 "url": "https://files.example/op_mcp.whl",
                 "digests": {"sha256": hashlib.sha256(self.wheel).hexdigest()},
             }
+            files = [wheel, {"packagetype": "sdist"}, *self.more_files]
             data = {
                 "info": {"version": PREVIOUS},
-                "releases": {RC: [wheel, {"packagetype": "sdist"}], PREVIOUS: []},
+                "releases": {RC: files, PREVIOUS: []},
             }
             return 200, {}, json.dumps(data).encode()
         if url.startswith("https://ghcr.io/token"):
@@ -409,7 +416,10 @@ class FakeBox(checks.Box):
 
 @pytest.fixture
 def box(tmp_path: Path) -> FakeBox:
-    top = tmp_path / "repo"
+    return _make_box(tmp_path / "repo")
+
+
+def _make_box(top: Path) -> FakeBox:
     (top / "tests").mkdir(parents=True)
     (top / "tests" / "openproject_container.py").write_text(
         'DEFAULT_IMAGE = "openproject/openproject:18.0.2"\n'
@@ -1101,7 +1111,10 @@ def _gone(pid: int) -> bool:
         except ProcessLookupError:
             return True
         time.sleep(0.1)
-    os.killpg(pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signal.SIGKILL)  # its group, when it leads one
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(pid, signal.SIGKILL)
     return False
 
 
@@ -1279,8 +1292,8 @@ def part(s):
         time.sleep(30)
     finally:  # as docker_server's `docker rm -f -v` does, 2 s here
         (top / "rm-started").write_text("1")
-        s.box.run(["sleep", "2"], timeout=60)
-        (top / "rm-done").write_text("1")
+        status, _, _ = s.box.run(["sleep", "2"], timeout=60)
+        (top / "rm-done").write_text(str(status))
 
 
 t.checks.RUNNERS["publication"] = part
@@ -1291,27 +1304,29 @@ sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM])
 def test_a_second_signal_in_a_runners_finally_is_only_counted(tmp_path, number):
     """SF2 and N1: a second Ctrl-C (or SIGTERM) while a runner's own finally
-    removes its container must not cut that removal short."""
+    removes its container must not cut that removal short. Sent as a terminal
+    sends a Ctrl-C: to the whole foreground process group (round 5, SF1)."""
     process, top = _child(
         tmp_path,
         _UNWIND.replace("s.box.run(", "t.checks.Box.run(s.box, "),
         stderr=subprocess.PIPE,
         text=True,
+        start_new_session=True,
     )
     for _ in range(200):
         if (top / "ready").exists():
             break
         time.sleep(0.05)
-    process.send_signal(number)
+    os.killpg(process.pid, number)
     for _ in range(200):
         if (top / "rm-started").exists():
             break
         time.sleep(0.05)
     time.sleep(0.5)
-    process.send_signal(number)
+    os.killpg(process.pid, number)
     _, err = process.communicate(timeout=60)
     assert process.returncode == 130, err
-    assert (top / "rm-done").exists()
+    assert (top / "rm-done").read_text() == "0"  # the removal ran to its end
     assert (top / ".release" / RC / "test" / "report.md").is_file()
     assert "interrupted: cleaning up (further Ctrl-C is ignored)" in err
 
@@ -1377,3 +1392,395 @@ def test_an_answer_without_a_url_posts_nothing(box, capsys):
     assert _run(box, "--only", "publication", "--post", "--issue", "704") == 1
     assert _writes(box) == []
     assert "no url" in capsys.readouterr().err
+
+
+# --- the fifth review's findings (#566, PR #607) ------------------------------
+
+
+def _wait_for(path: Path, text: str = "") -> None:
+    for _ in range(400):
+        if path.exists() and text in path.read_text():
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{path} never said {text!r}")
+
+
+def test_a_terminals_ctrl_c_cuts_no_cleanup_command(tmp_path):
+    """SF1: a terminal sends Ctrl-C to its whole foreground process group.
+    The second and third must reach neither a runner's `docker rm` nor the
+    sweep's `docker ps`: those run in process groups of their own."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "docker.log"
+    docker = bin_dir / "docker"
+    docker.write_text(
+        f'#!/bin/sh\necho "start $1" >> {shlex.quote(str(log))}\n'
+        f'sleep 1.5\necho "done $1" >> {shlex.quote(str(log))}\n'
+    )
+    docker.chmod(0o755)
+    body = """
+class Docker(Box):
+    def run(self, args, **kw):
+        if args[0] == "docker":
+            return t.checks.Box.run(self, args, **kw)
+        return Box.run(self, args, **kw)
+
+
+def part(s):
+    s.containers_started = True
+    try:
+        (top / "ready").write_text("1")
+        time.sleep(30)
+    finally:  # docker_server's removal
+        s.run(["docker", "rm", "-f", "-v", "op-mcp-rc-test-x"], timeout=60)
+
+
+t.checks.RUNNERS["publication"] = part
+sys.exit(t.checks.main([t.RC, "--only", "publication"], Docker()))
+"""
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    process, top = _child(
+        tmp_path, body, env=env, start_new_session=True, stderr=subprocess.DEVNULL
+    )
+    _wait_for(top / "ready")
+    os.killpg(process.pid, signal.SIGINT)  # the run's first Ctrl-C
+    _wait_for(log, "start rm")
+    time.sleep(0.3)
+    os.killpg(process.pid, signal.SIGINT)  # while docker rm runs
+    _wait_for(log, "start ps")
+    time.sleep(0.3)
+    os.killpg(process.pid, signal.SIGINT)  # while the sweep's docker ps runs
+    assert process.wait(timeout=60) == 130
+    assert log.read_text().split("\n") == [
+        "start rm",
+        "done rm",
+        "start ps",
+        "done ps",
+        "",
+    ]
+
+
+def test_a_command_out_of_time_takes_its_whole_group_along(tmp_path):
+    """SF1 and N3: a timeout stops the command's own children too, and
+    doesn't wait for one that keeps the output open."""
+    pidfile = tmp_path / "pid"
+    started = time.monotonic()
+    status, _, err = checks.Box().run(
+        ["sh", "-c", f"sleep 30 & echo $! > {shlex.quote(str(pidfile))}; wait"],
+        timeout=1,
+    )
+    assert (status, err) == (124, "timed out after 1s")
+    assert time.monotonic() - started < 10
+    assert _gone(int(pidfile.read_text()))
+
+
+def test_a_command_interrupted_takes_its_whole_group_along(tmp_path):
+    """SF1: in a group of its own, a command no longer gets the terminal's
+    Ctrl-C: the run's KeyboardInterrupt stops it, and its children."""
+    body = """
+import threading
+
+threading.Timer(1, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
+started = time.monotonic()
+try:
+    t.checks.Box().run(
+        ["sh", "-c", f"sleep 30 & echo $! > {top / 'pid'}; wait"], timeout=60
+    )
+except KeyboardInterrupt:
+    (top / "seconds").write_text(str(time.monotonic() - started))
+"""
+    process, top = _child(tmp_path, body)
+    assert process.wait(timeout=60) == 0
+    assert float((top / "seconds").read_text()) < 10
+    assert _gone(int((top / "pid").read_text()))
+
+
+def test_a_signal_in_a_timeouts_grace_cuts_no_teardown(tmp_path):
+    """SF2: a step out of time is tearing down after the timer's SIGINT;
+    the run's first stop signal must not send it a second one (pytest
+    aborts its teardown at a second Ctrl-C)."""
+    step = tmp_path / "step.py"
+    step_log = tmp_path / "step.log"
+    step.write_text(
+        f"""
+import time
+log = open({str(step_log)!r}, "w", buffering=1)
+try:
+    log.write("started\\n")
+    time.sleep(60)
+except KeyboardInterrupt:
+    log.write("teardown started\\n")
+    try:
+        time.sleep(3)
+        log.write("teardown finished\\n")
+    except KeyboardInterrupt:
+        log.write("teardown cut short\\n")
+"""
+    )
+    body = f"""
+import threading
+
+t.checks.GRACE = 10
+stops = t.checks._Stops()
+stops.install()
+# The run's SIGTERM arrives 1 s into the step's grace.
+threading.Timer(2, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+try:
+    t.checks.Box().run([sys.executable, {str(step)!r}], live=True, timeout=1)
+except KeyboardInterrupt:
+    pass
+finally:
+    stops.restore()
+"""
+    process, _ = _child(tmp_path, body, stderr=subprocess.DEVNULL)
+    assert process.wait(timeout=60) == 0
+    assert step_log.read_text().split("\n") == [
+        "started",
+        "teardown started",
+        "teardown finished",
+        "",
+    ]
+
+
+DEPENDING = """\
+[project]
+name = "op-mcp"
+requires-python = ">=3.14"
+dependencies = [
+    "aiohttp>=3.14.4,<4",
+    "Pydantic_Settings >= 2.16, < 3",
+    "typing-extensions[x]>=4; python_version < '3.15'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0.0", "tomli>=2; python_version < '3.11'"]
+
+[project.scripts]
+op-mcp = "openproject_mcp.cli:main"
+"""
+METADATA = f"""\
+Metadata-Version: 2.5
+Name: op-mcp
+Version: {RC}
+Requires-Python: >=3.14
+Requires-Dist: aiohttp<4,>=3.14.4
+Requires-Dist: pydantic-settings<3,>=2.16
+Requires-Dist: typing-extensions[x]>=4; python_version < "3.15"
+Provides-Extra: dev
+Requires-Dist: pytest>=7.0.0; extra == 'dev'
+Requires-Dist: tomli>=2; (python_version < '3.11') and extra == 'dev'
+Description-Content-Type: text/markdown
+
+Requires-Dist: in-the-description-not-a-header
+"""
+
+
+def _depending(box: FakeBox, metadata: str) -> checks.Check:
+    box.files["pyproject.toml"] = DEPENDING
+    box.wheel = _zip({**WHEEL, f"{DIST}/METADATA": metadata.encode()})
+    return _wheel_check(box)
+
+
+def test_a_wheel_requiring_what_the_tag_does_passes_in_its_own_spelling(box):
+    """SF3: METADATA writes the tag's requirements its own way (names
+    normalised, specifiers reordered, extras as markers): the same."""
+    check = _depending(box, METADATA)
+    assert check.status == checks.PASS, check.note
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (("Provides-Extra", "Requires-Dist: evil>=0\nProvides-Extra"), "evil"),
+        (("aiohttp<4,>=3.14.4", "aiohttp<5,>=3.14.4"), "aiohttp"),
+        (("pytest>=7.0.0; extra == 'dev'", "pytest>=7.0.0"), "pytest"),
+        (("Requires-Python: >=3.14", "Requires-Python: >=3.10"), "Requires-Python"),
+        (("Requires-Dist: aiohttp<4,>=3.14.4\n", ""), "aiohttp"),
+    ],
+)
+def test_a_wheel_requiring_otherwise_than_the_tag_fails(box, change, said):
+    """SF3: an installer installs what METADATA requires, not the tag."""
+    check = _depending(box, METADATA.replace(*change))
+    assert check.status == checks.FAIL
+    assert said in check.note
+
+
+def test_a_wheel_without_metadata_fails(box):
+    box.wheel = _zip({k: v for k, v in WHEEL.items() if not k.endswith("METADATA")})
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "METADATA" in check.note
+
+
+def _another_wheel(box: FakeBox, name: str) -> None:
+    evil = _zip({"evil.pth": b"import os\n", **WHEEL})
+    box.more_files.append(
+        {
+            "packagetype": "bdist_wheel",
+            "filename": name,
+            "url": "https://files.example/op_mcp.whl",
+            "digests": {"sha256": hashlib.sha256(evil).hexdigest()},
+        }
+    )
+
+
+def test_a_second_wheel_for_the_candidate_fails(box):
+    """SF4: an installer on a platform a second wheel names prefers it; only
+    the first was looked at."""
+    _another_wheel(box, f"op_mcp-{RC}-cp314-cp314-macosx_11_0_arm64.whl")
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "2 wheels" in check.note
+    outcome = checks.publication(checks.Session(box, box.top, RC))
+    assert outcome.checks[0].status == checks.FAIL
+    assert "2 wheels" in outcome.checks[0].note
+
+
+def test_a_yanked_second_wheel_is_no_second_wheel(box):
+    _another_wheel(box, f"op_mcp-{RC}-cp314-cp314-macosx_11_0_arm64.whl")
+    box.more_files[0]["yanked"] = True
+    assert _wheel_check(box).status == checks.PASS
+
+
+def test_a_wheel_of_another_name_fails(box):
+    """SF4: the one wheel is the pure-Python one the release builds."""
+    box.more_files.append({"packagetype": "bdist_wheel", "filename": "x"})
+    box.more_files.append({"packagetype": "bdist_wheel", "filename": "y"})
+    assert _wheel_check(box).status == checks.FAIL
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(box, "more_files", [])
+        original = box.http
+
+        def http(method, url, **kw):
+            status, headers, body = original(method, url, **kw)
+            if url == checks.PYPI_JSON:
+                data = json.loads(body)
+                data["releases"][RC][0]["filename"] = f"op_mcp-{RC}-py3-none-linux.whl"
+                body = json.dumps(data).encode()
+            return status, headers, body
+
+        patch.setattr(box, "http", http)
+        check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert f"op_mcp-{RC}-py3-none-any.whl" in check.note
+
+
+LEAKY = (
+    'Error response from daemon: Get "https://ghcr.io/v2/": proxyconnect tcp: '
+    "dial tcp 10.20.30.40:3128: connect: connection refused "
+    "(proxy.corp.example, mirror.build.internal; via [fd12:3456::7]:443, "
+    "fe80::1%en0, 172.20.0.5, 100.64.1.2) at 04:57:42 from ~/.local/bin/uvx, "
+    "127.0.0.1 and 0.0.0.0, ghcr.io and pypi.org"
+)
+
+
+def test_a_private_address_in_an_error_never_reaches_github(box):
+    """SF5: an error tail from docker, git or gh names the network it came
+    through; the posted report names none of it (CLAUDE.md, "Public
+    repository")."""
+    original = box._docker
+
+    def docker(args):
+        if args[0] == "pull":
+            return 1, "", LEAKY
+        return original(args)
+
+    box._docker = docker
+    _run(box, "--only", "install", "--post")
+    posted = [c for c in box.log if c[:3] == ["gh", "issue", "comment"]]
+    assert len(posted) == 1
+    body = Path(posted[0][posted[0].index("--body-file") + 1]).read_text()
+    for private in (
+        "10.20.30.40",
+        "proxy.corp",
+        "build.internal",
+        "fd12:3456::7",
+        "fe80::1",
+        "172.20.0.5",
+        "100.64.1.2",
+    ):
+        assert private not in body
+    for kept in ("04:57:42", "~/.local/bin/uvx", "127.0.0.1", "0.0.0.0", "pypi.org"):
+        assert kept in body
+
+
+def test_a_report_that_still_names_a_private_address_is_not_posted(
+    box, monkeypatch, capsys
+):
+    """SF5: the last guard, should the scrubbing ever miss one."""
+    monkeypatch.setattr(checks, "_scrub", lambda text: text)
+    original = box._docker
+
+    def docker(args):
+        if args[0] == "pull":
+            return 1, "", LEAKY
+        return original(args)
+
+    box._docker = docker
+    assert _run(box, "--only", "install", "--post") == 1
+    assert _writes(box) == []
+    assert "private network address" in capsys.readouterr().err
+
+
+def test_a_failed_sweep_says_what_may_be_left(box, capsys):
+    """N6: the sweep's docker ps fails: the run says which containers may be
+    left, and how to remove them."""
+    box.ps_fails = True
+    _run(box, "--only", "install")
+    command = "docker rm -f -v $(docker ps -aq --filter label=op-mcp-rc-test="
+    assert command in _report(box)
+    assert command in capsys.readouterr().err
+
+
+def test_the_harness_settings_reach_the_tag_suite_too(box, monkeypatch):
+    """N5: the container `test` starts and the one the tag's suite looks for
+    are the same: the image and boot timeout of the environment reach both."""
+    image = "openproject/openproject:17.0.3"
+    monkeypatch.setenv("OPENPROJECT_DOCKER_IMAGE", image)
+    monkeypatch.setenv("OPENPROJECT_DOCKER_BOOT_TIMEOUT", "1200")
+    started = []
+    monkeypatch.setattr(
+        box,
+        "openproject",
+        lambda top, image: (
+            started.append(image) or FakeBox.openproject(box, top, image)
+        ),
+    )
+    _run(box, "--only", "tools,install")
+    env = next(e for a, e in box.envs if "pytest" in a)
+    assert env["OPENPROJECT_DOCKER_IMAGE"] == image
+    assert env["OPENPROJECT_DOCKER_BOOT_TIMEOUT"] == "1200"
+    assert started == [image]
+
+
+def test_an_image_setting_that_isnt_an_image_is_refused(box, monkeypatch, capsys):
+    monkeypatch.setenv("OPENPROJECT_DOCKER_IMAGE", "not an image; rm -rf")
+    assert _run(box, "--only", "publication") == 2
+    assert "OPENPROJECT_DOCKER_IMAGE" in capsys.readouterr().err
+
+
+def test_a_signal_while_posting_posts_nothing(tmp_path):
+    """Observation: a stop during the plan's lookup goes through the
+    interrupted path (exit 130, nothing posted), not the default action."""
+    body = """
+box = t._make_box(top)
+lookup = box._gh
+
+
+def gh(args):
+    if args[:2] == ["issue", "list"]:
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.5)
+    return lookup(args)
+
+
+box._gh = gh
+code = t.checks.main([t.RC, "--only", "publication", "--post"], box)
+(top / "posted").write_text(
+    str(len([c for c in box.log if c[:3] == ["gh", "issue", "comment"]]))
+)
+sys.exit(code)
+"""
+    process, top = _child(tmp_path, body, stderr=subprocess.DEVNULL)
+    assert process.wait(timeout=60) == 130
+    assert (top / "posted").read_text() == "0"

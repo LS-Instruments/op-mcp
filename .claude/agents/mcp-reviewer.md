@@ -353,11 +353,13 @@ breaking change). Read the sections that apply to the change.
    - A tool with a new kind of answer (links, a budgeted or cut result,
      content other than text and JSON such as an image, a resource or a
      resource link, a long-running task) comes with its client-check prompt
-     in the same pull request: a step in
-     `scripts/release_candidate_guide/full.md`'s Part 3 and its row in
-     `docs/client-check.md`'s table ("The prompts"), asking for a fact whose
-     form differs between the text and the JSON, with the answer for each in
-     the step's *Expected*. Flag one that comes without.
+     in the same pull request, as `docs/client-check.md` ("A new kind of
+     answer") says: a step in `scripts/release_candidate_guide/full.md`'s
+     Part 3, headed `3.N Run A, prompt <number>: <kind>`, its column in Part
+     9's results template, and its row in `docs/client-check.md`'s table
+     ("The prompts"). The step asks for a fact whose form differs between
+     the text and the JSON, with the answer for each in its *Expected*. Flag
+     one that comes without.
    - Public repository (CLAUDE.md): new tests, fixtures and docs hold no
      organisation's internal details (instance URLs, IDs, project or people's
      names, credentials).

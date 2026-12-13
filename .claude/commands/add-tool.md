@@ -339,8 +339,9 @@ per pull request.
      same pull request: a step in the release candidate's guide,
      `scripts/release_candidate_guide/full.md` (Part 3), and its row in the
      table of `docs/client-check.md`, "The prompts". The guide is where the
-     prompts live; that section says when a prompt is needed and how to
-     write one.
+     prompts live; the subsection "A new kind of answer" of
+     `docs/client-check.md` says when a prompt is needed and how to write
+     one.
 
 7. **Regenerate the docs and run the checks** (CONTRIBUTING.md, "Checks to
    run locally")

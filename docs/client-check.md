@@ -137,12 +137,12 @@ release doesn't show whose uv ran. With Desktop's uv and no Python 3.14
 installed, it should be 3.14.0 (ADR 0007, Context); for that, the virtual
 machine needs no Python 3.14 either.
 
-**The runs.** The prompts below run in full in Chat and in Cowork on each
-system; the other set-ups get the start-up checks and the first prompt. The
-start-up checks: the extension installs (runs A–F) or the entry starts
-(G, H), with no start-up error in Desktop's log; each tool is listed once,
-under the run's names; and the Python and the `UV Discovery` line are
-recorded.
+**The runs.** The prompts (in the guide, below) run in full in Chat and in
+Cowork on each system; the other set-ups get the start-up checks and the
+first prompt. The start-up checks: the extension installs (runs A–F) or
+the entry starts (G, H), with no start-up error in Desktop's log; each tool
+is listed once, under the run's names; and the Python and the
+`UV Discovery` line are recorded.
 
 | Run | System | op-mcp from | uv of your own | Client | Prompts |
 |---|---|---|---|---|---|
@@ -183,7 +183,7 @@ install too, so the fallback is tried where it is needed.
 - **Both at once** only for the manual tests' check of a manual entry next to
   the extension: every tool then appears twice, under both names (README,
   [Claude Desktop and Cowork](../README.md#claude-desktop-and-cowork)).
-- **Each prompt below starts a new conversation** (a new chat, or a new
+- **Each prompt starts a new conversation** (a new chat, or a new
   Cowork task) unless it says *same conversation*, so no earlier answer
   helps the model.
 - **Afterwards:** remove the check's container
@@ -237,7 +237,9 @@ both forms (#277, ADR 0006), so asking for a fact doesn't tell them apart;
 asking for one whose **form** differs does. The prompts ask for these, from
 the news tools (`openproject_mcp/presentation/news.py` and
 `presentation/common.py` write the text, `openproject_mcp/results/news.py`
-defines the JSON):
+defines the JSON). This table covers the news prompts, 1 to 4; a later
+prompt gives its own answer for each part in its step of the guide
+([A new kind of answer](#a-new-kind-of-answer), below):
 
 | What the prompt asks | Text only | JSON only | Both |
 |---|---|---|---|
@@ -351,24 +353,28 @@ detail) needs no prompt: the news prompts stand for it.
    the news prompts do: a line copied exactly as received, a field name
    with its underscore, a value the text cuts or writes differently. A fact
    both forms write the same way decides nothing. The *Expected* paragraph
-   gives the answer for each part, as step 3.6 does: what Claude says when
-   it got the text, and what when it got the JSON. For content that is
-   neither (an image, a resource), the question is whether Claude got it at
-   all: ask it to describe or quote it.
+   gives the answer for each part, as prompt 3's step does: what Claude
+   says when it got the text, and what when it got the JSON. For content
+   that is neither (an image, a resource), the question is whether Claude
+   got it at all: ask it to describe or quote it.
 3. Use the test OpenProject's made-up data through the guide's values
    (`{{project_id}}`, `{{wp_id}}` and the others). If the prompt needs data
    the test OpenProject doesn't have, add it to what
    `release_candidate.py test --only client-check` seeds (`client_check` in
    `scripts/release_candidate_checks.py`), and its value to `values` in
    `scripts/release_candidate_guide.py`.
-4. Put the step in `full.md`'s Part 3, after 3.10, and number the steps
-   after it on. Update what names them: the steps runs B, C and D repeat
-   (`3.1 to 3.10` in 3.13, 7.9, 7.10 and 7.12), the other references to the
-   renumbered steps, the overview's "all four" prompts, and a column in Part
-   9's results table.
-5. Add its row to the table above, with the next prompt number.
-6. Run `uv run pytest tests/test_release_candidate_guide.py`: it renders
-   both guides and checks their standard and this table.
+4. Head the step `3.N Run A, prompt <number>: <kind>`, with the next
+   prompt number, for example `3.11 Run A, prompt 5: links`, and start it
+   with "Start a new chat."
+5. Put it in `full.md`'s Part 3 after Run A's last prompt step (the
+   check of the delete), before the wrong-token steps, and renumber the
+   steps after it. Update what names them: the range of steps runs B, C
+   and D repeat and the list of prompts beside it, in words; the other
+   references to the renumbered steps; the overview's count of prompts;
+   and a column in Part 9's results table.
+6. Add its row to the table above.
+7. Run `uv run pytest tests/test_release_candidate_guide.py`: it renders
+   both guides and checks their standard, this table and the headings.
 
 ## The extension's checks from ADR 0007
 
@@ -436,9 +442,10 @@ not run, and why. It runs first on the candidate of the release after
   (other than with a manual entry next to it), or a check of
   [the manual tests' section 0](manual-testing.md#0-the-claude-desktop-extension)
   fails.
-- A prompt's step that checks a call, a fact or the write fails: a fact the result holds is missing or wrong in the answer, the paging
-  question needs another call or gets a wrong answer, or the write is
-  missing, doubled or different in OpenProject.
+- A prompt's step that checks a call, a fact or the write fails: a fact
+  the result holds is missing or wrong in the answer, the paging question
+  needs another call or gets a wrong answer, or the write is missing,
+  doubled or different in OpenProject.
 - A call that works in Chat fails in Cowork, or the other way round (for
   example `Invalid input` on arguments Cowork sends differently, as in #1).
 
@@ -472,33 +479,15 @@ issue tracks the upstream fix
 
 ## Recording the results
 
-Paste this into a comment on the release's tracking issue, or on its release
-pull request (#303 for 2.0.0); not in the pull request's description, which
-release-please rewrites. Fill in one row per run; drop the runs you didn't do
-and say why.
+The results go in a comment on the candidate's test plan, from the guide's
+results template: Part 9 of the full guide, with a column for each prompt,
+or the short plan's. A new prompt adds its column there
+([A new kind of answer](#a-new-kind-of-answer)). Not in a pull request's
+description, which release-please rewrites.
+
+If you ran the Claude Code comparison (above), add its line, with the
+prompts' numbering of the table above:
 
 ```markdown
-**Client check of op-mcp 2.1.0rc1** (YYYY-MM-DD, docs/client-check.md)
-
-OpenProject X.Y (the check's container | a test instance), a fictional test project.
-
-| Run | System | Desktop (install) | Cowork shows | Model | op-mcp from | Own uv (UV Discovery) | Python |
-|---|---|---|---|---|---|---|---|
-| A | macOS 26.x | 18.xxxxx.x (abcdef) | none shown | … | extension | yes (Found system UV) | 3.14.x |
-| B | … | | | | | | |
-
-| Run | Part the model got | Shown by | 1 list | 2 paging | 3 detail | 4 write |
-|---|---|---|---|---|---|---|
-| A | text only / JSON only / both | answers 1.1, 1.2, 1.3, 1.4, 3.2 | pass | pass | pass | pass |
-| B | … | | | | | |
-
 Claude Code comparison (prompt 1): Claude Code 2.1.x, JSON only / text only / both, shown by answers 1.1 to 1.4 (or: not run, because …)
-
-Manual tests, section 0 (dialog, tools, Python, wrong token, update, manual entry next to it): pass / …
-ADR 0007, each candidate: organisation's directory install (mcpb#283): pass / fail / not run (why); Configure without and with a restart (mcpb#304): …
-ADR 0007, questions: pre-filled address (mcpb#310): …; where the settings are changed: …; Desktop's code on Windows: …; dialog texts on OpenProject 15/16/17/18: …; plugin next to the extension (Q15): …; 16 KiB entries on Windows: …; oldest working Desktop: …
-
-Issues filed: #… (none)
-ADR 0006 revisit trigger (Desktop, Cowork or Claude Code changed the part its model gets): no / yes (…), noted on #317
-Result: pass / fail (…)
 ```

@@ -238,7 +238,7 @@ uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest -n auto --cov=openproject_mcp      # unit tests; fails below the coverage floor
 uv run pytest -n auto --mcp-era legacy           # again, in the legacy MCP protocol era
-uv run python scripts/schema_compat.py           # output schemas against the last release
+uv run python scripts/schema_compat.py           # output and input schemas against the last release
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 uv run python scripts/commit_messages.py           # the branch's commit messages (Workflow, 3)
 ```
@@ -329,26 +329,35 @@ uv run python scripts/commit_messages.py           # the branch's commit message
     --cov-report=term-missing --cov-fail-under=0
   ```
 
-- **The output-schema check** (`scripts/schema_compat.py`, #321) compares
-  each tool's output schema in the `tools/list` snapshot
-  (`tests/snapshots/tools_list.json`) with the one in the last release (the
-  highest `vX.Y.Z` tag reachable from `HEAD`), by the structural rule of
-  [ADR 0002, D2](docs/adr/0002-output-contract.md): a change is not breaking
-  when every result valid under the new schema is also valid under the
-  release's. It lists every change as breaking, additive or not breaking, and
-  reports what it can't prove compatible as breaking, with the reason.
-  Changes of meaning or unit, and notice codes (values of a string field),
+- **The schema check** (`scripts/schema_compat.py`, #321, #458) compares
+  each tool's output schema and input schema in the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) with the ones in the last release (the
+  highest `vX.Y.Z` tag reachable from `HEAD`). Output schemas follow the
+  structural rule of [ADR 0002, D2](docs/adr/0002-output-contract.md): a
+  change is not breaking when every result valid under the new schema is
+  also valid under the release's. Input schemas follow the same rule the
+  other way round: a change is not breaking when every call valid under the
+  release's schema is also valid under the new one. So a parameter removed
+  or renamed, newly required, a type narrowed, an enum value removed, a
+  bound, length, format or pattern added or tightened, the arguments closed
+  to other parameters, or a default changed or removed is breaking; a new
+  optional parameter and every widening are not. It lists every change as
+  breaking, additive or not breaking, and reports what it can't prove
+  compatible as breaking, with the reason. Changes of meaning or unit,
+  notice codes (values of a string field) and what a parameter's value does
   are left to review. In CI it runs on pull requests, in "Lint and type
-  check", and fails a breaking change that no commit of the pull request
-  marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
-  "Releasing"). A breaking change already on `main` was marked when it
-  landed, so later pull requests don't repeat the mark; breaking the same
-  field again needs a mark of its own. Tools tagged
-  `experimental` in the release are outside the contract: their changes are
-  listed, never breaking. A schema correction under
+  check", and fails a breaking change, output or input, that no commit of
+  the pull request marks: `feat!:` or `feat(<area>)!:`, or a
+  `BREAKING CHANGE:` footer (see "Releasing"). An intended input break
+  passes the same way, through the mark; there is no list of them. A
+  breaking change already on `main` was marked when it landed, so later pull
+  requests don't repeat the mark; breaking the same field or parameter again
+  needs a mark of its own. Tools tagged `experimental` in the release are
+  outside the contract: their changes are listed, never breaking. A schema
+  correction of an output schema under
   [ADR 0003](docs/adr/0003-output-schema-corrections.md) passes without a mark
   only through a reviewed entry in `.github/schema-corrections.toml` (its
-  header gives the format). The entry lists the widenings of that one field
+  header gives the format); input schemas need none, as a widening passes. The entry lists the widenings of that one field
   it was reviewed for, as the check reports them, and passes those and
   nothing else: any other change to the field, a later widening included,
   still needs a mark. Once the check no longer reports a listed change
@@ -983,10 +992,11 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface). Output
-  schemas follow the structural rule of
-  [ADR 0002, D2](docs/adr/0002-output-contract.md), which the output-schema
-  check applies (see "Checks to run locally").
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface). The
+  schema check applies the structural part to the input and output schemas
+  (see "Checks to run locally"): output schemas by the rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md), input schemas by the
+  same rule the other way round.
 - **So does the operator interface** from 2.0.0: the `op-mcp` options and
   transports, the settings, the HTTP headers and `/health`, the Docker image
   and the entry point `openproject_mcp.server:mcp`. Removing or renaming one,

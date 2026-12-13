@@ -289,19 +289,29 @@ breaking change). Read the sections that apply to the change.
 
 6. **Semantic versioning** (`docs/versioning.md`, CONTRIBUTING.md
    "Compatibility rules for API work")
-   - Removing or renaming a tool or parameter, narrowing a type or value set,
-     making a parameter required, or changing how a failure is reported is a
-     breaking change: the commit must be `feat!:` (or carry a
-     `BREAKING CHANGE:` footer). Flag a breaking change hidden in a `fix:` or
-     `feat:` commit.
-   - A new tool or a new optional parameter is `feat:`. Tools tagged
-     `experimental` are outside the contract.
-   - Output schemas: publishing one on a tool that had none is additive
-     (`feat(<area>):`, ADR 0002 D7). A change to a
-     published output schema, including the shared `Ref`, `Page` and
-     `Notice` and a change through a fastmcp or pydantic upgrade that the
-     snapshot shows, is judged by `docs/versioning.md`; flag one hidden in a
-     non-`!` commit. The Markdown text is outside the contract.
+   - CI checks the structure: `scripts/schema_compat.py` compares every
+     tool's input and output schema in the snapshot with the last
+     release's, a fastmcp or pydantic upgrade included, and fails a
+     breaking change no commit of the pull request marks (`!` or a
+     `BREAKING CHANGE:` footer): a tool, parameter or field removed or
+     renamed, a type or value set narrowed (inputs) or widened (outputs), a
+     parameter newly required, a default changed or removed, an output
+     schema correction outside `.github/schema-corrections.toml`. Don't
+     repeat it; check only what it can't see.
+   - Breaks with no change of schema: a parameter or field whose meaning,
+     unit or effect changes, so the same call does something else or the
+     same value means something else; a notice code removed or repurposed;
+     a call reported as success that was an error (`isError`), or the
+     reverse, or another error category. Each needs a `!` mark; flag one hidden in a
+     `fix:` or `feat:` commit.
+   - The mark sits on the commit that makes the break, as release-please
+     takes the notes from it, not on an unrelated commit of the pull
+     request. A new tool or a new optional parameter is `feat:`; a schema
+     correction (ADR 0003) is `fix(<area>)` with its entry. Tools tagged
+     `experimental` are outside the contract. The Markdown text is outside
+     it too.
+   - Publishing an output schema on a tool that had none is additive
+     (`feat(<area>):`, ADR 0002 D7).
    - The operator interface (`docs/versioning.md`, "The operator interface")
      is covered too: removing or renaming an `op-mcp` option, transport,
      setting, header, endpoint, the entry point or an image property, a new

@@ -574,6 +574,7 @@ LEFT_TO_DESCRIPTION = {
     "get_sprint": "a plain read; the skill reads sprints with list_sprints",
     "get_user": "a plain read; the skill reads users with list_users",
     "get_work_package_relation": "a plain read; the skill reads relations with list_work_package_relations",
+    "list_relation_candidates": "a plain read; create_work_package_relation's description points to it",
     "list_attachments": "a plain read; the skill reads one with get_attachment",
     "update_membership": "the partner of create_membership; changing roles is proposed first like every write",
     "update_time_entry": "the partner of create_time_entry; changing it is proposed first like every write",

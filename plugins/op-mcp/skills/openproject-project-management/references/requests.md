@@ -130,7 +130,11 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `user_id` for one person.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."
   `list_time_entry_activities(work_package_id)` (activity IDs differ per
-  instance), then `create_time_entry`.
+  instance), then a change set with one row per entry (work package, hours,
+  activity, day), and `create_time_entry` once the user says yes: hours and
+  work packages given in full are a proposal, not the approval. Time logged
+  for someone else (`user_id`) names that person in the change set and is
+  confirmed even when the user said to go ahead.
 - "Compare the progress of `<project A>` and `<project B>`" / "Which projects
   have the most overdue or blocked work?"
   `list_projects`, then the counts above, per project.

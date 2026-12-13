@@ -49,14 +49,22 @@ the edits that repair what they leave behind: description updates, pins, and
 the replacement relation when you change a relation's type or direction. Any
 other create or update, even one from the same request, goes in a separate
 change set. Before asking, name everything that goes with the delete:
-descendants, relations, logged time (see "Delete" below).
+descendants, relations, logged time (see "Delete" below). A request that
+names the item ("delete news #6") is not its confirmation: list what goes,
+even if it is the item alone ("nothing else goes with it"), and wait for a
+separate yes.
 
-**Pre-approval.** When the user approves a batch up front ("go ahead and
-create all of these"), that removes the wait, not the change set: still print
-the change set, and for deletes the full list of what will go, as visible text
-before the first write. A change set that exists only in your reasoning has
-not been shown. The approval covers that batch only; anything new, including
-fixes for side effects found after writing, goes back to rule 1.
+**Pre-approval.** A create or update with every value given (item, fields,
+dates, hours) is a proposal, not the approval: show its change set and wait
+for a yes. Only an explicit go-ahead ("go ahead, no need to confirm", "go
+ahead and create all of these") approves a batch up front. That removes the
+wait, not the change set: still print the change set, and for deletes the
+full list of what will go, as visible text before the first write. A change
+set that exists only in your reasoning has not been shown. The approval
+covers that batch only; anything new, including fixes for side effects found
+after writing, goes back to rule 1. A write that acts for another person
+(time logged for someone else, an assignment) is always confirmed, with the
+person named, even under a pre-approval.
 
 **A call that fails inside an approved batch.** If the corrected call does
 exactly what the approved row says (same item, same fields and values), run

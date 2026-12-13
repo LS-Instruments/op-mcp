@@ -2,12 +2,13 @@
 
 import logging
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field
 
 from openproject_mcp.api.errors import ValidationError
-from openproject_mcp.arguments import nothing_to_update
+from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import relations as relations_mapping
@@ -17,6 +18,7 @@ from openproject_mcp.results.relations import (
     CreatedRelation,
     DeletedRelation,
     Relation,
+    RelationCandidateList,
     RelationList,
     UpdatedRelation,
 )
@@ -31,6 +33,7 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
+from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging, fetch_window
 
 AREA = Area("relations", "Relations")
 
@@ -112,7 +115,8 @@ async def create_work_package_relation(
         Field(
             description='The work package the relation points to (B in "A <type> '
             "B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject "
-            "17.4+)",
+            "17.4+). list_relation_candidates lists the ones OpenProject "
+            "accepts",
         ),
     ],
     type: Annotated[
@@ -164,7 +168,8 @@ async def create_work_package_relation(
 
     OpenProject allows one relation per pair of work packages, whatever its
     type or direction. If the two are already related, the error names that
-    relation: update or delete it instead.
+    relation: update or delete it instead. To find a to_id OpenProject
+    accepts, call list_relation_candidates with the same from_id and type.
 
     Example:
         {
@@ -248,6 +253,93 @@ async def list_work_package_relations(
     filters = encode(relation_queries.involving(wp_id))
     result = await client.list_work_package_relations(filters)
     return relations_mapping.relation_list(result, wp_id)
+
+
+@AREA.tool(
+    annotations=READ_ONLY,
+    failing="list relation candidates of work package #{work_package_id}",
+)
+async def list_relation_candidates(
+    work_package_id: Annotated[
+        WorkPackageRef,
+        Field(
+            description="The work package the new relation would start from "
+            "(from_id of create_work_package_relation): its ID, or a "
+            "project-based ID such as 'PROJ-42' (OpenProject 17.4+)",
+        ),
+    ],
+    type: Annotated[
+        RelationType,
+        Field(
+            description='The type of the new relation, read as "work_package_id '
+            '<type> candidate", as create_work_package_relation takes it; e.g. '
+            '"follows": the work packages work_package_id could follow.'
+        ),
+    ],
+    query: Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            description="Only candidates that match every word of this text, "
+            "ignoring case. A word matches the subject or the project's name "
+            "(from OpenProject 17 on, also the type's or status's name); '#' "
+            "and a number match the IDs that contain it (#42 also finds #142). "
+            "Omitted: every candidate.",
+        ),
+    ] = None,
+    offset: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="0-based index of the first candidate to show; each "
+            "answer gives the offset of the next page when there is one",
+        ),
+    ] = 0,
+    page_size: Annotated[
+        int,
+        Field(ge=1, le=100, description="Number of candidates to show (1-100)"),
+    ] = 20,
+    client: OpenProjectClient = CLIENT,
+) -> RelationCandidateList:
+    """List the work packages a new relation from a work package can point to,
+    a page at a time, ordered by ID: the to_id values
+    create_work_package_relation would accept for that from_id and type.
+
+    OpenProject leaves out the work package itself, those already related to
+    it (one relation per pair, of any type), its ancestors and descendants
+    (for relates, its parent and children), and those the relation would
+    close a cycle with (e.g. for "follows", the work packages that already
+    follow it, directly or through others). It includes work packages of
+    other projects where the instance allows relations across projects (its
+    default), among those the API key can see. Each candidate comes with its
+    subject, type, status and project.
+
+    Parent/child hierarchy is not a relation: for a parent's candidates, see
+    get_work_package_allowed_values(fields=['parent']).
+    """
+    if query is not None and not query.strip():
+        raise InvalidArgument(
+            "query is blank: give text to match, or omit it to list every candidate"
+        )
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
+    # A project-based ID works in the path, but the answer names the
+    # numeric one, as list_work_package_relations does.
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    result = await fetch_window(
+        lambda page, size: client.list_relation_candidates(
+            wp_id, type, query=query, offset=page, page_size=size
+        ),
+        offset,
+        page_size,
+    )
+    # fetch_window keeps the collection's shape: a window of work packages.
+    return relations_mapping.relation_candidate_list(
+        cast(Collection[WorkPackage], result),
+        offset,
+        work_package_id=wp_id,
+        relation_type=type,
+        query=query,
+    )
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get relation")

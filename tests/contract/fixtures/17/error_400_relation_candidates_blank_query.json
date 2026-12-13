@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+  "message": "Autocomplete can't be blank."
+ },
+ "coreVersion": "17.9.11",
+ "status": 400
+}

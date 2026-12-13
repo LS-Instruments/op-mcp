@@ -1,63 +1,148 @@
 # Testing a release candidate
 
 Every release is published first as a release candidate, `X.Y.ZrcN`, and
-tested by hand before its release pull request is merged
+tested before its release pull request is merged
 ([CONTRIBUTING.md, "Release candidates"](../CONTRIBUTING.md#release-candidates),
-step 4). This page says what that test covers, in which order, and where the
-results go. The documents it links say how to run each part.
+step 4). The test has two parts (decided by the maintainers, #566):
 
-## The tracking issue
+- **The machine part:** one command, `release_candidate.py test`, runs every
+  check a machine can do and posts its report on the candidate's test plan.
+- **The person's part:** a step-by-step guide, posted on the test plan,
+  for what needs a person: Claude Desktop and Cowork on macOS and Windows,
+  and the skill on claude.ai. The person follows it without reading another
+  document.
+
+**Every candidate, Claude runs the command and posts the guide** (CLAUDE.md).
+This holds for every contributor: anyone with a clone can run both.
+
+## The test plan
 
 Each candidate gets one tracking issue, made from the template
 [`.github/ISSUE_TEMPLATE/release-candidate-test-plan.md`](../.github/ISSUE_TEMPLATE/release-candidate-test-plan.md).
-It is the plan as a checklist, and the record: each run is linked from a
-comment and ticked.
+It is the plan as a checklist, and the record: each result is a comment,
+linked and ticked.
 
 - `scripts/release_candidate.py prepare X.Y.ZrcN` opens it once the
   candidate is pushed, in the release's milestone and on the roadmap
-  project at Todo, and names it in its closing summary. Run again for the same
-  candidate, it reuses the issue. When it can't open the issue, it says what
-  is left to do, with the `gh issue create` command once the body is
-  written.
+  project at Todo, posts the guide on it, and names both in its closing
+  summary. Run again for the same candidate, it reuses the issue and posts
+  no second guide. When it can't open the issue or post the guide, it says
+  what is left to do.
 - The next candidate (`rcN+1`) gets its own issue, which links the previous
-  one: it re-runs what the fix touches, plus sections 1 and 2.
+  one: it re-runs what the fix touches, plus section 1.
 - By hand: *New issue* → *Release candidate test plan*, then replace
   `{{version}}` (`X.Y.ZrcN`), `{{final}}` (`X.Y.Z`), `{{previous}}` (the last
   release) and `{{previous_plan}}` (a link to the previous candidate's plan,
-  or nothing).
+  or nothing); post the guide with `release_candidate.py guide X.Y.ZrcN
+  --post`.
 - Link the issue from the release pull request.
 
-## Filling in the plan
+From the release itself come **"New in X.Y.Z"** (Scope: the release pull
+request's features, and anything installed or run in a new way) and
+**section 3**, one item per breaking change in the release pull request's
+notes (a minor or patch release usually has none: strike the placeholder
+through). A placeholder is never ticked.
 
-The template is the same for every release. Two parts come from the release
-itself:
+## The machine part: `release_candidate.py test`
 
-- **"New in X.Y.Z"** (Scope): the release pull request's features, and
-  anything installed or run in a new way.
-- **Section 6, the upgrade:** one item per breaking change in the release
-  pull request's notes. A minor or patch release usually has none, and the
-  section keeps only its first two items.
+Once the candidate is published (its Release workflow run on the tag has
+passed), from any clone:
 
-Replace the italic placeholders with these items, or strike them through
-when the release has none: a placeholder is never ticked. Section 4 runs the
-agent evals only when the release changes the skill or a tool it calls.
+```bash
+uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
+```
 
-## The order
+It needs git, gh (logged in), uv, Docker with about 3 GB free for one
+OpenProject container, and, for the evals, Claude Code logged in with a
+claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
+local containers and tools; its one write is the report, posted as a
+comment on the test plan with `--post` (`--issue N` names the plan when it
+can't be found). It never tags, pushes, publishes or releases. The report
+is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
 
-1. **Automated evidence** (section 1): CI, the dry run and `publish`, then
-   the published artefacts. Nothing manual starts before the candidate is
-   published.
-2. **The tools by hand** (section 2,
-   [manual-testing.md](manual-testing.md)) against the harness container.
-3. **The client check** (section 3, [client-check.md](client-check.md)):
-   macOS, then Windows 11. On Windows, run F before installing uv, then C, D
-   and H. Use a second OpenProject container for it, never the harness's.
-4. **The skill** (section 4, [skill-acceptance.md](skill-acceptance.md) and
-   [agent-evals.md](agent-evals.md)).
-5. **Install surfaces and the upgrade** (sections 5 and 6).
+| Part | What it checks | About |
+|---|---|---|
+| `publication` | PyPI has the wheel and sdist, and a final stays the default; GHCR has the tag, and `latest`, `X.Y` and `X` don't name it; the GitHub release is a published prerelease, not *Latest*, with its four assets; the `release` branch is at the newest final; the extension's manifest and pin and the skill zip name the candidate; the extension and the image are attested by the release workflow on the tag | 20 s |
+| `tools` | The published wheel's `openproject_mcp/` is the tag's, file for file; then the tag's integration suite, from a temporary worktree, against the harness's OpenProject container (kept and shared: `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1`) | 15–25 min (5 more if the container must boot) |
+| `evals` | The agent evals with and without the skill ([agent-evals.md](agent-evals.md)), in the same worktree and container; `run_evals.py` refuses an API key, so they run on the subscription. Below the documented baseline by more than 0.10, or no better than the server alone, the check asks for a person's look (⚠️) | 20–30 min |
+| `install` | `uvx` and `uv tool install` from PyPI (in directories of their own): `--version`, a stdio handshake and a `test_connection` against the container, `--help`'s options; HTTP without Docker (127.0.0.1 by default, a client key, no key 401, the refusals without `MCP_API_KEYS` and on `0.0.0.0` without `MCP_ALLOWED_HOSTS`); the GHCR image over HTTP (`healthy`, a client key, 401, an unlisted Host 421, a foreign Origin 403, `GET /mcp` 405, the two refusals); the plugin's pins at the tag | 1–3 min |
+| `upgrade` | The same stdio command on the last release, then the candidate (each with `test_connection`); the same Docker settings on both images (`healthy`, `initialize` answering with its version) | 1 min |
 
-The runs E and F need a machine without a uv of its own. If none is
-available, strike them through and say so, as the 2.0.0rc2 plan did (#514).
+`--only` and `--skip` take a comma-separated list of parts; `--image` names
+another OpenProject image. Each check is ✅ passed, ❌ failed, ⚠️ to look at,
+or ➖ skipped; the command exits 1 when one failed. Long steps print their
+progress. One OpenProject container runs at a time (the harness's, never
+stopped by the command: another session may share it); the command's own
+containers (`op-mcp-rc-test-…`) are always removed.
+
+What it doesn't automate: anything in Claude Desktop, Cowork or claude.ai,
+which needs a person (signing in, install dialogs, restarts, reading
+answers), and the Claude Code plugin's interactive install (the `install`
+part checks its pins at the tag; the evals run the plugin's skill).
+
+## The person's part: the guide
+
+`prepare` renders the guide from the templates in
+[`scripts/release_candidate_guide/`](../scripts/release_candidate_guide/),
+with the version, the asset URLs and the last release filled in, and posts
+it on the test plan. There are two:
+
+- **The full guide** (about 6 hours, macOS and Windows 11): the test
+  OpenProject, the extension's update over the last release and its checks,
+  runs A–H (Chat and Cowork, with and without a uv of one's own, the
+  extension and the manual configuration, the EXE and MSIX installs of
+  Desktop on Windows), the checks of what changed, and the skill on
+  claude.ai.
+- **The short plan** (about 45 minutes, macOS): for a patch release whose
+  Claude Desktop extension (`bundle/`) and skill are unchanged since the
+  last release, but for their version lines. `prepare` picks it on its own
+  and says why in the guide; the maintainers may still ask for the full
+  one (`release_candidate.py guide X.Y.ZrcN --variant full --post`).
+
+Before the person starts, Claude:
+
+1. **Writes Part 4, the checks of what changed,** from the release notes,
+   in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there).
+   It may use the values the guide uses (`{{project_id}}`, `{{wp_id}}`,
+   `{{dana_id}}` and so on: the seeded data below). Same standard as the
+   rest of the guide, below.
+2. **Sets up the test OpenProject** when the person asks (the guide's step
+   1.2): `release_candidate.py test X.Y.ZrcN --only client-check --address
+   <address> --post`. It starts `op-mcp-client-check` at
+   `http://<address>:8080` (the Mac's network address for the Windows runs,
+   127.0.0.1 for the short plan), with made-up data: two **private**
+   projects with their work package types and modules on, three users (Dana
+   a member of the first, Eli of the second, Finn of neither), a work
+   package and three news entries. Its numbers go to
+   `.release/X.Y.ZrcN/client-check.json`, the admin password to a private
+   file beside it, and the guide is posted again with the numbers in place
+   (a network address stays `<address>` on GitHub).
+3. **Removes it** when the person says the prompts are done, before Desktop
+   goes back to a real OpenProject: `test X.Y.ZrcN --only
+   client-check-cleanup`. Test data is never cleaned up by the person, in a
+   conversation that may by then reach a real OpenProject.
+
+When it is unclear whether a step really called OpenProject (a step run in
+the wrong conversation, say), Claude checks the test OpenProject's request
+log, one line per API call (`method=… path=/api/v3/… status=…`):
+`docker logs --since 10m op-mcp-client-check 2>&1 | grep "path=/api/v3"`.
+
+### The guide's standard
+
+Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
+(#564, #566):
+
+- A person follows it **without reading another document**: every click,
+  every prompt to paste, what they should see, and what counts as a failure.
+- **One action per numbered step**, each command or prompt in its own copy
+  box under its step. **Never an instruction inside the expected text**: a
+  conditional action ("if it doesn't load, …") is a numbered step too.
+- Each step ends with a line for its result (`- [ ] Pass / Fail: ___`).
+- Facts that change data are checked in OpenProject's web page, not from
+  Claude's report.
+- Only made-up data: never a real address, token, project or person.
+
+`tests/test_release_candidate_guide.py` checks what a machine can of this.
 
 ## Sign-off
 
@@ -72,6 +157,6 @@ available, strike them through and say so, as the 2.0.0rc2 plan did (#514).
 ## What isn't covered here
 
 The four supported OpenProject majors are the integration matrix's job, not
-the manual test's, and the agent evals and the integration tests cover
-what can be automated. The scripts behind the client check also need to run on
+the candidate's test. Driving Claude Desktop by computer use is a later
+spike (#566). The scripts behind the client check also need to run on
 Windows (#507).

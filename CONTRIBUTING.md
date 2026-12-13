@@ -1385,7 +1385,9 @@ unsigned (`--no-signed`).
    checks that it passed). Then it opens the candidate's test-plan issue
    (step 4 below,
    [docs/release-candidate-testing.md](docs/release-candidate-testing.md)),
-   or reuses the open one; if it can't, it says what is left to do. A failure or an interruption (Ctrl-C) before that
+   or reuses the open one, and posts on it the step-by-step guide to the
+   person's part (once; `release_candidate.py guide 2.1.0rc1 --post` posts
+   it again); if it can't, it says what is left to do. A failure or an interruption (Ctrl-C) before that
    push undoes the version and says so: the checkout is back at its `main`
    commit, on its branch if it was on one, without the version or its state
    (a version commit already made is left on no branch, named; one made on a
@@ -1450,7 +1452,19 @@ unsigned (`--no-signed`).
    run's URL and, while `rc/2.1.0rc1` still holds the published commit, the
    command that deletes it, with a lease: the push refuses once another
    checkout has put its commit there.
-3. **Test it,** then the final release: by-hand steps 4 and 5 below.
+3. **Test it** (an agent or anyone with a clone), once the Release
+   workflow's run on the tag has passed: the machine part with one command,
+   which posts its report on the test plan, then the person's part with the
+   guide `prepare` posted (by-hand step 4 below,
+   [docs/release-candidate-testing.md](docs/release-candidate-testing.md)):
+
+   ```bash
+   uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
+   ```
+
+   It only reads what was published and runs local tools and containers;
+   it never tags, pushes or publishes. Then the final release: by-hand
+   step 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps
 for `2.1.0rc1` (pushes name the repository's URL, so they never go to
@@ -1515,9 +1529,15 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
 
 4. **Test it** with the release-candidate test plan,
    [docs/release-candidate-testing.md](docs/release-candidate-testing.md):
-   `prepare` opens its tracking issue from the template (#515), and the
-   results are recorded there. It covers what follows, in Claude Desktop,
-   Claude Code and claude.ai:
+   `prepare` opens its tracking issue from the template (#515) and posts the
+   step-by-step guide to the person's part on it, and the results are
+   recorded there. The machine part is one command,
+   `uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post`
+   (the publication, the tools against the published package, the agent
+   evals, each install method and the upgrade; #566). Every candidate,
+   whoever prepares it runs that command and makes sure the guide is posted.
+   Together they cover what follows, in Claude Desktop, Claude Code and
+   claude.ai:
    - **Claude Code:** start it as `MCP_PROTOCOL_NEGOTIATION=auto claude`;
      without it, Claude Code can skip asking a stdio server about a newer
      protocol revision for up to seven days (ADR 0001). The server:

@@ -229,6 +229,35 @@ def test_the_hint_says_how_to_reword(repo, monkeypatch, capsys):
     monkeypatch.setattr(commit_messages, "ROOT", repo)
     commit_messages.main(["--base", "main", "--head", "topic"])
     out = capsys.readouterr().out
-    assert "git rebase -i main" in out
+    # Keeps the merges of main the workflow asks for, onto main as it is now.
+    assert "git rebase -i --rebase-merges origin/main" in out  # no remote here
     assert "git push --force-with-lease" in out
-    assert "others have pulled" in out
+    assert "if nobody else has pulled the branch" in out
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["feat: ok\r::error::cr-subject\r\n\r\nbody\n", "fix: a\ttab", "fix: bell\x07"],
+    ids=["carriage-return", "tab", "bell"],
+)
+def test_a_control_character_in_the_subject_is_a_problem(message):
+    assert any("control character" in p for p in _problems(message))
+
+
+def test_a_message_starting_with_a_blank_line_is_a_problem():
+    assert any("starts with a blank line" in p for p in _problems("\nfeat: x\n"))
+
+
+def test_git_keeps_both_and_the_check_reports_them(repo, monkeypatch, capsys):
+    """git commit --cleanup=verbatim keeps a carriage return in the subject
+    and blank lines before it; the check reads the message as git keeps it."""
+    _commit_raw(repo, b"feat: ok\r::error::cr-subject\r\n\r\nbody\n")
+    _commit_raw(repo, b"\n\nfeat: late subject\n")
+    monkeypatch.setattr(commit_messages, "ROOT", repo)
+    assert commit_messages.main(["--base", "main", "--head", "topic"]) == 1
+    out = capsys.readouterr().out
+    assert "control character" in out
+    assert "starts with a blank line" in out
+    assert "3 of 4 commits" in out  # the fixture's "fix(x): good" passes
+    assert " feat: late subject\n" in out  # named by its subject
+    assert not any(line.lstrip().startswith("::") for line in out.splitlines())

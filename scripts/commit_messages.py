@@ -73,6 +73,7 @@ _FOOTER_ATTEMPT = (
     re.compile(r"^\s*BREAKING[\s_-]*CHANGES?\b"),
     re.compile(r"^\s*breaking[\s_-]*changes?\s*:", re.IGNORECASE),
 )
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # GitHub's closing keywords before an issue reference.
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?[ \t]+(?:[\w.-]+/[\w.-]+)?#\d+",
@@ -89,7 +90,14 @@ def commit_types(config: Path = CONFIG) -> list[str]:
 def problems(message: str, types: Collection[str]) -> list[str]:
     """What breaks the rules in one commit message; empty when nothing does."""
     found = []
+    if message.startswith("\n"):
+        found.append("the message starts with a blank line: the subject comes first")
     subject, _, rest = message.strip("\n").partition("\n")
+    if CONTROL.search(subject):
+        found.append(
+            "the subject has a control character (a tab, a carriage return...), "
+            "which release-please would copy into the changelog"
+        )
     if subject.startswith('Revert "'):
         found.append('a revert is written "revert: <what is reverted>"')
     elif (match := SUBJECT.match(subject)) is None:
@@ -160,7 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base", help="where the branch starts (default: main)")
     parser.add_argument("--head", default="HEAD", help="its last commit")
     args = parser.parse_args(argv)
-    base = args.base or _schema_compat.default_base(_schema_compat.Git(ROOT))
+    main_ref = _schema_compat.default_base(_schema_compat.Git(ROOT))
+    base = args.base or main_ref
     types = commit_types()
     failed = 0
     checked = commits(base, args.head)
@@ -173,16 +182,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             found.insert(0, "the message is not valid UTF-8")
         if found:
             failed += 1
-            print(f"{sha[:12]} {message.splitlines()[0] if message else ''}")
+            print(f"{sha[:12]} {(message.strip().splitlines() or [''])[0]}")
             for problem in found:
                 print(f"  - {problem}")
     if failed:
         print(
             f"\n{failed} of {len(checked)} commits break the commit message rules "
-            '(CONTRIBUTING.md, "Workflow" 3). Reword them. On your own pull '
-            f"request's branch: `git rebase -i {base}`, mark each one `reword`, "
-            "then `git push --force-with-lease`. On a branch others have "
-            'pulled, ask a maintainer first ("Workflow" 5).'
+            '(CONTRIBUTING.md, "Workflow" 3). Reword them, if nobody else has '
+            f"pulled the branch: `git rebase -i --rebase-merges {main_ref}` (the "
+            "LS-Instruments/op-mcp remote's main, which keeps your merges of "
+            "it), mark each one `reword`, then `git push --force-with-lease`. "
+            'If others have pulled it, ask a maintainer first ("Workflow" 5).'
         )
         return 1
     print(f"Passed: {len(checked)} commits.")

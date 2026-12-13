@@ -340,6 +340,12 @@ has a GitHub artifact attestation.
 - *The version:* the manifest's `version` is op-mcp's in semver form, `X.Y.Z`,
   and `X.Y.Z-rc.N` for a release candidate `X.Y.ZrcN`, so that an organisation's
   "Upload new version" accepts each later release.
+- *Claude Desktop:* the manifest's `compatibility.claude_desktop` declares
+  the oldest Claude Desktop the extension supports: the oldest a release
+  candidate's client check passed on, `>=18.57950.2` from 2.1.0 (the
+  versions are in `tests/desktop_versions.toml`). Raising it is not
+  breaking, though an older Desktop may then refuse the extension (the
+  maintainers' decision on #462): the release notes say so.
 - *Python:* the bundle pins its own: `.python-version` and `requires-python`
   `>=3.14,<3.15`, op-mcp's one supported Python
   ([ENGINEERING.md](../ENGINEERING.md#python)). It moves with

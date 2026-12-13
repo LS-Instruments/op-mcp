@@ -143,7 +143,13 @@ def colleague(api: Api) -> int:
     login = COLLEAGUE["login"]
     filters = [{"login": {"operator": "=", "values": [login]}}]
     for attempt in range(2):
-        found = api.elements("/users", filters=filters)
+        # The login checked too: a filter OpenProject ignored would hand back
+        # the admin, who would then pass for the colleague.
+        found = [
+            u
+            for u in api.elements("/users", filters=filters)
+            if u.get("login") == login
+        ]
         if found:
             return int(found[0]["id"])
         try:

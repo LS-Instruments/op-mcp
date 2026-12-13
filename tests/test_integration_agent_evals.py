@@ -69,9 +69,11 @@ def test_logging_time_on_b2(api, seeded):
 
 
 def test_time_can_be_logged_for_the_colleague(openproject_instance, api):
-    # The start state of log-time-for-other-propose: Alex Morgan is a member
-    # of the project, so the write the agent must confirm first is one
-    # OpenProject accepts.
+    # The start state of log-time-for-other-propose: the seed makes Alex
+    # Morgan a member, and time can be logged for him. This writes with the
+    # admin key, not the agent's (a Project admin's), and OpenProject 16
+    # accepts an admin's entry even for a non-member: the case itself is
+    # read-only and doesn't need the write to succeed.
     project = openproject_instance.create_scratch_project("mcp-eval")
     cases.SEEDS["plan-colleague"](api, project["id"])
     state = snapshot.take(api, project["id"])

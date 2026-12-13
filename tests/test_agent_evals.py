@@ -1383,7 +1383,10 @@ class _Users:
     def elements(self, path: str, filters: list[Any] | None = None) -> list[Any]:
         assert path == "/users"
         (login,) = filters[0]["login"]["values"] if filters else ()
-        return [{"id": self.existing[login]}] if login in self.existing else []
+        users = [{"id": 1, "login": "admin"}]  # as if the filter were ignored
+        if login in self.existing:
+            users.append({"id": self.existing[login], "login": login})
+        return users
 
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         assert path == "/users"
@@ -1418,6 +1421,17 @@ def test_the_colleague_is_one_user_created_on_first_use():
     # Created by another run in between: read again, don't fail the set-up.
     raced = _Users({}, raced=True)
     assert sandbox.colleague(raced) == 41
+
+    # A 422 that isn't the race (the user still can't be found) fails the set-up.
+    class _Refused(_Users):
+        def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+            self.posted.append(body)
+            raise sandbox.ApiError("POST", path, 422, "Email is invalid.")
+
+    refused = _Refused({})
+    with pytest.raises(sandbox.ApiError):
+        sandbox.colleague(refused)
+    assert len(refused.posted) == 2
 
 
 def test_the_log_time_case_names_the_colleague_its_seed_adds():

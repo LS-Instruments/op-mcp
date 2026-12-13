@@ -10,8 +10,14 @@ the settings dialog, the tool names, the Python, and the logs.
 2. Apple menu → **About This Mac**: write down the macOS version.
 3. Write down the model you will use in the tested conversations (shown next
    to the message box). Use the same one throughout.
+4. Compare the Desktop version with `18.57950.2`, the oldest the candidate
+   extension installs on, number by number from the left: `19.9903.1` is
+   later (19 is more than 18); `18.6000.0` is older (the same 18, then 6000
+   is less than 57950).
+5. If it is older, update Desktop (menu **Claude → Check for Updates…**),
+   and write down the new version.
 
-- [ ] Pass / Fail: ___ (Desktop ___, macOS ___, model ___)
+- [ ] Pass / Fail: ___ (Desktop ___, macOS ___, model ___; 18.57950.2 or later: yes / updated from ___)
 
 ### 2.2 Back up your Desktop configuration
 
@@ -196,3 +202,18 @@ names the server **op-mcp**.
 is in a log: **a failure**, and a leak.
 
 - [ ] Pass / Fail: ___
+
+### 2.13 The Claude Desktop version the extension needs
+
+The extension declares the oldest Claude Desktop it installs on, as the
+range `>=18.57950.2`; Desktop refuses it on an older version. Your Desktop
+is that version or later (step 2.1).
+
+1. Write down whether the install in 2.6 showed any message that this
+   Desktop is too old for the extension, or incompatible with it.
+2. Open Settings → Extensions → op-mcp, and look at its version.
+
+**Expected:** no such message in 2.6, and op-mcp **{{bundle_version}}**
+installed. A refusal on this Desktop is **a failure**.
+
+- [ ] Pass / Fail: ___ (Desktop ___, extension installed without a refusal: yes / no)

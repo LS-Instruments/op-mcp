@@ -822,8 +822,13 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
 # --- the second review's findings (#566, PR #607) -----------------------------
 
 _SIGNALLED = """
-import os, sys
+import os, signal, sys
 from pathlib import Path
+# As in a terminal session: the runner may start the tests with SIGHUP
+# ignored (nohup), and an ignored signal stays ignored (_Stops).
+for _name in ("SIGTERM", "SIGHUP"):
+    signal.signal(getattr(signal, _name), signal.SIG_DFL)
+signal.signal(signal.SIGINT, signal.default_int_handler)
 sys.path.insert(0, {tests!r})
 import test_release_candidate_checks as t
 
@@ -870,15 +875,7 @@ def test_a_terminate_signal_stops_like_ctrl_c(tmp_path, number):
     assert (top / "cleaned").read_text() == "yes"
     report = (top / ".release" / RC / "test" / "report.md").read_text()
     assert "install: not finished" in report and "upgrade: not finished" in report
-    for _ in range(50):
-        try:
-            os.kill(child, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.1)
-    else:
-        os.kill(child, signal.SIGKILL)
-        raise AssertionError("the live step's child outlived the command")
+    assert _gone(child), "the live step's child outlived the command"
 
 
 def test_cleanup_removes_the_client_checks_volumes(box):
@@ -1083,6 +1080,11 @@ def test_a_step_that_ends_in_time_is_no_timeout():
 _PREAMBLE = """
 import os, signal, sys, time
 from pathlib import Path
+# As in a terminal session: the runner may start the tests with SIGHUP
+# ignored (nohup), and an ignored signal stays ignored (_Stops).
+for _name in ("SIGTERM", "SIGHUP"):
+    signal.signal(getattr(signal, _name), signal.SIG_DFL)
+signal.signal(signal.SIGINT, signal.default_int_handler)
 sys.path.insert(0, {tests!r})
 import test_release_candidate_checks as t
 
@@ -1106,11 +1108,21 @@ def _child(tmp_path: Path, body: str, **popen) -> tuple[subprocess.Popen, Path]:
     return subprocess.Popen([sys.executable, "-c", code], **popen), top
 
 
+def _stopped(pid: int) -> bool:
+    """Not running: gone, or a zombie waiting for whoever reaps orphans (a
+    container's PID 1 may never do it)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    with contextlib.suppress(OSError):  # Linux: its state is the third field
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    return False
+
+
 def _gone(pid: int) -> bool:
     for _ in range(50):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if _stopped(pid):
             return True
         time.sleep(0.1)
     with contextlib.suppress(ProcessLookupError, PermissionError):
@@ -2088,3 +2100,71 @@ def test_a_failed_comment_may_still_be_on_github(box, capsys):
     assert "may not have been posted" in err
     assert f"check the test plan ({PLAN}) before running again" in err
     assert "not posted:" not in err
+
+
+# --- Linux CI: the signal races (#566, PR #607) -------------------------------
+
+
+def test_a_signal_right_after_a_step_starts_still_stops_it(tmp_path):
+    """A stop signal that lands as soon as the step's process has started,
+    before Box.run waits on it, still stops the step's group, and the run
+    exits 130 at once."""
+    body = """
+import subprocess
+
+
+class Popen(subprocess.Popen):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        (top / "child.pid").write_text(str(self.pid))
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+t.checks.subprocess.Popen = Popen
+
+
+def part(s):
+    s.box.run(["sleep", "30"], live=True, timeout=600)
+
+
+t.checks.RUNNERS["publication"] = part
+sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
+"""
+    process, top = _child(tmp_path, body)
+    started = time.monotonic()
+    assert process.wait(timeout=60) == 130
+    assert time.monotonic() - started < 20
+    assert _gone(int((top / "child.pid").read_text()))
+
+
+def test_a_step_killed_at_the_end_of_its_grace_is_reaped(tmp_path):
+    """A stopped step that ignores SIGINT gets its group's SIGKILL after
+    GRACE; the step is reaped then, not left a zombie of the run."""
+    body = """
+import threading
+
+t.checks.GRACE = 1
+pidfile = top / "child.pid"
+stops = t.checks._Stops()
+stops.install()
+threading.Timer(1, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+try:
+    t.checks.Box().run(
+        ["sh", "-c", f"trap '' INT; echo $$ > {pidfile}; while :; do sleep 1; done"],
+        live=True,
+        timeout=60,
+    )
+except KeyboardInterrupt:
+    pass
+finally:
+    stops.restore()
+try:
+    os.waitpid(int(pidfile.read_text()), os.WNOHANG)
+    left = "a zombie"
+except ChildProcessError:
+    left = "reaped"
+(top / "left").write_text(left)
+"""
+    process, top = _child(tmp_path, body, stderr=subprocess.DEVNULL)
+    assert process.wait(timeout=60) == 0
+    assert (top / "left").read_text() == "reaped"

@@ -137,6 +137,12 @@ EVAL_TOLERANCE = 0.10
 # How long a live step's process group has to clean up after a SIGINT (a
 # timeout, a Ctrl-C, a SIGTERM) before what is left gets a SIGKILL.
 GRACE = 120
+# The run's stop signals (_Stops); SIGHUP isn't on Windows (#507).
+_STOP_SIGNALS = {
+    getattr(signal, name)
+    for name in ("SIGINT", "SIGTERM", "SIGHUP")
+    if hasattr(signal, name)
+}
 # Settings of the developer's own that must not reach a child: another
 # index, another OpenProject, another server.
 _DROPPED = re.compile(
@@ -234,31 +240,34 @@ class Box:
         KeyboardInterrupt; a live one gets SIGINT and GRACE first (_live)."""
         if live:
             return self._live(args, env, cwd, timeout)
+        process: subprocess.Popen[str] | None = None
         try:
-            process = subprocess.Popen(
-                args,
-                env=env,
-                cwd=cwd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                errors="replace",
-                # A session of its own and no input: no terminal, so a prompt
-                # (ssh's passphrase, through a git insteadOf) fails at once
-                # rather than waiting until the command's timeout. The
-                # session's process group is killed as a whole (_end).
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            with _held():  # a stop now comes once it can be waited on
+                process = subprocess.Popen(
+                    args,
+                    env=env,
+                    cwd=cwd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    errors="replace",
+                    # A session of its own and no input: no terminal, so a prompt
+                    # (ssh's passphrase, through a git insteadOf) fails at once
+                    # rather than waiting until the command's timeout. The
+                    # session's process group is killed as a whole (_end).
+                    stdin=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            out, err = process.communicate(timeout=timeout)
         except FileNotFoundError:
             return 127, "", f"{args[0]}: not found"
-        try:
-            out, err = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
+            assert process is not None
             out, _ = _end(process)
             return 124, out, f"timed out after {timeout:.0f}s"
         except KeyboardInterrupt:
-            _end(process)
+            if process is not None:
+                _end(process)
             raise
         return process.returncode, out, err
 
@@ -269,35 +278,26 @@ class Box:
         cwd: Path | None,
         timeout: float,
     ) -> tuple[int, str, str]:
-        try:
-            process = subprocess.Popen(
-                args,
-                env=env,
-                cwd=cwd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                errors="replace",
-                # Its own process group: `uv run` starts pytest or run_evals as
-                # a child, which a timeout must stop too.
-                process_group=0,
-            )
-        except FileNotFoundError:
-            return 127, "", f"{args[0]}: not found"
+        process: subprocess.Popen[str] | None = None
 
         def signal_group(number: int) -> None:
+            assert process is not None
             _signal_group(process, number)
 
         def stop() -> None:
             """A SIGINT first, as a Ctrl-C would send: pytest tears its
             scratch projects down. Then, after GRACE at most, a SIGKILL for
-            what is left in the group (a child holding the output open)."""
+            what is left in the group (a child holding the output open), and
+            the step reaped."""
+            assert process is not None
             try:
                 signal_group(signal.SIGINT)
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(timeout=GRACE)
             finally:
                 signal_group(signal.SIGKILL)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=10)
 
         # Who stops the step, the timer or the main thread, is decided once,
         # under the lock: the step gets one SIGINT, never two (a second
@@ -305,10 +305,13 @@ class Box:
         claim = threading.Lock()
         done = threading.Event()  # the step ended, or the main thread stops it
         expired = threading.Event()  # the timer stops it
+        cancelled = threading.Event()
 
         def expire() -> None:
             # Not process.poll(): the direct child may have exited while one
             # of its own keeps the output open; the step isn't done then.
+            if cancelled.wait(timeout):
+                return
             with claim:
                 if done.is_set():
                     return
@@ -320,27 +323,44 @@ class Box:
         def read() -> None:
             # In a thread of its own, so the output is still read while the
             # step tears down after a Ctrl-C: a full pipe would block it.
-            assert process.stdout is not None
+            assert process is not None and process.stdout is not None
             for line in process.stdout:
                 lines.append(line)
                 _write("stderr", f"    {line}")
 
-        reader = threading.Thread(target=read, daemon=True)
-        reader.start()
-        timer = threading.Timer(timeout, expire)
-        timer.start()
+        reader = _quiet_thread(read)
+        timer = _quiet_thread(expire)
         try:
+            with _held():  # a stop now comes once the step can be stopped
+                process = subprocess.Popen(
+                    args,
+                    env=env,
+                    cwd=cwd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    errors="replace",
+                    # Its own process group: `uv run` starts pytest or
+                    # run_evals as a child, which a timeout must stop too.
+                    process_group=0,
+                )
+                reader.start()
+                timer.start()
             reader.join()
             status = process.wait()
             with claim:
                 done.set()
+        except FileNotFoundError:
+            return 127, "", f"{args[0]}: not found"
         except KeyboardInterrupt:
+            if process is None:
+                raise
             # The terminal's Ctrl-C reaches only this process: pass it on, so
             # the tests clean up after themselves, then stop what is left.
             # When the timer has stopped the step already, its SIGINT and
             # GRACE are under way: wait for them, and send nothing more. Later
             # signals are only counted (_Stops), so nothing cuts this short.
-            timer.cancel()
+            cancelled.set()
             with claim:
                 timers = expired.is_set()
                 done.set()
@@ -350,7 +370,7 @@ class Box:
                 stop()
             raise
         finally:
-            timer.cancel()
+            cancelled.set()
         if expired.is_set():  # whatever the child's own exit status
             return 124, "".join(lines), f"timed out after {timeout:.0f}s"
         return status, "".join(lines), ""
@@ -476,6 +496,38 @@ def _write(stream: str, text: str) -> None:
         out.flush()
     except OSError:
         setattr(sys, stream, open(os.devnull, "w"))  # noqa: SIM115
+
+
+def _quiet_thread(target: Callable[[], None]) -> threading.Thread:
+    """A daemon thread that never takes the run's stop signals: the kernel
+    hands a process's signal to any thread not blocking it, and only one in
+    the main thread wakes a wait there (Linux)."""
+
+    def run() -> None:
+        if hasattr(signal, "pthread_sigmask"):
+            signal.pthread_sigmask(signal.SIG_BLOCK, _STOP_SIGNALS)
+        target()
+
+    return threading.Thread(target=run, daemon=True)
+
+
+@contextlib.contextmanager
+def _held() -> Iterator[None]:
+    """No KeyboardInterrupt from the run's stop signals in here: one that
+    comes is raised on leaving, once what it must stop is in hand (a
+    process started, its threads running)."""
+    stops = _Stops.active
+    if stops is None:
+        yield
+        return
+    stops.holding += 1
+    try:
+        yield
+    finally:
+        stops.holding -= 1
+        if not stops.holding and stops.deferred:
+            stops.deferred = False
+            raise KeyboardInterrupt
 
 
 def _signal_group(process: subprocess.Popen[str], number: int) -> None:
@@ -2524,10 +2576,14 @@ class _Stops:
       and the harness's in-process docker commands share this process's
       group: a Ctrl-C stops them sooner, and their cleanups stop them.
     - The first signal says so and raises KeyboardInterrupt, once. Later ones
-      are only counted: a second Ctrl-C cuts nothing short.
+      are only counted: a second Ctrl-C cuts nothing short. While a step
+      starts (_held), the first waits until the step's process and threads
+      are in hand, so it can always be stopped. Only the main thread takes
+      the signals (_quiet_thread): a wait there always wakes.
     - A live step, interrupted or out of time, gets one SIGINT for its
       process group, up to GRACE to clean up, then a SIGKILL for what is
-      left; a step out of time is 124 whatever its own exit status. A
+      left, and is reaped; a step out of time is 124 whatever its own exit
+      status. A
       command that isn't live gets its group killed at its timeout, or at
       the run's KeyboardInterrupt.
     - Every cleanup runs, on every path, the handler still in place; one cut
@@ -2542,9 +2598,12 @@ class _Stops:
     """
 
     NAMES = ("SIGINT", "SIGTERM", "SIGHUP")
+    active: _Stops | None = None  # the one installed, for _held
 
     def __init__(self) -> None:
         self.count = 0
+        self.holding = 0  # inside _held: the first signal waits for its end
+        self.deferred = False
         self._previous: dict[int, Any] = {}
 
     def install(self) -> None:
@@ -2556,6 +2615,7 @@ class _Stops:
                 if current != signal.SIG_IGN:
                     self._previous[number] = current
                     signal.signal(number, self.handle)
+        _Stops.active = self
 
     def handle(self, number: int, frame: object) -> None:
         self.count += 1
@@ -2565,6 +2625,9 @@ class _Stops:
                 f"[rc-test {time.strftime('%H:%M:%S')}] interrupted: cleaning up "
                 "(further Ctrl-C is ignored)\n",
             )
+            if self.holding:
+                self.deferred = True
+                return
             raise KeyboardInterrupt
 
     def restore(self) -> None:
@@ -2572,6 +2635,8 @@ class _Stops:
             with contextlib.suppress(ValueError, TypeError):
                 signal.signal(number, handler)
         self._previous.clear()
+        if _Stops.active is self:
+            _Stops.active = None
 
 
 def _sweep(s: Session) -> None:

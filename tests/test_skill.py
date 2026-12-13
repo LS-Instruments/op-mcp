@@ -30,6 +30,8 @@ import pytest
 import yaml
 from tool_names import Tools, registered_tools, stale_lines
 
+from openproject_mcp.utils.compat_docs import NOT_COVERED
+
 ROOT = Path(__file__).resolve().parent.parent
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 PLUGINS = ROOT / "plugins"
@@ -549,3 +551,70 @@ def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
             f"no recipe that names {list(asked)} calls {tool}: "
             "remove it from IMPLIED_TOOLS"
         )
+
+
+# --- where to click when the connector can't do a step (#538) -----------------
+
+UI_PATHS = PM_SKILL / "references" / "ui-paths.md"
+NOT_IN_THE_API = "Not in the API"
+NOT_IN_OP_MCP_YET = "Not in op-mcp yet"
+
+
+def _ui_rows(section: str) -> dict[str, str]:
+    """Step -> its text, for each "### " step under the "## " section."""
+    text = UI_PATHS.read_text(encoding="utf-8")
+    match = re.search(rf"^## {re.escape(section)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert match, f"{_rel(UI_PATHS)} has no section {section!r}"
+    parts = re.split(r"^### (.+)\n", match.group(1), flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def _field(step: str, body: str, name: str) -> str:
+    """The text of the "- **Name**" bullet of a step, on one line."""
+    match = re.search(rf"^- \*\*{name}\*\*(.*?)(?=^- \*\*|\Z)", body, re.M | re.S)
+    assert match, f"{_rel(UI_PATHS)}: {step!r} has no **{name}** bullet"
+    return " ".join(match.group(1).split())
+
+
+def test_the_skill_links_the_click_paths():
+    assert "references/ui-paths.md" in (PM_SKILL / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_each_step_the_api_lacks_has_a_click_path():
+    """The "Not in the API" steps are compatibility.md's "Not covered" list:
+    a row added to NOT_COVERED needs a click path for the skill, and a step
+    the API comes to offer leaves both."""
+    rows = set(_ui_rows(NOT_IN_THE_API))
+    covered = {what for what, _ in NOT_COVERED}
+    assert covered - rows == set(), "NOT_COVERED rows without a click path"
+    assert rows - covered == set(), "click paths for steps not in NOT_COVERED"
+
+
+def test_each_click_path_says_where_it_comes_from_and_how_to_read_it_back(
+    registered,
+):
+    """Every row gives a path (checked on a server, or from OpenProject's
+    user guide), a registered tool that reads the result back or "no
+    read-back yet", and its issue: "not in the API", or the op-mcp issue
+    that adds the tool (/add-tool removes the row when it ships)."""
+    for section in (NOT_IN_THE_API, NOT_IN_OP_MCP_YET):
+        rows = _ui_rows(section)
+        assert rows, f"no steps under {section!r}"
+        for step, body in rows.items():
+            where = _field(step, body, "Where")
+            assert "checked" in where or "user guide" in where, (
+                f"{step!r}: say whether the path was checked or comes from "
+                "OpenProject's user guide"
+            )
+            read_back = _field(step, body, "Read back")
+            tools = set(re.findall(r"`([a-z_]+)(?:\(|`)", read_back))
+            assert tools & set(registered.params) or "no read-back yet" in read_back, (
+                f"{step!r}: name a tool that reads it back, or say no read-back yet"
+            )
+            issue = _field(step, body, "Issue")
+            if section == NOT_IN_THE_API:
+                assert "not in the API" in issue, step
+            else:
+                assert re.search(r"#\d+", issue), f"{step!r}: name its issue"

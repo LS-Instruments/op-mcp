@@ -166,12 +166,19 @@ and an unpinned milestone at its end lands far too early. Give every
 task a start and due date (ask the user for durations), or say in the change
 set that later dates are placeholders.
 
+**An existing parent as the template.** For work shaped like an existing
+phase, read its children (`list_work_package_children`, then
+`get_work_package` and `list_work_package_relations` on each) and propose
+the same subjects, types, durations and dependencies under the new parent.
+
 ## Verify (reads)
 
 - `list_work_packages(project_id, active_only=false, page_size=100)`: count
   and list everything; use `offset` for more than 100.
 - `list_work_package_children(work_package_id=<phase>, page_size=100)`: the
   nesting.
+- `list_work_packages(project_id, version_ids=[<id>], active_only=false)`,
+  for each version the plan uses: each work package is in its version.
 - `list_work_package_relations(work_package_id)`: each relation's type and
   direction (its from and to work packages, as OpenProject stored them).
 - `get_work_package` on every milestone and pinned item: its date and

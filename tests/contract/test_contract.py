@@ -415,27 +415,33 @@ def _parent_text(raw: dict[str, Any]) -> str | None:
 def test_the_text_of_real_projects_states_every_fact(version, fixture):
     """Each recorded project, alone and as a write's answer, gives its kind,
     its parent by name, ID and kind (as hidden when the API key can't see
-    it, none for a top-level one), its description and when it was created
-    and last changed (ADR 0006, #277 area 10)."""
+    it, none for a top-level one), its description, its project status and
+    the status's explanation (#484), and when it was created and last
+    changed (ADR 0006, #277 area 10)."""
     raw = load(version, fixture)["body"]
     kind = raw["_type"].lower()
     parent = _parent_text(raw) or f"none (top-level {kind})"
     description = raw["description"]["raw"]
+    explanation = raw["statusExplanation"]["raw"]
+    status_href = raw["_links"]["status"]["href"]
+    status = status_href.rsplit("/", 1)[-1] if status_href else "not set"
+    status_line = f"**Project status**: {status}\n"
     tail = f"**Parent**: {parent}\n"
     if description:
         tail += f"\n**Description**:\n{description}\n"
+    if explanation:
+        tail += f"\n**Status explanation**:\n{explanation}\n"
     tail += f"\n**Created**: {raw['createdAt']}\n**Updated**: {raw['updatedAt']}\n"
     public = "Yes" if raw["public"] else "No"
     active = "Yes" if raw["active"] else "No"
-    status = "Active" if raw["active"] else "Inactive"
     assert render(projects_mapping.project(raw)) == (
         f"✅ {kind.capitalize()} #{raw['id']}\n\n**Name**: {raw['name']}\n"
         f"**Identifier**: {raw['identifier']}\n**Kind**: {kind}\n"
-        f"**Status**: {status}\n**Public**: {public}\n" + tail
+        f"**Active**: {active}\n**Public**: {public}\n" + status_line + tail
     )
     written = (
         f"**Identifier**: {raw['identifier']}\n**Kind**: {kind}\n"
-        f"**Public**: {public}\n**Active**: {active}\n" + tail
+        f"**Public**: {public}\n**Active**: {active}\n" + status_line + tail
     )
     assert render(projects_mapping.created_project(raw)) == (
         "✅ Project created successfully!\n\n"

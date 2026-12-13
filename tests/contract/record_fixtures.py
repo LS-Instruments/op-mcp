@@ -1170,8 +1170,9 @@ def _project_body(name: str, parent_id: int | None = None, **fields: Any) -> dic
 def record_projects(instance, save, pid: int, member: dict) -> None:
     """Projects as the project tools receive them (#277): a subproject
     created, read, updated, listed and deleted; a parent the member can't
-    see; on 17+ a portfolio, a program in it and a project in the program
-    (#270, two rails runner calls)."""
+    see; a project with a status and its explanation (#484); on 17+ a
+    portfolio, a program in it and a project in the program (#270, two
+    rails runner calls)."""
 
     def create(body: dict[str, Any], name: str | None = None) -> dict[str, Any]:
         status, project = instance.call("POST", "/projects", body)
@@ -1228,6 +1229,23 @@ def record_projects(instance, save, pid: int, member: dict) -> None:
     doomed = create(_project_body(f"contract-doomed-{tag}"))
     save("project_deleted", *instance.call("DELETE", f"/projects/{doomed['id']}"))
     instance.wait_until_deleted(doomed["id"], timeout=300)
+
+    # A project with a status and its explanation, as the UI sets them
+    # (#484): get_project and list_projects publish both. A top-level
+    # project of its own, so that no other recording changes.
+    flagged = create(_project_body(f"contract-status-{tag}"))
+    status, patched = instance.call(
+        "PATCH",
+        f"/projects/{flagged['id']}",
+        {
+            "statusExplanation": {
+                "raw": "Supplier **late**: boards ship in week 12.\n\nSecond paragraph"
+            },
+            "_links": {"status": {"href": "/api/v3/project_statuses/at_risk"}},
+        },
+    )
+    assert status == 200, patched
+    save("project_with_status", *instance.call("GET", f"/projects/{flagged['id']}"))
 
     if major(instance) >= 17:
         ws = secrets.token_hex(4)  # its own tag: the list holds exactly these three

@@ -11,15 +11,17 @@ without one of them is an "Internal error", and none of them is null.
 A list's work packages embed nothing (15-18), so a type, status or priority
 is read from its link; where a response embeds it, as a single work package
 does, the embedded resource's ID and name are read first, as 1.x's text read
-the name. Nothing else of it is kept: whether a listed work package's status
-is closed comes from the status's name (presentation/work_packages.py), as
-1.x's lists read it for a linked status. 1.x's lists took an embedded
-status's isClosed instead, but no list collection of OpenProject 15-18
-embeds one (every recorded collection, the sprint and backlog ones
-included), so no real answer's text differs. A work
-package's assignee and parent are always read from their links: a link
-without an href is none (OpenProject marks "unassigned" and "top-level" so,
-and a parent the API key can't see too).
+the name. Whether its status is closed (``is_closed``, #569) is the
+embedded status's isClosed, which a single work package sends; a list's
+work packages link their status only (every recorded collection, the sprint
+and backlog ones included), so the tool reads it from the statuses list
+(``services.statuses``) and passes it in (``closed``): null when that read
+failed. A work package's assignee and parent are always read from their
+links: a link without an href is none (OpenProject marks "unassigned" and
+"top-level" so, and a parent the API key can't see too). The parent link
+also carries the parent's displayId from OpenProject 17.5 on (``ParentRef``;
+work_package_representer.rb in v17.5.0; 17.4 sends a work package's own
+displayId, not its parent's): null before.
 
 The reference lists, the activities and the allowed-values report (#277
 area 7) are read as strictly: a type's, status's and priority's ID, name,
@@ -86,6 +88,7 @@ from openproject_mcp.results.work_packages import (
     FieldChange,
     FieldError,
     FieldValue,
+    ParentRef,
     ProjectRef,
     UpdatedWorkPackage,
     WorkPackageActivity,
@@ -196,7 +199,34 @@ def display_id(wp: Mapping[str, Any]) -> str | None:
     return None if value is None else str(value)
 
 
-def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
+def _is_closed(wp: Mapping[str, Any], closed: Mapping[int, bool]) -> bool | None:
+    """Whether the work package's status is closed: the embedded status's
+    isClosed, else what ``closed`` says of its status ID; None when neither
+    says."""
+    embedded = (wp.get("_embedded") or {}).get("status")
+    if isinstance(embedded, Mapping) and isinstance(embedded.get("isClosed"), bool):
+        return embedded["isClosed"] is True
+    status = ref_of_link((wp.get("_links") or {}).get("status"))
+    return None if status is None or status.id is None else closed.get(status.id)
+
+
+def _parent(links: Mapping[str, Any]) -> ParentRef | None:
+    """The parent, as ``ref_of_link`` reads it, with the displayId its link
+    carries from OpenProject 17.5 on (None before, and for one the API key
+    can't see)."""
+    link = links.get("parent")
+    ref = ref_of_link(link)
+    if ref is None or not isinstance(link, Mapping):
+        return None
+    shown = link.get("displayId") if ref.id is not None else None
+    return ParentRef(
+        id=ref.id, name=ref.name, display_id=None if shown is None else str(shown)
+    )
+
+
+def _item_fields(
+    wp: Mapping[str, Any], closed: Mapping[int, bool] | None = None
+) -> dict[str, Any]:
     links = wp.get("_links") or {}
     start, due = _dates(wp)
     return {
@@ -205,9 +235,10 @@ def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
         "subject": wp["subject"],
         "type": _named(wp, "type"),
         "status": _named(wp, "status"),
+        "is_closed": _is_closed(wp, closed or {}),
         "priority": _named(wp, "priority"),
         "assignee": ref_of_link(links.get("assignee")),
-        "parent": ref_of_link(links.get("parent")),
+        "parent": _parent(links),
         "start_date": start,
         "due_date": due,
         "is_milestone": is_milestone(wp),
@@ -215,9 +246,12 @@ def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def work_package_item(wp: WorkPackage) -> WorkPackageItem:
-    """A work package, as a list shows it."""
-    return WorkPackageItem(**_item_fields(wp))
+def work_package_item(
+    wp: WorkPackage, *, closed: Mapping[int, bool]
+) -> WorkPackageItem:
+    """A work package, as a list shows it; ``closed``: whether each status
+    is closed, by ID (``services.statuses``)."""
+    return WorkPackageItem(**_item_fields(wp, closed))
 
 
 # Which days list_work_packages counts: since the due date (overdue_only),
@@ -226,12 +260,16 @@ Days = Literal["overdue", "left"] | None
 
 
 def listed_work_package(
-    wp: WorkPackage, *, days: Days = None, today: date | None = None
+    wp: WorkPackage,
+    *,
+    closed: Mapping[int, bool],
+    days: Days = None,
+    today: date | None = None,
 ) -> WorkPackageListItem:
     """A work package, as list_work_packages shows it: with ``days``, the
     days since its due date ("overdue") or until it ("left"), counted from
     ``today``, when it has one."""
-    fields = _item_fields(wp)
+    fields = _item_fields(wp, closed)
     due = fields["due_date"]
     overdue = left = None
     if days is not None and due is not None and today is not None:
@@ -246,6 +284,7 @@ def work_package_list(
     work_packages: Sequence[WorkPackage],
     page: Page,
     *,
+    closed: Mapping[int, bool],
     days: Days = None,
     today: date | None = None,
     notices: Sequence[Notice] = (),
@@ -254,7 +293,10 @@ def work_package_list(
     ``page_of_window``, or ``page_of_matching_window`` when op-mcp applied a
     condition itself)."""
     return WorkPackageList(
-        items=[listed_work_package(wp, days=days, today=today) for wp in work_packages],
+        items=[
+            listed_work_package(wp, closed=closed, days=days, today=today)
+            for wp in work_packages
+        ],
         page=page,
         notices=list(notices),
     )
@@ -268,6 +310,7 @@ def work_package_search_list(
     result: Collection[WorkPackage],
     offset: int,
     *,
+    closed: Mapping[int, bool],
     query: str,
     project_id: int | None,
     active_only: bool,
@@ -276,7 +319,7 @@ def work_package_search_list(
     with the call's query, project and open-only flag (#277 area 5,
     decision 4 (a))."""
     return WorkPackageSearchList(
-        items=[work_package_item(wp) for wp in _elements(result)],
+        items=[work_package_item(wp, closed=closed) for wp in _elements(result)],
         page=page_of_window(result, offset),
         notices=[],
         query=query,
@@ -337,6 +380,7 @@ def work_package(wp: WorkPackage) -> WorkPackageResult:
         description=_description(wp),
         type=fields["type"],
         status=fields["status"],
+        is_closed=fields["is_closed"],
         priority=fields["priority"],
         project=_project(wp),  # type: ignore[arg-type]  # None: refused
         assignee=fields["assignee"],

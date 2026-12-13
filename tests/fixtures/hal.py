@@ -55,7 +55,7 @@ def work_package(wp_id, subject, **fields):
     also embedded, its scheduling mode, lock version and timestamps."""
     embedded = {
         "type": {"_type": "Type", "id": 1, "name": "Task"},
-        "status": {"_type": "Status", "id": 1, "name": "New"},
+        "status": {"_type": "Status", "id": 1, "name": "New", "isClosed": False},
         "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
         "project": {
             "_type": "Project",
@@ -147,6 +147,16 @@ STATUSES = [
     },
     {"id": 13, "name": "Closed", "position": 13, "isClosed": True, "isDefault": False},
 ]
+# The closed ones: a status a single work package embeds says so itself.
+_CLOSED = {status["id"] for status in STATUSES if status["isClosed"]}
+
+
+def statuses_collection():
+    """GET /statuses as OpenProject 15-18 answer it, with ``STATUSES``: what
+    a list of work packages reads whether each status is closed from
+    (#569)."""
+    return collection(copy.deepcopy(STATUSES))
+
 
 TYPES = [
     {"id": 1, "name": "Task", "isMilestone": False, "isDefault": True},
@@ -319,7 +329,10 @@ def sprint(sprint_id, name, status="active", **fields):
 # .json and percentage_done_update_work_based.json).
 _WRITTEN_DEFAULTS = {
     "type": ("types", {"_type": "Type", "id": 1, "name": "Task"}),
-    "status": ("statuses", {"_type": "Status", "id": 1, "name": "New"}),
+    "status": (
+        "statuses",
+        {"_type": "Status", "id": 1, "name": "New", "isClosed": False},
+    ),
     "priority": ("priorities", {"_type": "Priority", "id": 8, "name": "Normal"}),
     "project": (
         "projects",
@@ -340,8 +353,8 @@ def answered(wp):
     test meant it:
 
     - its type, status, priority and project embedded: the one the test
-      links (a link's title is the embedded name), else Task, New, Normal
-      and project 98;
+      links (a link's title is the embedded name; a status is closed when
+      ``STATUSES`` says so), else Task, New, Normal and project 98;
     - an assignee and a parent linked (``{"href": null}`` for none), the
       assignee from the embedded one where the test embeds it;
     - its subject, scheduling mode (automatic), lock version and times.
@@ -363,6 +376,8 @@ def answered(wp):
                 "id": _id_of(link["href"]),
                 "name": link.get("title") or default["name"],
             }
+            if name == "status":
+                embedded[name]["isClosed"] = embedded[name]["id"] in _CLOSED
         else:
             embedded[name] = dict(default)
     assignee = embedded.get("assignee")

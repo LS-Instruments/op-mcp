@@ -1414,7 +1414,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     *(
         ResultCase(
             "list_work_packages",
-            {"get_work_packages": fixture},
+            {"get_work_packages": fixture, "get_statuses": "statuses_collection"},
             _listed_work_packages(**given),
             label=label,
             values={"_embedded.elements[].percentageDone": _PROGRESS},
@@ -1434,7 +1434,10 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "search_work_packages",
-        {"get_work_packages": "work_packages_search_collection"},
+        {
+            "get_work_packages": "work_packages_search_collection",
+            "get_statuses": "statuses_collection",
+        },
         _searched_work_packages,
         values={"_embedded.elements[].percentageDone": _PROGRESS},
     ),
@@ -1462,7 +1465,10 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "list_work_package_children",
-        {"list_work_package_children": "work_package_children_collection"},
+        {
+            "list_work_package_children": "work_package_children_collection",
+            "get_statuses": "statuses_collection",
+        },
         _children_of,
     ),
     ResultCase(
@@ -1837,12 +1843,18 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "list_sprint_work_packages",
-        {"get_work_packages": "sprint_work_packages_collection"},
+        {
+            "get_work_packages": "sprint_work_packages_collection",
+            "get_statuses": "statuses_collection",
+        },
         _sprint_of,
     ),
     ResultCase(
         "list_backlog_work_packages",
-        {"get_work_packages": "backlog_work_packages_collection"},
+        {
+            "get_work_packages": "backlog_work_packages_collection",
+            "get_statuses": "statuses_collection",
+        },
         _backlog_of,
     ),
     # relations (#277 area 9): read, listed, created as follows, as precedes

@@ -26,7 +26,9 @@ def test_display_value_spells_booleans_only(value, expected):
     assert display_value(value) == expected
 
 
-WORK_PACKAGES = [work_package_item(hal.listed_work_package(7, "Seven"))]
+WORK_PACKAGES = [
+    work_package_item(hal.listed_work_package(7, "Seven"), closed={1: False})
+]
 
 
 def _page(count: int, total: int, *, exact: bool = True) -> Page:

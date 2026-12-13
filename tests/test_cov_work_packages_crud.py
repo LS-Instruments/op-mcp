@@ -35,7 +35,7 @@ def _recorded(version, name):
 EMBEDDED = {
     "project": {"id": 98, "name": "CS Tasks"},
     "type": {"id": 1, "name": "Task"},
-    "status": {"id": 7, "name": "In progress"},
+    "status": {"id": 7, "name": "In progress", "isClosed": False},
     "priority": {"id": 9, "name": "High"},
     "assignee": {"id": 3, "name": "Ada Lovelace"},
 }
@@ -637,7 +637,12 @@ async def test_create_status_update_refused_still_succeeds_with_a_warning(
 ):
     refusal = OpenProjectAPIError(422, "Status is invalid.")
     created = _in_status(
-        dict(FULL_RESULT, _embedded={"status": {"id": 1, "name": "New"}}), 1, "New"
+        dict(
+            FULL_RESULT,
+            _embedded={"status": {"id": 1, "name": "New", "isClosed": False}},
+        ),
+        1,
+        "New",
     )
     fake = _Client(created=created, update_fails_with=refusal)
     result = await tool_text(

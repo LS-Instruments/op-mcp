@@ -904,9 +904,12 @@ HIDDEN_WHERE = "hidden reference"
 
 def _hidden(value: Any, path: Path_ = ()) -> Iterator[Path_]:
     """The paths of the hidden references a dumped result holds: a dict whose
-    keys are exactly ``id`` and ``name``, both null."""
+    keys are exactly ``id`` and ``name``, both null, or those and a parent's
+    ``display_id`` (``ParentRef``, #569), all null."""
     if isinstance(value, dict):
-        if set(value) == {"id", "name"} and value["id"] is value["name"] is None:
+        if set(value) in ({"id", "name"}, {"id", "name", "display_id"}) and all(
+            item is None for item in value.values()
+        ):
             yield path
             return
         for key, item in value.items():

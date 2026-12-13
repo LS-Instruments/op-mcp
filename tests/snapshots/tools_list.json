@@ -624,6 +624,17 @@
                 "description": "Work package ID: what work_package_id and the other work package parameters take.",
                 "type": "integer"
               },
+              "is_closed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+              },
               "is_milestone": {
                 "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
                 "type": "boolean"
@@ -631,8 +642,19 @@
               "parent": {
                 "anyOf": [
                   {
-                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
                     "properties": {
+                      "display_id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -658,7 +680,8 @@
                     },
                     "required": [
                       "id",
-                      "name"
+                      "name",
+                      "display_id"
                     ],
                     "type": "object"
                   },
@@ -798,6 +821,7 @@
               "subject",
               "type",
               "status",
+              "is_closed",
               "priority",
               "assignee",
               "parent",
@@ -1049,6 +1073,17 @@
                 "description": "Work package ID: what work_package_id and the other work package parameters take.",
                 "type": "integer"
               },
+              "is_closed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+              },
               "is_milestone": {
                 "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
                 "type": "boolean"
@@ -1056,8 +1091,19 @@
               "parent": {
                 "anyOf": [
                   {
-                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
                     "properties": {
+                      "display_id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -1083,7 +1129,8 @@
                     },
                     "required": [
                       "id",
-                      "name"
+                      "name",
+                      "display_id"
                     ],
                     "type": "object"
                   },
@@ -1223,6 +1270,7 @@
               "subject",
               "type",
               "status",
+              "is_closed",
               "priority",
               "assignee",
               "parent",
@@ -1893,6 +1941,17 @@
           "description": "Work package ID: what work_package_id and the other work package parameters take.",
           "type": "integer"
         },
+        "is_closed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+        },
         "is_milestone": {
           "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
           "type": "boolean"
@@ -1938,8 +1997,19 @@
         "parent": {
           "anyOf": [
             {
-              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
               "properties": {
+                "display_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                },
                 "id": {
                   "anyOf": [
                     {
@@ -1965,7 +2035,8 @@
               },
               "required": [
                 "id",
-                "name"
+                "name",
+                "display_id"
               ],
               "type": "object"
             },
@@ -2336,6 +2407,7 @@
         "description",
         "type",
         "status",
+        "is_closed",
         "priority",
         "project",
         "assignee",
@@ -3051,6 +3123,17 @@
           "description": "Work package ID: what work_package_id and the other work package parameters take.",
           "type": "integer"
         },
+        "is_closed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+        },
         "is_milestone": {
           "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
           "type": "boolean"
@@ -3096,8 +3179,19 @@
         "parent": {
           "anyOf": [
             {
-              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
               "properties": {
+                "display_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                },
                 "id": {
                   "anyOf": [
                     {
@@ -3123,7 +3217,8 @@
               },
               "required": [
                 "id",
-                "name"
+                "name",
+                "display_id"
               ],
               "type": "object"
             },
@@ -3494,6 +3589,7 @@
         "description",
         "type",
         "status",
+        "is_closed",
         "priority",
         "project",
         "assignee",
@@ -3685,6 +3781,17 @@
           "description": "Work package ID: what work_package_id and the other work package parameters take.",
           "type": "integer"
         },
+        "is_closed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+        },
         "is_milestone": {
           "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
           "type": "boolean"
@@ -3696,8 +3803,19 @@
         "parent": {
           "anyOf": [
             {
-              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
               "properties": {
+                "display_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                },
                 "id": {
                   "anyOf": [
                     {
@@ -3723,7 +3841,8 @@
               },
               "required": [
                 "id",
-                "name"
+                "name",
+                "display_id"
               ],
               "type": "object"
             },
@@ -3953,6 +4072,7 @@
         "description",
         "type",
         "status",
+        "is_closed",
         "priority",
         "project",
         "assignee",
@@ -8846,6 +8966,17 @@
                 "description": "Work package ID: what work_package_id and the other work package parameters take.",
                 "type": "integer"
               },
+              "is_closed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+              },
               "is_milestone": {
                 "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
                 "type": "boolean"
@@ -8853,8 +8984,19 @@
               "parent": {
                 "anyOf": [
                   {
-                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
                     "properties": {
+                      "display_id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -8880,7 +9022,8 @@
                     },
                     "required": [
                       "id",
-                      "name"
+                      "name",
+                      "display_id"
                     ],
                     "type": "object"
                   },
@@ -9020,6 +9163,7 @@
               "subject",
               "type",
               "status",
+              "is_closed",
               "priority",
               "assignee",
               "parent",
@@ -15227,6 +15371,17 @@
                 "description": "Work package ID: what work_package_id and the other work package parameters take.",
                 "type": "integer"
               },
+              "is_closed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+              },
               "is_milestone": {
                 "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
                 "type": "boolean"
@@ -15234,8 +15389,19 @@
               "parent": {
                 "anyOf": [
                   {
-                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
                     "properties": {
+                      "display_id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -15261,7 +15427,8 @@
                     },
                     "required": [
                       "id",
-                      "name"
+                      "name",
+                      "display_id"
                     ],
                     "type": "object"
                   },
@@ -15401,6 +15568,7 @@
               "subject",
               "type",
               "status",
+              "is_closed",
               "priority",
               "assignee",
               "parent",
@@ -15664,6 +15832,17 @@
                 "description": "Work package ID: what work_package_id and the other work package parameters take.",
                 "type": "integer"
               },
+              "is_closed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes."
+              },
               "is_milestone": {
                 "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
                 "type": "boolean"
@@ -15671,8 +15850,19 @@
               "parent": {
                 "anyOf": [
                   {
-                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "description": "A work package's parent, with the ID OpenProject shows for it\n(#569).",
                     "properties": {
+                      "display_id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent."
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -15698,7 +15888,8 @@
                     },
                     "required": [
                       "id",
-                      "name"
+                      "name",
+                      "display_id"
                     ],
                     "type": "object"
                   },
@@ -15838,6 +16029,7 @@
               "subject",
               "type",
               "status",
+              "is_closed",
               "priority",
               "assignee",
               "parent",

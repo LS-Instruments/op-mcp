@@ -14,10 +14,10 @@ short note when something looks odd. At the end, give your results to
 Claude, or paste them into the template at the bottom and post it on
 {{plan}}.
 
-**Claude can guide you through it.** In Claude Code, in a clone of op-mcp,
-ask Claude to guide you through the {{version}} test: it gives you a step or
-two at a time, does the steps on the Mac that it can, and records your
-results.
+**Claude can guide you through it.** Before step 1.2, in Claude Code, in
+the clone of op-mcp where you will run step 1.2, ask Claude to guide you
+through the {{version}} test: it gives you a step or two at a time, does
+the steps on the Mac that it can, and records your results.
 
 **Words used here**
 

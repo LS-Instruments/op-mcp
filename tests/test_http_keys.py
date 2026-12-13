@@ -7,8 +7,8 @@ Each request is sent in both MCP protocol eras, by its headers, to one app.
 
 Exemptions, by design:
 
-- `/health` answers without a key: it is the liveness probe (health.py), and
-  says nothing but that the server is serving;
+- GET and HEAD on `/health` answer without a key (`NO_KEY_NEEDED`): it is the
+  liveness probe (health.py), and says nothing but that the server is serving;
 - a method a route doesn't serve, such as GET or HEAD on `/mcp`, gets
   Starlette's 405 before the key is checked (tests/test_http_stateless.py):
   the route refuses it without running anything.
@@ -26,7 +26,12 @@ from openproject_mcp.health import HEALTH_PATH
 from openproject_mcp.settings import ServerSettings, load_settings
 
 KEY = "k1"
-NO_KEY_NEEDED = {HEALTH_PATH: "the liveness probe (health.py)"}
+# (path, method) -> why it answers without a key. Keyed by method too, so a
+# new method on an exempt path needs a key until it is listed here.
+NO_KEY_NEEDED = {
+    (HEALTH_PATH, "GET"): "the liveness probe (health.py)",
+    (HEALTH_PATH, "HEAD"): "GET's headers, which Starlette serves with it",
+}
 # The headers that say which protocol era a request is in.
 ERAS = {
     "2025": {"MCP-Protocol-Version": "2025-11-25"},
@@ -86,9 +91,8 @@ def _send(client, path, method, headers):
 
 def test_the_app_serves_what_these_tests_expect(app):
     """The enumeration sees the routes: /mcp, and /health without a key."""
-    paths = {path for path, _ in _routes(app)}
-    assert "/mcp" in paths
-    assert set(NO_KEY_NEEDED) <= paths
+    assert "/mcp" in {path for path, _ in _routes(app)}
+    assert set(NO_KEY_NEEDED) <= set(_routes(app))
 
 
 @pytest.mark.parametrize("era", ERAS)
@@ -99,7 +103,7 @@ def test_every_route_refuses_a_request_without_a_valid_key(app, client, era, ref
             client, path, method, {**ERAS[era], **REFUSED[refused]}
         ).status_code
         for path, method in _routes(app)
-        if path not in NO_KEY_NEEDED
+        if (path, method) not in NO_KEY_NEEDED
     }
     assert answers
     assert {route: code for route, code in answers.items() if code != 401} == {}
@@ -118,11 +122,9 @@ def test_a_valid_key_gets_past_the_check(app, client, era):
 
 
 @pytest.mark.parametrize("era", ERAS)
-def test_only_the_exempt_routes_answer_without_a_key(app, client, era):
-    for path in NO_KEY_NEEDED:
-        methods = [m for p, m in _routes(app) if p == path]
-        for method in methods:
-            assert _send(client, path, method, ERAS[era]).status_code == 200
+def test_the_exempt_routes_answer_without_a_key(client, era):
+    for path, method in NO_KEY_NEEDED:
+        assert _send(client, path, method, ERAS[era]).status_code == 200
 
 
 @pytest.mark.parametrize("era", ERAS)
@@ -137,3 +139,9 @@ def test_a_method_a_route_doesnt_serve_is_405_before_the_key(app, client, era):
     }
     assert ("/mcp", "GET") in unserved and ("/mcp", "HEAD") in unserved
     assert {route: code for route, code in unserved.items() if code != 405} == {}
+
+
+def test_the_exemptions_are_exactly_these(app):
+    """A new exempt route or method is a deliberate edit of this test."""
+    assert set(NO_KEY_NEEDED) == {(HEALTH_PATH, "GET"), (HEALTH_PATH, "HEAD")}
+    assert set(NO_KEY_NEEDED) <= set(_routes(app))

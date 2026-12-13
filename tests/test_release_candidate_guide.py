@@ -114,6 +114,30 @@ def test_the_seeded_numbers_are_in_the_prompts():
     assert "<project ID>`" in text  # still named in the values table
 
 
+def test_every_kind_of_answer_has_its_prompt_in_the_guide():
+    """docs/client-check.md lists each kind of answer the client check
+    covers, with the full guide's step for it; the guide is where the prompts
+    live (#471). Each step is in the guide, with a prompt, and each of the
+    guide's prompts has its row."""
+    doc = (ROOT / "docs" / "client-check.md").read_text(encoding="utf-8")
+    section = doc.split("\n## The prompts\n", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"(?m)^\| ([^|]+?) \| (\d+) \| (3\.\d+ [^|]+?) \|$", section)
+    assert len(rows) >= 4
+    steps = {
+        step.split("\n", 1)[0]: step
+        for step in re.split(r"(?m)^### ", _render("full"))[1:]
+    }
+    for kind, _, heading in rows:
+        assert heading in steps, f"{kind}: no step {heading!r} in the full guide"
+        assert "```text" in steps[heading], f"{kind}: step {heading!r} has no prompt"
+    prompts = {
+        match[1]
+        for match in map(re.compile(r"3\.\d+ Run A, prompt (\d+)").match, steps)
+        if match
+    }
+    assert prompts == {number for _, number, _ in rows}
+
+
 def test_what_changed_may_name_the_values():
     changed = "### 4.1 A check\n\n1. Send:\n\n   ```text\n   Show work package {{wp_id}}.\n   ```\n\n- [ ] Pass / Fail: ___"
     assert "Show work package 38." in _render("short", SEEDED, changed)

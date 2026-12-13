@@ -332,6 +332,15 @@ per pull request.
      (`tests/test_integration_*.py`) calling the tool with the `op_tool`
      fixture, `await op_tool("<tool>", project_id=openproject_target.project_id)`;
      CI runs it on every supported major.
+   - A new kind of answer, one a client may handle differently from a list,
+     a detail or a write's confirmation: links, a budgeted or cut result,
+     content other than text and JSON (an image, a resource, a resource
+     link), or a long-running task. Add a client-check prompt for it in the
+     same pull request: a step in the release candidate's guide,
+     `scripts/release_candidate_guide/full.md` (Part 3), and its row in the
+     table of `docs/client-check.md`, "The prompts". The guide is where the
+     prompts live; that section says when a prompt is needed and how to
+     write one.
 
 7. **Regenerate the docs and run the checks** (CONTRIBUTING.md, "Checks to
    run locally")

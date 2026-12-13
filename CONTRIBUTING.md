@@ -1610,8 +1610,8 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
      `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
      `@release` one back afterwards.
    - **Claude Desktop and Cowork, the extension**, on Windows 11 and macOS,
-     with the [client check](docs/client-check.md) (its set-up, prompts and
-     results template; #374): install
+     with the [client check](docs/client-check.md) (its set-up and results
+     template; its prompts are in the guide; #374): install
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/op-mcp.mcpb`
      as the README says, with and without a uv of your own, in Chat and in
      Cowork; check the Python and its patch release it runs (Desktop's log),

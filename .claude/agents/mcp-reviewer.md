@@ -350,6 +350,14 @@ breaking change). Read the sections that apply to the change.
      above the coverage floor (`fail_under` in `pyproject.toml`, which only
      goes up).
    - A user-visible bug fix has a test that fails without the fix.
+   - A tool with a new kind of answer (links, a budgeted or cut result,
+     content other than text and JSON such as an image, a resource or a
+     resource link, a long-running task) comes with its client-check prompt
+     in the same pull request: a step in
+     `scripts/release_candidate_guide/full.md`'s Part 3 and its row in
+     `docs/client-check.md`'s table ("The prompts"), asking for a fact whose
+     form differs between the text and the JSON, with the answer for each in
+     the step's *Expected*. Flag one that comes without.
    - Public repository (CLAUDE.md): new tests, fixtures and docs hold no
      organisation's internal details (instance URLs, IDs, project or people's
      names, credentials).

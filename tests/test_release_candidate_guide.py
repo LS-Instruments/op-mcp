@@ -114,28 +114,58 @@ def test_the_seeded_numbers_are_in_the_prompts():
     assert "<project ID>`" in text  # still named in the values table
 
 
-def test_every_kind_of_answer_has_its_prompt_in_the_guide():
-    """docs/client-check.md lists each kind of answer the client check
-    covers, with the full guide's step for it; the guide is where the prompts
-    live (#471). Each step is in the guide, with a prompt, and each of the
-    guide's prompts has its row."""
+PROMPT_STEP = re.compile(r"3\.\d+ Run A, prompt (\d+)[a-z]?(?:: |$)")
+
+
+def _answer_kinds() -> list[tuple[str, str, str]]:
+    """docs/client-check.md's table of the kinds of answer, "The prompts":
+    (kind, prompt number, the full guide's step), each cell stripped."""
     doc = (ROOT / "docs" / "client-check.md").read_text(encoding="utf-8")
     section = doc.split("\n## The prompts\n", 1)[1].split("\n## ", 1)[0]
-    rows = re.findall(r"(?m)^\| ([^|]+?) \| (\d+) \| (3\.\d+ [^|]+?) \|$", section)
+    lines = [line for line in section.splitlines() if line.startswith("|")]
+    rows = []
+    for line in lines[2:]:  # past the header and its rule
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        assert len(cells) == 3, f"not a row of kind, prompt and step: {line!r}"
+        rows.append((cells[0], cells[1], cells[2]))
+    return rows
+
+
+def test_every_kind_of_answer_has_its_prompt_in_the_guide():
+    """docs/client-check.md lists each kind of answer the client check
+    covers, with its prompt's number and the full guide's step for it; the
+    guide is where the prompts live (#471). Each step is in the guide, is
+    headed "3.N Run A, prompt <number>: <kind>" with the row's number, and
+    has a prompt; and each of the guide's prompt steps has its row."""
+    rows = _answer_kinds()
     assert len(rows) >= 4
     steps = {
         step.split("\n", 1)[0]: step
         for step in re.split(r"(?m)^### ", _render("full"))[1:]
     }
-    for kind, _, heading in rows:
+    for kind, number, heading in rows:
         assert heading in steps, f"{kind}: no step {heading!r} in the full guide"
+        match = PROMPT_STEP.match(heading)
+        assert match and match[1] == number, (
+            f"{kind}: the step must be headed '3.N Run A, prompt {number}: "
+            f"<kind>', with the row's prompt number; it is {heading!r}"
+        )
         assert "```text" in steps[heading], f"{kind}: step {heading!r} has no prompt"
-    prompts = {
-        match[1]
-        for match in map(re.compile(r"3\.\d+ Run A, prompt (\d+)").match, steps)
-        if match
-    }
-    assert prompts == {number for _, number, _ in rows}
+    for heading, step in steps.items():
+        # A prompt starts a new conversation: so does every prompt step.
+        if heading.startswith("3.") and "1. Start a new chat." in step:
+            assert PROMPT_STEP.match(heading), (
+                f"step {heading!r} starts a prompt: head it "
+                "'3.N Run A, prompt <number>: <kind>' and give it its row"
+            )
+    numbers = [number for _, number, _ in rows]
+    assert len(set(numbers)) == len(numbers), f"a prompt number twice: {numbers}"
+    in_guide = {match[1] for match in map(PROMPT_STEP.match, steps) if match}
+    assert in_guide == set(numbers), (
+        "each 'Run A, prompt N' step of the full guide needs its row in "
+        f"docs/client-check.md, 'The prompts': the guide has {sorted(in_guide)}, "
+        f"the table {sorted(numbers)}"
+    )
 
 
 def test_what_changed_may_name_the_values():

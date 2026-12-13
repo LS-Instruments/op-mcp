@@ -36,8 +36,8 @@ class UserItem(ResultModel):
     )
     login: str | None = Field(
         description="Login name; null when the API key may not see it (only "
-        "admins, users who may manage users and the user themself do); empty "
-        "for OpenProject's built-in System user."
+        "admins, users who may manage or create users, and the user themself "
+        "do); empty for OpenProject's built-in System user."
     )
     status: str | None = Field(
         description="Account status: active, registered, locked or invited; "

@@ -1426,7 +1426,11 @@ otherwise OpenProject refuses with a permission or validation error.
 |---|---|---|
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `spent_on` | string (date) | The day the time was spent. |
+| `project` | object | The project the time is logged in (see list_projects). |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1454,14 +1458,17 @@ Delete a time entry.
 
 ### `list_time_entries`
 
-List time entries, optionally filtered by work package, user and dates.
+List time entries, optionally filtered by project, work package, user
+and dates.
 
 The filters combine (all must match). The answer gives each entry's ID,
-hours, date, work package, user, activity and comment, and the total of
-the hours listed.
+hours, date, project, work package, user, activity and comment, and the
+total of the hours listed. OpenProject leaves out an entry whose timer
+is still running: a listed entry's timer is stopped.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
+| `project_id` | integer | no | `None` | > 0 | Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID, at every level (list_projects(parent_id=...) gives a project's direct subprojects). Omitted: any project. |
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package. |
 | `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
 | `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
@@ -1474,7 +1481,11 @@ the hours listed.
 | `items` | array of object | The time entries. |
 | `items[].id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `items[].hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `items[].ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `items[].spent_on` | string (date) | The day the time was spent. |
+| `items[].project` | object | The project the time is logged in (see list_projects). |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1555,7 +1566,11 @@ changed here.
 |---|---|---|
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `spent_on` | string (date) | The day the time was spent. |
+| `project` | object | The project the time is logged in (see list_projects). |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1600,7 +1615,7 @@ Get one user: name, email, login, status, admin flag and timestamps.
 | `id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
 | `name` | string | The user's name, as OpenProject shows it. |
 | `email` | string or null | Email address; null when the API key may not see it, or the user has none. |
-| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user. |
 | `status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
 | `admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
 | `created_at` | string (date-time) or null | When the account was created; null when the API key may not see it (only admins and the user themself do). |
@@ -1658,7 +1673,7 @@ memberships). Which users are visible depends on the API key's permissions.
 | `items[].id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
 | `items[].name` | string | The user's name, as OpenProject shows it. |
 | `items[].email` | string or null | Email address; null when the API key may not see it, or the user has none. |
-| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user. |
 | `items[].status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
 | `items[].admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
 | `page` | object | Where these users sit in the whole list. |

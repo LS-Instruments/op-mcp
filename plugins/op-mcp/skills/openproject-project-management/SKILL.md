@@ -398,8 +398,8 @@ everything that will go, item by item:
 - **A project**: it takes all its work packages and subprojects. Before
   asking, list them (IDs and subjects, with the totals): `list_work_packages(project_id, active_only=false)`,
   `list_projects(parent_id=<project>, active_only=false)` (again for each
-  subproject found), and the logged
-  time per work package (`list_time_entries` has no project filter). OpenProject
+  subproject found), and the logged time
+  (`list_time_entries(project_id)`, for each subproject too). OpenProject
   may finish the deletion in the background: verify with
   `list_projects(name_contains=<identifier>, active_only=false)`, and if the
   project still shows, check again shortly instead of deleting again.

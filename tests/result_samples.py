@@ -361,19 +361,23 @@ TIME_ENTRY_HOURS = Fraction(361, 3)  # PT120H20M, exactly
 TIME_ENTRY = TimeEntry(
     id=7701,
     hours=float(TIME_ENTRY_HOURS),
+    ongoing=False,
     spent_on=date(2026, 11, 3),
+    project=Ref(id=7712, name="Laser lab"),
     work_package=Ref(id=7702, name="Calibrate laser module"),
     user=Ref(id=7703, name="Ada Lovelace"),
     activity=Ref(id=7704, name="Development"),
     comment="Alignment of the second arm",
 )
 # One with what can be null left so: a running timer (no hours), no work
-# package (a meeting), no activity and no comment, and a user link without a
-# title.
+# package (a meeting), no activity and no comment, and a project and a user
+# link without a title.
 BARE_TIME_ENTRY = TimeEntry(
     id=7705,
     hours=None,
+    ongoing=True,
     spent_on=date(2025, 6, 30),
+    project=Ref(id=7713, name=None),
     work_package=None,
     user=Ref(id=7706, name=None),
     activity=None,
@@ -384,7 +388,9 @@ BARE_TIME_ENTRY = TimeEntry(
 HIDDEN_TIME_ENTRY = TimeEntry(
     id=7707,
     hours=101.25,
+    ongoing=False,
     spent_on=date(2026, 10, 1),
+    project=Ref(id=7719, name="Optics (archive)"),
     work_package=Ref(id=None, name=None),
     user=Ref(id=7708, name="Grace Hopper"),
     activity=Ref(id=7709, name="Testing"),

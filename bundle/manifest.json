@@ -3,7 +3,7 @@
   "name": "op-mcp",
   "display_name": "op-mcp",
   "version": "0.0.0",
-  "description": "OpenProject in Claude: projects, work packages, relations, time tracking, memberships, versions, news, attachments and sprints, through OpenProject's API v3. op-mcp is an independent MCP server, not OpenProject's own.",
+  "description": "Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it. The op-mcp connector: projects, work packages, relations, time tracking, memberships, versions, news, attachments and sprints, through OpenProject's API v3. op-mcp is an independent MCP server, not OpenProject's own.",
   "author": {
     "name": "LS Instruments AG",
     "url": "https://github.com/LS-Instruments"

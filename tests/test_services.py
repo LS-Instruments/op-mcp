@@ -464,6 +464,11 @@ def test_time_entries():
         {"user_id": {"operator": "=", "values": ["7"]}},
         {"spent_on": {"operator": "<>d", "values": ["2026-11-01", ""]}},
     ]
+    # The project first, under the name OpenProject 15-18 take (#258).
+    assert time_entries.list_filters(7, project_id=98) == [
+        {"project": {"operator": "=", "values": ["98"]}},
+        {"user_id": {"operator": "=", "values": ["7"]}},
+    ]
 
 
 def test_order_by():

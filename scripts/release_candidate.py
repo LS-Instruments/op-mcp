@@ -55,8 +55,9 @@ test, checked out with a clean working tree:
   release's milestone and on the roadmap project at Todo, linking the
   previous candidate's plan. The one this checkout opened
   (`.release/X.Y.ZrcN/test-plan.url`), or an open one on GitHub with the
-  same title, is reused. Any failure there, a Ctrl-C included, stops that
-  step only: the candidate stays prepared, and the summary (stdout) says
+  same title, is reused; two open issues with that title stop the step (and
+  the guide's): it can't tell which is the plan. Any failure there, a Ctrl-C
+  included, stops that step only: the candidate stays prepared, and the summary (stdout) says
   what is left, with the `gh issue create` command once the body is written
   (`.release/X.Y.ZrcN/test-plan.md`). A failed lookup opens nothing: it
   can't tell there is no plan already.
@@ -1935,7 +1936,10 @@ def _plan_issue(
             "--search", f'"{title}" in:title', "--json", "number,title,url",
         ],
     )  # fmt: skip
-    found = json.loads(out or "[]")
+    try:
+        found = json.loads(out or "[]")
+    except ValueError:
+        found = None
     if not isinstance(found, list):
         raise _PlanStopped(f"Looking for the issue {title!r} gave {out[:80]!r}")
     exact = [i for i in found if isinstance(i, dict) and i.get("title") == title]
@@ -2183,7 +2187,12 @@ def _plan_url(ctx: Context, rc: Candidate, top: Path, issue: int | None = None) 
         )
         if status:
             raise Refused(f"Reading issue {issue}: {(err or out).strip()[-200:]}")
-        named = json.loads(out)
+        try:
+            named = json.loads(out)
+        except ValueError:
+            named = None
+        if not isinstance(named, dict):
+            raise Refused(f"Reading issue {issue}: gh answered {out[:80]!r}, not JSON.")
         if named.get("title") != title:
             raise Refused(
                 f"Issue {issue} is {named.get('title')!r}, not the test plan "

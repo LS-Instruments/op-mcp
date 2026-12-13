@@ -263,6 +263,8 @@ class FakeBox(checks.Box):
             return 0, "", ""
         if args[:2] == ["issue", "list"]:
             return 0, json.dumps(self.issues), ""
+        if args[:2] == ["issue", "view"] and args[2] == "703":
+            return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
         if args[:2] == ["issue", "view"]:
             url = f"https://github.com/LS-Instruments/op-mcp/issues/{args[2]}"
             title = self.titles.get(args[2], "Something else")
@@ -897,6 +899,38 @@ def test_a_wheel_with_code_outside_the_package_fails(box):
     assert "evil.pth" in check.note and "evil/__init__.py" in check.note
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        f"{DIST}/../evil.pth",
+        f"{DIST}/../../../evil.pth",
+        f"{DIST}/../evil/__init__.py",
+        f"{DIST}\\..\\evil.pth",
+        "openproject_mcp/../evil.pth",
+        f"/{DIST}/evil.pth",
+        f"{DIST}/./x/../../evil.pth",
+    ],
+)
+def test_a_wheel_name_that_leaves_its_folder_fails(box, name):
+    """M1: a prefix test alone passes `<dist-info>/../evil.pth`, which an
+    installer writes to site-packages."""
+    box.wheel = _zip({**WHEEL, name: b"import os\n"})
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL, check
+    assert name in check.note
+
+
+def test_a_malformed_entry_points_file_fails_the_check(box):
+    """N-a: a check that fails, not an error that ends the run unreported."""
+    box.wheel = _zip({**WHEEL, f"{DIST}/entry_points.txt": b"op-mcp = x:y\n"})
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "entry_points.txt" in check.note
+    box.wheel = _zip({**WHEEL, f"{DIST}/entry_points.txt": b"[a]\nx=1\n[a]\ny=2\n"})
+    assert _run(box, "--only", "tools") == 1
+    assert "entry_points.txt" in _report(box)
+
+
 def test_a_wheel_whose_entry_points_differ_from_the_tag_fails(box):
     """S4: entry_points.txt names the code the `op-mcp` command runs."""
     box.wheel = _zip(
@@ -993,3 +1027,173 @@ def test_a_timeout_lets_the_child_clean_up_first(tmp_path, monkeypatch):
     assert status == 124, err
     assert done.read_text().strip() == "cleaned"
     assert time.monotonic() - started < 15
+
+
+# --- the third review's findings (#566, PR #607) ------------------------------
+
+
+def test_malformed_issue_output_posts_nothing(box, capsys):
+    """N-b: gh's answer for --issue that isn't JSON is a refusal."""
+    assert _run(box, "--only", "publication", "--post", "--issue", "703") == 1
+    assert _writes(box) == []
+    assert "not posted" in capsys.readouterr().err
+
+
+def test_a_timeout_fails_even_when_the_child_exits_0(tmp_path, monkeypatch):
+    """F1: a child that exits 0 on SIGINT still ran out of time."""
+    monkeypatch.setattr(checks, "GRACE", 3)
+    status, _, err = checks.Box().run(
+        ["sh", "-c", "trap 'exit 0' INT; echo start; sleep 30 & wait"],
+        live=True,
+        timeout=1,
+    )
+    assert status == 124, err
+    assert "timed out" in err
+
+
+def test_a_step_that_ends_in_time_is_no_timeout():
+    status, out, err = checks.Box().run(["sh", "-c", "echo ok"], live=True, timeout=30)
+    assert (status, out, err) == (0, "ok\n", "")
+
+
+_PREAMBLE = """
+import os, signal, sys, time
+from pathlib import Path
+sys.path.insert(0, {tests!r})
+import test_release_candidate_checks as t
+
+top = Path({top!r})
+top.mkdir(parents=True, exist_ok=True)
+
+
+class Box(t.checks.Box):
+    def run(self, args, **kw):
+        if args[:2] == ["git", "rev-parse"]:
+            return 0, str(top), ""
+        if kw.get("live"):
+            return t.checks.Box.run(self, args, **kw)
+        return 1, "", "fake"
+"""
+
+
+def _child(tmp_path: Path, body: str, **popen) -> tuple[subprocess.Popen, Path]:
+    top = tmp_path / "repo"
+    code = _PREAMBLE.format(tests=str(ROOT / "tests"), top=str(top)) + body
+    return subprocess.Popen([sys.executable, "-c", code], **popen), top
+
+
+def _gone(pid: int) -> bool:
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    os.killpg(pid, signal.SIGKILL)
+    return False
+
+
+def test_a_second_signal_in_the_grace_period_still_stops_the_group(tmp_path):
+    """F2: the second SIGTERM must not skip the SIGKILL of a step's group
+    that ignores SIGINT."""
+    body = """
+t.checks.GRACE = 5
+pidfile = top / "child.pid"
+
+
+def part(s):
+    s.box.run(
+        ["sh", "-c", f"trap '' INT; echo $$ > {pidfile}; echo started; "
+         "while :; do sleep 1; done"],
+        live=True, timeout=600,
+    )
+
+
+t.checks.RUNNERS["publication"] = part
+sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
+"""
+    process, top = _child(tmp_path, body, stderr=subprocess.PIPE, text=True)
+    assert process.stderr is not None
+    for line in process.stderr:
+        if "started" in line:
+            break
+    child = int((top / "child.pid").read_text())
+    process.send_signal(signal.SIGTERM)
+    time.sleep(1)
+    process.send_signal(signal.SIGTERM)
+    assert process.wait(timeout=60) == 130
+    assert _gone(child), "the step's group outlived the command"
+    assert (top / ".release" / RC / "test" / "report.md").is_file()
+
+
+def test_a_second_signal_in_the_cleanups_skips_none(tmp_path):
+    """F2: every cleanup runs, the report is written, the handlers go back."""
+    body = """
+def part(s):
+    s.cleanups.append(lambda: (top / "first").write_text("ran"))
+
+    def second():
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.5)
+
+    s.cleanups.append(second)
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(5)
+
+
+t.checks.RUNNERS["publication"] = part
+code = t.checks.main([t.RC, "--only", "publication"], Box())
+(top / "handler").write_text(str(signal.getsignal(signal.SIGTERM)))
+sys.exit(code)
+"""
+    process, top = _child(tmp_path, body)
+    assert process.wait(timeout=60) == 130
+    assert (top / "first").read_text() == "ran"
+    assert (top / ".release" / RC / "test" / "report.md").is_file()
+    assert (top / "handler").read_text() == str(signal.SIG_DFL)
+
+
+def test_an_ignored_hang_up_stays_ignored():
+    """F3: under nohup, SIGHUP is ignored on purpose."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    replaced = {}
+    try:
+        replaced = checks._stop_on_signals()
+        assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+        assert signal.SIGTERM in replaced
+    finally:
+        for number, handler in replaced.items():
+            signal.signal(number, handler)
+        signal.signal(signal.SIGHUP, before)
+
+
+def test_a_hang_up_from_a_closed_terminal_still_reports(tmp_path):
+    """F4: once the terminal is gone, writing to it fails (EIO): the report
+    is written all the same, and the run ends as interrupted."""
+    import pty
+
+    body = """
+def part(s):
+    s.cleanups.append(lambda: (top / "cleaned").write_text("yes"))
+    (top / "ready").write_text("1")
+    time.sleep(30)
+
+
+t.checks.RUNNERS["publication"] = part
+code = t.checks.main([t.RC, "--only", "publication"], Box())
+(top / "exit").write_text(str(code))
+sys.exit(code)
+"""
+    master, slave = pty.openpty()
+    process, top = _child(tmp_path, body, stdout=slave, stderr=slave)
+    os.close(slave)
+    for _ in range(200):
+        if (top / "ready").exists():
+            break
+        time.sleep(0.1)
+    os.close(master)
+    process.send_signal(signal.SIGHUP)
+    assert process.wait(timeout=60) == 130  # not 120, a failed final flush
+    assert (top / "cleaned").read_text() == "yes"
+    assert (top / ".release" / RC / "test" / "report.md").is_file()
+    assert (top / "exit").read_text() == "130"

@@ -70,6 +70,7 @@ import io
 import ipaddress
 import json
 import os
+import posixpath
 import re
 import secrets
 import shutil
@@ -87,6 +88,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -267,16 +269,19 @@ class Box:
             """A SIGINT first, as a Ctrl-C would send: pytest tears its
             scratch projects down. Then, after GRACE at most, a SIGKILL for
             what is left in the group (a child holding the output open)."""
-            signal_group(signal.SIGINT)
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                process.wait(timeout=GRACE)
-            signal_group(signal.SIGKILL)
+            try:
+                signal_group(signal.SIGINT)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=GRACE)
+            finally:
+                signal_group(signal.SIGKILL)
 
         expired = threading.Event()
 
         def expire() -> None:
-            expired.set()
-            stop()
+            if process.poll() is None:  # still running when the time ran out
+                expired.set()
+                stop()
 
         lines: list[str] = []
         timer = threading.Timer(timeout, expire)
@@ -285,17 +290,18 @@ class Box:
             assert process.stdout is not None
             for line in process.stdout:
                 lines.append(line)
-                print(f"    {line}", end="", file=sys.stderr, flush=True)
+                _write("stderr", f"    {line}")
             status = process.wait()
         except KeyboardInterrupt:
             # The terminal's Ctrl-C reaches only this group: pass it on, so the
             # tests clean up after themselves, then stop what is left.
+            _shutting_down()
             timer.cancel()
             stop()
             raise
         finally:
             timer.cancel()
-        if expired.is_set() and status != 0:
+        if expired.is_set():  # whatever the child's own exit status
             return 124, "".join(lines), f"timed out after {timeout:.0f}s"
         return status, "".join(lines), ""
 
@@ -374,11 +380,7 @@ class Box:
         return instance.url, instance.api_key, instance.core_version or "?"
 
     def progress(self, message: str) -> None:
-        print(
-            f"[rc-test {time.strftime('%H:%M:%S')}] {message}",
-            file=sys.stderr,
-            flush=True,
-        )
+        _write("stderr", f"[rc-test {time.strftime('%H:%M:%S')}] {message}\n")
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
@@ -411,6 +413,19 @@ class Box:
                 return False
         except OSError:
             return True
+
+
+def _write(stream: str, text: str) -> None:
+    """Writes to sys.stdout or sys.stderr. Once the terminal is gone (EIO
+    after a hang-up), that stream writes to os.devnull from then on: the run
+    goes on to its report, and Python's own last flush fails no more (an
+    exit status of 120)."""
+    try:
+        out = getattr(sys, stream)
+        out.write(text)
+        out.flush()
+    except OSError:
+        setattr(sys, stream, open(os.devnull, "w"))  # noqa: SIM115
 
 
 def _text(value: str | bytes | None) -> str:
@@ -833,6 +848,17 @@ def _blob(data: bytes) -> str:
     ).hexdigest()
 
 
+def _leaves_its_folder(name: str) -> bool:
+    """A wheel name an installer may write elsewhere than its prefix says:
+    `<dist-info>/../evil.pth` lands in site-packages."""
+    return (
+        ".." in name.split("/")
+        or "\\" in name
+        or name.startswith("/")
+        or posixpath.normpath(name) != name
+    )
+
+
 def _entry_points(text: str) -> dict[str, dict[str, str]]:
     """entry_points.txt, as {group: {name: object reference}}."""
     parser = configparser.ConfigParser(delimiters=("=",), interpolation=None)
@@ -889,7 +915,9 @@ def _wheel_matches(s: Session) -> Check:
             if name.startswith("openproject_mcp/")
         }
         outside = sorted(
-            n for n in names if not n.startswith(("openproject_mcp/", dist))
+            n
+            for n in names
+            if _leaves_its_folder(n) or not n.startswith(("openproject_mcp/", dist))
         )
         entry_points = (
             archive.read(f"{dist}entry_points.txt").decode()
@@ -912,8 +940,13 @@ def _wheel_matches(s: Session) -> Check:
         problems.append(
             f"outside openproject_mcp/ and {dist}: " + ", ".join(outside[:5])
         )
-    if _entry_points(entry_points) != _tag_entry_points(s.show("pyproject.toml")):
-        problems.append("its entry points aren't the tag's [project.scripts]")
+    try:
+        declared = _entry_points(entry_points)
+    except configparser.Error as error:
+        problems.append(f"its entry_points.txt can't be read: {str(error)[:120]}")
+    else:
+        if declared != _tag_entry_points(s.show("pyproject.toml")):
+            problems.append("its entry points aren't the tag's [project.scripts]")
     return Check(
         "The published wheel's `openproject_mcp/` is the tag's, file for file, "
         "with nothing beside it and the tag's entry points",
@@ -1838,14 +1871,27 @@ def _shown(s: Session, seeded: dict[str, object]) -> dict[str, object]:
     return guide.public(seeded)
 
 
+def _gh_json(out: str, what: str, kind: type) -> Any:
+    """gh's JSON answer, or Stop when it isn't (a proxy's HTML page, say)."""
+    try:
+        value = json.loads(out)
+    except ValueError:
+        value = None
+    if not isinstance(value, kind):
+        raise Stop(f"{what}: gh answered {out.strip()[:80]!r}, not JSON.")
+    return value
+
+
 def _plan_url(s: Session, issue: int | None) -> str:
     """The candidate's test plan: the issue --issue names, if it has the
     plan's title; the one this checkout opened; else the only issue with the
     plan's title."""
     title = guide.plan_title(s.top, s.version)
     if issue:
-        named = json.loads(
-            s.gh("issue", "view", str(issue), "-R", REPO, "--json", "title,url")
+        named = _gh_json(
+            s.gh("issue", "view", str(issue), "-R", REPO, "--json", "title,url"),
+            f"Reading issue {issue}",
+            dict,
         )
         if named.get("title") != title:
             raise Stop(
@@ -1856,7 +1902,7 @@ def _plan_url(s: Session, issue: int | None) -> str:
     opened = s.folder / "test-plan.url"
     if opened.is_file() and (url := opened.read_text().strip()):
         return url
-    found = json.loads(
+    found = _gh_json(
         s.gh(
             "issue",
             "list",
@@ -1868,9 +1914,11 @@ def _plan_url(s: Session, issue: int | None) -> str:
             f'"{title}" in:title',
             "--json",
             "title,url",
-        )
+        ),
+        f"Looking for the issue {title!r}",
+        list,
     )
-    exact = [i["url"] for i in found if i.get("title") == title]
+    exact = [i["url"] for i in found if isinstance(i, dict) and i.get("title") == title]
     if len(exact) != 1:
         raise Stop(
             f"{'No' if not exact else len(exact)} issues titled {title!r}: "
@@ -2062,7 +2110,21 @@ def _parts(text: str | None) -> list[str]:
     return names
 
 
+_STOPPING = ("SIGINT", "SIGTERM", "SIGHUP")
+
+
+def _shutting_down() -> None:
+    """From the first stop signal on, the others are ignored until main puts
+    the handlers back: a second Ctrl-C or SIGTERM must not cut the shutdown
+    short (the SIGKILL of a step's group, a cleanup, the report)."""
+    for name in _STOPPING:
+        if (number := getattr(signal, name, None)) is not None:
+            with contextlib.suppress(ValueError):  # not the main thread
+                signal.signal(number, signal.SIG_IGN)
+
+
 def _interrupted(number: int, frame: object) -> None:
+    _shutting_down()
     raise KeyboardInterrupt
 
 
@@ -2070,15 +2132,23 @@ def _stop_on_signals() -> dict[int, object]:
     """A SIGTERM or SIGHUP (a closed terminal) stops the run as a Ctrl-C does:
     the live step's process group is told, the cleanups run (containers,
     worktree, scratch folder), and what ran is reported. Without it, the
-    process dies at once and its children run on in their own group. The
-    handlers it replaced, to put back."""
+    process dies at once and its children run on in their own group. A
+    signal ignored already (SIGHUP under nohup) stays ignored. The handlers
+    of the three stop signals, SIGINT's included, to put back."""
     replaced: dict[int, object] = {}
-    for name in ("SIGTERM", "SIGHUP"):
-        number = getattr(signal, name, None)
-        if number is not None:
-            with contextlib.suppress(ValueError):  # not the main thread
-                replaced[number] = signal.signal(number, _interrupted)
+    for name in _STOPPING:
+        if (number := getattr(signal, name, None)) is None:
+            continue
+        with contextlib.suppress(ValueError):  # not the main thread
+            current = signal.getsignal(number)
+            replaced[number] = current
+            if name != "SIGINT" and current != signal.SIG_IGN:
+                signal.signal(number, _interrupted)
     return replaced
+
+
+def _say(text: str, err: bool = False) -> None:
+    _write("stderr" if err else "stdout", text + "\n")
 
 
 def main(argv: list[str] | None = None, box: Box | None = None) -> int:
@@ -2158,70 +2228,75 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     interrupted = False
     handlers = _stop_on_signals()
     try:
-        for part in selected:
-            box.progress(f"{part} ...")
-            started = box.clock()
-            try:
-                outcome = RUNNERS[part](s)
-            except (
-                Stop,
-                release_checks.Refused,
-                guide.GuideError,
-                OSError,
-                ValueError,
-                KeyError,
-                zipfile.BadZipFile,
-                http.client.HTTPException,
-                subprocess.SubprocessError,
-            ) as stopped:
-                outcome = Outcome(
-                    part, [Check(f"{part}: stopped", FAIL, str(stopped)[-300:])], 0
+        try:
+            for part in selected:
+                box.progress(f"{part} ...")
+                started = box.clock()
+                try:
+                    outcome = RUNNERS[part](s)
+                except (
+                    Stop,
+                    release_checks.Refused,
+                    guide.GuideError,
+                    OSError,
+                    ValueError,
+                    KeyError,
+                    zipfile.BadZipFile,
+                    http.client.HTTPException,
+                    subprocess.SubprocessError,
+                ) as stopped:
+                    outcome = Outcome(
+                        part, [Check(f"{part}: stopped", FAIL, str(stopped)[-300:])], 0
+                    )
+                outcome.seconds = box.clock() - started
+                outcomes.append(outcome)
+                failed = [c for c in outcome.checks if c.status == FAIL]
+                box.progress(
+                    f"{part}: {'fail' if failed else 'pass'} ({_duration(outcome.seconds)})"
                 )
-            outcome.seconds = box.clock() - started
-            outcomes.append(outcome)
-            failed = [c for c in outcome.checks if c.status == FAIL]
-            box.progress(
-                f"{part}: {'fail' if failed else 'pass'} ({_duration(outcome.seconds)})"
-            )
-        with contextlib.suppress(Stop):
-            commit = s.commit()
-    except KeyboardInterrupt:
-        interrupted = True
-        box.progress("interrupted: cleaning up, and reporting what ran")
-        # The parts that didn't finish are in the report, as failed: a report
-        # without them would read as "all passed".
-        for part in selected[len(outcomes) :]:
-            outcomes.append(
-                Outcome(part, [Check(f"{part}: not finished", FAIL, "interrupted")], 0)
-            )
+            with contextlib.suppress(Stop):
+                commit = s.commit()
+        except KeyboardInterrupt:
+            _shutting_down()
+            interrupted = True
+            box.progress("interrupted: cleaning up, and reporting what ran")
+            # The parts that didn't finish are in the report, as failed: a
+            # report without them would read as "all passed".
+            for part in selected[len(outcomes) :]:
+                outcomes.append(
+                    Outcome(
+                        part, [Check(f"{part}: not finished", FAIL, "interrupted")], 0
+                    )
+                )
+        finally:
+            for cleanup in reversed(s.cleanups):
+                with contextlib.suppress(BaseException):  # each one runs
+                    cleanup()
+        # Written before anything is printed: after a hang-up, the terminal
+        # may be gone.
+        text = report(s, outcomes, commit)
+        path = s.logs / "report.md"
+        path.write_text(text, encoding="utf-8")
     finally:
-        for cleanup in reversed(s.cleanups):
-            with contextlib.suppress(Exception):
-                cleanup()
         for number, handler in handlers.items():
-            signal.signal(number, handler)
-    text = report(s, outcomes, commit)
-    path = s.logs / "report.md"
-    path.write_text(text, encoding="utf-8")
-    print(text)
-    print(f"The report: {path}")
+            with contextlib.suppress(ValueError, TypeError):
+                signal.signal(number, handler)  # type: ignore[arg-type]
+    _say(text)
+    _say(f"The report: {path}")
     if s._openproject:
-        print(
+        _say(
             "The harness's OpenProject container is kept for other sessions: never remove it while one may use it."
         )
     any_failed = any(c.status == FAIL for o in outcomes for c in o.checks)
     ran_report = [o for o in outcomes if o.part not in EXTRA]
     if args.post and ran_report and interrupted:
-        print(
-            "release_candidate test: interrupted: the report is not posted.",
-            file=sys.stderr,
-        )
+        _say("release_candidate test: interrupted: the report is not posted.", err=True)
         return 130
     if args.post and ran_report:
         if any(secret and secret in text for secret in s.secrets):
-            print(
+            _say(
                 "release_candidate test: the report holds a secret: not posted.",
-                file=sys.stderr,
+                err=True,
             )
             return 1
         try:
@@ -2229,9 +2304,9 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
             if not guide.ISSUE_URL.fullmatch(url):
                 raise Stop(f"{url} is not an issue of {REPO}.")
             posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
-            print(f"Posted: {posted}")
+            _say(f"Posted: {posted}")
         except Stop as stopped:
-            print(f"release_candidate test: not posted: {stopped}", file=sys.stderr)
+            _say(f"release_candidate test: not posted: {stopped}", err=True)
             return 1
     if interrupted:
         return 130

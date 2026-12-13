@@ -171,6 +171,8 @@ class Fake:
                 raise KeyboardInterrupt
             if "issue list" in self.fail:
                 return 1, "", "HTTP 502"
+            if "issue list garbage" in self.fail:
+                return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
             state = args[args.index("--state") + 1]
             words = args[args.index("--search") + 1].split('"')[1]
             found = [
@@ -207,6 +209,8 @@ class Fake:
                 return 1, "", "HTTP 502"
             bodies = self.comments.get(args[2], [])
             return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
+        if args[:2] == ["issue", "view"] and args[2] == "992":
+            return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
         if args[:2] == ["issue", "view"] and "title,url" in args:
             for issue in self.issues:
                 if str(issue["number"]) == args[2]:
@@ -3121,3 +3125,17 @@ def test_prepare_with_two_open_plans_of_its_title_posts_no_guide(planned, capsys
     assert "2 issues are titled" in out and "#980, #981" in out
     assert fake.comments == {}
     assert _created(fake) == []
+
+
+def test_malformed_gh_output_is_a_refusal(planned, capsys):
+    """N-b: an answer that isn't JSON (a proxy's page) is refused, never a
+    traceback, for --issue and for the search alike."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "992") == 1
+    assert "not JSON" in capsys.readouterr().err
+    (root / ".release" / RC / "test-plan.url").unlink()
+    fake.fail.add("issue list garbage")
+    assert _guide(fake, "--post") == 1
+    assert "release_candidate:" in capsys.readouterr().err

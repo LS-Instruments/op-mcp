@@ -56,15 +56,15 @@ separate yes.
 
 **Pre-approval.** A create or update with every value given (item, fields,
 dates, hours) is a proposal, not the approval: show its change set and wait
-for a yes. Only an explicit go-ahead ("go ahead, no need to confirm", "go
-ahead and create all of these") approves a batch up front. That removes the
-wait, not the change set: still print the change set, and for deletes the
-full list of what will go, as visible text before the first write. A change
-set that exists only in your reasoning has not been shown. The approval
-covers that batch only; anything new, including fixes for side effects found
-after writing, goes back to rule 1. A write that acts for another person
-(time logged for someone else, an assignment) is always confirmed, with the
-person named, even under a pre-approval.
+for a yes. Only an explicit go-ahead ("go ahead, no need to confirm")
+approves a batch up front. That removes the wait, not the change set: still
+print the change set, and for deletes the full list of what will go, as
+visible text before the first write. A change set that exists only in your
+reasoning has not been shown. The approval covers that batch only; anything
+new, including fixes for side effects found after writing, goes back to
+rule 1. A write that acts for another person (time logged for someone else,
+an assignment) always waits for the user's yes, with the person named, even
+under a pre-approval.
 
 **A call that fails inside an approved batch.** If the corrected call does
 exactly what the approved row says (same item, same fields and values), run

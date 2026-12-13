@@ -1969,3 +1969,122 @@ def test_an_image_the_harness_takes_is_taken(box, monkeypatch, image, given):
 def test_an_image_that_isnt_one_is_refused(box, image, capsys):
     assert _run(box, "--only", "publication", f"--image={image}") == 2
     assert "is not an image" in capsys.readouterr().err
+
+
+# --- the seventh review's findings (#566, PR #607) ----------------------------
+
+
+# A pyproject marker, and its METADATA line as hatchling writes it
+# (str(packaging.Requirement), then `(M) and extra == 'dev'` for an extra).
+SPELLINGS = [
+    (
+        "tomli>=2; (os_name == 'nt' or python_version < '3.15')",
+        'tomli>=2; os_name == "nt" or python_version < "3.15"',
+        'tomli>=2; (os_name == "nt" or python_version < "3.15") and extra == \'dev\'',
+    ),
+    (
+        "tomli>=2; (python_version < '3.15')",
+        'tomli>=2; python_version < "3.15"',
+        "tomli>=2; (python_version < \"3.15\") and extra == 'dev'",
+    ),
+    (
+        "tomli>=2; os_name == 'nt' and (python_version < '3.15')",
+        'tomli>=2; os_name == "nt" and python_version < "3.15"',
+        'tomli>=2; (os_name == "nt" and python_version < "3.15") and extra == \'dev\'',
+    ),
+    (
+        "tomli>=2; (os_name == 'nt' and python_version < '3.15') or sys_platform == 'win32'",
+        'tomli>=2; (os_name == "nt" and python_version < "3.15") or sys_platform == "win32"',
+        'tomli>=2; ((os_name == "nt" and python_version < "3.15") or sys_platform == "win32")'
+        " and extra == 'dev'",
+    ),
+]
+
+
+@pytest.mark.parametrize(("tagged", "main", "extra"), SPELLINGS)
+@pytest.mark.parametrize("under", ["main", "dev"])
+def test_redundant_parentheses_are_one_spelling(tagged, main, extra, under):
+    """N1: packaging drops the parentheses around a whole marker and around
+    a single comparison; the tag's marker may have them."""
+    head = "Metadata-Version: 2.4\nName: op-mcp\nRequires-Python: >=3.14\n"
+    if under == "main":
+        pyproject = (
+            f'[project]\nrequires-python = ">=3.14"\ndependencies = ["{tagged}"]\n'
+        )
+        metadata = head + f"Requires-Dist: {main}\n"
+    else:
+        pyproject = (
+            '[project]\nrequires-python = ">=3.14"\ndependencies = []\n'
+            f'[project.optional-dependencies]\ndev = ["{tagged}"]\n'
+        )
+        metadata = head + f"Provides-Extra: dev\nRequires-Dist: {extra}\n"
+    assert checks._metadata_differs(metadata, pyproject) == []
+
+
+def test_parentheses_that_decide_precedence_still_count():
+    pyproject = (
+        '[project]\nrequires-python = ">=3.14"\n'
+        "dependencies = [\"tomli>=2; (os_name == 'nt' or python_version < '3.15') "
+        "and sys_platform == 'win32'\"]\n"
+    )
+    metadata = (
+        "Metadata-Version: 2.4\nName: op-mcp\nRequires-Python: >=3.14\n"
+        'Requires-Dist: tomli>=2; os_name == "nt" or python_version < "3.15" '
+        'and sys_platform == "win32"\n'
+    )
+    assert checks._metadata_differs(metadata, pyproject)
+
+
+def test_a_decoded_word_cant_break_the_reports_table():
+    """N2: a percent-encoded word naming a private host or address is
+    replaced whole: its decoding can't put `|`, a newline or a backtick
+    into a table cell."""
+    for row in (
+        "| tools | x | ❌ | Get http://nexus.corp/x%7Cy%0A%60z: refused |",
+        "| tools | x | ❌ | proxy=http%3A%2F%2F10.0.0.5%3A3128%2Fa%7Cb |",
+    ):
+        scrubbed = checks._scrub(row)
+        assert scrubbed.count("|") == row.count("|")
+        assert "\n" not in scrubbed and "`" not in scrubbed
+        assert "<private" in scrubbed
+
+
+def test_a_command_gets_no_input_from_the_terminal(tmp_path):
+    """N3: a command that isn't live reads nothing of the run's own input
+    (the terminal): a read ends at once."""
+    body = """
+status, out, _ = t.checks.Box().run(
+    ["sh", "-c", "if read x; then echo got:$x; else echo nothing; fi"], timeout=10
+)
+(top / "out").write_text(out)
+"""
+    process, top = _child(tmp_path, body, stdin=subprocess.PIPE, text=True)
+    process.communicate("typed by the user\n", timeout=60)
+    assert (top / "out").read_text() == "nothing\n"
+
+
+def test_a_registry_docker_cant_read_is_neither_taken_nor_shown(box, capsys):
+    """N4: a first component with a dot is a registry to Docker, whatever
+    its characters: never shown, and refused when it isn't a host name."""
+    image = "my_reg.corp/openproject/openproject:17"
+    assert checks.guide.public_image(image) == "<registry>/openproject/openproject:17"
+    assert _run(box, "--only", "publication", f"--image={image}") == 2
+    assert "is not an image" in capsys.readouterr().err
+
+
+def test_a_failed_comment_may_still_be_on_github(box, capsys):
+    """N6: gh ran and failed (a timeout, a 5xx after GitHub stored the
+    comment): the run doesn't claim it wasn't posted."""
+    answer = box._gh
+
+    def gh(args):
+        if args[:2] == ["issue", "comment"]:
+            return 1, "", "HTTP 502: Bad Gateway"
+        return answer(args)
+
+    box._gh = gh
+    assert _run(box, "--only", "publication", "--post") == 1
+    err = capsys.readouterr().err
+    assert "may not have been posted" in err
+    assert f"check the test plan ({PLAN}) before running again" in err
+    assert "not posted:" not in err

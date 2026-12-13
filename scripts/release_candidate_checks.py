@@ -52,7 +52,8 @@ One OpenProject container runs at a time, besides the client check's when
 it is named: the harness's, which is kept (another session may share it;
 this command never stops it). The command's own containers are named
 `op-mcp-rc-test-…` and always removed. Commands run from argument lists,
-never through a shell, the steps' each in a process group of its own. Secrets (API
+never through a shell; each command a step runs has a process group of
+its own. Secrets (API
 keys, client keys, the password) never reach the report, nor does the
 organisation's network (private addresses and host names in an error tail):
 it is checked for them before it is posted.
@@ -242,10 +243,11 @@ class Box:
                 stderr=subprocess.PIPE,
                 text=True,
                 errors="replace",
-                # A session of its own: no terminal, so a prompt on it (ssh's
-                # passphrase, through a git insteadOf) fails at once rather
-                # than stopping the command until its timeout. The session's
-                # process group is killed as a whole (_end).
+                # A session of its own and no input: no terminal, so a prompt
+                # (ssh's passphrase, through a git insteadOf) fails at once
+                # rather than waiting until the command's timeout. The
+                # session's process group is killed as a whole (_end).
+                stdin=subprocess.DEVNULL,
                 start_new_session=True,
             )
         except FileNotFoundError:
@@ -1018,13 +1020,41 @@ def _enclosed(tokens: list[str]) -> bool:
     return True
 
 
+def _without_redundant_parentheses(tokens: list[str]) -> list[str]:
+    """The parentheses that decide nothing taken out, as packaging's
+    str(Requirement) leaves them out of METADATA: around the whole marker,
+    and around a single comparison. The others decide precedence and stay."""
+    changed = True
+    while changed:
+        changed = False
+        for i, token in enumerate(tokens):
+            if token != "(":
+                continue
+            end = next(
+                (j for j in range(i + 1, len(tokens)) if tokens[j] in ("(", ")")), None
+            )
+            inside = tokens[i + 1 : end]
+            if (
+                end is not None
+                and tokens[end] == ")"
+                and inside
+                and not {"and", "or"} & set(inside)
+            ):
+                tokens = tokens[:i] + inside + tokens[end + 1 :]
+                changed = True
+                break
+    while tokens and _enclosed(tokens):
+        tokens = tokens[1:-1]
+    return tokens
+
+
 def _marker(text: str) -> tuple[str, str]:
     """(the marker, the extra it is under). METADATA writes an optional
     dependency's extra into its marker as a last clause, `(M) and extra ==
     'dev'`: that clause comes out only when it is a conjunct of the whole
-    marker, and then the parentheses that set M apart from it go too. The
-    rest keeps its parentheses: they decide precedence."""
-    tokens = _marker_tokens(text)
+    marker. Parentheses that decide nothing go, on both sides, before and
+    after; the rest keep theirs: they decide precedence."""
+    tokens = _without_redundant_parentheses(_marker_tokens(text))
     conjuncts = _top_level(tokens, "and")
     last = conjuncts[-1]
     if (
@@ -1038,9 +1068,7 @@ def _marker(text: str) -> tuple[str, str]:
             for i, conjunct in enumerate(conjuncts[:-1])
             for token in (["and"] if i else []) + conjunct
         ]
-        if len(conjuncts) == 2 and _enclosed(rest):
-            rest = rest[1:-1]
-        return " ".join(rest), last[2][1:-1]
+        return " ".join(_without_redundant_parentheses(rest)), last[2][1:-1]
     return " ".join(tokens), ""
 
 
@@ -2447,12 +2475,17 @@ def _scrub_plain(text: str) -> str:
 def _scrub(text: str) -> str:
     """The text without the network addresses and host names of an
     organisation's own network (CLAUDE.md, "Public repository"). A
-    percent-encoded word that names one is shown decoded, scrubbed."""
+    percent-encoded word that names one is replaced whole: decoded, it
+    could put a `|`, a newline or a backtick into the report's table."""
 
     def encoded(match: re.Match[str]) -> str:
         plain = _decoded(match[0])
         scrubbed = _scrub_plain(plain)
-        return scrubbed if scrubbed != plain else match[0]
+        if scrubbed == plain:
+            return match[0]
+        return (
+            "<private address>" if "<private address>" in scrubbed else "<private host>"
+        )
 
     return _scrub_plain(_ENCODED.sub(encoded, text))
 
@@ -2779,11 +2812,22 @@ def _post_report(s: Session, issue: int | None, path: Path, text: str) -> int:
         _say(f"release_candidate test: not posted: {stopped}", err=True)
         return 1
     try:
-        posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
-        _say(f"Posted: {posted}")
-    except Stop as stopped:  # gh's answer was a failure
-        _say(f"release_candidate test: not posted: {stopped}", err=True)
-        return 1
+        status, out, err = s.run(
+            ["gh", "issue", "comment", url, "--body-file", str(path)], cwd=s.top
+        )
+        if status == 127:  # gh never ran
+            _say(f"release_candidate test: not posted: {err.strip()}", err=True)
+            return 1
+        if status:
+            # A timeout, or a failure after GitHub may have stored it.
+            _say(
+                "release_candidate test: the report may not have been posted "
+                f"(gh issue comment failed: {(err or out).strip()[-200:]}): check "
+                f"the test plan ({url}) before running again.",
+                err=True,
+            )
+            return 1
+        _say(f"Posted: {out.strip()}")
     except KeyboardInterrupt:
         _say(
             "release_candidate test: interrupted while posting: the report may "

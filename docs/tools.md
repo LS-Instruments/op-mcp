@@ -343,7 +343,7 @@ OpenProject keeps due_date).
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -491,7 +491,7 @@ dates, progress and lock version -- read it before updating a work package.
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -791,7 +791,7 @@ due_within_days, then due_before/due_after.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -851,7 +851,7 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -936,7 +936,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1024,7 +1024,7 @@ To change a work package's parent, use update_work_package (parent_id).
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -2222,7 +2222,7 @@ List the work packages in a project's product backlog (in no sprint).
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -2275,7 +2275,7 @@ List the work packages assigned to a sprint.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't read the statuses. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |

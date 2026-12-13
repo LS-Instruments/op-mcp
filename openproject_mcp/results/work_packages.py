@@ -94,7 +94,8 @@ class ParentRef(Ref):
 IS_CLOSED = (
     "true when its status is a closed one, as the status's own setting says "
     "(see list_statuses), not its name; false for an open one; null when "
-    "op-mcp couldn't read the statuses."
+    "op-mcp couldn't tell. A change to a status's closed setting shows "
+    "within 5 minutes."
 )
 
 

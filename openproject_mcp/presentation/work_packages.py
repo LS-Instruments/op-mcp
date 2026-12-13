@@ -16,7 +16,7 @@ area 5):
   the parent's own where it differs ("PROJ-9 (#9) Bench", 17.5+, #569);
 - whether a work package's status is closed, from the status's setting, not
   its name (#569): "(CLOSED)" after a closed one, nothing after an open one,
-  and "(open or closed: unknown)" when op-mcp couldn't read the statuses;
+  and "(open or closed: not known)" when op-mcp couldn't tell;
 - a parent the API key can't see, where OpenProject says so (the
   undisclosed link: ``Ref(id=None, name=None)``), reads "hidden (a work
   package you can't see)", as time entries word a hidden work package; a
@@ -171,7 +171,7 @@ def _named(ref: Ref, *, listed: bool) -> str:
 # Whether a work package's status is closed, after the status (#569): a
 # closed one is marked, an open one isn't, and an unknown one says so.
 CLOSED = " (CLOSED)"
-UNKNOWN_CLOSED = " (open or closed: unknown)"
+UNKNOWN_CLOSED = " (open or closed: not known)"
 
 
 def _closed(is_closed: bool | None) -> str:

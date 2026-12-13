@@ -102,7 +102,7 @@ async def test_an_unreadable_status_list_leaves_closedness_unknown(call_tool):
     items = result.structured_content["items"]
     assert [item["is_closed"] for item in items] == [None, None, None]
     text = result.content[0].text
-    assert "**Status**: Done (ID: 12) (open or closed: unknown)\n" in text
+    assert "**Status**: Done (ID: 12) (open or closed: not known)\n" in text
     assert "✅ #" not in text
 
 
@@ -128,15 +128,77 @@ async def test_every_list_reads_whether_its_statuses_are_closed(
     assert "Rejected (ID: 14) (CLOSED)" in result.content[0].text
 
 
-# --- the statuses read: once per client, again for a new status ------------------
+# --- the statuses read: kept 5 minutes per client, again for a new status --------
 
 
-async def test_the_statuses_are_read_once_per_client():
+class _Clock:
+    """A monotonic clock the test moves by hand."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = _Clock()
+    monkeypatch.setattr(status_queries, "_clock", fake)
+    return fake
+
+
+async def test_the_statuses_are_read_once_per_client_while_kept(clock):
     client = _Client()
     first = await status_queries.closed_statuses(client, ROWS)
+    clock.now += status_queries.KEPT_SECONDS - 1
     second = await status_queries.closed_statuses(client, ROWS)
     assert first == second == {1: False, 12: False, 14: True}
     assert client.status_reads == 1
+
+
+async def test_an_older_answer_is_read_again(clock):
+    """An administrator's change to a status's closed setting shows once the
+    kept answer is 5 minutes old."""
+    assert status_queries.KEPT_SECONDS == 300
+    client = _Client()
+    assert (await status_queries.closed_statuses(client, ROWS))[12] is False
+    client.statuses = [{**STATUSES[1], "isClosed": True}, STATUSES[0], STATUSES[2]]
+    clock.now += status_queries.KEPT_SECONDS
+    assert (await status_queries.closed_statuses(client, ROWS))[12] is True
+    assert client.status_reads == 2
+    # The new answer is kept from its own read on.
+    clock.now += status_queries.KEPT_SECONDS - 1
+    await status_queries.closed_statuses(client, ROWS)
+    assert client.status_reads == 2
+
+
+async def test_a_failed_refresh_keeps_answering_from_the_kept_answer(clock):
+    """The kept answer still answers for the statuses it has, a status it
+    lacks is unknown, and the failure isn't kept: the next call tries
+    again."""
+    client = _Client()
+    await status_queries.closed_statuses(client, ROWS)
+    client.failing = True
+    clock.now += status_queries.KEPT_SECONDS
+    rows = [*ROWS, _listed(4, 15, "Won't fix")]
+    found = await status_queries.closed_statuses(client, rows)
+    assert found == {1: False, 12: False, 14: True}
+    assert client.status_reads == 2
+    await status_queries.closed_statuses(client, ROWS)
+    assert client.status_reads == 3
+
+
+async def test_a_fault_reading_the_statuses_propagates():
+    """Only OpenProject's errors leave closed-ness unknown: anything else is
+    a fault of op-mcp's, and fails the call."""
+
+    class Faulty(_Client):
+        async def get_statuses(self):
+            raise ValueError("a bug")
+
+    with pytest.raises(ValueError, match="a bug"):
+        await status_queries.closed_statuses(Faulty(), ROWS)
 
 
 async def test_a_status_not_read_before_reads_them_again():

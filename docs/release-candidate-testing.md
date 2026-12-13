@@ -194,6 +194,30 @@ Before the person starts, Claude:
    client-check-cleanup`. Test data is never cleaned up by the person, in a
    conversation that may by then reach a real OpenProject.
 
+Before the person starts, Claude also **offers to guide them through the
+test** (decided by the maintainers, #629), for every contributor. The
+person may decline and follow the guide alone. When Claude guides:
+
+- It gives one step, or a few short ones, at a time: what to do, and what
+  the person should see.
+- It does the steps on the person's Mac that it can, and says so: the
+  logs, the versions, downloads, backups, the request log below and the
+  clean-up.
+- Checks in OpenProject's web page and in Claude Desktop stay the
+  person's: Claude doesn't replace them with its own calls or the request
+  log.
+- The person keeps their secrets. Claude never asks for the test token,
+  and steps that need it are run by the person. Claude never reads or
+  edits Desktop's configuration (`claude_desktop_config.json`) or its
+  backup, which hold the person's real tokens: it may copy them with `cp`,
+  but the person edits them.
+- It records each result as it comes, in `.release/X.Y.ZrcN/results.md`,
+  and posts them on the test plan at the end, in the guide's results
+  template (Part 9 of the full guide, the end of the short plan).
+- A real failure becomes an issue at once, with only the made-up data
+  (CLAUDE.md, "Public repository"). Errors in the guide itself are noted
+  as they come and filed together at the end.
+
 When it is unclear whether a step really called OpenProject (a step run in
 the wrong conversation, say), Claude checks the test OpenProject's request
 log, one line per API call (`method=… path=/api/v3/… status=…`):

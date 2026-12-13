@@ -105,9 +105,10 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   once it is published, run `scripts/release_candidate.py test X.Y.ZrcN
   --post` (the machine part; it posts its report on the test plan), and
   make sure the step-by-step guide to the person's part is on the plan
-  (`prepare` posts it). Write the guide's Part 4, the checks of what
-  changed, before the person starts; set up and remove the test OpenProject
-  when they ask (docs/release-candidate-testing.md).
+  (`prepare` posts it). Before the person starts, write the guide's
+  Part 4, the checks of what changed, and offer to guide them through the
+  test, step by step; set up and remove the test OpenProject when they ask
+  (docs/release-candidate-testing.md, #629).
 
 ## Python
 

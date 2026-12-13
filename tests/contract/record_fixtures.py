@@ -1403,11 +1403,147 @@ def record_time_entries(instance, save, project_id: int, wp_id: int) -> None:
             ),
         )
 
+    record_project_time(instance, save, project_id, links.get("activity"))
+
     # delete_time_entry: 204, no body.
     save(
         "time_entry_deleted",
         *instance.call("DELETE", f"/time_entries/{entry['id']}"),
     )
+
+
+# A meeting in a project, with the meetings module on (16+ log time on one).
+# Saved without validations: its start date and hour are form attributes
+# that differ between versions, and the fixture needs only the record.
+RUBY_MEETING = """
+project = Project.find(%d)
+project.enabled_module_names = project.enabled_module_names | ['meetings']
+project.save!
+admin = User.find_by(login: 'admin')
+meeting = Meeting.new(project: project, author: admin, title: 'Contract meeting',
+                      start_time: Time.current.beginning_of_hour + 1.day, duration: 1.0)
+meeting.save!(validate: false)
+puts 'JSON=' + {id: meeting.id}.to_json
+"""
+
+# Time logged on a meeting the way the web interface logs it, for a server
+# whose API refuses a meeting as the entity.
+RUBY_MEETING_TIME = """
+meeting = Meeting.find(%d)
+admin = User.find_by(login: 'admin')
+entry = TimeEntry.new(project: meeting.project, entity: meeting, user: admin,
+                      logged_by: admin, hours: 0.5, spent_on: Date.new(2026, 11, 5),
+                      comments: 'Contract meeting time', activity_id: %s)
+entry.save!(validate: false)
+puts 'JSON=' + {id: entry.id}.to_json
+"""
+
+
+def record_project_time(
+    instance, save, project_id: int, activity: dict[str, Any] | None
+) -> None:
+    """list_time_entries(project_id=...) (#258): time logged in the project
+    in each way OpenProject allows besides a work package (on the project
+    alone, the only way on 15; on a meeting, 16+) and on a work package of a
+    subproject, then the project's time entries under each filter name the
+    API may take, saved whatever the status."""
+    extra = {"activity": activity} if activity else {}
+    tag = secrets.token_hex(4)
+    status, sub = instance.call(
+        "POST", "/projects", _project_body(f"contract-time-{tag}", project_id)
+    )
+    assert status == 201, sub
+    status, sub_wp = instance.call(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract subproject time",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{sub['id']}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(sub['id'])}"},
+            },
+        },
+    )
+    assert status == 201, sub_wp
+    save(
+        "time_entry_in_subproject",
+        *instance.call(
+            "POST",
+            "/time_entries",
+            {
+                "hours": "PT3H",
+                "spentOn": "2026-11-04",
+                "comment": {"raw": "Contract subproject time"},
+                "_links": {
+                    "workPackage": {"href": f"/api/v3/work_packages/{sub_wp['id']}"},
+                    **extra,
+                },
+            },
+        ),
+    )
+    save(
+        "time_entry_on_project",
+        *instance.call(
+            "POST",
+            "/time_entries",
+            {
+                "hours": "PT45M",
+                "spentOn": "2026-11-05",
+                "comment": {"raw": "Contract project time"},
+                "_links": {
+                    "project": {"href": f"/api/v3/projects/{project_id}"},
+                    **extra,
+                },
+            },
+        ),
+    )
+    # A failure here is raised after the lists are saved.
+    failed: Exception | None = None
+    if major(instance) >= 16:
+        try:
+            meeting = rails_json(instance, RUBY_MEETING % int(project_id))["id"]
+            status, on_meeting = instance.call(
+                "POST",
+                "/time_entries",
+                {
+                    "hours": "PT30M",
+                    "spentOn": "2026-11-05",
+                    "comment": {"raw": "Contract meeting time"},
+                    "_links": {
+                        "entity": {"href": f"/api/v3/meetings/{meeting}"},
+                        **extra,
+                    },
+                },
+            )
+            save("time_entry_on_meeting", status, on_meeting)
+            if status != 201:
+                activity_id = (
+                    int(activity["href"].rsplit("/", 1)[1]) if activity else "nil"
+                )
+                rails_json(instance, RUBY_MEETING_TIME % (meeting, activity_id))
+        except Exception as exc:
+            traceback.print_exc()
+            failed = exc
+
+    for name in ("project", "project_id"):
+        filters = json.dumps([{name: {"operator": "=", "values": [str(project_id)]}}])
+        save(
+            f"time_entries_by_{name}",
+            *instance.call(
+                "GET",
+                f"/time_entries?filters={quote(filters)}&offset=1&pageSize=100",
+            ),
+        )
+    # The subproject's own list, for comparison.
+    filters = json.dumps([{"project": {"operator": "=", "values": [str(sub["id"])]}}])
+    save(
+        "time_entries_by_subproject",
+        *instance.call(
+            "GET", f"/time_entries?filters={quote(filters)}&offset=1&pageSize=100"
+        ),
+    )
+    if failed is not None:
+        raise failed
 
 
 # --- #571: 2.1.0's areas (versions, categories, project copy, wiki pages) --

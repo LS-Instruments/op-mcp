@@ -223,7 +223,7 @@ def _expected_hints(name: str) -> dict:
         return {"readOnlyHint": True}
     if name.startswith("delete_"):
         return {"readOnlyHint": False, "destructiveHint": True}
-    if name.startswith(("create_", "add_", "upload_")):
+    if name.startswith(("create_", "add_", "upload_", "copy_")):
         return {"readOnlyHint": False, "destructiveHint": False}
     return {}  # update_*, download_* (may write a local file): no claim
 

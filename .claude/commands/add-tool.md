@@ -351,8 +351,9 @@ per pull request.
    breaking change (removing or renaming one, narrowing a type, making it
    required): that is `feat!:`, and so is a change to a published output
    schema that `docs/versioning.md` calls breaking (removing or renaming a
-   field, changing its type). See CONTRIBUTING.md "Compatibility rules for
-   API work" and `docs/versioning.md`. State the minimum OpenProject version
-   of the endpoint in the pull request.
+   field, changing its type). `scripts/schema_compat.py` fails either kind
+   in CI until a commit carries the mark. See CONTRIBUTING.md
+   "Compatibility rules for API work" and `docs/versioning.md`. State the
+   minimum OpenProject version of the endpoint in the pull request.
 
 Ask for clarification if the endpoint details are unclear.

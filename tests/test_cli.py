@@ -9,8 +9,14 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
+import fastmcp
+import fastmcp.server.mixins.transport as fastmcp_transport
+import fastmcp.utilities.cli as fastmcp_cli
+import fastmcp.utilities.version_check as fastmcp_version_check
 import pytest
 from conftest import assert_era
 from mcp_servers import StdioServer, server_env, session
@@ -68,7 +74,7 @@ def clean_env(monkeypatch, tmp_path):
 
 def test_stdio_is_the_default(runs, clean_env):
     assert cli.main([]) == 0
-    assert runs == [{"transport": "stdio"}]
+    assert runs == [{"transport": "stdio", "show_banner": False}]
 
 
 def test_version(capsys):
@@ -117,6 +123,7 @@ def test_http_with_keys_checks_them_and_uses_the_defaults(runs, clean_env, monke
         "transport": "http",
         "host": "127.0.0.1",  # #280, decision B1
         "port": 8000,
+        "show_banner": False,  # #520
         "stateless_http": True,  # #280; tests/test_http_stateless.py
         "host_origin_protection": False,  # fastmcp's guard: op-mcp has its own
     }
@@ -244,6 +251,62 @@ def test_http_startup_line_names_the_allowed_hosts(
     assert capsys.readouterr().err.rstrip().endswith(f"allowed hosts: {described}")
 
 
+@pytest.fixture
+def fastmcp_banner(monkeypatch):
+    """FastMCP's banner and its update check, recorded instead of run (the
+    check would ask the package index), with FastMCP's default, banner on,
+    in force: only what op-mcp passes to run() can turn them off."""
+    shown = []
+    monkeypatch.setattr(fastmcp.settings, "show_server_banner", True)
+    monkeypatch.setattr(
+        fastmcp_cli, "log_server_banner", lambda server: shown.append("banner")
+    )
+    for module in (fastmcp_cli, fastmcp_version_check):
+        monkeypatch.setattr(
+            module, "check_for_newer_version", lambda: shown.append("update check")
+        )
+    return shown
+
+
+@asynccontextmanager
+async def _client_closes_stdin():
+    """FastMCP's stdio streams for a client that closes the server's stdin at
+    once: the server starts, reads the end of its input and stops."""
+    to_server, read = anyio.create_memory_object_stream(0)
+    write, from_server = anyio.create_memory_object_stream(0)
+    await to_server.aclose()
+    async with read, write, from_server:
+        yield read, write
+
+
+def test_stdio_starts_without_fastmcp_banner(
+    clean_env, monkeypatch, capsys, fastmcp_banner
+):
+    """op-mcp, served through FastMCP's own run(), says which op-mcp and which
+    FastMCP run, on stderr; FastMCP's banner, its pip advice and its update
+    check stay off (#520)."""
+    monkeypatch.setattr(fastmcp_transport, "stdio_server", _client_closes_stdin)
+    assert cli.main([]) == 0
+    assert fastmcp_banner == []
+    output = capsys.readouterr()
+    assert output.out == ""  # stdout is the transport's
+    assert (
+        f"OpenProject MCP server {__version__} with FastMCP {fastmcp.__version__} "
+        "(stdio)"
+    ) in output.err.splitlines()
+    assert "gofastmcp.com" not in output.err
+
+
+def test_http_startup_line_names_fastmcp(runs, clean_env, monkeypatch, capsys):
+    monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
+    cli.main(["--transport", "http"])
+    assert capsys.readouterr().err.startswith(
+        f"🚀 OpenProject MCP server {__version__} with FastMCP "
+        f"{fastmcp.__version__} (http, stateless) on 127.0.0.1:8000;"
+    )
+    assert runs[0]["show_banner"] is False  # #520
+
+
 def test_env_file_in_the_current_directory_is_read(runs, clean_env):
     (clean_env / ".env").write_text(
         "MCP_API_KEYS=k1:FromFile\nOPENPROJECT_PROXY=http://proxy.example:3128\n"
@@ -362,3 +425,8 @@ async def test_stdio_server_lists_its_tools_end_to_end(tmp_path, mode):
     assert info is not None
     assert tools == {t.name for t in await server.mcp.list_tools()}
     assert (info.name, info.version) == ("op-mcp", __version__)
+    # What a client keeps as the server's log: op-mcp's start-up line, no
+    # FastMCP banner (#520; FASTMCP_SHOW_SERVER_BANNER isn't set).
+    log = stdio.server_log()
+    assert f"OpenProject MCP server {__version__} with FastMCP" in log
+    assert "gofastmcp.com" not in log

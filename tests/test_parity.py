@@ -697,7 +697,7 @@ class _QuietList(ResultModel):
 @render.register
 def _(result: _QuietList) -> str:
     if not result.items:
-        return "Nothing found."
+        return "Nothing found." + notices_block(result.notices)
     text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
     return (
         truncation_warning(result.page, "probes")
@@ -743,7 +743,11 @@ class _PluralList(ResultModel):
 def _(result: _PluralList) -> str:
     footer = pagination_footer(result.page, "probes")
     if not result.items:
-        return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
+        return (
+            ("Nothing on this page.\n" if footer else "Nothing found.")
+            + footer
+            + notices_block(result.notices)
+        )
     text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
     return (
         truncation_warning(result.page, "probes")
@@ -771,6 +775,51 @@ def test_a_list_that_says_it_is_complete_names_one_in_the_singular():
     }
     # With its singular it passes: _QuietList's renderer, above, gives it,
     # and its only finding is its empty page.
+
+
+class _UnnoticedList(ResultModel):
+    """A probe list that prints its notices only on a page with items."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _UnnoticedList) -> str:
+    footer = pagination_footer(result.page, "probes", singular="probe")
+    if not result.items:
+        return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
+    text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
+    return (
+        truncation_warning(result.page, "probes")
+        + text
+        + footer
+        + notices_block(result.notices)
+    )
+
+
+def test_an_empty_page_must_print_its_notices():
+    """A renderer that leaves the notices out of its empty branch is found,
+    for an empty list and for an empty page past the end, under the key of
+    a page with items (#481)."""
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    unnoticed = _UnnoticedList(items=[probe], page=page, notices=[])
+    findings = Findings()
+    list_piece_findings(
+        findings, [_UnnoticedList], [unnoticed], {_UnnoticedList: ["list_un"]}
+    )
+    key = ("list_un", "notices[].message", NOT_IN_TEXT)
+    assert findings.keys() == {key}
+    evidence = findings.found[key]
+    assert len(evidence) == 2
+    assert "(notices[].message when empty)" in evidence[0]
+    assert "(notices[].message past the end)" in evidence[1]
 
 
 class _Short(ResultModel):

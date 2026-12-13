@@ -1,20 +1,23 @@
-"""Output schemas against the last release (#321; ADR 0002, D2 (a) and part 6).
+"""Output and input schemas against the last release (#321, #458; ADR 0002,
+D2 (a) and part 6).
 
-Compares each tool's output schema in the tools/list snapshot
-(tests/snapshots/tools_list.json) with the one in the last release, and fails
-when a breaking change is not marked as one. Standard library only; run from
-anywhere in the repository:
+Compares each tool's output schema and input schema in the tools/list
+snapshot (tests/snapshots/tools_list.json) with the ones in the last
+release, and fails when a breaking change is not marked as one. Standard
+library only; run from anywhere in the repository:
 
     uv run python scripts/schema_compat.py [--against REF] [--base REF]
                                            [--commits RANGE] [--allow-breaking]
 
-The rule (ADR 0002, D2 (a); docs/versioning.md once #320 lands): a change is
-not breaking when every result valid under the new schema is also valid under
+Output schemas (ADR 0002, D2 (a); docs/versioning.md): a change is not
+breaking when every result valid under the new schema is also valid under
 the release's. The check proves that structurally, for the JSON Schema subset
 op-mcp publishes: type (lists included), anyOf, properties, required,
 additionalProperties, items, enum, const, format, pattern, and numeric, length
-and item-count bounds. What it can't prove compatible is reported as breaking,
-with the reason; it never passes a change it doesn't understand.
+and item-count bounds; against an integer, a bound is read as the inclusive
+integer one it equals (exclusiveMinimum 0 is minimum 1). What it can't prove
+compatible is reported as breaking, with the reason; it never passes a change
+it doesn't understand.
 
 Breaking: a tool or its schema removed; a field removed or renamed; a type
 changed (the root's included); a non-null field made nullable; a value added
@@ -23,11 +26,28 @@ closed before now open. Not breaking: a schema published (additive); a new
 field, since objects are open (additive); a nullable field made non-null; a
 value removed; a bound tightened; descriptions and other annotations.
 
-Changes of meaning or unit, and notice codes (values of a string field), are
-not structural: review catches those. Tools tagged `experimental` in the
-release are outside the contract (docs/versioning.md): their changes, removal
-included, are listed but never breaking. A tool stable in the release stays
-under the contract when it is tagged experimental later.
+Input schemas (#458; docs/versioning.md, "The MCP tool interface"): the
+same comparison the other way round, compare(new, release), with the wording
+inverted (INVERSE): a change is not breaking when every call valid under the
+release's schema is also valid under the new one, and still reaches the
+tool. Breaking: a parameter, or a field of one, removed or renamed (even
+from an object open to other fields: pydantic ignores fields a model doesn't
+name), or newly required; a type narrowed; a value removed from an enum or
+const; a bound, length, format or pattern added or tightened;
+additionalProperties closed; a nullable parameter made non-null; a default
+changed or removed (for inputs a default is no annotation: a call that
+omits the argument gets it; only the default of a property, not one inside
+an anyOf branch, is compared). Not breaking: a new optional parameter
+(additive); every widening; a default added. Only the tools in both
+snapshots are compared: a removed tool is reported once, on the output
+side, and a new tool adds to the contract.
+
+Changes of meaning or unit, notice codes (values of a string field), and
+what a parameter's value does are not structural: review catches those.
+Tools tagged `experimental` in the release are outside the contract
+(docs/versioning.md): their changes, removal included, are listed but never
+breaking. A tool stable in the release stays under the contract when it is
+tagged experimental later.
 
 A breaking change is marked when a commit in the range (--commits, by default
 the merge base with --base, up to HEAD) has "!" before the ":" of its
@@ -37,9 +57,11 @@ Only breaking changes this branch introduces need the mark: those already on
 the base, marked when they landed, are listed but don't fail the check. A
 change is the branch's when it breaks both the release's schema and the
 base's (the merge base with --base) at the same field, or at one inside the
-other; when the base has no snapshot, every breaking change is the branch's.
+other, on the same side (output or input); when the base has no snapshot,
+every breaking change is the branch's. An intended input break passes the
+same way, through the mark: there is no list of them.
 
-Schema corrections (ADR 0003, condition 4): an entry in
+Schema corrections (ADR 0003, condition 4), output schemas only: an entry in
 .github/schema-corrections.toml (read from the working tree; the file's header
 has the format) names a tool, a field, and the breaking changes at exactly
 that field it was reviewed for, as the check reports them; each must only
@@ -63,19 +85,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Collection, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 # A JSON value, as json.loads returns it.
 type Json = Any
-# One tool's output schema, or None when the tool publishes none.
+# One schema per tool, by name; None when the tool publishes none.
 type Schemas = dict[str, Json | None]
 
 SNAPSHOT = "tests/snapshots/tools_list.json"
@@ -305,12 +328,29 @@ def _bound(schema: dict[str, Json], side: str) -> tuple[float, bool] | None:
     return max(found, key=lambda b: (sign * b[0], b[1]))
 
 
+def _integer_bound(
+    bound: tuple[float, bool] | None, side: str
+) -> tuple[float, bool] | None:
+    """An integer's bound, inclusive: exclusiveMinimum 0 is minimum 1."""
+    if bound is None:
+        return None
+    value, exclusive = bound
+    if side == "min":
+        return (math.floor(value) + 1 if exclusive else math.ceil(value), False)
+    return (math.ceil(value) - 1 if exclusive else math.floor(value), False)
+
+
 def _compare_bounds(
     old: dict[str, Json], new: dict[str, Json], path: str
 ) -> list[Change]:
     changes = []
+    # When the new branch holds integers only, its values meet the old
+    # bound exactly when they meet the old bound rounded to integers.
+    integers = new.get("type") == "integer"
     for side, word in (("min", "lower"), ("max", "upper")):
         before, after = _bound(old, side), _bound(new, side)
+        if integers:
+            before, after = _integer_bound(before, side), _integer_bound(after, side)
         if before == after or before is None:
             if before != after:
                 changes.append(Change(path, Kind.COMPATIBLE, f"{word} bound added"))
@@ -361,8 +401,10 @@ def _compare_object(
     changes: list[Change] = []
     for name in sorted(old_props.keys() - new_props.keys()):
         at = _join(path, name)
-        if (name in old_required and name not in new_required) or new_extra is True:
+        if new_extra is True:
             changes.append(Change(at, Kind.BREAKING, "field removed"))
+        elif name in old_required and name not in new_required:
+            changes.append(Change(at, Kind.BREAKING, "required field removed"))
         elif new_extra is False or not _breaks(compare(old_props[name], new_extra, at)):
             changes.append(Change(at, Kind.COMPATIBLE, "optional field removed"))
         else:
@@ -538,7 +580,15 @@ def _compare_branches(
             changes.append(Change(path, Kind.BREAKING, what))
             continue
         tries = [_compare_branch(b, branch, path) for b in fits]
-        changes.extend(next((t for t in tries if not _breaks(t)), tries[0]))
+        fine = [t for t in tries if not _breaks(t)]
+        # Of the branches that fit, the one that also fits read the other way
+        # round (invert): on the input side, a field another branch lacks or
+        # a default it changes breaks, so the order of anyOf mustn't choose.
+        changes.extend(
+            min(fine, key=lambda t: sum(_breaks([invert(c)]) for c in t))
+            if fine
+            else tries[0]
+        )
     for value in old_values if new_values else []:
         if value is not None and not any(_same(value, v) for v in new_values):
             what = f"value {json.dumps(value)} removed"
@@ -556,7 +606,14 @@ def compare(old: Json, new: Json, path: str = "") -> list[Change]:
         for keyword in sorted(k for k in old.keys() | new.keys() if _is_annotation(k)):
             if keyword in old and keyword in new and _same(old[keyword], new[keyword]):
                 continue
-            changes.append(Change(path, Kind.COMPATIBLE, f"{keyword} changed"))
+            verb = (
+                "changed"
+                if keyword != "default" or (keyword in old and keyword in new)
+                else "added"
+                if keyword in new
+                else "removed"
+            )
+            changes.append(Change(path, Kind.COMPATIBLE, f"{keyword} {verb}"))
         if old.get("$schema") != new.get("$schema"):
             return [*changes, Change(path, Kind.BREAKING, "$schema changed")]
         old = {k: v for k, v in old.items() if k != "$schema"}
@@ -615,6 +672,129 @@ def compare_tools(
     }
 
 
+# --- input schemas (#458) -----------------------------------------------------
+
+# How compare(new, release) words a change, read the other way round: each
+# pattern fullmatches Change.what, the template takes its groups, {noun} (a
+# "parameter" at the top level, else a "field") and {children} (what an
+# object at the path holds: "parameters" at the root, else "fields"); the
+# kind, when given, replaces the change's. compare() calls a field present
+# only in its first schema "removed", so a parameter the new schema adds
+# comes back as removed, and the other way round.
+LIMITS = "(lower bound|upper bound|minLength|maxLength|minItems|maxItems)"
+INVERSE: tuple[tuple[re.Pattern[str], str, Kind | None], ...] = tuple(
+    (re.compile(pattern), template, kind)
+    for pattern, template, kind in (
+        # A default is no annotation for a caller: one that omits the
+        # argument gets it.
+        (r"default added", "default removed", Kind.BREAKING),
+        (r"default removed", "default added", None),
+        (r"default changed", "default changed", Kind.BREAKING),
+        (r"(\S+) changed", "{0} changed", None),  # annotations, pattern, $schema
+        (r"can't prove compatible: (.+)", "can't prove compatible: {0}", None),
+        (r"values valid where none were", "no value valid any more", None),
+        (r"any value now valid", "limited where any value was valid", None),
+        (r"made nullable", "no longer nullable", None),
+        (r"no longer nullable", "made nullable", None),
+        (r"can't prove (.+) was valid", "can't prove {0} is still valid", None),
+        (r"value (.+) added", "value {0} removed", None),
+        (r"value (.+) removed", "value {0} added", None),
+        (r"type changed from (.+) to (.+)", "type changed from {1} to {0}", None),
+        (r"type widened from (.+) to (.+)", "type narrowed from {1} to {0}", None),
+        (r"type (\S+) added", "type {0} removed", None),
+        (r"no longer limited to (.+)", "now limited to {0}", None),
+        (r"format changed from (\S+) to (\S+)", "format changed from {1} to {0}", None),
+        (r"format (\S+) removed", "format {0} added", None),
+        (r"format (\S+) added", "format {0} removed", None),
+        (r"pattern removed", "pattern added", None),
+        (r"pattern added", "pattern removed", None),
+        *(
+            (rf"{LIMITS} {verb}", f"{{0}} {inverse}", None)
+            for verb, inverse in (
+                ("added", "removed"),
+                ("removed", "added"),
+                ("tightened", "relaxed"),
+                ("relaxed", "tightened"),
+            )
+        ),
+        (
+            r"field removed",
+            "{noun} added; the release accepted any value under its name",
+            None,
+        ),
+        (r"required field removed", "required {noun} added", None),
+        (r"optional field removed", "optional {noun} added", Kind.ADDITIVE),
+        (
+            r"field removed; additionalProperties allows more",
+            "{noun} added; it accepts less than the release's additionalProperties",
+            None,
+        ),
+        # The new object still takes the value, as one of its other fields,
+        # but pydantic ignores a field a model doesn't name.
+        (
+            r"field added",
+            "{noun} removed; the new schema takes it only as an unnamed field",
+            Kind.BREAKING,
+        ),
+        (r"field added to a closed object", "{noun} removed", None),
+        (
+            r"field added; the old additionalProperties rejects it",
+            "{noun} removed; the new additionalProperties rejects some of its values",
+            None,
+        ),
+        (r"no longer required", "now required", None),
+        (r"now required", "no longer required", None),
+        (r"object opened to other fields", "closed to other {children}", None),
+        (r"object closed to other fields", "opened to other {children}", None),
+    )
+)
+ROOT_SHAPE = "root shape changed: "
+
+
+def invert(change: Change) -> Change:
+    """A change compare(new, release) found, worded and classified for an
+    input schema: what the release's schema accepted that the new one
+    doesn't is breaking."""
+    what, root = change.what, ""
+    if what.startswith(ROOT_SHAPE):
+        what, root = what.removeprefix(ROOT_SHAPE), ROOT_SHAPE
+    top = bool(change.path) and not re.search(r"[.\[]", change.path)
+    for pattern, template, kind in INVERSE:
+        if match := pattern.fullmatch(what):
+            text = template.format(
+                *match.groups(),
+                noun="parameter" if top else "field",
+                children="parameters" if not change.path else "fields",
+            )
+            return Change(change.path, kind or change.kind, root + text)
+    # Not reached by what compare() reports; tests/test_schema_compat.py
+    # checks every wording it has. The classification still holds.
+    return Change(change.path, change.kind, f"{change.what} (read the other way)")
+
+
+def compare_inputs(
+    old: Schemas | None, new: Schemas, experimental: Collection[str] = frozenset()
+) -> dict[str, list[Change]]:
+    """Every tool's input-schema changes, by name: breaking when the new
+    schema accepts less than `old`'s, so compare(new, old), inverted. Only
+    the tools in both: a removed tool is the output side's "tool removed",
+    a new one adds to the contract. `experimental` as in compare_tools."""
+    found: dict[str, list[Change]] = {}
+    for name, schema in new.items():
+        before = (old or {}).get(name)
+        if before is None:
+            continue
+        if schema is None:
+            changes = [Change("", Kind.BREAKING, "input schema removed")]
+        else:
+            changes = [invert(c) for c in compare(schema, before)]
+        if changes:
+            found[name] = (
+                [_exempt(c) for c in changes] if name in experimental else changes
+            )
+    return found
+
+
 # --- the snapshot -------------------------------------------------------------
 
 # Reads a file by its path in the repository; None when there is no such file.
@@ -627,6 +807,7 @@ class Snapshot:
 
     schemas: Schemas  # each tool's output schema, or None, by tool name
     experimental: frozenset[str] = frozenset()  # the tools tagged experimental
+    inputs: Schemas = field(default_factory=dict)  # each tool's input schema
 
 
 def load_snapshot(read: Reader) -> Snapshot | None:
@@ -638,6 +819,7 @@ def load_snapshot(read: Reader) -> Snapshot | None:
     tools = json.loads(text)
     return Snapshot(
         schemas={tool["name"]: tool.get("outputSchema") for tool in tools},
+        inputs={tool["name"]: tool.get("inputSchema") for tool in tools},
         experimental=frozenset(
             tool["name"]
             for tool in tools
@@ -911,6 +1093,10 @@ def working_tree(root: Path) -> Reader:
 
 # --- the check ----------------------------------------------------------------
 
+OUTPUT, INPUT = "output", "input"
+# The changes found, by side (OUTPUT, INPUT), then by tool.
+type Found = dict[str, dict[str, list[Change]]]
+
 
 def _breaking(found: dict[str, list[Change]]) -> list[tuple[str, Change]]:
     return [(t, c) for t, cs in found.items() for c in cs if c.kind is Kind.BREAKING]
@@ -970,16 +1156,20 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
         corrections,
         exempt,
     )
-    found = corrected.found
-    for tool, changes in found.items():
-        say(f"\n{tool}")
-        for change in changes:
-            say(f"  {change.kind:<13} {change.show()}")
-    if not found:
-        say("\nNo output schema changed.")
+    found = {
+        OUTPUT: corrected.found,
+        INPUT: compare_inputs(old.inputs if old else None, new.inputs, exempt),
+    }
+    _show(found[OUTPUT], "\nNo output schema changed.", say)
+    say(f"\nInput schemas: {release} against the working tree")
+    if old is None:
+        say(f"{release} has no {SNAPSHOT}: no input schema to compare with.")
+    else:
+        _show(found[INPUT], "\nNo input schema changed.", say)
     say(
-        "\nLeft to review: changes of meaning or unit, and notice codes (values "
-        "of a string field), are not structural, so this check doesn't see them."
+        "\nLeft to review: changes of meaning or unit, notice codes (values of a "
+        "string field), and what a parameter's value does are not structural, "
+        "so this check doesn't see them."
     )
     if corrected.refused:
         say(f"\nSchema corrections in {CORRECTIONS} that pass nothing (ADR 0003):")
@@ -998,17 +1188,32 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
     return status
 
 
+def _show(
+    found: dict[str, list[Change]], none: str, say: Callable[[str], None]
+) -> None:
+    for tool, changes in found.items():
+        say(f"\n{tool}")
+        for change in changes:
+            say(f"  {change.kind:<13} {change.show()}")
+    if not found:
+        say(none)
+
+
 def _verdict(
     args: argparse.Namespace,
     git: Git,
     release: str,
-    found: dict[str, list[Change]],
+    found: Found,
     new: Snapshot,
     say: Callable[[str], None],
 ) -> int:
     """Whether the breaking changes left after the schema corrections are
     allowed: 0, or 1."""
-    breaking = _breaking(found)
+    breaking = [
+        (f"{tool} ({side})", change)
+        for side, by_tool in found.items()
+        for tool, change in _breaking(by_tool)
+    ]
     if not breaking:
         say("\nPassed: no breaking change.")
         return 0
@@ -1025,11 +1230,18 @@ def _verdict(
     at_base = load_snapshot(git.reader(base))
     # Against the base, every tool is under the contract: the exemption is the
     # release's, and introduced() keeps only what breaks the release too.
-    ours = (
-        breaking
-        if at_base is None
-        else introduced(found, compare_tools(at_base.schemas, new.schemas))
-    )
+    if at_base is None:
+        ours = breaking
+    else:
+        since_base = {
+            OUTPUT: compare_tools(at_base.schemas, new.schemas),
+            INPUT: compare_inputs(at_base.inputs, new.inputs),
+        }
+        ours = [
+            (f"{tool} ({side})", change)
+            for side in found
+            for tool, change in introduced(found[side], since_base[side])
+        ]
     commits = args.commits or f"{base}..HEAD"
     say(
         f"\n{len(breaking)} breaking change(s) against {release}; this branch "
@@ -1058,7 +1270,8 @@ def _verdict(
 
 def main(argv: Sequence[str] | None = None, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Compare output schemas with the last release (ADR 0002, D2)."
+        description="Compare output and input schemas with the last release "
+        "(ADR 0002, D2; #458)."
     )
     parser.add_argument(
         "--against",

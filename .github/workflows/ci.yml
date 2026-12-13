@@ -46,11 +46,11 @@ jobs:
       - name: Mypy
         run: uv run mypy
 
-      # Blocking: each tool's output schema against the last release tag's
-      # (#321; ADR 0002, D2). A breaking change fails unless a commit of the
-      # pull request marks it (feat!: or a BREAKING CHANGE: footer). Pull
-      # requests only: what reaches main has passed it.
-      - name: Output schemas against the last release
+      # Blocking: each tool's output and input schema against the last
+      # release tag's (#321, #458; ADR 0002, D2). A breaking change fails
+      # unless a commit of the pull request marks it (feat!: or a BREAKING
+      # CHANGE: footer). Pull requests only: what reaches main has passed it.
+      - name: Output and input schemas against the last release
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

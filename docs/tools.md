@@ -1256,11 +1256,11 @@ create_work_package_relation would accept for that from_id and type.
 OpenProject leaves out the work package itself, those already related to
 it (one relation per pair, of any type), its ancestors and descendants
 (for relates, its parent and children), and those the relation would
-close a cycle with (e.g. for "follows", the
-work packages that already follow it, directly or through others). It
-includes work packages of other projects where the instance allows
-relations across projects (its default), among those the API key can
-see. Each candidate comes with its subject, type, status and project.
+close a cycle with (e.g. for "follows", the work packages that already
+follow it, directly or through others). It includes work packages of
+other projects where the instance allows relations across projects (its
+default), among those the API key can see. Each candidate comes with its
+subject, type, status and project.
 
 Parent/child hierarchy is not a relation: for a parent's candidates, see
 get_work_package_allowed_values(fields=['parent']).

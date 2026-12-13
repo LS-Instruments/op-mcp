@@ -1206,14 +1206,17 @@ on their own.
      curl -s https://ls-instruments.github.io/op-mcp/ | grep -o 'Release <strong>[^<]*'
      ```
 
-   - no draft release is left: the command below prints nothing. A
-     candidate that won't be published leaves no draft behind
+   - no release candidate's draft is left: the command below prints
+     nothing. A candidate that won't be published leaves no draft behind
      (release-please reads the releases); delete one with
-     `gh release delete vX.Y.ZrcN -R LS-Instruments/op-mcp --yes`, which
-     keeps its tag, since a candidate number is never reused.
+     `gh release delete vX.Y.ZrcN -R LS-Instruments/op-mcp`, which asks to
+     confirm and keeps its tag, since a candidate number is never reused.
+     It lists candidates only: **a final release's draft is never deleted.**
+     One whose extension jobs failed after PyPI stays a draft for good, as
+     decided on #203 (step 5); that one is expected.
 
      ```bash
-     gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft)] | .[].tag_name'
+     gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft and (.tag_name | test("rc[0-9]+$")))] | .[].tag_name'
      ```
 
 **The skill checks** (optional; they don't gate the release). If the release
@@ -1361,9 +1364,9 @@ unsigned (`--no-signed`).
    an earlier candidate of the same version still a draft release (#590:
    one that won't be published leaves no draft behind; for `2.1.0rc2` with
    `v2.1.0rc1` a draft, it names the command that deletes the draft and
-   keeps its tag,
-   `gh release delete v2.1.0rc1 -R LS-Instruments/op-mcp --yes`, or says to
-   wait while a Release run on it is in progress); and
+   keeps its tag, `gh release delete v2.1.0rc1 -R LS-Instruments/op-mcp`
+   (it asks to confirm), or says to wait while a Release run on it is in
+   progress); and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or prepare the next number;
    it offers deleting that branch only once nothing uses it, never while a

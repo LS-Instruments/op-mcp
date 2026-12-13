@@ -90,9 +90,11 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   Prepare and check it, then hand it over; afterwards check PyPI, GHCR, the
   GitHub release, that the site shows the new version
   (`curl -s https://ls-instruments.github.io/op-mcp/ | grep -o 'Release <strong>[^<]*'`)
-  and that no draft release is left
-  (`gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft)] | .[].tag_name'`
-  prints nothing): CONTRIBUTING.md, "Releasing", step 9.
+  and that no release candidate's draft is left
+  (`gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft and (.tag_name | test("rc[0-9]+$")))] | .[].tag_name'`
+  prints nothing): CONTRIBUTING.md, "Releasing", step 9. **Never delete a
+  final release's draft:** one whose extension jobs failed after PyPI stays
+  a draft for good (#203), and that is expected.
 - **Release candidates:** you may run
   `scripts/release_candidate.py prepare X.Y.ZrcN` (the version commit, its
   tests, the `rc/` branch and its dry run), **never `publish`**: it tags and

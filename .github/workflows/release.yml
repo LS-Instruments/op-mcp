@@ -914,11 +914,15 @@ jobs:
   # workflow_dispatch is an exception, so this job starts pages.yml on main
   # once the release is public (#590). A final release only: a candidate is a
   # prerelease, never the latest release the site is built from, and a dry
-  # run publishes nothing. Starting it failing only warns: the release is
+  # run publishes nothing. This job never fails the release: the release is
   # public by then, and pages.yml's nightly run deploys a site that differs
-  # from a build of the latest release. The REST call rather than `gh
-  # workflow run`, which may read the workflow file: actions: write is all
-  # this job holds.
+  # from a build of the latest release. A dispatch it can't make warns here;
+  # a failure of the job itself (a timeout, the runner) only warns in the
+  # result job. The REST call rather than `gh workflow run`, because that
+  # one reads the workflow file too, which needs contents: read: actions:
+  # write is all this job holds. The run it starts also runs pages.yml's
+  # Lighthouse job, which doesn't block the deploy: a red Lighthouse after a
+  # release doesn't mean the site failed, its deploy job is what counts.
   deploy-site:
     name: Deploy the site
     needs: [plan, make-public]
@@ -947,7 +951,8 @@ jobs:
   # push skips the dry-run jobs and, without a release, the publishing ones;
   # a pull request that doesn't change the release setup skips all but the
   # changes job. A run that publishes needs every publishing job to pass
-  # (#506).
+  # (#506). Except deploy-site, which runs once the release is public and
+  # only warns (#590).
   result:
     name: Release result
     needs:
@@ -974,7 +979,19 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
-          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+          jq -e 'del(."deploy-site") | all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
+      # The release is public before deploy-site runs: whatever happened to
+      # it, the nightly Pages run catches up (#590).
+      - name: The site's deploy started, or a warning
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          result=$(jq -r '."deploy-site".result' <<<"$RESULTS")
+          case "$result" in
+            success | skipped) ;;
+            *) echo "::warning::Deploy the site ended '$result': the site shows the new release after pages.yml's nightly run, or run it by hand (gh workflow run pages.yml --ref main -R $GITHUB_REPOSITORY)." ;;
+          esac
 
       # A skipped job passes the step above, so a release whose publishing
       # jobs were all skipped would read as green (#506).

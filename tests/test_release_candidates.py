@@ -424,6 +424,36 @@ def test_a_site_deploy_that_cant_start_only_warns(tmp_path: Path):
     assert "gh workflow run pages.yml --ref main" in ran.stdout
 
 
+def _needs(**results: str) -> str:
+    """The result job's `needs`, every job passed but those given."""
+    jobs = JOBS["result"]["needs"]
+    return json.dumps(
+        {job: {"result": results.get(job, "success"), "outputs": {}} for job in jobs}
+    )
+
+
+@pytest.mark.parametrize("deploy", ["success", "skipped", "failure", "cancelled"])
+def test_the_site_deploy_never_fails_the_release_result(deploy: str, tmp_path: Path):
+    """deploy-site runs once the release is public: a timeout or a runner fault
+    there warns, and the result stays green (#590)."""
+    needs = _needs(**{"deploy-site": deploy})
+    ran = _run("result", "Every job passed or was skipped", tmp_path, RESULTS=needs)
+    assert ran.status == 0
+    assert f"deploy-site: {deploy}" in ran.stdout
+    name = "The site's deploy started, or a warning"
+    ran = _run("result", name, tmp_path, RESULTS=needs)
+    assert ran.status == 0
+    warned = "::warning::Deploy the site ended" in ran.stdout
+    assert warned == (deploy not in ("success", "skipped"))
+
+
+@pytest.mark.parametrize("job", ["pypi", "make-public", "plan"])
+def test_every_other_job_still_fails_the_release_result(job: str, tmp_path: Path):
+    needs = _needs(**{job: "failure"})
+    ran = _run("result", "Every job passed or was skipped", tmp_path, RESULTS=needs)
+    assert ran.status != 0
+
+
 # --- the Claude Desktop extension (#203) ---------------------------------------
 
 

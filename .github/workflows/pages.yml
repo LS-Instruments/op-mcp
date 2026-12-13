@@ -19,6 +19,9 @@ name: Pages
 #     latest release: a deploy that failed, was cancelled or was never
 #     started (deploy-site only warns when it can't start this one);
 #   - by hand (workflow_dispatch).
+# A workflow_dispatch run, the Release workflow's included, also runs the
+# Lighthouse job below, which doesn't block the deploy: after a release, a
+# red Lighthouse doesn't mean the site failed; the deploy job is what counts.
 # Pages must be set to deploy from GitHub Actions (Settings -> Pages ->
 # Source), a repository setting a maintainer changes. Until it is, a
 # scheduled run skips the deploy with a warning, and any other run that

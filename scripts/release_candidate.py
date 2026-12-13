@@ -592,30 +592,6 @@ def _abandon(rc: Candidate, release: str | None, after: str) -> str:
     return ". " + _cancel_then_delete(rc, after, known=False)
 
 
-def _higher_candidates(ctx: Context, rc: Candidate) -> list[int]:
-    """The numbers above N of the candidates of the same final that GitHub
-    has a tag for, in order (the release check's last candidate is the
-    highest one)."""
-    status, out, err = ctx.gh(
-        [
-            "api",
-            "--paginate",
-            f"repos/{REPO}/git/matching-refs/tags/v{rc.final}rc",
-            "--jq",
-            ".[].ref",
-        ]
-    )
-    if status:
-        raise Refused(f"Could not list the tags v{rc.final}rc*: {err.strip()}")
-    numbers = []
-    # matching-refs matches a prefix: rc1 is also the start of rc10.
-    for ref in out.split():
-        match = checks.CANDIDATE.fullmatch(ref.removeprefix("refs/tags/v"))
-        if match and checks.final_of(match[0]) == rc.final:
-            numbers.append(int(match[4]))
-    return sorted(n for n in numbers if n > rc.number)
-
-
 def _later(ctx: Context, rc: Candidate) -> str | None:
     """What a candidate never comes after: its final (tag or release), or
     else the highest candidate tag of the same final above N; None if neither
@@ -624,7 +600,8 @@ def _later(ctx: Context, rc: Candidate) -> str | None:
     final = f"v{rc.final}"
     if checks.tag_exists(REPO, final, ctx.gh) or _release_exists(ctx, final):
         return final
-    if higher := _higher_candidates(ctx, rc):
+    # The Release workflow's own lookup (scripts/release_checks.py, #478).
+    if higher := checks.higher_candidates(REPO, rc.version, ctx.gh):
         return f"v{rc.final}rc{higher[-1]}"
     return None
 

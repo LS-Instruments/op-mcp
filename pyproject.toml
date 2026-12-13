@@ -1,6 +1,6 @@
 [project]
 name = "op-mcp"
-version = "2.0.1"
+version = "2.1.0"
 description = "Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it."
 authors = [
     {name = "LS Instruments AG"},

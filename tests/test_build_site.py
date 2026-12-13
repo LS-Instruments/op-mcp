@@ -341,6 +341,41 @@ def test_the_head_has_the_seo_tags(page, built):
     assert icons and all((built / icon).is_file() for icon in icons)
 
 
+def test_every_listing_opens_with_the_pitch(facts):
+    """The maintainers chose one pitch for every listing (#523): the README,
+    the site, PyPI's summary (#535), the image's label, the extension and the
+    plugin. GitHub's repository description, which the release's image
+    labels take over the Dockerfile's, is set by hand."""
+    readme = (ROOT / "README.md").read_text("utf-8")
+    pitch = re.search(r"^\*\*(Let Claude .+)\*\*$", readme, re.MULTILINE)
+    assert pitch, "the README's bold opening line"
+    pitch = pitch[1]
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+    assert pyproject["project"]["description"] == pitch
+    dockerfile = (ROOT / "Dockerfile").read_text("utf-8").splitlines()
+    instructions = "\n".join(
+        line for line in dockerfile if not line.lstrip().startswith("#")
+    )
+    labels = re.findall(
+        r'org\.opencontainers\.image\.description="([^"]*)"', instructions
+    )
+    assert labels == [pitch]
+    listings = {
+        "the site": site.description(facts),
+        "the extension": json.loads((ROOT / "bundle" / "manifest.json").read_text())[
+            "description"
+        ],
+        "the plugin": json.loads(
+            (ROOT / "plugins" / "op-mcp" / ".claude-plugin" / "plugin.json").read_text()
+        )["description"],
+        "the marketplace": json.loads(
+            (ROOT / ".claude-plugin" / "marketplace.json").read_text()
+        )["plugins"][0]["description"],
+    }
+    for name, text in listings.items():
+        assert text.startswith(pitch.removesuffix(".")), name
+
+
 def test_the_json_ld_describes_the_software(page, facts):
     blocks = [text for kind, text in page.scripts if kind == "application/ld+json"]
     assert len(blocks) == 1

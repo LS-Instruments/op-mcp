@@ -65,7 +65,8 @@ replaced:
 
 - every IPv4 or IPv6 address that isn't public, but loopback and `0.0.0.0`
   or `::` (so private, link-local, unique-local and shared addresses), also
-  percent-encoded, after a letter or `_`, or with leading zeros;
+  percent-encoded (the whole encoded word is replaced); an IPv4 address
+  also right after a letter or `_`, or with leading zeros;
 - every host name with a label past its first that only a private network
   answers for: `corp`, `internal`, `intranet`, `intra`, `local`,
   `localdomain`, `lan`, `home` (`home.arpa`), `private`, `priv`. The whole
@@ -74,7 +75,8 @@ replaced:
 A report that still names a private address, read percent-decoded, isn't
 posted. What it can't recognise stays: a host under your organisation's own
 public domain (`registry.example-corp.ch`), a single-label host (`nexus`),
-and an address written as one number or in hex. Read the report before
+an IPv6 address right after a letter or `_`, and an IPv4 address written as
+one number or in hex. Read the report before
 posting it when that matters. Its heading says "all
 passed" only for the whole test: with `--only` or `--skip` it names the
 parts not run. It never tags, pushes, publishes or releases. The report
@@ -109,7 +111,9 @@ cleaning up (further Ctrl-C is ignored)" and stops the running step; every
 cleanup runs, the report is written, and it exits 130. Nothing is posted,
 with one exception: a stop while `gh issue comment` runs may come after
 GitHub has the comment, so the command says the report may have been posted:
-check the test plan before posting again. The commands it runs for each
+check the test plan before posting again. Likewise, when `gh issue comment`
+fails without a stop (a timeout, an error from GitHub), the report may or
+may not be on the plan: check it before running again. The commands it runs for each
 step have a process group of their own, so a terminal's Ctrl-C reaches the
 command itself only, and further signals are ignored until it ends; under
 `nohup`, a hang-up stays ignored. The servers the `install` and `upgrade`
@@ -121,9 +125,9 @@ step is stopped:
   their progress) gets one SIGINT for its process group and up to two
   minutes to clean up (pytest tears its scratch projects down; its output
   is still read meanwhile), then a SIGKILL for what is left of the group.
-- Any other command runs in a session of its own, without the terminal (a
-  prompt on it, such as ssh's passphrase, fails at once), and gets its
-  process group killed at once.
+- Any other command runs in a session of its own, without the terminal and
+  with no input (a prompt, such as ssh's passphrase, fails at once), and
+  gets its process group killed at once.
 - A step out of time is stopped the same way and counts as failed (124),
   whatever its own exit status.
 

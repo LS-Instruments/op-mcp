@@ -127,7 +127,8 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `list_time_entries(project_id, from_date, to_date)`, adding `user_id` for
   one person. Not per work package: that missed the time logged on the
   project alone or on meetings. Subprojects' time isn't in it: one call per
-  subproject (`list_projects(parent_id)`) if the user counts them.
+  subproject, at every level (`list_projects(parent_id)`, again for each one
+  found), if the user counts them.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."
   `list_time_entry_activities(work_package_id)` (activity IDs differ per
   instance), then `create_time_entry`.

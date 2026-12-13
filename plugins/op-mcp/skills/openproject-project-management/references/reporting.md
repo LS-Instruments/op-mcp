@@ -113,8 +113,9 @@ period, with the trend.
   the period matches as well. Check the dates with `get_work_package` or the
   activities.
 - `list_time_entries(project_id)` leaves out the subprojects' time: call it
-  for each subproject too (`list_projects(parent_id)`) when they belong in
-  the report. A timer still running isn't listed.
+  for each subproject too, at every level (`list_projects(parent_id)`, again
+  for each one found), when they belong in the report. A timer still running
+  isn't listed.
 - Keep the period to a week or a sprint. `list_work_packages` returns at most
   100 per page: use `offset` for more.
 - Without time entries, leave out the capacity numbers, and suggest the team

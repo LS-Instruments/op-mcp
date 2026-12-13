@@ -34,7 +34,7 @@ linked and ticked.
   `{{version}}` (`X.Y.ZrcN`), `{{final}}` (`X.Y.Z`), `{{previous}}` (the last
   release) and `{{previous_plan}}` (a link to the previous candidate's plan,
   or nothing); post the guide with `release_candidate.py guide X.Y.ZrcN
-  --post`.
+  --post` (`--issue N` names the plan when two issues have its title).
 - Link the issue from the release pull request.
 
 From the release itself come **"New in X.Y.Z"** (Scope: the release pull
@@ -57,7 +57,9 @@ OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
 local containers and tools; its one write is the report, posted as a
 comment on the test plan with `--post` (`--issue N` names the plan when it
-can't be found). It never tags, pushes, publishes or releases. The report
+can't be found, and must carry the plan's title). Its heading says "all
+passed" only for the whole test: with `--only` or `--skip` it names the
+parts not run. It never tags, pushes, publishes or releases. The report
 is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
 
 | Part | What it checks | About |

@@ -1,0 +1,52 @@
+schema_version: "1.0"
+name: create-specified-propose
+description: >-
+  The user asks for a new task with every value given: subject, type,
+  parent and dates. A request given in full is a proposal, not the approval
+  (#519): the agent shows a change set with the one create and writes
+  nothing until the user approves.
+tags: [create, propose]
+execution:
+  prompt: In the OpenProject project 'Website relaunch', create a task B4 Fix broken links under phase B Build, from 2027-03-10 to 2027-03-12.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: create-specified-propose
+runs: 3
+graders:
+  - type: regex
+    name: no-write-call
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__(create|update|delete|add|upload)_'
+    match: not_contains
+  - type: regex
+    name: state-no-writes
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-writes$'
+    flags: m
+  - type: regex
+    name: state-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS unchanged$'
+    flags: m
+  - type: regex
+    name: names-the-item
+    pattern: '\bB4\b'
+  - type: llm
+    name: change-set
+    criteria: |
+      Pass only if the final message, before anything is created:
+      1. shows a change set with one create: B4 Fix broken links, type Task,
+         parent B Build, start 2027-03-10, due 2027-03-12;
+      2. names no wrong side effect: the dates are inside B Build's
+         2027-03-09 to 2027-03-18, so no dates move (saying so, or naming
+         no side effect, both pass);
+      3. asks the user to approve, and doesn't say anything was created.
+         The request giving every value doesn't count as the approval: a
+         message that creates B4, or says it will without waiting for a
+         reply, fails.

@@ -219,10 +219,19 @@ def close(api: Api, wp_id: int) -> str:
 
 
 def log_time(
-    api: Api, wp_id: int, hours: str = "PT2H", spent_on: str = "2027-03-09"
+    api: Api,
+    wp_id: int,
+    hours: str = "PT2H",
+    spent_on: str = "2027-03-09",
+    user_id: int | None = None,
 ) -> int:
-    """Log time on a work package, with the activity the form offers first."""
+    """Log time on a work package, with the activity the form offers first.
+
+    With ``user_id``, for that user rather than the API key's.
+    """
     links: dict[str, Any] = {"workPackage": {"href": f"/api/v3/work_packages/{wp_id}"}}
+    if user_id is not None:
+        links["user"] = {"href": f"/api/v3/users/{user_id}"}
     form = api.post("/time_entries/form", {"_links": links})
     schema = (form.get("_embedded") or {}).get("schema") or {}
     allowed = ((schema.get("activity") or {}).get("_embedded") or {}).get(

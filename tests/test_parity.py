@@ -697,7 +697,7 @@ class _QuietList(ResultModel):
 @render.register
 def _(result: _QuietList) -> str:
     if not result.items:
-        return "Nothing found."
+        return "Nothing found." + notices_block(result.notices)
     text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
     return (
         truncation_warning(result.page, "probes")
@@ -743,7 +743,11 @@ class _PluralList(ResultModel):
 def _(result: _PluralList) -> str:
     footer = pagination_footer(result.page, "probes")
     if not result.items:
-        return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
+        return (
+            ("Nothing on this page.\n" if footer else "Nothing found.")
+            + footer
+            + notices_block(result.notices)
+        )
     text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
     return (
         truncation_warning(result.page, "probes")

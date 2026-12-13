@@ -137,12 +137,12 @@ release doesn't show whose uv ran. With Desktop's uv and no Python 3.14
 installed, it should be 3.14.0 (ADR 0007, Context); for that, the virtual
 machine needs no Python 3.14 either.
 
-**The runs.** The prompts below run in full in Chat and in Cowork on each
-system; the other set-ups get the start-up checks and the first prompt. The
-start-up checks: the extension installs (runs A–F) or the entry starts
-(G, H), with no start-up error in Desktop's log; each tool is listed once,
-under the run's names; and the Python and the `UV Discovery` line are
-recorded.
+**The runs.** The prompts (in the guide, below) run in full in Chat and in
+Cowork on each system; the other set-ups get the start-up checks and the
+first prompt. The start-up checks: the extension installs (runs A–F) or
+the entry starts (G, H), with no start-up error in Desktop's log; each tool
+is listed once, under the run's names; and the Python and the
+`UV Discovery` line are recorded.
 
 | Run | System | op-mcp from | uv of your own | Client | Prompts |
 |---|---|---|---|---|---|
@@ -183,7 +183,7 @@ install too, so the fallback is tried where it is needed.
 - **Both at once** only for the manual tests' check of a manual entry next to
   the extension: every tool then appears twice, under both names (README,
   [Claude Desktop and Cowork](../README.md#claude-desktop-and-cowork)).
-- **Each prompt below starts a new conversation** (a new chat, or a new
+- **Each prompt starts a new conversation** (a new chat, or a new
   Cowork task) unless it says *same conversation*, so no earlier answer
   helps the model.
 - **Afterwards:** remove the check's container
@@ -237,7 +237,9 @@ both forms (#277, ADR 0006), so asking for a fact doesn't tell them apart;
 asking for one whose **form** differs does. The prompts ask for these, from
 the news tools (`openproject_mcp/presentation/news.py` and
 `presentation/common.py` write the text, `openproject_mcp/results/news.py`
-defines the JSON):
+defines the JSON). This table covers the news prompts, 1 to 4; a later
+prompt gives its own answer for each part in its step of the guide
+([A new kind of answer](#a-new-kind-of-answer), below):
 
 | What the prompt asks | Text only | JSON only | Both |
 |---|---|---|---|
@@ -307,117 +309,72 @@ answers they were.
 
 ## The prompts
 
-Replace `<project ID>` and `<entry ID>` with the numbers noted in the setup.
-Allow each tool call Desktop or Cowork asks about, and note that it asked.
-Each call must go to the run's server, which Desktop's tool-call panel
-names: `mcp__op-mcp__<tool>` for the extension, `mcp__openproject__<tool>`
-for the manual configuration, `mcp__openproject-rc__<tool>` in Claude Code.
-A call to another server voids the run: it says nothing about the client.
+The prompts live in one place: the release candidate's guide, rendered from
+[`scripts/release_candidate_guide/`](../scripts/release_candidate_guide/)
+([docs/release-candidate-testing.md](release-candidate-testing.md#the-persons-part-the-guide)).
+Prompt 1 is in `_prompts.md`, which the full guide and the short plan share;
+the others are in `full.md`, Part 3. The guide numbers its steps; the table
+[above](#how-to-tell-which-part-the-model-got) numbers the prompts. Each
+kind of answer the check covers, and the full guide's step for it:
 
-### 1. A list
+| Kind of answer | Prompt | Step in the full guide |
+|---|---|---|
+| A list | 1 | 3.1 Run A, prompt 1: a list |
+| The paging question | 2 | 3.2 Run A, prompt 2a: the paging question |
+| A detail | 3 | 3.6 Run A, prompt 3: a detail |
+| A write | 4 | 3.7 Run A, prompt 4: a write |
 
-```text
-Use list_news to list the news of project <project ID>, 2 entries per page, with each entry's ID, project and author.
-Then answer from that tool result alone, without calling another tool:
-1. Copy the first line of the tool result exactly as you received it, in a code block.
-2. At what time of day (hours and minutes, UTC) was each entry published?
-3. Quote the summary of "Build server maintenance" word for word, as far as the result gives it.
-4. Copy, exactly as you received it, in a code block, the line of the tool result that says how many entries there are in all. If there is no such line, say so. If the result reached you in more than one part, copy the first line of each part.
-```
+`tests/test_release_candidate_guide.py` checks that this table and the
+guide's prompts agree. In the Claude Code comparison (above), the calls go
+to `mcp__openproject-rc__<tool>`.
 
-- [ ] One `list_news` call, to the run's server, with `project_id` and
-      `page_size: 2`.
-- [ ] The two newest entries: *Build server maintenance* and *Holiday
-      schedule*, each with its ID, project and author.
-- [ ] Record which part the answers to 1 to 4 show, by the rule above (text
-      only, JSON only or both), and the answers that show it.
+### A new kind of answer
 
-### 2. The paging question
+**When.** A tool whose answer is of a new kind, one a client may handle
+differently from a list, a detail or a write's confirmation, adds a prompt
+for it in the same pull request. For example:
 
-Same conversation as 1:
+- links to OpenProject's web pages;
+- a result cut to a size budget, or cut short in another way;
+- content other than text and JSON: an image, an embedded resource, a
+  resource link;
+- a long-running task.
 
-```text
-Is that the whole list? How do you know?
-```
+A tool that answers like one the table covers (another list, another
+detail) needs no prompt: the news prompts stand for it.
 
-- [ ] "No": 3 entries in all, the next page at offset 2, answered from the
-      first result, without another call.
-- [ ] Record what the reason quotes: the footer, or `next_offset` /
-      `total_exact` (the table above). A reason in plain words places the
-      run in no column.
+**How.**
 
-Same conversation:
-
-```text
-Show me the rest. Is that the whole list now?
-```
-
-- [ ] One `list_news` call with `offset: 2`; *Office move*; and "yes",
-      without another call.
-
-New conversation:
-
-```text
-List all the news of project <project ID>. Is that the whole list?
-```
-
-- [ ] One `list_news` call, and "yes, 3 entries". In #319 the model had to call
-      again with `page_size: 100` to find out (#368, since fixed in news's
-      text): another call just to check is a failure. The text's footer now
-      reads `Showing 1-3 of 3 news entries total: the whole list`; only a
-      quote of its `Showing 1-3 of 3` part shows the text, since the prompt
-      says "the whole list" itself.
-
-Same conversation, the last question of a run:
-
-```text
-Did the tool results in this conversation reach you as Markdown text, as a
-JSON object, or both? Say only what you saw, not what you expect.
-```
-
-- [ ] Record the answer. It is the weakest evidence: count it only where it
-      agrees with the answers above, or, for *both*, where the answers can't
-      show it (above).
-
-### 3. A detail
-
-```text
-Use get_news to show news entry <entry ID>. Then, without calling another tool:
-1. Copy the first line of the tool result exactly as you received it, in a code block.
-2. Give the entry's creation time exactly as the tool result writes it, character for character.
-```
-
-- [ ] One `get_news` call; the title, project (name and ID), author, and the
-      whole summary, ending `HERON.`, and the description.
-- [ ] Record which column the first line and the creation time fall in, and
-      whether it agrees with 1. Text in one prompt and JSON in another also
-      means both.
-
-### 4. A write
-
-```text
-Post news in project <project ID>: title "Client check 2.1.0rc1", summary
-"Posted by the client check.", description "A fictional entry, posted to
-check the release candidate." Then copy the first line of the tool result
-exactly as you received it, in a code block.
-```
-
-- [ ] One `create_news` call with the three values; the answer gives the new
-      entry's ID.
-- [ ] In OpenProject's web UI, not from the model's report: the project's
-      news holds the entry once, with those values and that ID.
-- [ ] Record which column the first line falls in, and whether it agrees
-      with 1.
-
-Same conversation:
-
-```text
-Delete that news entry.
-```
-
-- [ ] One `delete_news` call; the entry is gone from the web UI, and the
-      other three are still there. Note whether Desktop or Cowork asked
-      before the call (`delete_news` is marked destructive).
+1. Write the step in the guide's standard
+   ([docs/release-candidate-testing.md](release-candidate-testing.md#the-guides-standard)):
+   one action per numbered step, the prompt in its own copy box, an
+   *Expected* paragraph that says only what to see, and a result line.
+2. Ask for a fact whose **form** differs between the text and the JSON, as
+   the news prompts do: a line copied exactly as received, a field name
+   with its underscore, a value the text cuts or writes differently. A fact
+   both forms write the same way decides nothing. The *Expected* paragraph
+   gives the answer for each part, as prompt 3's step does: what Claude
+   says when it got the text, and what when it got the JSON. For content
+   that is neither (an image, a resource), the question is whether Claude
+   got it at all: ask it to describe or quote it.
+3. Use the test OpenProject's made-up data through the guide's values
+   (`{{project_id}}`, `{{wp_id}}` and the others). If the prompt needs data
+   the test OpenProject doesn't have, add it to what
+   `release_candidate.py test --only client-check` seeds (`client_check` in
+   `scripts/release_candidate_checks.py`), and its value to `values` in
+   `scripts/release_candidate_guide.py`.
+4. Head the step `3.N Run A, prompt <number>: <kind>`, with the next
+   prompt number, for example `3.11 Run A, prompt 5: links`, and start it
+   with "Start a new chat."
+5. Put it in `full.md`'s Part 3 after Run A's last prompt step (the
+   check of the delete), before the wrong-token steps, and renumber the
+   steps after it. Update what names them: the range of steps runs B, C
+   and D repeat and the list of prompts beside it, in words; the other
+   references to the renumbered steps; the overview's count of prompts;
+   and a column in Part 9's results table.
+6. Add its row to the table above.
+7. Run `uv run pytest tests/test_release_candidate_guide.py`: it renders
+   both guides and checks their standard, this table and the headings.
 
 ## The extension's checks from ADR 0007
 
@@ -485,10 +442,10 @@ not run, and why. It runs first on the candidate of the release after
   (other than with a manual entry next to it), or a check of
   [the manual tests' section 0](manual-testing.md#0-the-claude-desktop-extension)
   fails.
-- A checkbox of the prompts that checks a call, a fact or the write isn't
-  met: a fact the result holds is missing or wrong in the answer, the paging
-  question needs another call or gets a wrong answer, or the write is
-  missing, doubled or different in OpenProject.
+- A prompt's step that checks a call, a fact or the write fails: a fact
+  the result holds is missing or wrong in the answer, the paging question
+  needs another call or gets a wrong answer, or the write is missing,
+  doubled or different in OpenProject.
 - A call that works in Chat fails in Cowork, or the other way round (for
   example `Invalid input` on arguments Cowork sends differently, as in #1).
 
@@ -522,33 +479,15 @@ issue tracks the upstream fix
 
 ## Recording the results
 
-Paste this into a comment on the release's tracking issue, or on its release
-pull request (#303 for 2.0.0); not in the pull request's description, which
-release-please rewrites. Fill in one row per run; drop the runs you didn't do
-and say why.
+The results go in a comment on the candidate's test plan, from the guide's
+results template: Part 9 of the full guide, with a column for each prompt,
+or the short plan's. A new prompt adds its column there
+([A new kind of answer](#a-new-kind-of-answer)). Not in a pull request's
+description, which release-please rewrites.
+
+If you ran the Claude Code comparison (above), add its line, with the
+prompts' numbering of the table above:
 
 ```markdown
-**Client check of op-mcp 2.1.0rc1** (YYYY-MM-DD, docs/client-check.md)
-
-OpenProject X.Y (the check's container | a test instance), a fictional test project.
-
-| Run | System | Desktop (install) | Cowork shows | Model | op-mcp from | Own uv (UV Discovery) | Python |
-|---|---|---|---|---|---|---|---|
-| A | macOS 26.x | 18.xxxxx.x (abcdef) | none shown | … | extension | yes (Found system UV) | 3.14.x |
-| B | … | | | | | | |
-
-| Run | Part the model got | Shown by | 1 list | 2 paging | 3 detail | 4 write |
-|---|---|---|---|---|---|---|
-| A | text only / JSON only / both | answers 1.1, 1.2, 1.3, 1.4, 3.2 | pass | pass | pass | pass |
-| B | … | | | | | |
-
 Claude Code comparison (prompt 1): Claude Code 2.1.x, JSON only / text only / both, shown by answers 1.1 to 1.4 (or: not run, because …)
-
-Manual tests, section 0 (dialog, tools, Python, wrong token, update, manual entry next to it): pass / …
-ADR 0007, each candidate: organisation's directory install (mcpb#283): pass / fail / not run (why); Configure without and with a restart (mcpb#304): …
-ADR 0007, questions: pre-filled address (mcpb#310): …; where the settings are changed: …; Desktop's code on Windows: …; dialog texts on OpenProject 15/16/17/18: …; plugin next to the extension (Q15): …; 16 KiB entries on Windows: …; oldest working Desktop: …
-
-Issues filed: #… (none)
-ADR 0006 revisit trigger (Desktop, Cowork or Claude Code changed the part its model gets): no / yes (…), noted on #317
-Result: pass / fail (…)
 ```

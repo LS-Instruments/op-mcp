@@ -36,7 +36,7 @@ hard rules in SKILL.md: propose a change set first, verify after.
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,
   `list_sprint_work_packages(sprint_id, active_only=true)` (it includes closed
-  work by default), `list_backlog_work_packages(priority_ids)`.
+  work by default), `list_backlog_work_packages(project_id, priority_ids)`.
   Neither list filters by assignee, so keep the unassigned items from the
   result. Without them: `list_work_packages(version_ids, unassigned_only,
   priority_ids)`.

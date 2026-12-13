@@ -420,6 +420,7 @@ OpenProject keeps due_date).
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -433,6 +434,7 @@ OpenProject keeps due_date).
 | `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -566,6 +568,7 @@ dates, progress and lock version -- read it before updating a work package.
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -579,6 +582,7 @@ dates, progress and lock version -- read it before updating a work package.
 | `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -864,6 +868,7 @@ due_within_days, then due_before/due_after.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -873,6 +878,7 @@ due_within_days, then due_before/due_after.
 | `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -922,6 +928,7 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -931,6 +938,7 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -1007,6 +1015,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `status` | object | Its status (see list_statuses). |
 | `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `priority` | object | Its priority (see list_priorities). |
 | `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1020,6 +1029,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
 | `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1101,6 +1111,7 @@ To change a work package's parent, use update_work_package (parent_id).
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -1110,6 +1121,7 @@ To change a work package's parent, use update_work_package (parent_id).
 | `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -2297,6 +2309,7 @@ List the work packages in a project's product backlog (in no sprint).
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -2306,6 +2319,7 @@ List the work packages in a project's product backlog (in no sprint).
 | `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
@@ -2348,6 +2362,7 @@ List the work packages assigned to a sprint.
 | `items[].status` | object | Its status (see list_statuses). |
 | `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].is_closed` | boolean or null | true when its status is a closed one, as the status's own setting says (see list_statuses), not its name; false for an open one; null when op-mcp couldn't tell. A change to a status's closed setting shows within 5 minutes. |
 | `items[].priority` | object | Its priority (see list_priorities). |
 | `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
@@ -2357,6 +2372,7 @@ List the work packages assigned to a sprint.
 | `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent.display_id` | string or null | The ID OpenProject shows for it: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.5), and when the API key can't see the parent. |
 | `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |

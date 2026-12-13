@@ -117,7 +117,7 @@ def test_work_package_list(version):
     collection = normalize_collection(load(version, "work_packages_collection")["body"])
     elements = collection["_embedded"]["elements"]
     assert elements, "the recorded project has a work package"
-    items = [work_packages_mapping.work_package_item(wp) for wp in elements]
+    items = [work_packages_mapping.work_package_item(wp, closed={}) for wp in elements]
     text = work_package_list(items, page_of_list(items))
     for wp in elements:
         assert f"#{wp['id']}" in text
@@ -174,7 +174,13 @@ async def test_the_work_package_text_of_real_responses_states_every_fact(version
     text, data = await result_cases.run_tool(
         tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
-    (body,) = bodies.values()
+    (body,) = (bodies[method] for method in bodies if method != "get_statuses")
+    closed = {
+        status["id"]: status["isClosed"]
+        for status in (bodies.get("get_statuses") or {"_embedded": {}})[
+            "_embedded"
+        ].get("elements", [])
+    }
     raws = {raw["id"]: raw for raw in body.get("_embedded", {}).get("elements", [])}
     items = data.get("items", [data])
     assert items, text
@@ -191,8 +197,24 @@ async def test_the_work_package_text_of_real_responses_states_every_fact(version
                 assert value in text, (name, value, text)
         parent = raw["_links"]["parent"]
         if parent.get("href"):
-            line = f"Parent{'' if listed else '**'}: #{id_of_href(parent['href'])} "
+            parent_id = id_of_href(parent["href"])
+            parent_shown = parent.get("displayId")
+            parent_lead = (
+                f"#{parent_id}"
+                if parent_shown in (None, str(parent_id))
+                else f"{parent_shown} (#{parent_id})"
+            )
+            line = f"Parent{'' if listed else '**'}: {parent_lead} "
             assert f"{line}{parent['title']}\n" in text, text
+        # Whether its status is closed (#569): the embedded status's, else
+        # the statuses list's, "(CLOSED)" after a closed one.
+        status = (raw.get("_embedded") or {}).get("status") or {}
+        is_closed = status.get(
+            "isClosed", closed.get(id_of_href(raw["_links"]["status"]["href"]))
+        )
+        assert item["is_closed"] is is_closed, (item, is_closed)
+        status_line = _linked(raw, "status")
+        assert (f"{status_line} (CLOSED)\n" in text) is bool(is_closed), text
         if "date" in raw:
             day = raw["date"] or "not set (milestone)"
             assert f"Date{'' if listed else '**'}: {day}" in text, text
@@ -217,6 +239,7 @@ class _WorkPackagesClient:
         self.returned = len(self.body["_embedded"]["elements"])
         if total is not None:
             self.body["total"] = total
+        self.statuses = load(version, "statuses_collection")["body"]
 
     async def test_connection(self):
         return {"coreVersion": self.core_version}
@@ -232,6 +255,9 @@ class _WorkPackagesClient:
 
     async def list_work_package_children(self, **kwargs):
         return await self._page(**kwargs)
+
+    async def get_statuses(self):
+        return normalize_collection(json.loads(json.dumps(self.statuses)))
 
 
 WORK_PACKAGE_LISTS = [
@@ -1819,6 +1845,7 @@ def _recorded_sprints(version):
 
 class _SprintsClient:
     def __init__(self, version, sprint_list=(), work_packages=None):
+        self.version = version
         self.core_version = load(version, "sprint")["coreVersion"]
         self.sprint_list = list(sprint_list)
         self.work_packages = work_packages
@@ -1837,6 +1864,11 @@ class _SprintsClient:
 
     async def get_work_packages(self, **kwargs):
         return normalize_collection(json.loads(json.dumps(self.work_packages)))
+
+    async def get_statuses(self):
+        return normalize_collection(
+            json.loads(json.dumps(load(self.version, "statuses_collection")["body"]))
+        )
 
 
 def test_sprint_status_is_read_from_the_urn(version):
@@ -1945,7 +1977,7 @@ def test_real_sprint_work_package_lists_map_their_first_page(version, fixture):
     items, with no next offset: the tools return the first page only
     (#277, Q22 (a))."""
     body = normalize_collection(load(version, fixture)["body"])
-    mapped = sprints_mapping.backlog_work_package_list(body, 3)
+    mapped = sprints_mapping.backlog_work_package_list(body, 3, closed={})
     elements = body["_embedded"]["elements"]
     assert [item.id for item in mapped.items] == [wp["id"] for wp in elements]
     assert mapped.page.count == len(elements) == body["count"]
@@ -2043,7 +2075,7 @@ def test_real_listed_work_packages_map_every_field(version):
     for name in _WORK_PACKAGE_LISTS:
         body = load(version, name)["body"]
         for raw in normalize_collection(body)["_embedded"]["elements"]:
-            item = work_packages_mapping.work_package_item(raw)
+            item = work_packages_mapping.work_package_item(raw, closed={})
             links = raw["_links"]
             assert "_embedded" not in raw, name
             assert item.id == raw["id"] and item.subject == raw["subject"]
@@ -2067,6 +2099,10 @@ def test_real_listed_work_packages_map_every_field(version):
             if links["parent"]["href"]:
                 assert item.parent is not None
                 assert (item.parent.id, item.parent.name) == _link_ref(links["parent"])
+                # The parent's displayId: on the link from 17.5 on (#569).
+                shown = links["parent"].get("displayId")
+                assert item.parent.display_id == shown
+                assert (shown is not None) is (int(version) >= 17)
             else:
                 assert item.parent is None
             assert item.percentage_done == raw["percentageDone"]

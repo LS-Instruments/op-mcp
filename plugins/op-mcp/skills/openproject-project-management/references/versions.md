@@ -66,7 +66,9 @@ this check is the only guard.
 
 1. Read the version and its open work packages: `get_version(version_id)`,
    then `list_work_packages(version_ids=[<id>], active_only=true)`, every
-   page of it.
+   page of it. Open or closed is each status's own setting, not its name
+   (a status named "Done" can be an open one): that list picks by it, and
+   says for every work package whether its status is closed.
 2. Show the change set: the version, with its status before → after, and
    under it every open work package (ID, subject, status, assignee). Ask
    what happens to each: it stays in the version, moves to another version

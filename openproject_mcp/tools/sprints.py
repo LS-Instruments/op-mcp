@@ -31,6 +31,7 @@ from openproject_mcp.results.sprints import (
 )
 from openproject_mcp.results.sprints import Sprint as SprintResult
 from openproject_mcp.services import sprints as sprint_queries
+from openproject_mcp.services import statuses as status_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging, fetch_window
 
@@ -264,7 +265,11 @@ async def list_sprint_work_packages(
         page_size=page_size,
         scope=await compat.project_scope(client),
     )
-    return sprints_mapping.sprint_work_package_list(result, sprint_id)
+    return sprints_mapping.sprint_work_package_list(
+        result,
+        sprint_id,
+        closed=await status_queries.closed_statuses_in(client, result),
+    )
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints", failing="list backlog")
@@ -330,4 +335,8 @@ async def list_backlog_work_packages(
         page_size=page_size,
         scope=await compat.project_scope(client),
     )
-    return sprints_mapping.backlog_work_package_list(result, project_id)
+    return sprints_mapping.backlog_work_package_list(
+        result,
+        project_id,
+        closed=await status_queries.closed_statuses_in(client, result),
+    )

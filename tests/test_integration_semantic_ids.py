@@ -234,7 +234,9 @@ async def test_display_id_with_the_instance_setting(
     openproject_instance, openproject_target, semantic_project, op_tool
 ):
     """With the instance switched to project-based IDs (17.5+), work packages
-    carry theirs as displayId, and get_work_package leads with it."""
+    carry theirs as displayId, and get_work_package leads with it; a parent
+    link carries its parent's, which the answers give next to its number
+    (#569)."""
     if not openproject_instance.may_change_settings:
         pytest.skip(
             "switches an instance-wide setting: only on a container this "
@@ -252,6 +254,19 @@ async def test_display_id_with_the_instance_setting(
         assert (await client.get_work_package(a))["displayId"] == sem_a
         text = await op_tool("get_work_package", work_package_id=sem_a)
         assert text.startswith(f"✅ Work Package {sem_a} (#{a})\n"), text
+        child = _id(
+            await op_tool(
+                "create_work_package",
+                project_id=semantic_project.project_id,
+                subject="[semantic] parent shown",
+                type_id=semantic_project.type_id,
+                parent_id=a,
+            )
+        )
+        detail = await op_tool("get_work_package", work_package_id=child)
+        assert f"**Parent**: {sem_a} (#{a}) [semantic] A\n" in detail, detail
+        children = await op_tool("list_work_package_children", work_package_id=a)
+        assert f"  Parent: {sem_a} (#{a}) [semantic] A\n" in children, children
     finally:
         openproject_instance.set_work_package_identifier("classic")
     assert (await client.get_work_package(a))["displayId"] == str(a)

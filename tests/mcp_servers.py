@@ -1,10 +1,10 @@
 """op-mcp as a real process, for tests that go over a real transport (#276).
 
 - ``server_env``: the environment of the child: only what it needs (``PATH``,
-  ``SYSTEMROOT`` on Windows, ``COVERAGE_*``), the package on ``PYTHONPATH``,
-  no banner, and the OpenProject settings given. Nothing from the developer's
-  own environment or ``.env`` leaks in: the child also runs in an empty
-  directory.
+  ``SYSTEMROOT`` on Windows, ``COVERAGE_*``), the package on ``PYTHONPATH``
+  and the OpenProject settings given. (No FastMCP banner to turn off: op-mcp
+  shows none, #520.) Nothing from the developer's own environment or
+  ``.env`` leaks in: the child also runs in an empty directory.
 - ``StdioServer``: ``python -m openproject_mcp`` (what ``op-mcp`` runs),
   started by the client over the stdio transport, stderr to a file.
 - ``HttpServer``: ``python -m openproject_mcp --transport http`` on
@@ -67,7 +67,6 @@ def server_env(
         "OPENPROJECT_URL": openproject_url,
         "OPENPROJECT_API_KEY": openproject_key,
         "LOG_LEVEL": "WARNING",
-        "FASTMCP_SHOW_SERVER_BANNER": "false",
         # As in the tests and CI (tests/conftest.py).
         "FASTMCP_MCP_CAMELCASE_COMPAT": "false",
         **extra,

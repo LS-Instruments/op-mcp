@@ -351,7 +351,7 @@ def test_today_stdio_refuses_junk_http_values(runs, env, variables, args, name):
 def test_today_stdio_starts_with_an_empty_http_port(runs, env):
     env.setenv("MCP_HTTP_PORT", "")
     assert cli.main([]) == 0
-    assert runs == [{"transport": "stdio"}]
+    assert runs == [{"transport": "stdio", "show_banner": False}]
 
 
 @pytest.mark.parametrize(

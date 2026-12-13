@@ -161,6 +161,8 @@ subprojects" in the parent.
 | `project.parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `project.parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
 | `project.description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `project.status_code` | string or null | The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description). |
+| `project.status_explanation` | string or null | The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description). |
 | `project.public` | boolean | Whether the project is public: visible to every user. |
 | `project.created_at` | string (date-time) | When it was created. |
 | `project.updated_at` | string (date-time) | When it last changed. |
@@ -204,6 +206,8 @@ Create a project, optionally as a subproject of another.
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
 | `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `status_code` | string or null | The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description). |
+| `status_explanation` | string or null | The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
@@ -228,9 +232,10 @@ background.
 ### `get_project`
 
 Get a project: ID, name, identifier, active, public, its parent project
-(or that it is top-level), description, and when it was created and last
-updated. On OpenProject 17+ it may be a portfolio or program; its kind
-says so.
+(or that it is top-level), description, its project status as set in
+OpenProject (such as on_track, at_risk or off_track) with the status's
+explanation, and when it was created and last updated. On OpenProject
+17+ it may be a portfolio or program; its kind says so.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -250,6 +255,8 @@ says so.
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
 | `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `status_code` | string or null | The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description). |
+| `status_explanation` | string or null | The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
@@ -258,7 +265,8 @@ says so.
 
 List the projects visible to the API key, all of them (not a page).
 
-Each project comes with its numeric ID and its identifier. On
+Each project comes with its numeric ID, its identifier, and its project
+status (such as on_track or at_risk) when one is set. On
 OpenProject 17+ the list also has the portfolios and programs, each with
 its kind. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
 before using a project, or narrow the list with name_contains. The filters
@@ -287,6 +295,8 @@ says if the list was cut at the safety limit.
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
 | `items[].description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `items[].status_code` | string or null | The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description). |
+| `items[].status_explanation` | string or null | The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description). |
 | `page` | object | Where these projects sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -328,6 +338,8 @@ needed.
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
 | `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `status_code` | string or null | The project's status, as set in OpenProject: on_track, at_risk, off_track, not_started, finished or discontinued (OpenProject 15-18; new values may be added). null when none is set, or when the API key may not see it (as for the description). |
+| `status_explanation` | string or null | The explanation of the project's status, as raw Markdown; null when it has none, or when the API key may not see it (as for the description). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |

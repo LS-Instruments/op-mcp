@@ -4,15 +4,25 @@ A project, and from OpenProject 17 on a program or a portfolio: /projects
 lists all three, and get_project reads each (#270). What OpenProject 15-18
 send of each (project_representer.rb; the recorded responses): its ID,
 identifier and name, whether it is active and public, its description (raw
-Markdown, "" for none), when it was created and last changed, and its
+Markdown, "" for none), its status (``_links.status``, an href ending in
+the status code, null when none is set) and the status's explanation
+(raw Markdown, "" for none), when it was created and last changed, and its
 parent link, whose href is null for a top-level one and the "undisclosed"
 URN for a parent the API key can't see. 17 and 18 also say what it is
 (``_type``: Project, Program or Portfolio) and link a program or portfolio
 parent under its own path (/api/v3/programs/N, /api/v3/portfolios/N).
-OpenProject leaves the description out (with the status explanation and
-the custom fields) unless the API key has view_project in the project or
-add_project globally: a key whose only access to the project is a shared
-work package sees it without one, which the mapping reads as null.
+OpenProject leaves the description out (with the status, its explanation
+and the custom fields) unless the API key has view_project in the project
+or add_project globally: a key whose only access to the project is a shared
+work package sees it without them, which the mapping reads as null.
+
+The status codes are the same on OpenProject 15-18 (Project.status_code;
+the projects schema's allowed values): on_track, at_risk, off_track,
+not_started, finished and discontinued (#484). The link's title is
+translated, so the code is read from the href. It is published as
+``status_code``, a string (ADR 0002: a vocabulary OpenProject may extend),
+not a ``Ref``, whose null ID would read as hidden; and not ``status``,
+the word the text used for the active flag before #484.
 
 createdAt and updatedAt are printed from the timestamps in the form
 OpenProject sends them (#277, Q2). ``ProjectList`` publishes
@@ -62,6 +72,17 @@ class ProjectItem(ResultModel):
         description="Its description, as raw Markdown; null when it has none, "
         "or when the API key may not see it (OpenProject hides it from a key "
         "whose only access to the project is a shared work package)."
+    )
+    status_code: str | None = Field(
+        description="The project's status, as set in OpenProject: on_track, "
+        "at_risk, off_track, not_started, finished or discontinued "
+        "(OpenProject 15-18; new values may be added). null when none is set, "
+        "or when the API key may not see it (as for the description)."
+    )
+    status_explanation: str | None = Field(
+        description="The explanation of the project's status, as raw "
+        "Markdown; null when it has none, or when the API key may not see it "
+        "(as for the description)."
     )
 
 

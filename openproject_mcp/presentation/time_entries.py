@@ -22,9 +22,9 @@ area 3):
   author.
 
 Each value an entry prints is written in one place (``_hours``,
-``_entry_hours``, ``_reference``), so a change to how one field is printed is one edit. A
-list prints each name and comment on one line (#423); a confirmation prints
-them as OpenProject sent them.
+``_entry_hours``, ``_reference``), so a change to how one field is printed
+is one edit. A list prints each name and comment on one line (#423); a
+confirmation prints them as OpenProject sent them.
 """
 
 from openproject_mcp.presentation.base import render
@@ -153,9 +153,8 @@ def _(result: TimeEntryList) -> str:
 def _written(entry: TimeEntry) -> str:
     """What create_time_entry and update_time_entry confirm after the
     entry's ID: its hours, date, project, work package, user, activity and
-    comment,
-    in the list's order, the names and the comment as OpenProject sent
-    them."""
+    comment, in the list's order, the names and the comment as OpenProject
+    sent them."""
     text = f"**Hours**: {_entry_hours(entry)}\n"
     text += f"**Date**: {entry.spent_on}\n"
     for label, ref in _references(entry):

@@ -48,8 +48,9 @@ async def list_time_entries(
             description="Only time logged in this project (ID; see "
             "list_projects): on its work packages, on the project itself "
             "(OpenProject 15) and on its meetings (16+). Not its subprojects': "
-            "list each one's with its own ID (list_projects(parent_id=...)). "
-            "Omitted: any project.",
+            "list each one's with its own ID, at every level "
+            "(list_projects(parent_id=...) gives a project's direct "
+            "subprojects). Omitted: any project.",
             gt=0,
         ),
     ] = None,
@@ -89,9 +90,9 @@ async def list_time_entries(
     and dates.
 
     The filters combine (all must match). The answer gives each entry's ID,
-    hours, date, project, work package, user, activity and comment, whether
-    its timer is running, and the total of the hours listed. OpenProject
-    leaves out time whose timer is still running.
+    hours, date, project, work package, user, activity and comment, and the
+    total of the hours listed. OpenProject leaves out an entry whose timer
+    is still running: a listed entry's timer is stopped.
     """
     filters = time_entry_queries.list_filters(user_id, from_date, to_date, project_id)
 

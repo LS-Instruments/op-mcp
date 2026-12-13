@@ -28,7 +28,8 @@ class TimeEntry(ResultModel):
     )
     ongoing: bool = Field(
         description="true while the entry's timer is running: its hours are "
-        "set when it stops."
+        "set when it stops. Only a write's answer holds one: OpenProject "
+        "leaves such an entry out of list_time_entries."
     )
     spent_on: date = Field(description="The day the time was spent.")
     project: Ref = Field(

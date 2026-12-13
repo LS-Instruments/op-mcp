@@ -10863,7 +10863,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List time entries, optionally filtered by project, work package, user\nand dates.\n\nThe filters combine (all must match). The answer gives each entry's ID,\nhours, date, project, work package, user, activity and comment, whether\nits timer is running, and the total of the hours listed. OpenProject\nleaves out time whose timer is still running.",
+    "description": "List time entries, optionally filtered by project, work package, user\nand dates.\n\nThe filters combine (all must match). The answer gives each entry's ID,\nhours, date, project, work package, user, activity and comment, and the\ntotal of the hours listed. OpenProject leaves out an entry whose timer\nis still running: a listed entry's timer is stopped.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -10892,7 +10892,7 @@
             }
           ],
           "default": null,
-          "description": "Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID (list_projects(parent_id=...)). Omitted: any project."
+          "description": "Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID, at every level (list_projects(parent_id=...) gives a project's direct subprojects). Omitted: any project."
         },
         "to_date": {
           "anyOf": [
@@ -11016,7 +11016,7 @@
                 "type": "integer"
               },
               "ongoing": {
-                "description": "true while the entry's timer is running: its hours are set when it stops.",
+                "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
                 "type": "boolean"
               },
               "project": {
@@ -11397,7 +11397,7 @@
           "type": "integer"
         },
         "ongoing": {
-          "description": "true while the entry's timer is running: its hours are set when it stops.",
+          "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
           "type": "boolean"
         },
         "project": {
@@ -11670,7 +11670,7 @@
           "type": "integer"
         },
         "ongoing": {
-          "description": "true while the entry's timer is running: its hours are set when it stops.",
+          "description": "true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries.",
           "type": "boolean"
         },
         "project": {

@@ -1414,7 +1414,7 @@ otherwise OpenProject refuses with a permission or validation error.
 |---|---|---|
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
-| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. |
+| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `spent_on` | string (date) | The day the time was spent. |
 | `project` | object | The project the time is logged in (see list_projects). |
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
@@ -1450,13 +1450,13 @@ List time entries, optionally filtered by project, work package, user
 and dates.
 
 The filters combine (all must match). The answer gives each entry's ID,
-hours, date, project, work package, user, activity and comment, whether
-its timer is running, and the total of the hours listed. OpenProject
-leaves out time whose timer is still running.
+hours, date, project, work package, user, activity and comment, and the
+total of the hours listed. OpenProject leaves out an entry whose timer
+is still running: a listed entry's timer is stopped.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` | > 0 | Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID (list_projects(parent_id=...)). Omitted: any project. |
+| `project_id` | integer | no | `None` | > 0 | Only time logged in this project (ID; see list_projects): on its work packages, on the project itself (OpenProject 15) and on its meetings (16+). Not its subprojects': list each one's with its own ID, at every level (list_projects(parent_id=...) gives a project's direct subprojects). Omitted: any project. |
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package. |
 | `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
 | `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
@@ -1469,7 +1469,7 @@ leaves out time whose timer is still running.
 | `items` | array of object | The time entries. |
 | `items[].id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `items[].hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
-| `items[].ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. |
+| `items[].ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `items[].spent_on` | string (date) | The day the time was spent. |
 | `items[].project` | object | The project the time is logged in (see list_projects). |
 | `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
@@ -1554,7 +1554,7 @@ changed here.
 |---|---|---|
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
-| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. |
+| `ongoing` | boolean | true while the entry's timer is running: its hours are set when it stops. Only a write's answer holds one: OpenProject leaves such an entry out of list_time_entries. |
 | `spent_on` | string (date) | The day the time was spent. |
 | `project` | object | The project the time is logged in (see list_projects). |
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |

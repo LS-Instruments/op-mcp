@@ -150,6 +150,12 @@ that haven't been checked yet.
    `feat`, `fix`, `security`, `perf`, `revert`, `build`, `docs`, `test`,
    `refactor`, `chore`, `ci`, `style`. The type decides the next version (see
    "Releasing").
+   CI checks each commit a pull request adds, merge commits aside
+   (`scripts/commit_messages.py`, #551): a type from this list, which is
+   `release-please-config.json`'s; a breaking mark release-please reads,
+   `!` right before the colon or a `BREAKING CHANGE: <what breaks>` footer;
+   no `Closes #N` or other closing keyword, which goes in the pull request's
+   description; and `revert:` rather than git's `Revert "..."`.
    The summary says what changes; the body says why, and what someone reading
    the history needs to know. Before each commit, run ruff, mypy and the
    tests the change touches; before each push, every check in "Checks to run
@@ -197,6 +203,7 @@ uv run pytest -n auto --cov=openproject_mcp      # unit tests; fails below the c
 uv run pytest -n auto --mcp-era legacy           # again, in the legacy MCP protocol era
 uv run python scripts/schema_compat.py           # output schemas against the last release
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
+uv run python scripts/commit_messages.py           # the branch's commit messages (Workflow, 3)
 ```
 
 - **A change to docs and the site only** (`docs/`, `landing/`, Markdown

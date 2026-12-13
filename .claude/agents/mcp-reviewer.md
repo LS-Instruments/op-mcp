@@ -412,6 +412,8 @@ Then two reports, which aren't findings and aren't sent for verification
   and that it meets, one line each, so the author knows what was covered
   (not the CI checks, which you don't run).
 - **Semver**: whether the change is breaking, and whether the commit types
-  in the log say so.
+  in the log say so. CI checks the messages' form (`scripts/commit_messages.py`:
+  known types, well-formed breaking marks, no `Closes #N`), not whether the
+  type and the mark fit the change.
 
 Be concise and specific; reference file paths and line numbers.

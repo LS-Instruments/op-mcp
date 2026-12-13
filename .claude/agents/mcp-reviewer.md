@@ -347,17 +347,20 @@ breaking change). Read the sections that apply to the change.
 
 8. **Python**
    - Typed for `mypy --strict` on `openproject_mcp/` and consistent with the
-     ruff rules in `pyproject.toml`.
-   - No blocking I/O in async functions; the session is reused, not opened per
-     request.
+     ruff rules in `pyproject.toml`; CI runs ruff, including `ASYNC` (blocking
+     calls in async code) and, on `openproject_mcp/`, `S` (bandit's security
+     checks). A new `noqa` or per-file ignore says why, in a comment beside it.
+   - The session is reused, not opened per request; blocking work ruff
+     doesn't know (a synchronous library, a long computation) stays out of
+     async functions.
 
 9. **Security**
    - Values that end up in a URL path are ints or validated strings with no
      `/`.
    - Filter values go through `services` and `encode`; query strings are
      quoted.
-   - No hardcoded credentials; the API key stays in `Settings` and the
-     transport headers.
+   - The API key stays in `Settings` and the transport headers (ruff's `S`
+     rules flag hardcoded credentials).
    - Error text doesn't expose the API key or the request headers.
    - The network transport (HTTP) stays behind `openproject_mcp/auth.py`;
      `tests/test_http_keys.py` fails on a route that answers without a key,

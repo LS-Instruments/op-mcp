@@ -31,6 +31,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "release_candidate_guide"
@@ -69,17 +70,42 @@ def _parts(version: str) -> re.Match[str]:
     return match
 
 
+def public_image(image: str) -> str:
+    """An image name as posted: a registry host of its own (a dot, a port or
+    localhost before the first slash) becomes a placeholder, since it names
+    the organisation's network; Docker Hub's short names are shown."""
+    first, slash, rest = image.partition("/")
+    if slash and ("." in first or ":" in first or first == "localhost"):
+        return f"<registry>/{rest}"
+    return image
+
+
+def _loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def public(seeded: dict[str, object]) -> dict[str, object]:
     """The test OpenProject's numbers as posted on GitHub: an address on the
     network stays a placeholder (CLAUDE.md, "Public repository"), only
-    loopback is shown. Returns ``seeded`` itself when nothing is hidden."""
-    try:
-        loopback = ipaddress.ip_address(str(seeded.get("address", "127.0.0.1")))
-    except ValueError:
-        loopback = None
-    if loopback is not None and loopback.is_loopback:
-        return seeded
-    return {**seeded, "address": "<address>", "url": "http://<address>:8080"}
+    loopback is shown, whether it comes as the address or in the URL; so
+    does a private registry in the image's name. Returns ``seeded`` itself
+    when nothing is hidden."""
+    hosts = []
+    if "address" in seeded:
+        hosts.append(str(seeded["address"]))
+    if "url" in seeded:
+        hosts.append(urlsplit(str(seeded["url"])).hostname or "")
+    shown = dict(seeded)
+    if not all(_loopback(host) for host in hosts):
+        shown.update(address="<address>", url="http://<address>:8080")
+    if "image" in seeded:
+        shown["image"] = public_image(str(seeded["image"]))
+    return seeded if shown == seeded else shown
 
 
 def marker(version: str) -> str:

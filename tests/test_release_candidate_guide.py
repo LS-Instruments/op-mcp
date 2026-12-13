@@ -228,3 +228,19 @@ def test_a_network_address_is_never_posted():
     assert "192.168.1.50" not in str(shown)
     assert shown["address"] == "<address>"
     assert guide.public(SEEDED) is SEEDED
+
+
+def test_a_network_url_without_an_address_is_never_posted():
+    """N2: the URL's own host is checked too, not only the address."""
+    shown = guide.public({"url": "http://192.168.1.50:8080", "project_id": 3})
+    assert "192.168.1.50" not in str(shown)
+
+
+def test_a_private_registry_is_never_posted():
+    """N1: a registry host names the organisation's network."""
+    shown = guide.public({**SEEDED, "image": "registry.corp.internal/m/op:18.0.2"})
+    assert "registry.corp.internal" not in str(shown)
+    assert shown["image"] == "<registry>/m/op:18.0.2"
+    assert guide.public({**SEEDED, "image": "openproject/openproject:18.0.2"})[
+        "image"
+    ] == ("openproject/openproject:18.0.2")

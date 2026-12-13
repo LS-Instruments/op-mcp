@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import configparser
 import contextlib
 import hashlib
 import http.client
@@ -80,6 +81,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -123,6 +125,9 @@ HELP_OPTIONS = ("--transport", "--host", "--port", "--env-file", "--version")
 # How far below the documented baseline (docs/agent-evals.md) the with-skill
 # mean may fall before a person looks at it.
 EVAL_TOLERANCE = 0.10
+# How long a live step's process group has to clean up after a SIGINT (a
+# timeout, a Ctrl-C, a SIGTERM) before what is left gets a SIGKILL.
+GRACE = 120
 # Settings of the developer's own that must not reach a child: another
 # index, another OpenProject, another server.
 _DROPPED = re.compile(
@@ -258,8 +263,23 @@ class Box:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, number)
 
+        def stop() -> None:
+            """A SIGINT first, as a Ctrl-C would send: pytest tears its
+            scratch projects down. Then, after GRACE at most, a SIGKILL for
+            what is left in the group (a child holding the output open)."""
+            signal_group(signal.SIGINT)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=GRACE)
+            signal_group(signal.SIGKILL)
+
+        expired = threading.Event()
+
+        def expire() -> None:
+            expired.set()
+            stop()
+
         lines: list[str] = []
-        timer = threading.Timer(timeout, signal_group, (signal.SIGKILL,))
+        timer = threading.Timer(timeout, expire)
         timer.start()
         try:
             assert process.stdout is not None
@@ -270,16 +290,12 @@ class Box:
         except KeyboardInterrupt:
             # The terminal's Ctrl-C reaches only this group: pass it on, so the
             # tests clean up after themselves, then stop what is left.
-            signal_group(signal.SIGINT)
-            try:
-                process.wait(timeout=120)
-            except subprocess.TimeoutExpired:
-                signal_group(signal.SIGKILL)
+            timer.cancel()
+            stop()
             raise
         finally:
-            killed = not timer.is_alive()
             timer.cancel()
-        if killed and status != 0:
+        if expired.is_set() and status != 0:
             return 124, "".join(lines), f"timed out after {timeout:.0f}s"
         return status, "".join(lines), ""
 
@@ -407,6 +423,27 @@ def child_env(**extra: str) -> dict[str, str]:
     """This environment without the settings that would point a child at
     another index, OpenProject or server, plus `extra`."""
     env = {k: v for k, v in os.environ.items() if not _DROPPED.match(k)}
+    env.update(extra)
+    return env
+
+
+# What uv needs to download and run the candidate, and nothing else: the
+# code it runs was just downloaded, so no token or credential of the
+# developer's reaches it (GH_TOKEN, cloud keys, the Claude login). uv's own
+# index and Python settings stay out: every command names PyPI and the Python.
+_DOWNLOAD_KEPT = re.compile(
+    r"^(PATH|HOME|SYSTEMROOT|TMPDIR|TEMP|TMP|LANG|LC_ALL|LC_CTYPE|USERPROFILE"
+    r"|APPDATA|LOCALAPPDATA|XDG_CACHE_HOME|XDG_DATA_HOME|XDG_BIN_HOME"
+    r"|UV_CACHE_DIR|UV_PYTHON_INSTALL_DIR|UV_PYTHON_CACHE_DIR|UV_NATIVE_TLS"
+    r"|UV_HTTP_TIMEOUT|SSL_CERT_FILE|SSL_CERT_DIR"
+    r"|(?i:https?_proxy|all_proxy|no_proxy))$"
+)
+
+
+def download_env(**extra: str) -> dict[str, str]:
+    """The environment of the candidate's code as uvx or uv tool install
+    fetches and runs it: an allow-list (_DOWNLOAD_KEPT), plus `extra`."""
+    env = {k: v for k, v in os.environ.items() if _DOWNLOAD_KEPT.match(k)}
     env.update(extra)
     return env
 
@@ -796,9 +833,34 @@ def _blob(data: bytes) -> str:
     ).hexdigest()
 
 
+def _entry_points(text: str) -> dict[str, dict[str, str]]:
+    """entry_points.txt, as {group: {name: object reference}}."""
+    parser = configparser.ConfigParser(delimiters=("=",), interpolation=None)
+    parser.optionxform = str  # type: ignore[assignment,method-assign]
+    parser.read_string(text)
+    return {
+        group: {name: value.strip() for name, value in parser[group].items()}
+        for group in parser.sections()
+    }
+
+
+def _tag_entry_points(pyproject: str) -> dict[str, dict[str, str]]:
+    """The entry points the tag's pyproject.toml declares, grouped as a
+    wheel's entry_points.txt groups them."""
+    project = tomllib.loads(pyproject).get("project", {})
+    groups = {
+        "console_scripts": project.get("scripts", {}),
+        "gui_scripts": project.get("gui-scripts", {}),
+        **project.get("entry-points", {}),
+    }
+    return {group: dict(names) for group, names in groups.items() if names}
+
+
 def _wheel_matches(s: Session) -> Check:
-    """The published wheel's openproject_mcp/ against the tag's, by git blob
-    hash, file for file."""
+    """The published wheel against the tag: its openproject_mcp/ by git blob
+    hash, file for file; nothing beside it but its own dist-info (a .pth file
+    or another package would run code the tag doesn't have); and the entry
+    points the tag's pyproject.toml declares."""
     wheels = [
         f
         for f in s.pypi().get("releases", {}).get(s.version, [])
@@ -818,12 +880,22 @@ def _wheel_matches(s: Session) -> Check:
             FAIL,
             "the download's sha256 isn't PyPI's",
         )
+    dist = f"op_mcp-{s.version}.dist-info/"
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        names = [n for n in archive.namelist() if not n.endswith("/")]
         published = {
             name: _blob(archive.read(name))
-            for name in archive.namelist()
-            if name.startswith("openproject_mcp/") and not name.endswith("/")
+            for name in names
+            if name.startswith("openproject_mcp/")
         }
+        outside = sorted(
+            n for n in names if not n.startswith(("openproject_mcp/", dist))
+        )
+        entry_points = (
+            archive.read(f"{dist}entry_points.txt").decode()
+            if f"{dist}entry_points.txt" in names
+            else ""
+        )
     tree = s.git("ls-tree", "-r", "-z", s.commit(), "--", "openproject_mcp")
     tagged = {}
     for entry in tree.split("\0"):
@@ -833,10 +905,20 @@ def _wheel_matches(s: Session) -> Check:
     differ = sorted(
         p for p in set(published) | set(tagged) if published.get(p) != tagged.get(p)
     )
+    problems = []
+    if differ:
+        problems.append("differ: " + ", ".join(differ[:5]))
+    if outside:
+        problems.append(
+            f"outside openproject_mcp/ and {dist}: " + ", ".join(outside[:5])
+        )
+    if _entry_points(entry_points) != _tag_entry_points(s.show("pyproject.toml")):
+        problems.append("its entry points aren't the tag's [project.scripts]")
     return Check(
-        "The published wheel's `openproject_mcp/` is the tag's, file for file",
-        FAIL if differ else PASS,
-        ("differ: " + ", ".join(differ[:5])) if differ else f"{len(published)} files",
+        "The published wheel's `openproject_mcp/` is the tag's, file for file, "
+        "with nothing beside it and the tag's entry points",
+        FAIL if problems else PASS,
+        "; ".join(problems) if problems else f"{len(published)} files",
     )
 
 
@@ -1007,7 +1089,9 @@ def _smoke(
         extra = {"OPENPROJECT_URL": url, "OPENPROJECT_API_KEY": key}
     if server:
         args += ["--", *server]
-    status, out, err = s.run(args, env=child_env(**extra), cwd=s.scratch(), timeout=900)
+    status, out, err = s.run(
+        args, env=download_env(**extra), cwd=s.scratch(), timeout=900
+    )
     tools = re.search(r"tools/list: (\d+) tools", out)
     note = f"{tools[1]} tools" if tools else ""
     if connect and "test_connection: ok" in out:
@@ -1129,7 +1213,7 @@ def docker_server(
             )
         yield name, port
     finally:
-        s.run(["docker", "rm", "-f", name], timeout=60)
+        s.run(["docker", "rm", "-f", "-v", name], timeout=60)
 
 
 def _refuses(s: Session, args: list[str], expected: str, **options) -> tuple[bool, str]:
@@ -1154,7 +1238,7 @@ def _docker_refusal(
             expected,
         )  # fmt: skip
     finally:
-        s.run(["docker", "rm", "-f", name], timeout=60)
+        s.run(["docker", "rm", "-f", "-v", name], timeout=60)
 
 
 PLACEHOLDERS = {
@@ -1172,7 +1256,7 @@ def install(s: Session) -> Outcome:
     s.box.progress(f"uvx op-mcp=={v} ...")
     status, out, err = s.run(
         [*_uvx(s), f"op-mcp=={v}", "--version"],
-        env=child_env(),
+        env=download_env(),
         cwd=s.scratch(),
         timeout=900,
     )
@@ -1195,7 +1279,7 @@ def install(s: Session) -> Outcome:
     # uv tool install, into directories of its own.
     s.box.progress(f"uv tool install op-mcp=={v} ...")
     tools_dir, bin_dir = s.scratch() / "uv-tools", s.scratch() / "uv-bin"
-    env = child_env(UV_TOOL_DIR=str(tools_dir), UV_TOOL_BIN_DIR=str(bin_dir))
+    env = download_env(UV_TOOL_DIR=str(tools_dir), UV_TOOL_BIN_DIR=str(bin_dir))
     status, out, err = s.run(
         [
             "uv",
@@ -1738,7 +1822,7 @@ def client_check(s: Session) -> Outcome:
         Check(
             f"The client check's OpenProject {seeded['openproject_version']} at {_shown(s, seeded)['url']}",
             PASS,
-            image,
+            guide.public_image(image),
         ),
         Check(
             "Two private projects with their types and modules on, three users, "
@@ -1866,7 +1950,9 @@ def client_check_cleanup(s: Session) -> Outcome:
     elif out.strip() in ("", "<no value>"):
         raise Stop(f"{CLIENT_CHECK} wasn't started by this command: left as it is.")
     else:
-        status, out, err = s.run(["docker", "rm", "-f", CLIENT_CHECK], timeout=120)
+        status, out, err = s.run(
+            ["docker", "rm", "-f", "-v", CLIENT_CHECK], timeout=120
+        )
         checks.append(
             Check(
                 f"Removed {CLIENT_CHECK} (the test OpenProject and its data)",
@@ -1900,12 +1986,18 @@ def _duration(seconds: float) -> str:
 
 def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
     states = [c.status for o in outcomes for c in o.checks]
+    ran = {o.part for o in outcomes}
+    not_run = [part for part in PARTS if part not in ran]
     if FAIL in states:
         verdict = f"{states.count(FAIL)} failed"
     elif LOOK in states:
         verdict = f"{states.count(LOOK)} to look at, the rest passed"
     else:
-        verdict = "all passed"
+        # "all passed" only for the whole test: --only or --skip leaves parts
+        # out, and the heading says which.
+        verdict = "passed" if not_run else "all passed"
+    if not_run:
+        verdict += f"; not run: {', '.join(not_run)}"
     lines = [
         f"## Automated part: {verdict} ({time.strftime('%Y-%m-%d')}, `release_candidate.py test`)",
         "",
@@ -1935,6 +2027,9 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
     for secret in s.secrets:
         if secret and secret in text:
             text = text.replace(secret, "***")
+    if s.image and (shown := guide.public_image(s.image)) != s.image:
+        # A private registry names the organisation's network too.
+        text = text.replace(s.image.partition("/")[0], shown.partition("/")[0])
     home = str(Path.home())
     if len(home) > 1:  # an error's path names no one's account
         text = text.replace(home, "~")
@@ -1965,6 +2060,25 @@ def _parts(text: str | None) -> list[str]:
             f"release_candidate test: no part {', '.join(unknown)}; the parts: {', '.join(RUNNERS)}"
         )
     return names
+
+
+def _interrupted(number: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
+def _stop_on_signals() -> dict[int, object]:
+    """A SIGTERM or SIGHUP (a closed terminal) stops the run as a Ctrl-C does:
+    the live step's process group is told, the cleanups run (containers,
+    worktree, scratch folder), and what ran is reported. Without it, the
+    process dies at once and its children run on in their own group. The
+    handlers it replaced, to put back."""
+    replaced: dict[int, object] = {}
+    for name in ("SIGTERM", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is not None:
+            with contextlib.suppress(ValueError):  # not the main thread
+                replaced[number] = signal.signal(number, _interrupted)
+    return replaced
 
 
 def main(argv: list[str] | None = None, box: Box | None = None) -> int:
@@ -2042,6 +2156,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     outcomes: list[Outcome] = []
     commit = None
     interrupted = False
+    handlers = _stop_on_signals()
     try:
         for part in selected:
             box.progress(f"{part} ...")
@@ -2083,6 +2198,8 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
         for cleanup in reversed(s.cleanups):
             with contextlib.suppress(Exception):
                 cleanup()
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
     text = report(s, outcomes, commit)
     path = s.logs / "report.md"
     path.write_text(text, encoding="utf-8")

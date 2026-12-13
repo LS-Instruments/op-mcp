@@ -1838,7 +1838,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     plan, planned = _test_plan(ctx, rc, top)
     if planned:
         print("Posting the guide to the person's part ...")
-        plan += "\n" + _post_guide(ctx, rc, top, planned, commit)
+        plan += "\n" + _post_guide(ctx, rc, planned, commit)
     print(
         "\n".join(
             [
@@ -1921,9 +1921,12 @@ def _plan_gh(ctx: Context, what: str, command: list[str]) -> str:
     return out
 
 
-def _plan_issue(ctx: Context, title: str, state: str) -> dict[str, object] | None:
+def _plan_issue(
+    ctx: Context, title: str, state: str, *, only: bool = True
+) -> dict[str, object] | None:
     """The issue titled exactly `title`, in `state` (open or all); None when
-    there is none. A failed lookup stops the plan: it can't tell."""
+    there is none. A failed lookup stops the plan, and with `only`, so do two
+    issues of that title: it can't tell which is the plan."""
     out = _plan_gh(
         ctx,
         f"Looking for the issue {title!r}",
@@ -1936,6 +1939,12 @@ def _plan_issue(ctx: Context, title: str, state: str) -> dict[str, object] | Non
     if not isinstance(found, list):
         raise _PlanStopped(f"Looking for the issue {title!r} gave {out[:80]!r}")
     exact = [i for i in found if isinstance(i, dict) and i.get("title") == title]
+    if only and len(exact) > 1:
+        numbers = ", ".join(f"#{i.get('number')}" for i in exact)
+        raise _PlanStopped(
+            f"{len(exact)} issues are titled {title!r} ({numbers}): close the "
+            "ones that aren't the plan"
+        )
     return exact[0] if exact else None
 
 
@@ -1977,8 +1986,9 @@ def _milestone(ctx: Context, rc: Candidate) -> str | None:
 def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]:
     """Opens the candidate's test-plan issue from the template, or finds the
     one this checkout opened, or the open one on GitHub: the summary's lines,
-    and the issue's URL (None when it isn't there). Runs after the push, so nothing here
-    undoes the prepared candidate: a failure, a Ctrl-C included, stops this
+    and the issue's URL (None when it isn't there). Runs after the push, so
+    nothing here undoes the prepared candidate: a failure, a Ctrl-C included,
+    stops this
     step, and its lines (stdout, with the rest of the summary) say what is
     left to do."""
     template = _plan_template(top)
@@ -2006,7 +2016,7 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
         if rc.number > 1:
             previous = f"{rc.final}rc{rc.number - 1}"
             before = _plan_issue(
-                ctx, _fill(title_template, {"version": previous}), "all"
+                ctx, _fill(title_template, {"version": previous}), "all", only=False
             )
             if before:
                 previous_plan = (
@@ -2116,7 +2126,7 @@ def _previous(ctx: Context, rc: Candidate) -> tuple[str | None, str | None]:
     return last, commit
 
 
-def _post_guide(ctx: Context, rc: Candidate, top: Path, url: str, commit: str) -> str:
+def _post_guide(ctx: Context, rc: Candidate, url: str, commit: str) -> str:
     """Posts the step-by-step guide to the person's part on the test plan,
     once: the summary's lines. Like the plan's issue, a failure (a Ctrl-C
     included) stops this step only, and says how to post it later."""
@@ -2158,27 +2168,47 @@ def _post_guide(ctx: Context, rc: Candidate, top: Path, url: str, commit: str) -
     return "\n".join(lines)
 
 
-def _plan_url(ctx: Context, rc: Candidate, top: Path) -> str:
-    """The candidate's test plan: the one this checkout opened, else the one
-    on GitHub with the template's title."""
-    opened = rc.folder / "test-plan.url"
-    if opened.is_file() and (url := opened.read_text().strip()):
-        return url
+def _plan_url(ctx: Context, rc: Candidate, top: Path, issue: int | None = None) -> str:
+    """The candidate's test plan: the issue `issue` names, if it has the
+    plan's title; the one this checkout opened; else the only one on GitHub
+    with the template's title."""
     template = _plan_template(top)
     if template is None:
         raise Refused(f"No test-plan template at {PLAN_TEMPLATE}.")
     title = _fill(template[0], {"version": rc.version, "final": rc.final})
+    if issue:
+        status, out, err = ctx.run(
+            ["gh", "issue", "view", str(issue), "-R", REPO, "--json", "title,url"],
+            False,
+        )
+        if status:
+            raise Refused(f"Reading issue {issue}: {(err or out).strip()[-200:]}")
+        named = json.loads(out)
+        if named.get("title") != title:
+            raise Refused(
+                f"Issue {issue} is {named.get('title')!r}, not the test plan "
+                f"{title!r}: nothing posted."
+            )
+        return str(named["url"])
+    opened = rc.folder / "test-plan.url"
+    if opened.is_file() and (url := opened.read_text().strip()):
+        return url
     try:
         found = _plan_issue(ctx, title, "all")
     except _PlanStopped as stopped:
-        raise Refused(str(stopped)) from None
+        raise Refused(f"{stopped}, or name it with --issue N.") from None
     if not found or not found.get("url"):
         raise Refused(f"No issue titled {title!r}: prepare opens it.")
     return str(found["url"])
 
 
 def guide_command(
-    version: str, ctx: Context, top: Path, variant: str | None, post: bool
+    version: str,
+    ctx: Context,
+    top: Path,
+    variant: str | None,
+    post: bool,
+    issue: int | None = None,
 ) -> int:
     """Renders the guide to .release/X.Y.ZrcN/guide.md, with the test
     OpenProject's numbers once `test --only client-check` has written them;
@@ -2197,7 +2227,7 @@ def guide_command(
                 f"Neither the tag {rc.tag} nor a prepared {rc.version} in this "
                 "checkout: prepare it first."
             )
-    url = _plan_url(ctx, rc, top)
+    url = _plan_url(ctx, rc, top, issue)
     seeded = None
     values_file = rc.folder / "client-check.json"
     if values_file.is_file():
@@ -2588,13 +2618,22 @@ def main(argv: list[str] | None = None, ctx: Context | None = None) -> int:
     guide_options.add_argument(
         "--post", action="store_true", help="post it on the test plan"
     )
+    guide_options.add_argument(
+        "--issue",
+        type=int,
+        help="the test plan's issue number, when its title is found twice",
+    )
     args = parser.parse_args(argv)
     ctx = ctx or Context()
     try:
         top = Path(ctx.git("rev-parse", "--show-toplevel"))
         os.chdir(top)  # release_checks runs git in the current directory
         if args.command == "guide":
-            return guide_command(args.version, ctx, top, args.variant, args.post)
+            if args.issue is not None and args.issue < 1:
+                raise Refused(f"--issue {args.issue} is no issue number.")
+            return guide_command(
+                args.version, ctx, top, args.variant, args.post, args.issue
+            )
         action = prepare if args.command == "prepare" else publish
         return action(args.version, ctx, top)
     except (Refused, checks.Refused, guide.GuideError) as refused:

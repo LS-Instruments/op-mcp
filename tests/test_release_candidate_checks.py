@@ -13,7 +13,12 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import shlex
+import signal
+import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -47,6 +52,18 @@ CODE = {
     "openproject_mcp/__init__.py": b"VERSION = 1\n",
     "openproject_mcp/server.py": b"x = 2\n",
 }
+DIST = f"op_mcp-{RC}.dist-info"
+WHEEL = {
+    **CODE,
+    f"{DIST}/METADATA": b"Name: op-mcp\n",
+    f"{DIST}/entry_points.txt": b"[console_scripts]\nop-mcp = openproject_mcp.cli:main\n",
+    f"{DIST}/licenses/LICENSE": b"MIT\n",
+    f"{DIST}/RECORD": b"",
+}
+PYPROJECT = (
+    '[project]\nname = "op-mcp"\n\n'
+    '[project.scripts]\nop-mcp = "openproject_mcp.cli:main"\n'
+)
 
 
 def _blob(data: bytes) -> str:
@@ -103,7 +120,7 @@ class FakeBox(checks.Box):
         self.release = {"prerelease": True, "draft": False}
         self.latest_release = f"v{PREVIOUS}"
         self.release_branch = PREVIOUS_COMMIT
-        self.wheel = _zip(CODE)
+        self.wheel = _zip(WHEEL)
         self.tree = dict(CODE)
         self.serving = RC
         self.pytest_status = 0
@@ -117,7 +134,9 @@ class FakeBox(checks.Box):
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
+        self.envs: list[tuple[list[str], dict[str, str] | None]] = []
         self.files = {
+            "pyproject.toml": PYPROJECT,
             ".python-version": "3.14\n",
             "README.md": "The connector gives Claude 55 tools.\n",
             "plugins/op-mcp/constraints.txt": f"op-mcp=={RC}  # x-release-please-version\n",
@@ -129,6 +148,7 @@ class FakeBox(checks.Box):
     def run(self, args, *, env=None, cwd=None, timeout=600, live=False):
         assert isinstance(args, list) and all(isinstance(a, str) for a in args), args
         self.log.append(list(args))
+        self.envs.append((list(args), env))
         if env is not None:
             assert all(isinstance(v, str) for v in env.values())
         tool = args[0]
@@ -771,3 +791,205 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
     run = next(c for c in seeding.log if c[:3] == ["docker", "run", "-d"])
     assert "127.0.0.1:8080:80" in run
     assert _writes(seeding) == []
+
+
+# --- the second review's findings (#566, PR #607) -----------------------------
+
+_SIGNALLED = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, {tests!r})
+import test_release_candidate_checks as t
+
+top = Path({top!r})
+(top / "tests").mkdir(parents=True)
+(top / "tests" / "openproject_container.py").write_text('DEFAULT_IMAGE = "x:1"\\n')
+template = top / ".github" / "ISSUE_TEMPLATE" / "release-candidate-test-plan.md"
+template.parent.mkdir(parents=True)
+template.write_text((t.ROOT / t.checks.guide.PLAN_TEMPLATE).read_text())
+box = t.FakeBox(top)
+
+
+def part(s):
+    s.cleanups.append(lambda: (top / "cleaned").write_text("yes"))
+    t.checks.Box.run(
+        s.box, ["sh", "-c", "echo started $$; exec sleep 30"], live=True, timeout=60
+    )
+    raise AssertionError("not stopped")
+
+
+t.checks.RUNNERS["install"] = part
+sys.exit(t.checks.main([t.RC, "--only", "publication,install,upgrade"], box))
+"""
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_a_terminate_signal_stops_like_ctrl_c(tmp_path, number):
+    """S1: a SIGTERM or SIGHUP (a closed terminal) during a live step runs the
+    cleanups, stops the step's own process group, and reports."""
+    top = tmp_path / "repo"
+    code = _SIGNALLED.format(tests=str(ROOT / "tests"), top=str(top))
+    process = subprocess.Popen(
+        [sys.executable, "-c", code], stderr=subprocess.PIPE, text=True
+    )
+    assert process.stderr is not None
+    child = None
+    for line in process.stderr:
+        if "started" in line:
+            child = int(line.split()[-1])
+            break
+    assert child, "the live step never started"
+    process.send_signal(number)
+    assert process.wait(timeout=60) == 130
+    assert (top / "cleaned").read_text() == "yes"
+    report = (top / ".release" / RC / "test" / "report.md").read_text()
+    assert "install: not finished" in report and "upgrade: not finished" in report
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(child, signal.SIGKILL)
+        raise AssertionError("the live step's child outlived the command")
+
+
+def test_cleanup_removes_the_client_checks_volumes(box):
+    """S2: the image's anonymous volumes hold the seeded database."""
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    assert _run(box, "--only", "client-check-cleanup") == 0
+    assert ["docker", "rm", "-f", "-v", checks.CLIENT_CHECK] in box.log
+
+
+def test_every_container_it_starts_is_removed_with_its_volumes(box):
+    """S2: the servers of install and upgrade as well."""
+    assert _run(box, "--only", "install,upgrade") == 0
+    removals = [c for c in box.log if c[:2] == ["docker", "rm"]]
+    assert removals and all("-v" in c for c in removals), removals
+
+
+def test_a_partial_run_names_the_parts_not_run(box):
+    """S3: --only (or --skip) with --post never reads as the whole test."""
+    assert _run(box, "--only", "publication", "--post") == 0
+    heading = _report(box).splitlines()[0]
+    assert "all passed" not in heading
+    assert "not run: tools, evals, install, upgrade" in heading
+    assert _run(box, "--skip", "evals", "--post") == 0
+    assert "not run: evals" in _report(box).splitlines()[0]
+
+
+def _wheel_check(box: FakeBox):
+    return checks._wheel_matches(checks.Session(box, box.top, RC))
+
+
+def test_the_published_wheel_passes_with_its_dist_info(box):
+    assert _wheel_check(box).status == checks.PASS
+
+
+def test_a_wheel_with_code_outside_the_package_fails(box):
+    """S4: a .pth file or another package runs code the tag doesn't have."""
+    box.wheel = _zip(
+        {**WHEEL, "evil.pth": b"import os\n", "evil/__init__.py": b"x = 1\n"}
+    )
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "evil.pth" in check.note and "evil/__init__.py" in check.note
+
+
+def test_a_wheel_whose_entry_points_differ_from_the_tag_fails(box):
+    """S4: entry_points.txt names the code the `op-mcp` command runs."""
+    box.wheel = _zip(
+        {
+            **WHEEL,
+            f"{DIST}/entry_points.txt": b"[console_scripts]\nop-mcp = evil:main\n",
+        }
+    )
+    check = _wheel_check(box)
+    assert check.status == checks.FAIL
+    assert "entry points" in check.note
+
+
+DOWNLOADED_CODE_MUST_NOT_SEE = (
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "UV_PUBLISH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "AWS_SECRET_ACCESS_KEY",
+)
+
+
+def test_the_downloaded_candidate_gets_no_credentials(box, monkeypatch):
+    """S5: uvx, uv tool install and the op-mcp command run code just
+    downloaded: an allow-list of the environment, not a deny-list."""
+    for name in DOWNLOADED_CODE_MUST_NOT_SEE:
+        monkeypatch.setenv(name, f"{name.lower()}-value")
+    monkeypatch.setenv("UV_CACHE_DIR", "/cache/uv")
+    assert _run(box, "--only", "install,upgrade") == 0
+    downloaded = [
+        (args, env)
+        for args, env in box.envs
+        if args[0] == "uvx"
+        or args[:3] == ["uv", "tool", "install"]
+        or args[0].endswith("op-mcp")
+    ]
+    assert len(downloaded) >= 6
+    for args, env in downloaded:
+        assert env is not None, args
+        leaked = [n for n in DOWNLOADED_CODE_MUST_NOT_SEE if n in env]
+        assert leaked == [], (args, leaked)
+        assert env["PATH"]
+        if args[0] in ("uv", "uvx"):  # uv keeps its cache
+            assert env["UV_CACHE_DIR"] == "/cache/uv"
+
+
+def test_a_private_registry_never_reaches_github(box):
+    """N1: an image of a private registry names a host of the organisation's."""
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    seeded = {
+        "url": "http://127.0.0.1:8080",
+        "address": "127.0.0.1",
+        "image": "registry.corp.internal/mirror/openproject:18.0.2",
+        "openproject_version": "18.0.2",
+        "project_id": 3,
+        "target_project_id": 4,
+        "entry_id": 5,
+        "wp_id": 38,
+        "dana_id": 5,
+        "eli_id": 6,
+        "finn_id": 7,
+    }
+    (folder / "client-check.json").write_text(json.dumps(seeded))
+    assert (
+        _run(
+            box,
+            "--only",
+            "publication,client-check",
+            "--image",
+            "registry.corp.internal/mirror/openproject:18.0.2",
+            "--post",
+        )
+        == 0
+    )
+    posted = [Path(c[-1]).read_text() for c in _writes(box)]
+    assert "registry.corp.internal" not in _report(box)
+    assert not any("registry.corp.internal" in p for p in posted)
+    assert "openproject:18.0.2" in _report(box)
+
+
+def test_a_timeout_lets_the_child_clean_up_first(tmp_path, monkeypatch):
+    """N3: pytest tears its scratch projects down on SIGINT; a SIGKILL
+    straight away leaves them."""
+    monkeypatch.setattr(checks, "GRACE", 5, raising=False)
+    done = tmp_path / "cleaned"
+    script = (
+        f"trap 'echo cleaned > {shlex.quote(str(done))}; exit 1' INT TERM; "
+        "echo start; sleep 30 & wait"
+    )
+    started = time.monotonic()
+    status, _, err = checks.Box().run(["sh", "-c", script], live=True, timeout=1)
+    assert status == 124, err
+    assert done.read_text().strip() == "cleaned"
+    assert time.monotonic() - started < 15

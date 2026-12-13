@@ -207,6 +207,11 @@ class Fake:
                 return 1, "", "HTTP 502"
             bodies = self.comments.get(args[2], [])
             return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
+        if args[:2] == ["issue", "view"] and "title,url" in args:
+            for issue in self.issues:
+                if str(issue["number"]) == args[2]:
+                    return 0, json.dumps({k: issue[k] for k in ("title", "url")}), ""
+            return 1, "", f"GraphQL: Could not resolve to an issue ({args[2]})"
         if args[:2] == ["issue", "view"]:
             return 0, f"node-{args[2].rsplit('/', 1)[-1]}\n", ""
         if args[:2] == ["issue", "comment"]:
@@ -2942,9 +2947,7 @@ def test_a_second_run_posts_no_second_guide(planned):
     (state := root / ".release" / RC / "guide.url").unlink()
     plan = fake.issues[0]["url"]
     commit = _git(root, "rev-parse", "HEAD")
-    summary = script._post_guide(
-        _ctx(fake), script.candidate(RC, root), root, plan, commit
-    )
+    summary = script._post_guide(_ctx(fake), script.candidate(RC, root), plan, commit)
     assert summary == f"The guide is on the test plan already: {plan}"
     assert len(_guides(fake)) == 1
     assert not state.exists()
@@ -2989,3 +2992,132 @@ def test_without_a_plan_no_guide_is_posted(world, capsys):
     assert _prepare(fake) == 0
     assert fake.comments == {}
     assert "Posting the guide" not in capsys.readouterr().out
+
+
+# --- the test and guide commands, from the command line (#566, PR #607) ------
+
+LAN = "10.77.23.9"  # an address no template names
+SEEDED = {
+    "url": f"http://{LAN}:8080",
+    "address": LAN,
+    "image": "openproject/openproject:18.0.2",
+    "openproject_version": "18.0.2",
+    "project_id": 3,
+    "target_project_id": 4,
+    "entry_id": 5,
+    "wp_id": 38,
+    "dana_id": 5,
+    "eli_id": 6,
+    "finn_id": 7,
+}
+
+
+def _guide(fake: Fake, *args: str) -> int:
+    return script.main(["guide", RC, *args], _ctx(fake))
+
+
+def test_test_hands_over_to_the_checks(capsys):
+    """C1: `release_candidate.py test` is the checks script's own command."""
+    with pytest.raises(SystemExit) as stopped:
+        script.main(["test", "--help"])
+    assert stopped.value.code == 0
+    out = capsys.readouterr().out
+    assert "--only" in out and "--post" in out and "--address" in out
+
+
+def test_the_guide_posted_from_the_command_line_names_no_network_address(
+    planned, capsys
+):
+    """C1: with the client check's numbers, the posted copy is rendered again
+    without the address; the local copy keeps it."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    folder = root / ".release" / RC
+    (folder / "client-check.json").write_text(json.dumps(SEEDED))
+    assert _guide(fake, "--post") == 0
+    (issue,) = fake.issues
+    posted = fake.comments[issue["url"]][-1]
+    assert LAN not in posted and "http://<address>:8080" in posted
+    assert "news of project 3" in posted  # the numbers themselves are shown
+    assert LAN in (folder / "guide.md").read_text()
+
+
+def test_without_the_tag_the_guide_takes_the_prepared_commit(planned, capsys):
+    """C1: before publish, the tag isn't there: prepare's state names the
+    commit; without either, it refuses."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    assert not fake.remote_has(f"refs/tags/{TAG}")
+    assert _guide(fake) == 0
+    assert (root / ".release" / RC / "guide.md").is_file()
+    script.candidate(RC, root).state.unlink()
+    capsys.readouterr()
+    assert _guide(fake) == 1
+    assert f"Neither the tag {TAG} nor a prepared {RC}" in capsys.readouterr().err
+
+
+def test_the_guide_without_a_template_is_refused(world, capsys):
+    _, fake = world
+    assert _prepare(fake) == 0
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "No test-plan template" in capsys.readouterr().err
+    assert fake.comments == {}
+
+
+def test_the_guide_without_its_plan_is_refused(planned, capsys):
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (root / ".release" / RC / "test-plan.url").unlink()
+    fake.issues.clear()
+    fake.comments.clear()
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "No issue titled" in capsys.readouterr().err
+    assert fake.comments == {}
+
+
+def test_two_plans_of_one_title_are_refused(planned, capsys):
+    """S6: never one picked at random: --issue names it."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (root / ".release" / RC / "test-plan.url").unlink()
+    (plan,) = fake.issues
+    fake.issues.append({**plan, "number": 990, "url": f"{plan['url']}0"})
+    before = _guides(fake)
+    capsys.readouterr()
+    assert _guide(fake, "--post") == 1
+    assert "--issue" in capsys.readouterr().err
+    assert _guides(fake) == before
+
+
+def test_the_guide_goes_on_the_issue_named_only_if_it_is_the_plan(planned, capsys):
+    """S6: --issue is checked against the plan's title, as test's is."""
+    root, fake = planned
+    assert _prepare(fake) == 0
+    (plan,) = fake.issues
+    other = f"https://github.com/{REPO}/issues/991"
+    fake.issues.append({**plan, "number": 991, "title": "Something else", "url": other})
+    capsys.readouterr()
+    assert _guide(fake, "--post", "--issue", "991") == 1
+    assert "not the test plan" in capsys.readouterr().err
+    assert other not in fake.comments
+    count = len(fake.comments[plan["url"]])
+    assert _guide(fake, "--post", "--issue", str(plan["number"])) == 0
+    assert len(fake.comments[plan["url"]]) == count + 1
+
+
+def test_prepare_with_two_open_plans_of_its_title_posts_no_guide(planned, capsys):
+    """S6: prepare's own lookup of the plan refuses to pick one as well."""
+    root, fake = planned
+    title = f"test: release-candidate test plan for {RC}"
+    for number in (980, 981):
+        url = f"https://github.com/{REPO}/issues/{number}"
+        fake.issues.append(
+            {"number": number, "title": title, "url": url, "state": "open"}
+        )
+    assert _prepare(fake) == 0  # the candidate itself is prepared
+    out = capsys.readouterr().out
+    assert "2 issues are titled" in out and "#980, #981" in out
+    assert fake.comments == {}
+    assert _created(fake) == []

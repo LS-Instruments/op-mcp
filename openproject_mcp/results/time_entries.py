@@ -1,11 +1,11 @@
 """The results of the time-entries tools (tools/time_entries.py).
 
-No hidden fields: the text prints only what the payload carries. An entry's
-work package, user and activity are references built from its links, whose
-titles name them (a list embeds nothing; a write's answer embeds the same
-resources under the same names), and its date is printed as OpenProject
-sends it (YYYY-MM-DD). Hours are decimal hours (ADR 0002, part 5, Units),
-from OpenProject's ISO 8601 durations ("PT1H30M" is 1.5).
+No hidden fields: the text prints only what the payload carries. An
+entry's project, work package, user and activity are references built from
+its links, whose titles name them (a list embeds nothing; a write's answer
+embeds the same resources under the same names), and its date is printed as
+OpenProject sends it (YYYY-MM-DD). Hours are decimal hours (ADR 0002, part
+5, Units), from OpenProject's ISO 8601 durations ("PT1H30M" is 1.5).
 """
 
 from datetime import date
@@ -26,7 +26,14 @@ class TimeEntry(ResultModel):
         description="Hours spent, in decimal hours (1.5 = 1h30); null while the "
         "entry's timer is running."
     )
+    ongoing: bool = Field(
+        description="true while the entry's timer is running: its hours are "
+        "set when it stops."
+    )
     spent_on: date = Field(description="The day the time was spent.")
+    project: Ref = Field(
+        description="The project the time is logged in (see list_projects)."
+    )
     work_package: Ref | None = Field(
         description="The work package the time is logged on; null when it is "
         "logged on none: on OpenProject 15, time logged on the project alone; "

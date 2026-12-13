@@ -42,6 +42,17 @@ AREA = Area("time_entries", "Time tracking")
 
 @AREA.tool(annotations=READ_ONLY)
 async def list_time_entries(
+    project_id: Annotated[
+        int | None,
+        Field(
+            description="Only time logged in this project (ID; see "
+            "list_projects): on its work packages, on the project itself "
+            "(OpenProject 15) and on its meetings (16+). Not its subprojects': "
+            "list each one's with its own ID (list_projects(parent_id=...)). "
+            "Omitted: any project.",
+            gt=0,
+        ),
+    ] = None,
     work_package_id: Annotated[
         OptionalWorkPackageRef,
         Field(
@@ -74,13 +85,15 @@ async def list_time_entries(
     ] = None,
     client: OpenProjectClient = CLIENT,
 ) -> TimeEntryList:
-    """List time entries, optionally filtered by work package, user and dates.
+    """List time entries, optionally filtered by project, work package, user
+    and dates.
 
     The filters combine (all must match). The answer gives each entry's ID,
-    hours, date, work package, user, activity and comment, and the total of
-    the hours listed.
+    hours, date, project, work package, user, activity and comment, whether
+    its timer is running, and the total of the hours listed. OpenProject
+    leaves out time whose timer is still running.
     """
-    filters = time_entry_queries.list_filters(user_id, from_date, to_date)
+    filters = time_entry_queries.list_filters(user_id, from_date, to_date, project_id)
 
     if work_package_id is not None:
         # OpenProject doesn't resolve a project-based ID in the filter.

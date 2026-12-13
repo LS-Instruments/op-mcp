@@ -298,6 +298,7 @@ async def test_list_time_entry_activities_quotes_a_name(tool_text):
 
 async def test_list_time_entries_quotes_names(tool_text):
     links = {
+        "project": {"href": "/api/v3/projects/98", "title": RISKY},
         "workPackage": {"href": "/api/v3/work_packages/483", "title": RISKY},
         "user": {"href": "/api/v3/users/5", "title": RISKY},
         "activity": {"href": "/api/v3/time_entries/activities/1", "title": RISKY},
@@ -306,6 +307,7 @@ async def test_list_time_entries_quotes_names(tool_text):
     text = await tool_text(
         "list_time_entries", Fake(get_time_entries=collection([entry]))
     )
+    assert f"  Project: {QUOTED} (ID: 98)\n" in text
     assert f"  Work Package: #483 {QUOTED}\n" in text
     assert f"  User: {QUOTED} (ID: 5)\n" in text
     assert f"  Activity: {QUOTED} (ID: 1)\n" in text

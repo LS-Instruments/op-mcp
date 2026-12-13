@@ -7570,7 +7570,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+                "description": "Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user."
               },
               "name": {
                 "description": "The user's name, as OpenProject shows it.",
@@ -7777,7 +7777,7 @@
               "type": "null"
             }
           ],
-          "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+          "description": "Login name; null when the API key may not see it (only admins, users who may manage or create users, and the user themself do); empty for OpenProject's built-in System user."
         },
         "name": {
           "description": "The user's name, as OpenProject shows it.",

@@ -149,11 +149,11 @@ def repo(tmp_path):
 
 def test_only_the_branchs_own_commits_are_read(repo):
     found = commit_messages.commits("main", "topic", repo)
-    assert [message.splitlines()[0] for _, message in found] == [
+    assert [commit.message.splitlines()[0] for commit in found] == [
         "fix(x): y",
         "fix(x): good",
     ]
-    assert all(len(sha) == 40 for sha, _ in found)
+    assert all(len(commit.sha) == 40 and commit.utf8 for commit in found)
 
 
 def test_the_check_fails_on_a_bad_commit_and_names_it(repo, monkeypatch, capsys):
@@ -173,3 +173,62 @@ def test_no_line_of_a_message_starts_a_line_of_output(repo, monkeypatch, capsys)
     lines = capsys.readouterr().out.splitlines()
     assert any("::add-mask::x" in line for line in lines)
     assert not any(line.lstrip().startswith("::") for line in lines)
+
+
+def _commit_raw(repo: Path, message: bytes, encoding: str = "UTF-8") -> None:
+    """A commit whose message is exactly these bytes, in this declared encoding."""
+    path = repo.parent / "message"
+    path.write_bytes(message)
+    _git(
+        repo,
+        *("-c", f"i18n.commitEncoding={encoding}"),
+        *("commit", "-q", "--allow-empty", "--cleanup=verbatim", "-F", str(path)),
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"\x1e::error::boom",
+        b"\x1f::warning::boom\x1e",
+        b"::error::boom\n\x1e\x1f::add-mask::x",
+    ],
+    ids=["record-separator", "unit-separator", "both"],
+)
+def test_a_message_cant_forge_a_commit_or_a_workflow_command(
+    repo, monkeypatch, capsys, body
+):
+    """git's own separators in a message neither split it into a second
+    "commit" nor put its text at the start of an output line."""
+    _commit_raw(repo, b"feat: y\n\n" + body + b"\n\nCloses #2\n")
+    found = commit_messages.commits("main", "topic", repo)
+    assert len(found) == 3
+    assert all(re.fullmatch(r"[0-9a-f]{40}", commit.sha) for commit in found)
+    assert found[0].message.startswith("feat: y\n\n")
+    monkeypatch.setattr(commit_messages, "ROOT", repo)
+    assert commit_messages.main(["--base", "main", "--head", "topic"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert '  - "Closes #2" closes an issue' in "\n".join(lines)  # still checked
+    assert "2 of 3 commits" in "\n".join(lines)
+    assert not any(line.lstrip().startswith("::") for line in lines)
+
+
+def test_a_message_that_isnt_utf8_is_a_problem_not_a_crash(repo, monkeypatch, capsys):
+    # An encoding git can't convert from: git log passes the bytes on as they are.
+    _commit_raw(repo, b"fix(x): caf\xe9 au lait\n", encoding="x-unknown")
+    found = commit_messages.commits("main", "topic", repo)
+    assert found[0].utf8 is False
+    monkeypatch.setattr(commit_messages, "ROOT", repo)
+    assert commit_messages.main(["--base", "main", "--head", "topic"]) == 1
+    out = capsys.readouterr().out
+    assert "not valid UTF-8" in out
+    assert "2 of 3 commits" in out
+
+
+def test_the_hint_says_how_to_reword(repo, monkeypatch, capsys):
+    monkeypatch.setattr(commit_messages, "ROOT", repo)
+    commit_messages.main(["--base", "main", "--head", "topic"])
+    out = capsys.readouterr().out
+    assert "git rebase -i main" in out
+    assert "git push --force-with-lease" in out
+    assert "others have pulled" in out

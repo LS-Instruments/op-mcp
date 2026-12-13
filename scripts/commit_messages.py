@@ -40,6 +40,7 @@ import sys
 from collections.abc import Collection, Sequence
 from pathlib import Path
 from types import ModuleType
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -120,17 +121,38 @@ def problems(message: str, types: Collection[str]) -> list[str]:
     return found
 
 
-def commits(base: str, head: str, repo: Path | None = None) -> list[tuple[str, str]]:
-    """(sha, message) of each commit in base..head, merge commits aside."""
-    log = subprocess.run(
-        ["git", "log", "--no-merges", "--format=%H%x1f%B%x1e", f"{base}..{head}"],
-        cwd=repo or ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class Commit(NamedTuple):
+    sha: str  # always 40 hex digits
+    message: str
+    utf8: bool  # False: the message isn't valid UTF-8 (undecodable bytes replaced)
+
+
+def _git(repo: Path | None, *args: str) -> bytes:
+    return subprocess.run(
+        ["git", *args], cwd=repo or ROOT, capture_output=True, check=True
     ).stdout
-    entries = (entry.strip("\n").partition("\x1f") for entry in log.split("\x1e"))
-    return [(sha, message) for sha, _, message in entries if sha]
+
+
+def commits(base: str, head: str, repo: Path | None = None) -> list[Commit]:
+    """Each commit in base..head, merge commits aside, newest first.
+
+    The SHAs come from rev-list, and each message from a git call of its own:
+    a message can hold any byte, git's separators included, so no output
+    that mixes SHAs and messages is split.
+    """
+    found = []
+    for sha in _git(repo, "rev-list", "--no-merges", f"{base}..{head}").split():
+        if not SHA.fullmatch(text := sha.decode("ascii", errors="replace")):
+            raise SystemExit(f"commit_messages: git rev-list gave {text!r}")
+        raw = _git(repo, "show", "-s", "--format=%B", text)
+        try:
+            found.append(Commit(text, raw.decode("utf-8"), utf8=True))
+        except UnicodeDecodeError:
+            found.append(Commit(text, raw.decode("utf-8", errors="replace"), False))
+    return found
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -142,10 +164,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     types = commit_types()
     failed = 0
     checked = commits(base, args.head)
-    # Every line printed starts with text of ours: in CI, a line of a commit
-    # message at the start of one could be read as a workflow command (::).
-    for sha, message in checked:
+    # Every line printed starts with text of ours, a validated SHA or "  - ":
+    # in CI, a line of a commit message at the start of one could be read as
+    # a workflow command (::). splitlines() splits on every line break.
+    for sha, message, utf8 in checked:
         found = problems(message, types)
+        if not utf8:
+            found.insert(0, "the message is not valid UTF-8")
         if found:
             failed += 1
             print(f"{sha[:12]} {message.splitlines()[0] if message else ''}")
@@ -154,8 +179,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if failed:
         print(
             f"\n{failed} of {len(checked)} commits break the commit message rules "
-            '(CONTRIBUTING.md, "Workflow" 3). Reword them; on a branch others '
-            "have pulled, ask a maintainer first."
+            '(CONTRIBUTING.md, "Workflow" 3). Reword them. On your own pull '
+            f"request's branch: `git rebase -i {base}`, mark each one `reword`, "
+            "then `git push --force-with-lease`. On a branch others have "
+            'pulled, ask a maintainer first ("Workflow" 5).'
         )
         return 1
     print(f"Passed: {len(checked)} commits.")

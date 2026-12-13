@@ -152,7 +152,8 @@ that haven't been checked yet.
    "Releasing").
    CI checks each commit a pull request adds, merge commits aside
    (`scripts/commit_messages.py`, #551): a type from this list, which is
-   `release-please-config.json`'s; a breaking mark release-please reads,
+   `release-please-config.json`'s; a blank line between the subject and the
+   body; a breaking mark release-please reads,
    `!` right before the colon or a `BREAKING CHANGE: <what breaks>` footer;
    no `Closes #N` or other closing keyword, which goes in the pull request's
    description; and `revert:` rather than git's `Revert "..."`.

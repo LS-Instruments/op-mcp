@@ -59,11 +59,23 @@ OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
 local containers and tools; its one write is the report, posted as a
 comment on the test plan with `--post` (`--issue N` names the plan when it
-can't be found, and must carry the plan's title). The posted report names no
-private network: addresses that aren't public (but loopback) and host names
-under a private suffix (`.corp`, `.internal`, `.local`, `.lan`, `.home` and
-the like) in an error from docker, git or gh are replaced, and a report that
-still names a private address isn't posted. Its heading says "all
+can't be found, and must carry the plan's title). Before the report is
+posted, what an error from docker, git or gh may name of your network is
+replaced:
+
+- every IPv4 or IPv6 address that isn't public, but loopback and `0.0.0.0`
+  or `::` (so private, link-local, unique-local and shared addresses), also
+  percent-encoded, after a letter or `_`, or with leading zeros;
+- every host name with a label past its first that only a private network
+  answers for: `corp`, `internal`, `intranet`, `intra`, `local`,
+  `localdomain`, `lan`, `home` (`home.arpa`), `private`, `priv`. The whole
+  name is replaced.
+
+A report that still names a private address, read percent-decoded, isn't
+posted. What it can't recognise stays: a host under your organisation's own
+public domain (`registry.example-corp.ch`), a single-label host (`nexus`),
+and an address written as one number or in hex. Read the report before
+posting it when that matters. Its heading says "all
 passed" only for the whole test: with `--only` or `--skip` it names the
 parts not run. It never tags, pushes, publishes or releases. The report
 is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
@@ -77,7 +89,8 @@ is also in `.release/2.1.0rc1/test/report.md`, with the logs beside it.
 | `upgrade` | The same stdio command on the last release, then the candidate (each with `test_connection`); the same Docker settings on both images (`healthy`, `initialize` answering with its version) | 1 min |
 
 `--only` and `--skip` take a comma-separated list of parts; `--image` names
-another OpenProject image. Without it, the harness's own
+another OpenProject image, with a tag or a digest and, if need be, a
+registry with a port (`localhost:5000/openproject/openproject:17`). Without it, the harness's own
 `OPENPROJECT_DOCKER_IMAGE`, when set, is the image, and it and
 `OPENPROJECT_DOCKER_BOOT_TIMEOUT` reach the tag's suite and the evals too:
 the container the command starts and the one they look for are the same.
@@ -93,17 +106,24 @@ removes them.
 
 A Ctrl-C, a SIGTERM or a hang-up stops it, once: it prints "interrupted:
 cleaning up (further Ctrl-C is ignored)" and stops the running step; every
-cleanup runs, the report is written, nothing is posted (a stop while posting
-included), and it exits 130. Every command runs in a process group of its
-own, so a terminal's Ctrl-C reaches the command itself only, and further
-signals are ignored until it ends; under `nohup`, a hang-up stays ignored.
-How a step is stopped:
+cleanup runs, the report is written, and it exits 130. Nothing is posted,
+with one exception: a stop while `gh issue comment` runs may come after
+GitHub has the comment, so the command says the report may have been posted:
+check the test plan before posting again. The commands it runs for each
+step have a process group of their own, so a terminal's Ctrl-C reaches the
+command itself only, and further signals are ignored until it ends; under
+`nohup`, a hang-up stays ignored. The servers the `install` and `upgrade`
+parts start, and the harness's own docker commands, share its group: a
+Ctrl-C stops them sooner, and their cleanups stop them in any case. How a
+step is stopped:
 
 - A live step (the tag's integration suite and the evals, which print
   their progress) gets one SIGINT for its process group and up to two
-  minutes to clean up (pytest tears its scratch projects down), then a
-  SIGKILL for what is left of the group.
-- Any other command gets its process group killed at once.
+  minutes to clean up (pytest tears its scratch projects down; its output
+  is still read meanwhile), then a SIGKILL for what is left of the group.
+- Any other command runs in a session of its own, without the terminal (a
+  prompt on it, such as ssh's passphrase, fails at once), and gets its
+  process group killed at once.
 - A step out of time is stopped the same way and counts as failed (124),
   whatever its own exit status.
 

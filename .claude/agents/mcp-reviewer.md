@@ -359,7 +359,9 @@ breaking change). Read the sections that apply to the change.
    - No hardcoded credentials; the API key stays in `Settings` and the
      transport headers.
    - Error text doesn't expose the API key or the request headers.
-   - The network transport (HTTP) stays behind `openproject_mcp/auth.py`.
+   - The network transport (HTTP) stays behind `openproject_mcp/auth.py`;
+     `tests/test_http_keys.py` fails on a route that answers without a key,
+     so check the reason of a new entry in its `NO_KEY_NEEDED`.
    - Supply chain (CONTRIBUTING.md, "Dependency updates and audits"): a new
      or changed action is pinned by commit SHA with its version as a comment,
      a base image by tag and digest on its `FROM` line; a lock refresh is

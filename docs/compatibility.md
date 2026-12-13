@@ -51,7 +51,7 @@ where the server offers it; older versions get the one it replaces.
 | `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
-| `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). |
+| `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). When a move hides custom fields, or a type change removes them, it reads the schema the work package had (`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for their names. A required custom field left empty is refused (422) only on 15, on any update, a move or a type change included: 15 checks every custom field, 16–18 only the values the call sets. |
 
 ## Work package hierarchy
 
@@ -147,7 +147,9 @@ work package by one, or by an alias an older project identifier left,
 doesn't depend on that setting. op-mcp reads the work package once to get
 its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the
 other form in filters or links). On an older server, such an ID fails as
-unavailable; numeric IDs work on every supported version.
+unavailable; numeric IDs work on every supported version. The answers
+give a work package's project-based ID from 17.4 on, and its
+parent's from 17.5 on, where OpenProject sends them.
 
 | Tool | Parameters |
 |---|---|

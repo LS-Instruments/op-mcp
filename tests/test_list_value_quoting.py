@@ -176,10 +176,13 @@ async def test_work_package_lists_quote_a_subject_and_names(tool, arguments, too
 
 
 async def test_work_package_lists_read_the_status_name_not_its_quotes(tool_text):
-    """The emoji and "(CLOSED)" come from the name itself."""
+    """The emoji comes from the name itself, "(CLOSED)" from the status's
+    setting (#569)."""
     status = {"href": "/api/v3/statuses/1", "title": "Closed `dup`"}
     wp = _work_package(_links={"status": status})
-    text = await _work_package_list_text(tool_text, "list_work_packages", {}, wp)
+    text = await _work_package_list_text(
+        tool_text, "list_work_packages", {}, wp, closed=True
+    )
     assert '### ✅ #483: Login page\n**Status**: "Closed `dup`" (ID: 1) (CLOSED)\n' in (
         text
     )

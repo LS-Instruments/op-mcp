@@ -117,7 +117,12 @@ NOTES = {
     ),
     "update_work_package": (
         "`percentage_done` is read-only in status-based progress mode; it is "
-        "then skipped (see the README)."
+        "then skipped (see the README). When a move hides custom fields, or "
+        "a type change removes them, it reads the schema the work package had "
+        "(`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for "
+        "their names. A required custom field left empty is refused (422) "
+        "only on 15, on any update, a move or a type change included: 15 "
+        "checks every custom field, 16–18 only the values the call sets."
     ),
     "get_work_package_allowed_values": (
         "Also follows the allowed-values links in the form (e.g. "
@@ -345,9 +350,16 @@ def _direct_uses(
     return client, features, helpers
 
 
-def tool_uses() -> dict[str, ToolUse]:
-    """Tool name -> the client methods and compat features it uses."""
-    uses: dict[str, ToolUse] = {}
+@dataclass
+class ToolCode:
+    module: str
+    # The tool's function, then the module's functions it calls, transitively.
+    functions: dict[str, ast.AST]
+
+
+def tool_code() -> dict[str, ToolCode]:
+    """Tool name -> its body and the same-module helpers it reaches."""
+    code: dict[str, ToolCode] = {}
     for module in compat_order_modules():
         tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text())
         functions: dict[str, ast.AST] = {
@@ -358,21 +370,31 @@ def tool_uses() -> dict[str, ToolUse]:
         for name, fn in functions.items():
             if not _is_mcp_tool(fn):
                 continue
-            use = ToolUse(module)
-            if (feature := _required_feature(fn)) is not None:
-                use.features.add(feature)
-                use.client_methods |= REQUIRES_CALLS
-            todo, seen = [name], set()
-            while todo:  # the tool and the module helpers it calls, transitively
+            reached: dict[str, ast.AST] = {}
+            todo = [name]
+            while todo:
                 current = todo.pop()
-                if current in seen:
+                if current in reached:
                     continue
-                seen.add(current)
-                client, features, helpers = _direct_uses(functions[current], functions)
-                use.client_methods |= client
-                use.features |= features
-                todo.extend(helpers)
-            uses[name] = use
+                reached[current] = functions[current]
+                todo.extend(_direct_uses(functions[current], functions)[2])
+            code[name] = ToolCode(module, reached)
+    return code
+
+
+def tool_uses() -> dict[str, ToolUse]:
+    """Tool name -> the client methods and compat features it uses."""
+    uses: dict[str, ToolUse] = {}
+    for name, code in tool_code().items():
+        use = ToolUse(code.module)
+        if (feature := _required_feature(code.functions[name])) is not None:
+            use.features.add(feature)
+            use.client_methods |= REQUIRES_CALLS
+        for fn in code.functions.values():
+            client, features, _ = _direct_uses(fn, code.functions)
+            use.client_methods |= client
+            use.features |= features
+        uses[name] = use
     return uses
 
 
@@ -608,7 +630,9 @@ def render() -> str:
         "doesn't depend on that setting. op-mcp reads the work package once to get",
         "its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the",
         "other form in filters or links). On an older server, such an ID fails as",
-        "unavailable; numeric IDs work on every supported version.",
+        "unavailable; numeric IDs work on every supported version. The answers",
+        f"give a work package's project-based ID from {needed} on, and its",
+        "parent's from 17.5 on, where OpenProject sends them.",
         "",
         "| Tool | Parameters |",
         "|---|---|",

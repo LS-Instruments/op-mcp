@@ -19,6 +19,10 @@ one date, which OpenProject sends as ``date``: it is published as both
 ``start_date`` and ``due_date``, with ``is_milestone`` true (#277, Q19 (a)),
 as update_work_package takes it.
 
+Whether a work package's status is closed is published as ``is_closed``,
+from the status's own setting, not its name (#569), and a parent as
+``ParentRef``, with the ID OpenProject shows for it (17.5+).
+
 ``WorkPackageSearchList`` publishes the call's query, project and open-only
 flag, which its text states: a value the call gave that the text echoes is
 a fact in both forms (ADR 0006, Q4; #277 area 5, decision 4 (a)), as
@@ -48,8 +52,12 @@ OpenProject set or changed on its own (``FieldChange``, typed as
 (results/rescheduling.py) and the notices beside it (#277, Q23 (a)). A
 change names its field as the work package's own fields do, snake_case, with
 one name, ``versions``, on every major, as ``rescheduled`` names its fields
-(#277 area 8, decision 1). ``DeletedWorkPackage`` publishes what went with a
-deleted work package and what OpenProject kept (``Deletion``), and
+(#277 area 8, decision 1). An update also lists the custom fields the
+new project or type doesn't use (``DroppedCustomField``, #568), whose keys
+OpenProject's answer leaves out, not null: those a move hid, whose values
+OpenProject keeps, and those a type change removed, whose values it
+deleted. ``DeletedWorkPackage`` publishes what went with a deleted work
+package and what OpenProject kept (``Deletion``), and
 ``WorkPackageComment`` the comment posted, as an activity. They hide no
 value: their text states what they publish (ADR 0006; #277 area 8, the
 parity text pull request removed ``fields_given`` and a change's
@@ -75,6 +83,26 @@ class ProjectRef(Ref):
     )
 
 
+class ParentRef(Ref):
+    """A work package's parent, with the ID OpenProject shows for it
+    (#569)."""
+
+    display_id: str | None = Field(
+        description="The ID OpenProject shows for it: the ID as text, or a "
+        "project-based ID such as 'PROJ-42' where the instance uses them; null "
+        "where OpenProject doesn't send it (before 17.5), and when the API key "
+        "can't see the parent."
+    )
+
+
+IS_CLOSED = (
+    "true when its status is a closed one, as the status's own setting says "
+    "(see list_statuses), not its name; false for an open one; null when "
+    "op-mcp couldn't tell. A change to a status's closed setting shows "
+    "within 5 minutes."
+)
+
+
 class WorkPackageItem(ResultModel):
     """A work package, as a list shows it."""
 
@@ -90,12 +118,13 @@ class WorkPackageItem(ResultModel):
     subject: str = Field(description="Its subject.")
     type: Ref = Field(description="Its type (see list_types).")
     status: Ref = Field(description="Its status (see list_statuses).")
+    is_closed: bool | None = Field(description=IS_CLOSED)
     priority: Ref = Field(description="Its priority (see list_priorities).")
     assignee: Ref | None = Field(
         description="Who it is assigned to: a user, group or placeholder user; "
         "null when nobody is."
     )
-    parent: Ref | None = Field(
+    parent: ParentRef | None = Field(
         description="Its parent work package; null when it has none, or when "
         "the API key can't see it: OpenProject sends both the same way."
     )
@@ -178,13 +207,14 @@ class WorkPackage(ResultModel):
     )
     type: Ref = Field(description="Its type (see list_types).")
     status: Ref = Field(description="Its status (see list_statuses).")
+    is_closed: bool | None = Field(description=IS_CLOSED)
     priority: Ref = Field(description="Its priority (see list_priorities).")
     project: ProjectRef = Field(description="The project it belongs to.")
     assignee: Ref | None = Field(
         description="Who it is assigned to: a user, group or placeholder user; "
         "null when nobody is."
     )
-    parent: Ref | None = Field(
+    parent: ParentRef | None = Field(
         description="Its parent work package; null when it has none, or when "
         "the API key can't see it: OpenProject sends both the same way."
     )
@@ -568,6 +598,25 @@ class CustomFieldValue(ResultModel):
     )
 
 
+class DroppedCustomField(ResultModel):
+    """A custom field that had a value before the call and that the work
+    package no longer shows: its new project or type doesn't use it (#568).
+    Whether OpenProject kept the value depends on the list it is in."""
+
+    key: str = Field(
+        description="The custom field, as the custom_fields parameter names it "
+        "('customField3')."
+    )
+    name: str | None = Field(
+        description="Its name, from the schema of the work package's former "
+        "project and type; null when op-mcp couldn't read it there."
+    )
+    value: str = Field(
+        description="Its value before the call, in the form custom_fields_set "
+        "gives a value."
+    )
+
+
 class CreatedWorkPackage(WorkPackage):
     """The work package create_work_package created, as OpenProject stored
     it, with what OpenProject did that the call didn't ask for."""
@@ -612,6 +661,21 @@ class UpdatedWorkPackage(WorkPackage):
         "get_work_package_allowed_values gives a field's value now and which "
         "values are allowed; its fields parameter takes OpenProject's API "
         "names (startDate, percentageDone, ...; see field)."
+    )
+    custom_fields_hidden: list[DroppedCustomField] = Field(
+        description="The custom fields that had a value and that a move to "
+        "another project hid, the type unchanged, because the target project "
+        "doesn't use them. OpenProject keeps each value, and it comes back if "
+        "the field is enabled there; [] for none. A field the call set is in "
+        "custom_fields_set instead."
+    )
+    custom_fields_removed: list[DroppedCustomField] = Field(
+        description="The custom fields that had a value and that a type "
+        "change, with a move or not, removed because the new type doesn't use "
+        "them there. OpenProject deleted each value: enabling the field again "
+        "doesn't bring it back, and only the work package's activity still "
+        "shows it; [] for none. A field the call set is in custom_fields_set "
+        "instead."
     )
     rescheduled: Rescheduling | None = Field(
         description="The other work packages OpenProject rescheduled on its "

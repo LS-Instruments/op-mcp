@@ -61,7 +61,7 @@ WRITTEN = hal.answered(
         "customField7": 12.5,
         "_embedded": {
             "type": {"id": 1, "name": "Task"},
-            "status": {"id": 7, "name": "In progress"},
+            "status": {"id": 7, "name": "In progress", "isClosed": False},
             "priority": {"id": 9, "name": "High"},
             "project": {"id": 98, "name": "CS Tasks", "identifier": "tasks"},
         },

@@ -12,7 +12,11 @@ area 5):
 - a work package's type, status, priority and assignee with their IDs
   ("Task (ID: 1)"), in a list as in get_work_package; a listed work package
   also gives the ID OpenProject shows where it differs from the number
-  ("### 🔄 PROJ-42 (#42): ..."), and its parent ("Parent: #9 Bench");
+  ("### 🔄 PROJ-42 (#42): ..."), and its parent ("Parent: #9 Bench"), with
+  the parent's own where it differs ("PROJ-9 (#9) Bench", 17.5+, #569);
+- whether a work package's status is closed, from the status's setting, not
+  its name (#569): "(CLOSED)" after a closed one, nothing after an open one,
+  and "(open or closed: not known)" when op-mcp couldn't tell;
 - a parent the API key can't see, where OpenProject says so (the
   undisclosed link: ``Ref(id=None, name=None)``), reads "hidden (a work
   package you can't see)", as time entries word a hidden work package; a
@@ -63,10 +67,9 @@ its activity; and their rescheduling report
 packages checked, a cut check as incomplete and a failed one as checking
 nothing, and each change by its published field name.
 
-Whether a listed work package is closed is still read from its status's
-name ("(CLOSED)"; #486 tracks a published flag). A list prints each
-subject and name on one line (#423); a detail prints them as OpenProject
-sent them.
+A listed work package's emoji is still read from its status's name, except
+✅, which only a closed status gets. A list prints each subject and name on
+one line (#423); a detail prints them as OpenProject sent them.
 """
 
 from collections.abc import Collection, Sequence
@@ -93,9 +96,11 @@ from openproject_mcp.results.work_packages import (
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
+    DroppedCustomField,
     FieldChange,
     FieldError,
     FieldValue,
+    ParentRef,
     RemovedRelation,
     UpdatedWorkPackage,
     WorkPackage,
@@ -164,15 +169,28 @@ def _named(ref: Ref, *, listed: bool) -> str:
     return _with_id(list_value(name) if listed else name, ref)
 
 
-def _status_label(status: Ref) -> tuple[str, str]:
-    """The emoji and the label of a listed work package's status, from its
-    name, on one line, with its ID: a list embeds no status, so whether it
-    is closed is read from the name too (#486)."""
+# Whether a work package's status is closed, after the status (#569): a
+# closed one is marked, an open one isn't, and an unknown one says so.
+CLOSED = " (CLOSED)"
+UNKNOWN_CLOSED = " (open or closed: not known)"
+
+
+def _closed(is_closed: bool | None) -> str:
+    """What follows a work package's status: whether it is closed."""
+    if is_closed is None:
+        return UNKNOWN_CLOSED
+    return CLOSED if is_closed else ""
+
+
+def _status_label(status: Ref, is_closed: bool | None) -> tuple[str, str]:
+    """The emoji and the label of a listed work package's status, on one
+    line, with its ID and whether it is closed (#569). The emoji is read
+    from the name, except ✅, which only a closed status gets."""
     name = one_line(status.name or "Unknown")
     lowered = name.lower()
-    label = _with_id(list_value(name), status)
-    if "closed" in lowered or "done" in lowered:
-        return "✅", f"{label} (CLOSED)"
+    label = _with_id(list_value(name), status) + _closed(is_closed)
+    if is_closed:
+        return "✅", label
     if "progress" in lowered:
         return "🔄", label
     if "blocked" in lowered:
@@ -209,10 +227,20 @@ def _assignee(assignee: Ref | None, *, listed: bool) -> str:
     return _named(assignee, listed=listed)
 
 
-def _parent(parent: Ref | None, *, listed: bool) -> str | None:
-    """The parent work package: "#9 Bench" ("#9" without a name), "hidden
-    (a work package you can't see)" where OpenProject says the API key can't
-    see it, the name alone for one without an ID; None for none (null)."""
+def _number(number: int, shown: str | None) -> str:
+    """A work package's ID: "#42", or the ID OpenProject shows with the
+    number where they differ (project-based IDs, "PROJ-42 (#42)", #283).
+    displayId (17.4+) is the number as text otherwise."""
+    if shown and shown != str(number):
+        return f"{shown} (#{number})"
+    return f"#{number}"
+
+
+def _parent(parent: ParentRef | None, *, listed: bool) -> str | None:
+    """The parent work package: "#9 Bench" ("#9" without a name, "PROJ-9
+    (#9) Bench" with a project-based ID, #569), "hidden (a work package you
+    can't see)" where OpenProject says the API key can't see it, the name
+    alone for one without an ID; None for none (null)."""
     if parent is None:
         return None
     if parent.id is None and parent.name is None:
@@ -220,18 +248,12 @@ def _parent(parent: Ref | None, *, listed: bool) -> str | None:
     name = (list_value(parent.name) if listed else parent.name) if parent.name else ""
     if parent.id is None:
         return name or None
-    return f"#{parent.id} {name}".rstrip()
+    return f"{_number(parent.id, parent.display_id)} {name}".rstrip()
 
 
 def _heading_id(work_package: WorkPackageItem | WorkPackage) -> str:
-    """How a work package's ID leads its heading: "#42", or the ID
-    OpenProject shows with the number where they differ (project-based IDs,
-    "PROJ-42 (#42)", #283). displayId (17.4+) is the number as text
-    otherwise."""
-    shown = work_package.display_id
-    if shown and shown != str(work_package.id):
-        return f"{shown} (#{work_package.id})"
-    return f"#{work_package.id}"
+    """How a work package's ID leads its heading (``_number``)."""
+    return _number(work_package.id, work_package.display_id)
 
 
 def _progress(done: int | None) -> str:
@@ -272,7 +294,7 @@ def _item(item: WorkPackageItem) -> str:
     line break: each is printed on one line, so its next line can't read as
     another work package (#423), and quoted when it could read as list
     syntax (``list_value``, #463)."""
-    emoji, status = _status_label(item.status)
+    emoji, status = _status_label(item.status, item.is_closed)
     text = f"### {emoji} {_heading_id(item)}: {list_value(item.subject)}\n"
     text += f"**Status**: {status}\n"
     text += f"  Type: {_named(item.type, listed=True)}\n"
@@ -382,7 +404,8 @@ def _fields(result: WorkPackage, *, every_field: bool = False) -> str:
     the call cleared, or that OpenProject didn't store, as it is now."""
     text = f"**Subject**: {result.subject}\n\n"
     text += f"**Type**: {_named(result.type, listed=False)}\n"
-    text += f"**Status**: {_named(result.status, listed=False)}\n"
+    status = _named(result.status, listed=False) + _closed(result.is_closed)
+    text += f"**Status**: {status}\n"
     text += f"**Priority**: {_named(result.priority, listed=False)}\n"
     text += f"**Project**: {_project(result)}\n"
     text += f"**Assignee**: {_assignee(result.assignee, listed=False)}\n"
@@ -762,14 +785,16 @@ def _(result: AllowedValuesReport) -> str:
 # didn't store, reads as it is now; the custom fields the call set, whole;
 # the notices where each note stands; what OpenProject set or changed on its
 # own, each field by its published name (start_date, versions, ...), a
-# value the API key can't see as hidden; what it rescheduled
-# (presentation/rescheduling.py). A delete lists every descendant deleted,
-# kept and left unchecked, and every relation removed; a comment gives its
-# kind, its whole text, its user's ID and the changes OpenProject recorded
-# in the same activity.
+# value the API key can't see as hidden; the custom fields a move hid or a
+# type change removed, with their values before it (#568); what it
+# rescheduled (presentation/rescheduling.py). A delete lists every
+# descendant deleted, kept and left unchecked, and every relation removed; a
+# comment gives its kind, its whole text, its user's ID and the changes
+# OpenProject recorded in the same activity.
 #
-# The lists inside a confirmation (the changes, a delete's work packages and
-# relations, a comment's changes) print each value on one line (#423):
+# The lists inside a confirmation (the changes, the hidden and removed
+# custom fields, a delete's work packages and relations, a comment's
+# changes) print each value on one line (#423):
 # whitespace in a list's items is layout (#419), which the parity check
 # applies to them too (tests/parity.py, ``LISTED_PARTS``). The rest prints
 # each value as OpenProject sent it.
@@ -837,6 +862,39 @@ def _custom_fields(fields: Sequence[CustomFieldValue]) -> str:
             f"**{field.name}** (`{field.key}`)" if field.name else f"**{field.key}**"
         )
         text += _block(label, "none" if field.value is None else field.value)
+    return text
+
+
+# What a move and a type change did with the custom fields the work
+# package's new project or type doesn't use (#568): a move alone hides them,
+# a type change deletes their values.
+_HIDDEN_FIELDS = (
+    "\n⚠️ Custom fields hidden by the move (the target project doesn't use "
+    "them; OpenProject keeps each value, and it comes back if the field is "
+    "enabled there):\n"
+)
+_REMOVED_FIELDS = (
+    "\n⚠️ Custom fields removed by the type change (the new type doesn't use "
+    "them there; OpenProject deleted these values, which only the work "
+    "package's activity still shows):\n"
+)
+
+
+def _dropped_fields(heading: str, fields: Sequence[DroppedCustomField]) -> str:
+    """Custom fields a move hid or a type change removed (#568), under
+    ``heading``, one per line: each by its name (``list_value``) and key, or
+    by its key alone, and its value before the call, on one line, as the
+    list of changes prints one."""
+    if not fields:
+        return ""
+    text = heading
+    for field in fields:
+        label = (
+            f"**{list_value(field.name)}** (`{field.key}`)"
+            if field.name
+            else f"**{field.key}**"
+        )
+        text += f"  - {label}: {one_line(field.value)}\n"
     return text
 
 
@@ -939,6 +997,8 @@ def _(result: UpdatedWorkPackage) -> str:
             "Check these are acceptable; use get_work_package_allowed_values "
             "to see which values are allowed now.\n"
         )
+    text += _dropped_fields(_HIDDEN_FIELDS, result.custom_fields_hidden)
+    text += _dropped_fields(_REMOVED_FIELDS, result.custom_fields_removed)
     return text + _rescheduled(result.rescheduled)
 
 

@@ -134,9 +134,10 @@ that haven't been checked yet.
    - the release candidate, tested with
      [the test plan](docs/release-candidate-testing.md);
    - the release;
-   - the checks after it: PyPI, the container image and the GitHub
-     release are there; every issue of the milestone is closed and shows
-     Done; the milestone is closed.
+   - the checks after it ([Releasing](#releasing), step 9): PyPI, the
+     container image and the GitHub release are there; the site shows the
+     new version; no draft release is left; every issue of the milestone is
+     closed and shows Done; the milestone is closed.
 
 ## Reporting progress
 
@@ -185,6 +186,13 @@ that. When nothing moved, say "no change" and still give the times.
    `feat`, `fix`, `security`, `perf`, `revert`, `build`, `docs`, `test`,
    `refactor`, `chore`, `ci`, `style`. The type decides the next version (see
    "Releasing").
+   CI checks each commit a pull request adds, merge commits aside
+   (`scripts/commit_messages.py`, #551): a type from this list, which is
+   `release-please-config.json`'s; a blank line between the subject and the
+   body; a breaking mark release-please reads,
+   `!` right before the colon or a `BREAKING CHANGE: <what breaks>` footer;
+   no `Closes #N` or other closing keyword, which goes in the pull request's
+   description; and `revert:` rather than git's `Revert "..."`.
    The summary says what changes; the body says why, and what someone reading
    the history needs to know. Before each commit, run ruff, mypy and the
    tests the change touches; before each push, every check in "Checks to run
@@ -232,6 +240,7 @@ uv run pytest -n auto --cov=openproject_mcp      # unit tests; fails below the c
 uv run pytest -n auto --mcp-era legacy           # again, in the legacy MCP protocol era
 uv run python scripts/schema_compat.py           # output schemas against the last release
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
+uv run python scripts/commit_messages.py           # the branch's commit messages (Workflow, 3)
 ```
 
 - **A change to docs and the site only** (`docs/`, `landing/`, Markdown
@@ -386,12 +395,14 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   ```
 
   The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
-  to `main` that changes it, by hand, and nightly when the live site differs
-  from a build of the latest release. The Release workflow publishes with
-  the workflow token, which starts no other workflow, so a new release shows
-  on the page after the next nightly run, up to about a day later; run the
-  workflow by hand to show it sooner. A build without `--facts-from` pairs
-  the last release's version with the working tree's other facts, which no
+  to `main` that changes it, by hand, when the Release workflow has made a
+  final release public (its *Deploy the site* job starts it, #590), and
+  nightly when the live site differs from a build of the latest release,
+  which catches a deploy that failed or never started. A release candidate
+  is a prerelease, never the latest release, so it leaves the page as it
+  is. After a release, check the page shows it ("Releasing", step 9). A
+  build without `--facts-from` pairs the last release's version with the
+  working tree's other facts, which no
   release has between releases: it checks the template, it isn't deployed.
   On pull requests that change it, its *Lighthouse* job runs Lighthouse,
   pinned in `.github/lighthouse/`, and fails below the thresholds in
@@ -955,7 +966,8 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
 - **Features newer than the oldest supported major** (sprints need 17.3) must
   fail with a clear message on older servers, not with a raw 400 or 404: the
   tool names the feature with `@AREA.tool(requires="<feature>")`, which
-  checks the server (`compat.require`) before the tool runs.
+  checks the server (`compat.require`) before the tool runs. A tool doesn't
+  call it itself (`tests/test_compat_docs.py` fails if it does).
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
 - **What op-mcp doesn't cover**, because the API doesn't offer it, is listed
@@ -1169,7 +1181,8 @@ on their own.
    the sdist, the skill zip (`openproject-project-management.zip`, for
    claude.ai) and the extension (`op-mcp.mcpb`, the same name for every
    release) to the release, fast-forwards the `release` branch to the tag,
-   and only then makes the release public. A failure in the extension's
+   and only then makes the release public; a final release then starts the
+   site's deploy (step 9 checks it). A failure in the extension's
    jobs leaves the release a draft with the version already on PyPI and
    GHCR. Re-run them (step 6) when the cause is outside the tag, such as
    PyPI not yet listing the new file, or an npm or PyPI outage. A cause in
@@ -1222,6 +1235,33 @@ on their own.
    request then proposes that version. release-please makes final releases
    only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
    candidates are made with `scripts/release_candidate.py`, below.
+9. **Check it once the Release run has passed:**
+   - PyPI lists the version (`https://pypi.org/project/op-mcp/X.Y.Z/`), and
+     GHCR has its image tags (step 7);
+   - the GitHub release is public, the latest, with the wheel, the sdist,
+     the skill zip and `op-mcp.mcpb`;
+   - the site shows the new version. The Release workflow starts its deploy
+     once the release is public (#590), and only warns if it can't; the
+     command below prints `Release <strong>X.Y.Z`. If it prints the previous
+     version once the Pages run has finished, run it by hand:
+     `gh workflow run pages.yml --ref main -R LS-Instruments/op-mcp`.
+
+     ```bash
+     curl -s https://ls-instruments.github.io/op-mcp/ | grep -o 'Release <strong>[^<]*'
+     ```
+
+   - no release candidate's draft is left: the command below prints
+     nothing. A candidate that won't be published leaves no draft behind
+     (release-please reads the releases); delete one with
+     `gh release delete vX.Y.ZrcN -R LS-Instruments/op-mcp`, which asks to
+     confirm and keeps its tag, since a candidate number is never reused.
+     It lists candidates only: **a final release's draft is never deleted.**
+     One whose extension jobs failed after PyPI stays a draft for good, as
+     decided on #203 (step 5); that one is expected.
+
+     ```bash
+     gh api repos/LS-Instruments/op-mcp/releases --paginate -q '[.[] | select(.draft and (.tag_name | test("rc[0-9]+$")))] | .[].tag_name'
+     ```
 
 **The skill checks** (optional; they don't gate the release). If the release
 changes the project-management skill, the server instructions or the tool
@@ -1364,7 +1404,13 @@ unsigned (`--no-signed`).
    It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
    (fetched from the repository's URL) or that `main` has releasable changes
    beyond (publish would refuse it), a candidate whose tag or GitHub release,
-   or whose final's, exists already, or below a candidate tagged already, and
+   or whose final's, exists already, or below a candidate tagged already;
+   an earlier candidate of the same version still a draft release (#590:
+   one that won't be published leaves no draft behind; for `2.1.0rc2` with
+   `v2.1.0rc1` a draft, it names the command that deletes the draft and
+   keeps its tag, `gh release delete v2.1.0rc1 -R LS-Instruments/op-mcp`
+   (it asks to confirm), or says to wait while a Release run on it is in
+   progress); and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or prepare the next number;
    it offers deleting that branch only once nothing uses it, never while a

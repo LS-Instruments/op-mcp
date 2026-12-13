@@ -30,7 +30,10 @@ test, checked out with a clean working tree:
 - checks that HEAD is a commit of `main` (fetched from the repository's URL,
   never a remote name) that `main` has no releasable change beyond (publish
   would refuse it); that neither the candidate, a higher candidate of the
-  same final, nor its final exists; and that GitHub has no branch
+  same final, nor its final exists; that no lower candidate of the same
+  final is still a draft release (#590: it names the command that deletes
+  the draft and keeps its tag, or says to wait for a Release run on it still
+  in progress); and that GitHub has no branch
   `rc/X.Y.ZrcN` yet (it would hold another commit); then that the working
   tree is still clean (an edit saved meanwhile is never taken for
   set_version.py's);
@@ -699,6 +702,64 @@ def _require_unreleased(
         )
 
 
+def _require_no_earlier_draft(ctx: Context, rc: Candidate) -> None:
+    """No lower candidate of the same final left as a draft release (#590).
+    A candidate that won't be published leaves no draft behind
+    (release-please reads the releases), and preparing a higher number is
+    when one is given up. Deleting the draft keeps its tag: a candidate
+    number is never reused. A Release run in progress on its tag may still
+    publish it: then no deletion is named, which would fail that run after
+    it published to PyPI."""
+    drafts = [
+        tag
+        for number in range(1, rc.number)
+        if _release(ctx, tag := f"v{rc.final}rc{number}") == "draft"
+    ]
+    if not drafts:
+        return
+    which = (
+        "An earlier candidate of {} is still a draft GitHub release"
+        if len(drafts) == 1
+        else "Earlier candidates of {} are still draft GitHub releases"
+    ).format(rc.final)
+    lines = [
+        f"{which}: {', '.join(drafts)}. A candidate that won't be published "
+        "leaves no draft behind (release-please reads the releases)."
+    ]
+    for tag in drafts:
+        # No --yes: gh asks to confirm, a last look in case the candidate
+        # was published since this check.
+        delete = ["gh", "release", "delete", tag, "-R", REPO]
+        runs_listed = f"gh run list --workflow {WORKFLOW} --branch {tag} -R {REPO}"
+        try:
+            runs = _runs(ctx, tag)
+        except Refused as refused:
+            lines += [
+                f"{refused}: prepare can't tell whether a Release run on {tag} "
+                f"is in progress. Only once {runs_listed} lists none, and if "
+                f"{tag} won't be published, delete its draft (its tag stays):",
+                _listed([delete]),
+            ]
+            continue
+        if going := [run for run in runs if run.get("status") != "completed"]:
+            lines.append(
+                f"A Release run on {tag} is in progress ({going[0].get('url')}): "
+                "it may still publish it. Wait for it to end, and delete nothing "
+                "while it runs."
+            )
+            continue
+        lines += [
+            f"If {tag} won't be published, delete its draft (its tag stays: a "
+            "candidate number is never reused):",
+            _listed([delete]),
+            "If it will, finish it first: run publish "
+            f"{tag.removeprefix('v')} in the checkout that prepared it: it "
+            "names what remains.",
+        ]
+    lines.append(f"Then run prepare {rc.version} again.")
+    raise Refused("\n".join(lines))
+
+
 def _require_no_branch(ctx: Context, rc: Candidate) -> None:
     """prepare always makes a new commit, so an rc/ branch on GitHub holds
     another one: the push would fail, after the state had named the new one."""
@@ -788,6 +849,9 @@ def _runs(ctx: Context, ref: str) -> list[dict]:
             WORKFLOW,
             "--branch",
             ref,
+            # A candidate's dry run and its publishing run are both started
+            # by a dispatch (on rc/ and on the tag): no other event publishes
+            # a candidate.
             "--event",
             "workflow_dispatch",
             "--json",
@@ -1706,6 +1770,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     # publish would refuse such a candidate: no branch or dry run for it.
     _require_nothing_releasable(ctx, base, main)
     _require_unreleased(ctx, rc)
+    _require_no_earlier_draft(ctx, rc)
     _require_no_branch(ctx, rc)
     if base != main:
         print(f"Note: HEAD {base[:12]} is not main's tip, {main[:12]}.")

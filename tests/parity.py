@@ -273,11 +273,15 @@ def is_list(model: type[ResultModel]) -> bool:
 # where an agent picks an ID, so it prints their names as a list does
 # (``list_value``, #463). update_version lists the work packages a narrower
 # sharing took the version from, one per line (#58). get_wiki_page lists the
-# files on the page as list_attachments does (#539).
+# files on the page as list_attachments does (#539). update_work_package
+# lists the custom fields a move hid or a type change removed, one per line,
+# each name as a list prints it (#568).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
         (UpdatedWorkPackage, "changes"),
+        (UpdatedWorkPackage, "custom_fields_hidden"),
+        (UpdatedWorkPackage, "custom_fields_removed"),
         (Deletion, "descendants"),
         (Deletion, "relations"),
         (Deletion, "kept"),
@@ -900,9 +904,12 @@ HIDDEN_WHERE = "hidden reference"
 
 def _hidden(value: Any, path: Path_ = ()) -> Iterator[Path_]:
     """The paths of the hidden references a dumped result holds: a dict whose
-    keys are exactly ``id`` and ``name``, both null."""
+    keys are exactly ``id`` and ``name``, both null, or those and a parent's
+    ``display_id`` (``ParentRef``, #569), all null."""
     if isinstance(value, dict):
-        if set(value) == {"id", "name"} and value["id"] is value["name"] is None:
+        if set(value) in ({"id", "name"}, {"id", "name", "display_id"}) and all(
+            item is None for item in value.values()
+        ):
             yield path
             return
         for key, item in value.items():

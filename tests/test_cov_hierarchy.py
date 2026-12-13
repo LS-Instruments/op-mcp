@@ -25,6 +25,9 @@ class FakeClient:
         self.error = error
         self.calls = []
 
+    async def get_statuses(self):
+        return hal.statuses_collection()
+
     async def list_work_package_children(self, parent_id, offset=None, page_size=None):
         self.calls.append(("children", parent_id, offset, page_size))
         if self.error:

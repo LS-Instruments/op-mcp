@@ -50,7 +50,13 @@ in SKILL.md: propose a change set first, verify after.
   Normal."
   `list_work_packages(project_id, status_ids, unassigned_only)`, preview with
   `get_work_package_allowed_values(work_package_id, project_id=...)`, then
-  `update_work_package(project_id, assignee_id, priority_id)`.
+  `update_work_package(project_id, assignee_id, priority_id)`. The work
+  package keeps its ID. A custom field the target project doesn't use is
+  hidden, not deleted: the answer lists each with the value it had, and that
+  value comes back if the field is enabled there. Tell the user which values
+  were hidden. A type change is different: OpenProject deletes the values of
+  the custom fields the new type doesn't use, so say so in the change set
+  before changing a type, and list the removed values after.
 - "Create this week's planning meeting, code review and team sync tasks in
   `<project>`, each with its owner, all due Friday."
   `create_work_package`. Nothing runs on a schedule: the user asks each week.

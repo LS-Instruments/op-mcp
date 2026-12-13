@@ -28,6 +28,7 @@ in turn.
 import atexit
 import copy
 import json
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Mapping
@@ -728,6 +729,30 @@ NOTHING_MOVES = {
 }
 
 
+def custom_field_schema(bodies: Bodies, href: str) -> dict[str, Any]:
+    """The schema of the work package an update read before it
+    (``get_work_package``), as far as an update reads it: the name of each
+    of its custom fields, for those a move hid or a type change removed
+    (#568). No recording has a
+    work package schema with a custom field: the names are made up, in the
+    shape every form's schema gives a field (``name``)."""
+    before = bodies["get_work_package"]
+    keys = {*before, *(before.get("_links") or {})}
+    return {
+        "_type": "Schema",
+        **{
+            key: {"type": "String", "name": f"Contract field {key[11:]}"}
+            for key in keys
+            if re.fullmatch(r"customField\d+", key)
+        },
+    }
+
+
+# What an update reads: nothing moves, and the schema names the custom fields
+# a move hid or a type change removed.
+UPDATE_READS = {**NOTHING_MOVES, "get_by_href": custom_field_schema}
+
+
 def _created_work_package(
     *, parent: bool = False, dates: bool = False, category: bool = False
 ):
@@ -1365,7 +1390,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     *(
         ResultCase(
             "list_work_packages",
-            {"get_work_packages": fixture},
+            {"get_work_packages": fixture, "get_statuses": "statuses_collection"},
             _listed_work_packages(**given),
             label=label,
             values={"_embedded.elements[].percentageDone": _PROGRESS},
@@ -1385,7 +1410,10 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "search_work_packages",
-        {"get_work_packages": "work_packages_search_collection"},
+        {
+            "get_work_packages": "work_packages_search_collection",
+            "get_statuses": "statuses_collection",
+        },
         _searched_work_packages,
         values={"_embedded.elements[].percentageDone": _PROGRESS},
     ),
@@ -1413,7 +1441,10 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "list_work_package_children",
-        {"list_work_package_children": "work_package_children_collection"},
+        {
+            "list_work_package_children": "work_package_children_collection",
+            "get_statuses": "statuses_collection",
+        },
         _children_of,
     ),
     ResultCase(
@@ -1569,7 +1600,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "update_work_package",
             {"get_work_package": before, "update_work_package": after},
             _updated_work_package(*fields, clear=clear),
-            fixed=NOTHING_MOVES,
+            fixed=UPDATE_READS,
             label=label,
         )
         for label, before, after, fields, clear in (
@@ -1603,7 +1634,8 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 ("description",),
             ),
             # a move: the category relinked to the target's of the same
-            # name, and emptied where the target has none (#57, #571)
+            # name, and emptied where the target has none (#57, #571); the
+            # second hides a custom field the target doesn't use (#568)
             (
                 "move, category relinked",
                 "work_package_with_category",
@@ -1787,12 +1819,18 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     ResultCase(
         "list_sprint_work_packages",
-        {"get_work_packages": "sprint_work_packages_collection"},
+        {
+            "get_work_packages": "sprint_work_packages_collection",
+            "get_statuses": "statuses_collection",
+        },
         _sprint_of,
     ),
     ResultCase(
         "list_backlog_work_packages",
-        {"get_work_packages": "backlog_work_packages_collection"},
+        {
+            "get_work_packages": "backlog_work_packages_collection",
+            "get_statuses": "statuses_collection",
+        },
         _backlog_of,
     ),
     # relations (#277 area 9): read, listed, created as follows, as precedes

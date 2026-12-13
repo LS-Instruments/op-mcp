@@ -162,6 +162,9 @@ class _WpClient:
     def __init__(self):
         self.offsets = []
 
+    async def get_statuses(self):
+        return hal.statuses_collection()
+
     async def get_work_packages(
         self,
         project_id=None,

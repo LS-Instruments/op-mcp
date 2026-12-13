@@ -60,6 +60,16 @@ class _Client:
     async def get_sprint(self, sprint_id):
         return copy.deepcopy(self.single)
 
+    async def get_statuses(self):
+        # The rows' statuses: "Closed" is the closed one (#569).
+        return hal.collection(
+            [
+                {"id": 4, "name": "Blocked", "isClosed": False},
+                {"id": 7, "name": "In progress", "isClosed": False},
+                {"id": 12, "name": "Closed", "isClosed": True},
+            ]
+        )
+
     async def get_work_packages(self, **kwargs):
         return {
             "total": self.wp_total,

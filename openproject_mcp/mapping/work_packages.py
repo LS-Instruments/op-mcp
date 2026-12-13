@@ -11,15 +11,17 @@ without one of them is an "Internal error", and none of them is null.
 A list's work packages embed nothing (15-18), so a type, status or priority
 is read from its link; where a response embeds it, as a single work package
 does, the embedded resource's ID and name are read first, as 1.x's text read
-the name. Nothing else of it is kept: whether a listed work package's status
-is closed comes from the status's name (presentation/work_packages.py), as
-1.x's lists read it for a linked status. 1.x's lists took an embedded
-status's isClosed instead, but no list collection of OpenProject 15-18
-embeds one (every recorded collection, the sprint and backlog ones
-included), so no real answer's text differs. A work
-package's assignee and parent are always read from their links: a link
-without an href is none (OpenProject marks "unassigned" and "top-level" so,
-and a parent the API key can't see too).
+the name. Whether its status is closed (``is_closed``, #569) is the
+embedded status's isClosed, which a single work package sends; a list's
+work packages link their status only (every recorded collection, the sprint
+and backlog ones included), so the tool reads it from the statuses list
+(``services.statuses``) and passes it in (``closed``): null when that read
+failed. A work package's assignee and parent are always read from their
+links: a link without an href is none (OpenProject marks "unassigned" and
+"top-level" so, and a parent the API key can't see too). The parent link
+also carries the parent's displayId from OpenProject 17.5 on (``ParentRef``;
+work_package_representer.rb in v17.5.0; 17.4 sends a work package's own
+displayId, not its parent's): null before.
 
 The reference lists, the activities and the allowed-values report (#277
 area 7) are read as strictly: a type's, status's and priority's ID, name,
@@ -42,10 +44,11 @@ The writes (#277 area 8) map OpenProject's answer as get_work_package's
 work package, as strictly, and add what the call set and what OpenProject
 did on its own: the fields it filled in on a create (``created_changes``)
 or changed on an update (``updated_changes``), the custom fields set
-(``custom_fields_set``), and the notices of what it didn't apply. A change
-publishes its field under op-mcp's snake_case name and keeps OpenProject's
-for the text (``_field_change``; #277 area 8, decision 1). A comment is
-read as an activity (``work_package_comment``).
+(``custom_fields_set``), those a move hid or a type change deleted
+(``dropped_custom_fields``, #568), and the notices of what it didn't apply.
+A change publishes its field under op-mcp's snake_case name and keeps
+OpenProject's for the text (``_field_change``; #277 area 8, decision 1). A
+comment is read as an activity (``work_package_comment``).
 """
 
 import re
@@ -81,9 +84,11 @@ from openproject_mcp.results.work_packages import (
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
+    DroppedCustomField,
     FieldChange,
     FieldError,
     FieldValue,
+    ParentRef,
     ProjectRef,
     UpdatedWorkPackage,
     WorkPackageActivity,
@@ -194,7 +199,34 @@ def display_id(wp: Mapping[str, Any]) -> str | None:
     return None if value is None else str(value)
 
 
-def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
+def _is_closed(wp: Mapping[str, Any], closed: Mapping[int, bool]) -> bool | None:
+    """Whether the work package's status is closed: the embedded status's
+    isClosed, else what ``closed`` says of its status ID; None when neither
+    says."""
+    embedded = (wp.get("_embedded") or {}).get("status")
+    if isinstance(embedded, Mapping) and isinstance(embedded.get("isClosed"), bool):
+        return embedded["isClosed"] is True
+    status = ref_of_link((wp.get("_links") or {}).get("status"))
+    return None if status is None or status.id is None else closed.get(status.id)
+
+
+def _parent(links: Mapping[str, Any]) -> ParentRef | None:
+    """The parent, as ``ref_of_link`` reads it, with the displayId its link
+    carries from OpenProject 17.5 on (None before, and for one the API key
+    can't see)."""
+    link = links.get("parent")
+    ref = ref_of_link(link)
+    if ref is None or not isinstance(link, Mapping):
+        return None
+    shown = link.get("displayId") if ref.id is not None else None
+    return ParentRef(
+        id=ref.id, name=ref.name, display_id=None if shown is None else str(shown)
+    )
+
+
+def _item_fields(
+    wp: Mapping[str, Any], closed: Mapping[int, bool] | None = None
+) -> dict[str, Any]:
     links = wp.get("_links") or {}
     start, due = _dates(wp)
     return {
@@ -203,9 +235,10 @@ def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
         "subject": wp["subject"],
         "type": _named(wp, "type"),
         "status": _named(wp, "status"),
+        "is_closed": _is_closed(wp, closed or {}),
         "priority": _named(wp, "priority"),
         "assignee": ref_of_link(links.get("assignee")),
-        "parent": ref_of_link(links.get("parent")),
+        "parent": _parent(links),
         "start_date": start,
         "due_date": due,
         "is_milestone": is_milestone(wp),
@@ -213,9 +246,12 @@ def _item_fields(wp: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def work_package_item(wp: WorkPackage) -> WorkPackageItem:
-    """A work package, as a list shows it."""
-    return WorkPackageItem(**_item_fields(wp))
+def work_package_item(
+    wp: WorkPackage, *, closed: Mapping[int, bool]
+) -> WorkPackageItem:
+    """A work package, as a list shows it; ``closed``: whether each status
+    is closed, by ID (``services.statuses``)."""
+    return WorkPackageItem(**_item_fields(wp, closed))
 
 
 # Which days list_work_packages counts: since the due date (overdue_only),
@@ -224,12 +260,16 @@ Days = Literal["overdue", "left"] | None
 
 
 def listed_work_package(
-    wp: WorkPackage, *, days: Days = None, today: date | None = None
+    wp: WorkPackage,
+    *,
+    closed: Mapping[int, bool],
+    days: Days = None,
+    today: date | None = None,
 ) -> WorkPackageListItem:
     """A work package, as list_work_packages shows it: with ``days``, the
     days since its due date ("overdue") or until it ("left"), counted from
     ``today``, when it has one."""
-    fields = _item_fields(wp)
+    fields = _item_fields(wp, closed)
     due = fields["due_date"]
     overdue = left = None
     if days is not None and due is not None and today is not None:
@@ -244,6 +284,7 @@ def work_package_list(
     work_packages: Sequence[WorkPackage],
     page: Page,
     *,
+    closed: Mapping[int, bool],
     days: Days = None,
     today: date | None = None,
     notices: Sequence[Notice] = (),
@@ -252,7 +293,10 @@ def work_package_list(
     ``page_of_window``, or ``page_of_matching_window`` when op-mcp applied a
     condition itself)."""
     return WorkPackageList(
-        items=[listed_work_package(wp, days=days, today=today) for wp in work_packages],
+        items=[
+            listed_work_package(wp, closed=closed, days=days, today=today)
+            for wp in work_packages
+        ],
         page=page,
         notices=list(notices),
     )
@@ -266,6 +310,7 @@ def work_package_search_list(
     result: Collection[WorkPackage],
     offset: int,
     *,
+    closed: Mapping[int, bool],
     query: str,
     project_id: int | None,
     active_only: bool,
@@ -274,7 +319,7 @@ def work_package_search_list(
     with the call's query, project and open-only flag (#277 area 5,
     decision 4 (a))."""
     return WorkPackageSearchList(
-        items=[work_package_item(wp) for wp in _elements(result)],
+        items=[work_package_item(wp, closed=closed) for wp in _elements(result)],
         page=page_of_window(result, offset),
         notices=[],
         query=query,
@@ -335,6 +380,7 @@ def work_package(wp: WorkPackage) -> WorkPackageResult:
         description=_description(wp),
         type=fields["type"],
         status=fields["status"],
+        is_closed=fields["is_closed"],
         priority=fields["priority"],
         project=_project(wp),  # type: ignore[arg-type]  # None: refused
         assignee=fields["assignee"],
@@ -879,6 +925,82 @@ def custom_fields_set(
     ]
 
 
+# A custom field's key. A work package's _links also has customFields on
+# 15-17: the project's custom fields settings page, no field.
+_CUSTOM_FIELD_KEY = re.compile(r"customField\d+")
+
+
+def _custom_field_keys(wp: Mapping[str, Any]) -> set[str]:
+    """The custom fields a work package shows, by key: a plain value as an
+    attribute, a linked one (list, user, version) under ``_links``."""
+    keys = {*wp, *(wp.get("_links") or {})}
+    return {key for key in keys if _CUSTOM_FIELD_KEY.fullmatch(key)}
+
+
+def _link_changed(
+    before: Mapping[str, Any], after: Mapping[str, Any], link: str
+) -> bool:
+    """Whether a work package's ``link`` (project, type) differs after an
+    update."""
+    old, new = before.get("_links") or {}, after.get("_links") or {}
+    return _hrefs(old.get(link)) != _hrefs(new.get(link))
+
+
+def dropped_custom_fields(
+    before: Mapping[str, Any], after: Mapping[str, Any], requested: set[str]
+) -> list[str]:
+    """The custom fields an update dropped, by key, in the order of their
+    numbers: those that had a value before and that the answer leaves out,
+    but for the ones the call set (``requested``), which custom_fields_set
+    reports. Only an update that changed the project or the type drops one.
+
+    A move to a project, or a type change to a type, that doesn't use a
+    custom field leaves its key out of the answer, and of every read after:
+    it isn't sent as null (15-18, #571). What became of the value differs
+    (``updated_work_package``, #568).
+    """
+    if not isinstance(before, Mapping) or not isinstance(after, Mapping):
+        return []
+    if not (
+        _link_changed(before, after, "project") or _link_changed(before, after, "type")
+    ):
+        return []
+    gone = _custom_field_keys(before) - _custom_field_keys(after) - requested
+    return sorted(
+        (key for key in gone if custom_field_value(before, key) is not None),
+        key=lambda key: int(key.removeprefix("customField")),
+    )
+
+
+def custom_field_names(
+    schema: Mapping[str, Any], keys: Sequence[str]
+) -> dict[str, str]:
+    """The names a work package schema gives the custom fields ``keys``
+    (each field's ``name``), for those it has."""
+    names = {}
+    for key in keys:
+        field = schema.get(key)
+        name = field.get("name") if isinstance(field, Mapping) else None
+        if isinstance(name, str) and name:
+            names[key] = name
+    return names
+
+
+def _dropped_fields(
+    before: Mapping[str, Any], keys: Sequence[str], names: Mapping[str, str]
+) -> list[DroppedCustomField]:
+    """The custom fields ``keys`` an update dropped, with their names and
+    their values before it."""
+    dropped = []
+    for key in keys:
+        value = custom_field_value(before, key)
+        if value is not None:
+            dropped.append(
+                DroppedCustomField(key=key, name=names.get(key), value=value)
+            )
+    return dropped
+
+
 def _link_value(links: Mapping[str, Any], field: str) -> FieldValue:
     """A link field's value in ``changes``: a link as a reference (None
     without an href), a list of links as a list of them."""
@@ -1153,18 +1275,33 @@ def updated_work_package(
     *,
     rescheduled: Rescheduling | None,
     percentage_done_skipped: bool = False,
+    custom_field_names: Mapping[str, str] | None = None,
 ) -> UpdatedWorkPackage:
     """The work package update_work_package changed: ``after`` as
     OpenProject answered, ``before`` as it was, ``data`` what the update sent
     (without percentage_done when it was skipped as read-only) and
-    ``requested`` every key the call asked for."""
+    ``requested`` every key the call asked for. ``custom_field_names`` names
+    the custom fields the update dropped (``dropped_custom_fields``), by
+    key."""
     notices = [milestone_notice(after, data), schedule_mode_notice(after, data)]
     if percentage_done_skipped:
         notices.append(PERCENTAGE_DONE_SKIPPED)
+    # A move alone hides a custom field the target doesn't use: OpenProject
+    # keeps its value. A type change, with a move or not, deletes the values
+    # of the fields the new type doesn't use (WorkPackages::UpdateService,
+    # reset_custom_values!; read in the 15.5.1 and 18.0.1 source, #568).
+    dropped = _dropped_fields(
+        before,
+        dropped_custom_fields(before, after, requested),
+        custom_field_names or {},
+    )
+    type_changed = _link_changed(before, after, "type")
     return UpdatedWorkPackage(
         **work_package(after).model_dump(),
         custom_fields_set=custom_fields_set(after, data),
         changes=updated_changes(before, after, requested),
+        custom_fields_hidden=[] if type_changed else dropped,
+        custom_fields_removed=dropped if type_changed else [],
         rescheduled=rescheduled,
         notices=[notice for notice in notices if notice is not None],
     )

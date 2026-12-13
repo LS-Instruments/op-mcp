@@ -204,11 +204,10 @@ breaking change). Read the sections that apply to the change.
    - A tool that needs a feature newer than the oldest supported major
      (listed in `compat.FEATURES`) says so with
      `@AREA.tool(..., requires="<feature>")` and takes
-     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does; it
-     doesn't call `compat.require` or `compat.explain_unavailable` itself.
-     The wrapper refuses the call on a server without the feature and
-     explains a 404 when the version is unknown, and docs/compatibility.md
-     reads `requires=` for the tool's minimum version.
+     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does.
+     `tests/test_compat_docs.py` fails when a tool body, or a helper of its
+     module it calls, calls `compat.require` or `compat.explain_unavailable`
+     itself; check the reason of a new `GATE_CALLS_ALLOWED` entry there.
    - Behaviour that differs between versions is handled in
      `openproject_mcp/compat.py` and covered by contract tests
      (`tests/contract/`) or integration tests on every supported version.
@@ -347,19 +346,24 @@ breaking change). Read the sections that apply to the change.
 
 8. **Python**
    - Typed for `mypy --strict` on `openproject_mcp/` and consistent with the
-     ruff rules in `pyproject.toml`.
-   - No blocking I/O in async functions; the session is reused, not opened per
-     request.
+     ruff rules in `pyproject.toml`; CI runs ruff, including `ASYNC` (blocking
+     calls in async code) and, on `openproject_mcp/`, `S` (bandit's security
+     checks). A new `noqa` or per-file ignore says why, in a comment beside it.
+   - The session is reused, not opened per request; blocking work ruff
+     doesn't know (a synchronous library, a long computation) stays out of
+     async functions.
 
 9. **Security**
    - Values that end up in a URL path are ints or validated strings with no
      `/`.
    - Filter values go through `services` and `encode`; query strings are
      quoted.
-   - No hardcoded credentials; the API key stays in `Settings` and the
-     transport headers.
+   - The API key stays in `Settings` and the transport headers (ruff's `S`
+     rules flag hardcoded credentials).
    - Error text doesn't expose the API key or the request headers.
-   - The network transport (HTTP) stays behind `openproject_mcp/auth.py`.
+   - The network transport (HTTP) stays behind `openproject_mcp/auth.py`;
+     `tests/test_http_keys.py` fails on a route that answers without a key,
+     so check the reason of a new entry in its `NO_KEY_NEEDED`.
    - Supply chain (CONTRIBUTING.md, "Dependency updates and audits"): a new
      or changed action is pinned by commit SHA with its version as a comment,
      a base image by tag and digest on its `FROM` line; a lock refresh is
@@ -412,6 +416,8 @@ Then two reports, which aren't findings and aren't sent for verification
   and that it meets, one line each, so the author knows what was covered
   (not the CI checks, which you don't run).
 - **Semver**: whether the change is breaking, and whether the commit types
-  in the log say so.
+  in the log say so. CI checks the messages' form (`scripts/commit_messages.py`:
+  known types, well-formed breaking marks, no `Closes #N`), not whether the
+  type and the mark fit the change.
 
 Be concise and specific; reference file paths and line numbers.

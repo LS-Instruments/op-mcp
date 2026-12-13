@@ -103,9 +103,11 @@ from openproject_mcp.results.work_packages import (
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
+    DroppedCustomField,
     FieldChange,
     FieldError,
     KeptWorkPackage,
+    ParentRef,
     ProjectRef,
     RemovedRelation,
     UpdatedWorkPackage,
@@ -476,22 +478,25 @@ WORK_PACKAGE_ITEM = WorkPackageItem(
     subject="Align the interferometer (ID: see bench log)",
     type=Ref(id=8602, name="Task"),
     status=Ref(id=8603, name="In progress"),
+    is_closed=False,
     priority=Ref(id=8604, name="High"),
     assignee=Ref(id=8605, name="Ada Lovelace"),
-    parent=Ref(id=8606, name="Optics bench"),
+    parent=ParentRef(id=8606, name="Optics bench", display_id="OPT-8606"),
     start_date=date(2026, 9, 14),
     due_date=date(2026, 10, 2),
     is_milestone=False,
     percentage_done=100,
 )
 # What can be null left so: nobody assigned, no parent, no dates, progress
-# not set, no displayId (before 17.4), and names OpenProject didn't send.
+# not set, no displayId (before 17.4), names OpenProject didn't send, and
+# closed-ness op-mcp couldn't read (#569).
 BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
     id=8607,
     display_id=None,
     subject="Order lenses",
     type=Ref(id=8608, name=None),
     status=Ref(id=8609, name=None),
+    is_closed=None,
     priority=Ref(id=8610, name=None),
     assignee=None,
     parent=None,
@@ -501,13 +506,14 @@ BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
     percentage_done=None,
 )
 # A milestone: one date, as both start_date and due_date; a subject of
-# several lines, which a list joins.
+# several lines, which a list joins; a closed status.
 MILESTONE_ITEM = WorkPackageItem(
     id=8611,
     display_id="8611",
     subject="Beta\nrelease",
     type=Ref(id=8612, name="Milestone"),
     status=Ref(id=8613, name="Closed"),
+    is_closed=True,
     priority=Ref(id=8614, name="Normal"),
     assignee=Ref(id=8615, name=None),
     parent=None,
@@ -531,10 +537,11 @@ WORK_PACKAGE = WorkPackage(
     description="## Steps\n\n1. Warm up\n2. Measure\n\n```\n# not a heading\n```",
     type=Ref(id=8622, name="Task"),
     status=Ref(id=8623, name="In progress"),
+    is_closed=False,
     priority=Ref(id=8624, name="High"),
     project=ProjectRef(id=8625, name="Optics lab", identifier="optics-lab"),
     assignee=Ref(id=8626, name="Grace Hopper"),
-    parent=Ref(id=8627, name="Laser bench"),
+    parent=ParentRef(id=8627, name="Laser bench", display_id="OPT-8627"),
     versions=[Ref(id=8628, name="Sprint 12"), Ref(id=8629, name="Release 3")],
     category=Ref(id=8648, name="Optics assembly"),
     start_date=date(2026, 11, 2),
@@ -555,6 +562,7 @@ BARE_WORK_PACKAGE = WorkPackage(
     description=None,
     type=Ref(id=8632, name=None),
     status=Ref(id=8633, name=None),
+    is_closed=None,
     priority=Ref(id=8634, name=None),
     project=ProjectRef(id=8635, name=None, identifier=None),
     assignee=None,
@@ -579,7 +587,7 @@ MILESTONE = WorkPackage(
         "due_date": date(2026, 12, 21),
         "is_milestone": True,
         "assignee": Ref(id=8638, name=None),
-        "parent": Ref(id=8639, name=None),
+        "parent": ParentRef(id=8639, name=None, display_id="8639"),
     }
 )
 
@@ -1140,10 +1148,11 @@ WRITTEN_FIELDS = {
     "subject": "Grind the lenses",
     "type": Ref(id=8102, name="Task"),
     "status": Ref(id=8103, name="In progress"),
+    "is_closed": False,
     "priority": Ref(id=8104, name="High"),
     "project": ProjectRef(id=8105, name="Optics lab", identifier="optics-lab"),
     "assignee": Ref(id=8106, name="Grace Hopper"),
-    "parent": Ref(id=8107, name="Lens bench"),
+    "parent": ParentRef(id=8107, name="Lens bench", display_id=None),
     "versions": [Ref(id=8108, name="Sprint 14"), Ref(id=8109, name=None)],
     "category": Ref(id=8190, name="Lens assembly"),
     "lock_version": 8110,
@@ -1298,6 +1307,17 @@ UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
             after=False,
         ),
     ],
+    # hidden by a move: one named (a name a list quotes, on two lines), one
+    # whose name couldn't be read, its value on two lines (#568)
+    custom_fields_hidden=[
+        DroppedCustomField(
+            key="customField10",
+            name="Coating **grade**\nfinal",
+            value="Grade A (ID: 8141)",
+        ),
+        DroppedCustomField(key="customField12", name=None, value="Polish\ntwice"),
+    ],
+    custom_fields_removed=[],
     rescheduled=WRITE_RESCHEDULED_CUT,
     notices=[
         Notice(
@@ -1326,6 +1346,8 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
     },
     custom_fields_set=[],
     changes=[],
+    custom_fields_hidden=[],
+    custom_fields_removed=[],
     rescheduled=WRITE_NONE_RESCHEDULED,
     notices=[],
 )
@@ -1336,14 +1358,23 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
 HIDDEN_WRITTEN = UpdatedWorkPackage(
     **{
         **CLEARED_WORK_PACKAGE.model_dump(
-            exclude={"custom_fields_set", "changes", "rescheduled", "notices"}
+            exclude={
+                "custom_fields_set",
+                "changes",
+                "custom_fields_hidden",
+                "custom_fields_removed",
+                "rescheduled",
+                "notices",
+            }
         ),
         "id": 8157,
         "lock_version": 8158,
         "assignee": Ref(id=None, name=None),
-        "parent": Ref(id=None, name=None),
+        "parent": ParentRef(id=None, name=None, display_id=None),
     },
     custom_fields_set=[],
+    custom_fields_hidden=[],
+    custom_fields_removed=[],
     changes=[
         FieldChange(
             field="responsible",
@@ -2082,6 +2113,7 @@ SAMPLES: list[ResultModel] = [
     WORK_PACKAGE_ITEM,
     OVERDUE_ITEM,
     WORK_PACKAGE.project,
+    WORK_PACKAGE.parent,
     WorkPackageList(
         items=[
             WorkPackageListItem(**item.model_dump(), days_overdue=None, days_left=None)
@@ -2225,7 +2257,7 @@ SAMPLES: list[ResultModel] = [
             **CREATED_MILESTONE.model_dump(),
             "id": 8201,
             "lock_version": 8202,
-            "parent": Ref(id=8205, name="Coating run"),
+            "parent": ParentRef(id=8205, name="Coating run", display_id=None),
             "notices": [],
             "changes": [FieldChange(field="date", before=None, after=date(2027, 2, 3))],
         },
@@ -2236,12 +2268,33 @@ SAMPLES: list[ResultModel] = [
             "id": 8203,
             "lock_version": 8204,
             "notices": [],
+            "custom_fields_hidden": [],
+            "custom_fields_removed": [],
             "changes": [
                 FieldChange(
                     field="date", before=date(2027, 2, 4), after=date(2027, 2, 5)
                 )
             ],
         },
+    ),
+    # removed by a type change: one named (a name a list quotes), one by its
+    # key, a value on two lines (#568)
+    UPDATED_WORK_PACKAGE.model_copy(
+        update={
+            "id": 8241,
+            "lock_version": 8242,
+            "custom_fields_hidden": [],
+            "custom_fields_removed": [
+                DroppedCustomField(
+                    key="customField13",
+                    name="Batch `id`",
+                    value="B-8243",
+                ),
+                DroppedCustomField(
+                    key="customField14", name=None, value="Second\nline 8244"
+                ),
+            ],
+        }
     ),
     # the rescheduling report of each write: moved, none moved and failed
     UPDATED_WORK_PACKAGE.model_copy(
@@ -2283,6 +2336,7 @@ SAMPLES: list[ResultModel] = [
     DELETION.kept[0],
     CREATED_WORK_PACKAGE.changes[0],
     CREATED_WORK_PACKAGE.custom_fields_set[0],
+    UPDATED_WORK_PACKAGE.custom_fields_hidden[0],
     COMMENT,
     PUBLIC_COMMENT,
     HIDDEN_USER_COMMENT,

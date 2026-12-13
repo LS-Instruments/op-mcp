@@ -2,13 +2,24 @@
 
 import json
 import logging
+import re
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
-from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, Project
+from openproject_mcp.api.errors import UnreadableAnswer
+from openproject_mcp.api.transport import (
+    REDIRECT_STATUSES,
+    Transport,
+    normalize_collection,
+)
+from openproject_mcp.api.types import Collection, JobStatus, Project
 
 logger = logging.getLogger(__name__)
+
+# Where OpenProject 15-18 redirect a copy to: its background job's status,
+# "/api/v3/job_statuses/<uuid>" (#571), under the path OpenProject is
+# installed at, if any.
+_JOB_STATUS = re.compile(r"/api/v3/job_statuses/([0-9A-Za-z-]+)/?$")
 
 
 class ProjectsGateway(Transport):
@@ -170,6 +181,58 @@ class ProjectsGateway(Transport):
         """
         await self._request("DELETE", f"/projects/{project_id}")
         return True
+
+    async def get_project_copy_form(
+        self, project_id: int, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The form of a copy of project ``project_id`` (OpenProject 15-18):
+        the payload the copy would store, and in its schema one Boolean per
+        part that can be copied (``copyWorkPackages``, ...; at ``_meta``),
+        each with a description that counts the project's objects of that
+        kind ("26 objects of this type"). It saves nothing (#571)."""
+        return await self._read_form(f"/projects/{project_id}/copy/form", payload)
+
+    async def copy_project(self, project_id: int, payload: dict[str, Any]) -> str:
+        """Start copying project ``project_id``; return the ID of the copy's
+        background job.
+
+        OpenProject 15-18 answer a copy they accept with 303 See Other to the
+        job's status, ``/api/v3/job_statuses/<uuid>`` (#571), which
+        ``get_job_status`` reads; the redirect isn't followed. A copy refused
+        at once (a taken identifier, a parent the key can't use: 422; a
+        project it can't see: 404) raises its error, and starts no job. Any
+        other answer raises UnreadableAnswer: OpenProject may have started
+        the copy all the same.
+        """
+        url = f"{self.base_url}/api/v3/projects/{project_id}/copy"
+        response = await self._send(
+            "POST", url, headers=self.headers, json=payload, allow_redirects=False
+        )
+        if response.status >= 400:
+            raise self._api_error(response.status, response.text, response.headers)
+        try:
+            path = urlsplit(response.headers.get("Location") or "").path
+        except ValueError:  # not a URL, such as an invalid IPv6 host
+            path = ""
+        match = _JOB_STATUS.search(path)
+        if response.status in REDIRECT_STATUSES and match:
+            return match.group(1)
+        raise UnreadableAnswer(
+            f"The answer to POST /api/v3/projects/{project_id}/copy (HTTP "
+            f"{response.status}) doesn't lead to a copy job, where OpenProject "
+            "redirects to /api/v3/job_statuses/<id>. OpenProject may have "
+            "started the copy all the same: check before retrying."
+        )
+
+    async def get_job_status(self, job_id: str) -> JobStatus:
+        """The status of a background job, such as a project copy
+        (``/api/v3/job_statuses/<uuid>``, in no recorded spec of OpenProject
+        15-18; #571). A finished copy links its new project in
+        ``payload._links.project``."""
+        return cast(
+            JobStatus,
+            await self._request("GET", f"/job_statuses/{quote(job_id, safe='')}"),
+        )
 
     async def get_subprojects(self, parent_id: int) -> Collection[Project]:
         """

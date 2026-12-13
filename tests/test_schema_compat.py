@@ -640,6 +640,36 @@ def test_an_integers_exclusive_bound_is_the_inclusive_one_it_equals(old, new, wh
     assert kinds(new, old) == ({"breaking"} if what else set())
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ({"type": "integer", "exclusiveMinimum": 0}, {"type": "number", "minimum": 1}),
+        (
+            {"type": "integer", "minimum": 1},
+            {"type": "number", "exclusiveMinimum": 0.5},
+        ),
+    ],
+)
+def test_a_bound_against_integers_is_read_as_an_integer_bound(old, new):
+    assert inputs(args(a=param(**old)), args(a=param(**new))) == set()
+    # Output side: a number at least 1 against integers above 0.
+    output_old = {"type": "number", "minimum": 1}
+    assert kinds(output_old, {"type": "integer", "exclusiveMinimum": 0}) == set()
+    output_old = {"type": "number", "exclusiveMinimum": 0.5}
+    assert kinds(output_old, {"type": "integer", "exclusiveMinimum": 0}) == set()
+
+
+def test_reordering_an_anyof_of_open_objects_is_no_break():
+    a = {"type": "object", "properties": {"p": INT, "q": STR}}
+    b = {"type": "object", "properties": {"p": INT}}
+    old = args(x=param(anyOf=[a, b]))
+    assert inputs(old, args(x=param(anyOf=[b, a]))) == set()
+    # A branch's annotations aren't compared; a real change still breaks.
+    changed = {**a, "description": "Another.", "properties": {"p": INT, "q": INT}}
+    found_ = inputs(old, args(x=param(anyOf=[b, changed])))
+    assert {(path, kind) for path, kind, _ in found_} == {("x.q", "breaking")}
+
+
 def test_a_numbers_exclusive_bound_stays_exclusive():
     old = args(a=param(type="number", exclusiveMinimum=0))
     new = args(a=param(type="number", minimum=1))

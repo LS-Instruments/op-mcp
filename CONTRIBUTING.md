@@ -361,16 +361,16 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   header gives the format); input schemas need none, as a widening passes.
   The entry lists the widenings of that one field it was reviewed for, as
   the check reports them, and passes those and nothing else: any other
-  change to the field, a later widening included, still needs a mark. Once the check no longer reports a listed change
-  against the last release (the release contains the correction), the entry
-  is stale and fails the check, even with `--allow-breaking`, until it is
-  removed. Locally it needs the tags (`git fetch --tags`) and takes the merge
-  base with the `LS-Instruments/op-mcp` remote's `main` (otherwise
-  `origin/main`; choose with `--base REF`) as the start of the branch's
-  commits. `--against REF` compares with another release, and
-  `--allow-breaking` reports breaking changes without failing on them. No
-  release up to 1.1.0 has the snapshot, so until 2.0.0 every published
-  schema is additive.
+  change to the field, a later widening included, still needs a mark. Once
+  the check no longer reports a listed change against the last release (the
+  release contains the correction), the entry is stale and fails the check,
+  even with `--allow-breaking`, until it is removed. Locally it needs the
+  tags (`git fetch --tags`) and takes the merge base with the
+  `LS-Instruments/op-mcp` remote's `main` (otherwise `origin/main`; choose
+  with `--base REF`) as the start of the branch's commits. `--against REF`
+  compares with another release, and `--allow-breaking` reports breaking
+  changes without failing on them. No release up to 1.1.0 has the snapshot,
+  so until 2.0.0 every published schema is additive.
 - **The plugin's pins** (`scripts/plugin_constraints.py`, #284):
   `plugins/op-mcp/constraints.txt` pins op-mcp and its runtime dependencies,
   at the versions in the `uv.lock` of the version it pins, so that a plugin

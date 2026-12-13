@@ -14,8 +14,8 @@ breaking when every result valid under the new schema is also valid under
 the release's. The check proves that structurally, for the JSON Schema subset
 op-mcp publishes: type (lists included), anyOf, properties, required,
 additionalProperties, items, enum, const, format, pattern, and numeric, length
-and item-count bounds; an integer's exclusive bound is read as the inclusive
-one it equals (exclusiveMinimum 0 is minimum 1). What it can't prove
+and item-count bounds; against an integer, a bound is read as the inclusive
+integer one it equals (exclusiveMinimum 0 is minimum 1). What it can't prove
 compatible is reported as breaking, with the reason; it never passes a change
 it doesn't understand.
 
@@ -344,7 +344,9 @@ def _compare_bounds(
     old: dict[str, Json], new: dict[str, Json], path: str
 ) -> list[Change]:
     changes = []
-    integers = old.get("type") == new.get("type") == "integer"
+    # When the new branch holds integers only, its values meet the old
+    # bound exactly when they meet the old bound rounded to integers.
+    integers = new.get("type") == "integer"
     for side, word in (("min", "lower"), ("max", "upper")):
         before, after = _bound(old, side), _bound(new, side)
         if integers:
@@ -578,7 +580,15 @@ def _compare_branches(
             changes.append(Change(path, Kind.BREAKING, what))
             continue
         tries = [_compare_branch(b, branch, path) for b in fits]
-        changes.extend(next((t for t in tries if not _breaks(t)), tries[0]))
+        fine = [t for t in tries if not _breaks(t)]
+        # Of the branches that fit, the one that also fits read the other way
+        # round (invert): on the input side, a field another branch lacks or
+        # a default it changes breaks, so the order of anyOf mustn't choose.
+        changes.extend(
+            min(fine, key=lambda t: sum(_breaks([invert(c)]) for c in t))
+            if fine
+            else tries[0]
+        )
     for value in old_values if new_values else []:
         if value is not None and not any(_same(value, v) for v in new_values):
             what = f"value {json.dumps(value)} removed"

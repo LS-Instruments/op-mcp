@@ -1410,7 +1410,7 @@ def test_prepare_opens_the_test_plan_from_the_template(planned, capsys):
     assert "{{" not in body
     assert not body.startswith("---") and "title:" not in body
     assert f"op-mcp=={RC}" in body
-    assert f"Upgrade from {BASE}" in body  # the last final release, from GitHub
+    assert f"Upgrade notes from {BASE}" in body  # the last final release, from GitHub
     assert "Follows" not in body  # rc1: no earlier plan
     # On the roadmap at Todo, and the issue's own status mirrored.
     assert fake.project == {issue["url"]: script.PROJECT_TODO}
@@ -1468,7 +1468,7 @@ def test_without_an_earlier_release_the_plan_says_so(planned):
     root, fake = planned
     _plan(fake, root, "0.1.0rc1")
     (plan,) = fake.issues
-    assert "Upgrade from the last release" in plan["body"]
+    assert "Upgrade notes from the last release" in plan["body"]
 
 
 def test_no_milestone_is_named_not_fatal(planned, capsys):

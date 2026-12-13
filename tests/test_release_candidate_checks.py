@@ -111,7 +111,9 @@ class FakeBox(checks.Box):
         self.issues = [
             {"title": f"test: release-candidate test plan for {RC}", "url": PLAN}
         ]
+        self.titles = {"701": f"test: release-candidate test plan for {RC}"}
         self.containers: dict[str, str] = {}  # name -> label
+        self.stopped: set[str] = set()
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
@@ -241,6 +243,10 @@ class FakeBox(checks.Box):
             return 0, "", ""
         if args[:2] == ["issue", "list"]:
             return 0, json.dumps(self.issues), ""
+        if args[:2] == ["issue", "view"]:
+            url = f"https://github.com/LS-Instruments/op-mcp/issues/{args[2]}"
+            title = self.titles.get(args[2], "Something else")
+            return 0, json.dumps({"title": title, "url": url}), ""
         if args[:2] == ["issue", "comment"]:
             return 0, f"{args[2]}#issuecomment-1\n", ""
         raise AssertionError(f"unexpected gh {args}")
@@ -269,6 +275,8 @@ class FakeBox(checks.Box):
                 return 0, "healthy\n", ""
             if name not in self.containers:
                 return 1, "", "No such object"
+            if "State.Running" in args[2]:
+                return 0, f"{str(name not in self.stopped).lower()}\n", ""
             label = self.containers[name]
             return (
                 0,
@@ -454,6 +462,47 @@ def test_post_with_an_issue_number_uses_this_repository(box):
     assert comment[3] == "https://github.com/LS-Instruments/op-mcp/issues/701"
 
 
+def test_post_on_an_issue_that_isnt_the_plan_posts_nothing(box, capsys):
+    assert _run(box, "--only", "publication", "--post", "--issue", "702") == 1
+    assert _writes(box) == []
+    assert "not the test plan" in capsys.readouterr().err
+
+
+def test_post_with_two_plans_of_one_title_posts_nothing(box, capsys):
+    box.issues = box.issues * 2
+    assert _run(box, "--only", "publication", "--post") == 1
+    assert _writes(box) == []
+    assert "--issue N" in capsys.readouterr().err
+
+
+def test_an_interrupted_run_reports_the_rest_unfinished_and_posts_nothing(box):
+    def interrupt(s):
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(checks.RUNNERS, "install", interrupt)
+        status = _run(box, "--only", "publication,install,upgrade", "--post")
+    assert status == 130
+    assert _writes(box) == []
+    report = _report(box)
+    assert "all passed" not in report
+    assert "install: not finished" in report and "upgrade: not finished" in report
+
+
+def test_a_network_address_never_reaches_the_report(box):
+    box.address_note = "Bind for 192.168.1.50:8080 failed"
+
+    def stops(s):
+        raise checks.Stop(f"docker: {box.address_note}")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(checks.RUNNERS, "publication", stops)
+        _run(box, "--only", "publication", "--address", "192.168.1.50")
+    report = _report(box)
+    assert "192.168.1.50" not in report
+    assert "Bind for <address>:8080 failed" in report
+
+
 def test_post_without_a_plan_posts_nothing(box, capsys):
     box.issues = []
     assert _run(box, "--only", "publication", "--post") == 1
@@ -539,6 +588,20 @@ def test_upgrade_runs_the_same_command_on_both_versions(box):
     assert images == [f"{checks.IMAGE}:{PREVIOUS}", f"{checks.IMAGE}:{RC}"]
 
 
+def test_upgrade_fails_when_the_candidate_image_answers_another_version(box):
+    real = box._docker
+
+    def docker(args):
+        answer = real(args)
+        if args[0] == "run" and "-d" in args:
+            box.serving = PREVIOUS  # the candidate's tag holds the old image
+        return answer
+
+    box._docker = docker
+    assert _run(box, "--only", "upgrade") == 1
+    assert f"initialize 200 as {PREVIOUS}" in _report(box)
+
+
 def test_upgrade_without_an_earlier_release_is_skipped(box):
     box.tags = f"{COMMIT}\trefs/tags/v{RC}\n"
     assert _run(box, "--only", "upgrade") == 0
@@ -595,7 +658,24 @@ def test_cleanup_removes_the_client_check_and_its_files(box):
 def test_client_check_refuses_a_container_left_over(box):
     box.containers[checks.CLIENT_CHECK] = "op-mcp-client-check=2.0.0rc1"
     assert _run(box, "--only", "client-check") == 1
+    assert "test 2.0.0rc1 --only client-check-cleanup" in _report(box)
+
+
+def test_client_check_refuses_a_foreign_container_of_its_name(box):
+    box.containers[checks.CLIENT_CHECK] = "something=else"
+    assert _run(box, "--only", "client-check") == 1
     assert "docker rm -f op-mcp-client-check" in _report(box)
+    assert checks.CLIENT_CHECK in box.containers
+
+
+def test_client_check_stopped_is_not_taken_for_running(box):
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    box.stopped.add(checks.CLIENT_CHECK)
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    (folder / "client-check.json").write_text(json.dumps({"address": "127.0.0.1"}))
+    assert _run(box, "--only", "client-check") == 1
+    assert "isn't running" in _report(box)
 
 
 def test_client_check_running_already_posts_the_guide_with_its_numbers(box):

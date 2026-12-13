@@ -72,6 +72,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -246,11 +247,19 @@ class Box:
                 stderr=subprocess.STDOUT,
                 text=True,
                 errors="replace",
+                # Its own process group: `uv run` starts pytest or run_evals as
+                # a child, which a timeout must stop too.
+                process_group=0,
             )
         except FileNotFoundError:
             return 127, "", f"{args[0]}: not found"
+
+        def signal_group(number: int) -> None:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, number)
+
         lines: list[str] = []
-        timer = threading.Timer(timeout, process.kill)
+        timer = threading.Timer(timeout, signal_group, (signal.SIGKILL,))
         timer.start()
         try:
             assert process.stdout is not None
@@ -258,6 +267,15 @@ class Box:
                 lines.append(line)
                 print(f"    {line}", end="", file=sys.stderr, flush=True)
             status = process.wait()
+        except KeyboardInterrupt:
+            # The terminal's Ctrl-C reaches only this group: pass it on, so the
+            # tests clean up after themselves, then stop what is left.
+            signal_group(signal.SIGINT)
+            try:
+                process.wait(timeout=120)
+            except subprocess.TimeoutExpired:
+                signal_group(signal.SIGKILL)
+            raise
         finally:
             killed = not timer.is_alive()
             timer.cancel()
@@ -1096,14 +1114,15 @@ def docker_server(
     """The image of `version` serving HTTP on 127.0.0.1, removed afterwards."""
     name = f"op-mcp-rc-test-{secrets.token_hex(4)}"
     port = s.box.free_port()
-    status, out, err = s.run(
-        [
-            "docker", "run", "-d", "--name", name, "--label", OWN_LABEL,
-            "-p", f"127.0.0.1:{port}:8000", "--env-file", str(settings), f"{IMAGE}:{version}",
-        ],
-        timeout=600,
-    )  # fmt: skip
-    try:
+    try:  # an interrupt during `docker run` may leave the container too
+        status, out, err = s.run(
+            [
+                "docker", "run", "-d", "--name", name, "--label", OWN_LABEL,
+                "-p", f"127.0.0.1:{port}:8000", "--env-file", str(settings),
+                f"{IMAGE}:{version}",
+            ],
+            timeout=600,
+        )  # fmt: skip
         if status:
             raise Stop(
                 f"docker run {IMAGE}:{version} failed: {(err or out).strip()[-300:]}"
@@ -1419,6 +1438,7 @@ def upgrade(s: Session) -> Outcome:
     s.secrets.add(key)
     settings = _env_file(s, "upgrade.env", _docker_settings(s, key))
     answers = []
+    right = []  # each image answered, as its own version
     for version in (previous, s.version):
         status, out, err = s.run(
             ["docker", "pull", "--quiet", f"{IMAGE}:{version}"], timeout=900
@@ -1430,14 +1450,13 @@ def upgrade(s: Session) -> Outcome:
             state = _wait_healthy(s, name)
             got = _initialize(s, port, key) if state == "healthy" else (0, None)
             answers.append(f"{version}: {state}, initialize {got[0]} as {got[1]}")
-            if got != (200, version):
+            right.append(got == (200, version))
+            if not right[-1]:
                 break
     checks.append(
         Check(
             f"Docker: the same settings on the {previous} image, then the {s.version} image",
-            PASS
-            if len(answers) == 2 and all("initialize 200" in a for a in answers)
-            else FAIL,
+            PASS if right == [True, True] else FAIL,
             "; ".join(answers),
         )
     )
@@ -1550,7 +1569,15 @@ def client_check(s: Session) -> Outcome:
         ]
     )
     if status == 0:
-        if out.strip() == s.version and values_file.is_file():
+        ours = out.strip() == s.version and values_file.is_file()
+        running = s.run(["docker", "inspect", "-f", "{{.State.Running}}", CLIENT_CHECK])
+        if ours and running[1].strip() != "true":
+            raise Stop(
+                f"{CLIENT_CHECK} exists but isn't running (a restart of Docker?): "
+                f"start it with `docker start {CLIENT_CHECK}`, or remove it with "
+                f"`release_candidate.py test {s.version} --only client-check-cleanup`."
+            )
+        if ours:
             seeded: dict[str, object] = json.loads(values_file.read_text())
             return _post_values(
                 s,
@@ -1563,9 +1590,16 @@ def client_check(s: Session) -> Outcome:
                     )
                 ],
             )
+        earlier = out.strip()
         raise Stop(
-            f"A container {CLIENT_CHECK} exists already (left over from an earlier "
-            f"test?): remove it with `docker rm -f {CLIENT_CHECK}` if nothing uses it."
+            f"A container {CLIENT_CHECK} exists already"
+            + (
+                f", from the test of {earlier}: remove it with "
+                f"`release_candidate.py test {earlier} --only client-check-cleanup`."
+                if release_checks.CANDIDATE.fullmatch(earlier)
+                else f" (left over from an earlier test?): remove it with "
+                f"`docker rm -f {CLIENT_CHECK}` if nothing uses it."
+            )
         )
     image = s.image or _default_image(s)
     url = f"http://{s.address}:8080"
@@ -1717,20 +1751,27 @@ def client_check(s: Session) -> Outcome:
 
 
 def _shown(s: Session, seeded: dict[str, object]) -> dict[str, object]:
-    """The numbers as posted: an address on the network stays a placeholder
-    on GitHub (CLAUDE.md, "Public repository"), only loopback is shown."""
-    if ipaddress.IPv4Address(str(seeded.get("address", "127.0.0.1"))).is_loopback:
-        return seeded
-    return {**seeded, "address": "<address>", "url": "http://<address>:8080"}
+    return guide.public(seeded)
 
 
 def _plan_url(s: Session, issue: int | None) -> str:
+    """The candidate's test plan: the issue --issue names, if it has the
+    plan's title; the one this checkout opened; else the only issue with the
+    plan's title."""
+    title = guide.plan_title(s.top, s.version)
     if issue:
-        return f"https://github.com/{REPO}/issues/{issue}"
+        named = json.loads(
+            s.gh("issue", "view", str(issue), "-R", REPO, "--json", "title,url")
+        )
+        if named.get("title") != title:
+            raise Stop(
+                f"Issue {issue} is {named.get('title')!r}, not the test plan "
+                f"{title!r}: nothing posted."
+            )
+        return str(named["url"])
     opened = s.folder / "test-plan.url"
     if opened.is_file() and (url := opened.read_text().strip()):
         return url
-    title = guide.plan_title(s.top, s.version)
     found = json.loads(
         s.gh(
             "issue",
@@ -1746,8 +1787,11 @@ def _plan_url(s: Session, issue: int | None) -> str:
         )
     )
     exact = [i["url"] for i in found if i.get("title") == title]
-    if not exact:
-        raise Stop(f"No issue titled {title!r}: pass --issue N.")
+    if len(exact) != 1:
+        raise Stop(
+            f"{'No' if not exact else len(exact)} issues titled {title!r}: "
+            "pass the test plan's number with --issue N."
+        )
     return str(exact[0])
 
 
@@ -1869,7 +1913,7 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
         "",
         f"Candidate **{s.version}** (tag `{s.tag}`"
         + (f", commit {commit[:12]}" if commit else "")
-        + f"), compared with **{s.previous() or 'no earlier release'}**.",
+        + f"), compared with **{_previous_shown(s)}**.",
         "",
         "| Part | Check | Result | Note |",
         "|---|---|---|---|",
@@ -1891,7 +1935,21 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
     for secret in s.secrets:
         if secret and secret in text:
             text = text.replace(secret, "***")
+    home = str(Path.home())
+    if len(home) > 1:  # an error's path names no one's account
+        text = text.replace(home, "~")
+    if not ipaddress.ip_address(s.address).is_loopback:
+        # An address on the network never reaches GitHub (CLAUDE.md, "Public
+        # repository"): an error from docker or a check may name it.
+        text = re.sub(rf"(?<![0-9.]){re.escape(s.address)}(?![0-9])", "<address>", text)
     return text
+
+
+def _previous_shown(s: Session) -> str:
+    try:
+        return s.previous() or "no earlier release"
+    except Stop:
+        return "the previous release (unknown: the tags couldn't be read)"
 
 
 # --- the command -------------------------------------------------------------
@@ -1983,6 +2041,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     )
     outcomes: list[Outcome] = []
     commit = None
+    interrupted = False
     try:
         for part in selected:
             box.progress(f"{part} ...")
@@ -1996,6 +2055,9 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
                 OSError,
                 ValueError,
                 KeyError,
+                zipfile.BadZipFile,
+                http.client.HTTPException,
+                subprocess.SubprocessError,
             ) as stopped:
                 outcome = Outcome(
                     part, [Check(f"{part}: stopped", FAIL, str(stopped)[-300:])], 0
@@ -2009,7 +2071,14 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
         with contextlib.suppress(Stop):
             commit = s.commit()
     except KeyboardInterrupt:
+        interrupted = True
         box.progress("interrupted: cleaning up, and reporting what ran")
+        # The parts that didn't finish are in the report, as failed: a report
+        # without them would read as "all passed".
+        for part in selected[len(outcomes) :]:
+            outcomes.append(
+                Outcome(part, [Check(f"{part}: not finished", FAIL, "interrupted")], 0)
+            )
     finally:
         for cleanup in reversed(s.cleanups):
             with contextlib.suppress(Exception):
@@ -2025,6 +2094,12 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
         )
     any_failed = any(c.status == FAIL for o in outcomes for c in o.checks)
     ran_report = [o for o in outcomes if o.part not in EXTRA]
+    if args.post and ran_report and interrupted:
+        print(
+            "release_candidate test: interrupted: the report is not posted.",
+            file=sys.stderr,
+        )
+        return 130
     if args.post and ran_report:
         if any(secret and secret in text for secret in s.secrets):
             print(
@@ -2041,6 +2116,8 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
         except Stop as stopped:
             print(f"release_candidate test: not posted: {stopped}", file=sys.stderr)
             return 1
+    if interrupted:
+        return 130
     return 1 if any_failed else 0
 
 

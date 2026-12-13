@@ -9,6 +9,7 @@ These tests check what a machine can of that, and the rendering itself.
 
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -181,3 +182,49 @@ def test_the_stub_is_copied_once_for_whoever_writes_part_4(tmp_path):
     assert guide.NOT_WRITTEN in first
     (tmp_path / guide.STUB).write_text("### 4.1 Written")
     assert guide.what_changed(tmp_path) == "### 4.1 Written"
+
+
+def _git(top: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=top,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    ("line", "same"),
+    [('  version: "2.1.1"', True), ('"version": "2.1.1",', True), ("new step", False)],
+)
+def test_only_version_lines_leave_the_extension_unchanged(tmp_path, line, same):
+    """With the git this machine has: Apple's git reads no ``\\s`` in ``-I``."""
+    skill = tmp_path / "plugins" / "op-mcp" / "skills" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text('---\nname: x\n  version: "2.1.0"\n---\nbody\n')
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "previous")
+    previous = _git(tmp_path, "rev-parse", "HEAD")
+    text = skill.read_text()
+    skill.write_text(
+        text.replace('  version: "2.1.0"', line)
+        if line.lstrip().startswith(("version", '"version'))
+        else text + line + "\n"
+    )
+    _git(tmp_path, "commit", "-qam", "candidate")
+
+    def run(args: list[str]) -> tuple[int, str, str]:
+        done = subprocess.run(args, cwd=tmp_path, capture_output=True, text=True)
+        return done.returncode, done.stdout, done.stderr
+
+    assert guide.unchanged(run, previous, "HEAD") is same
+
+
+def test_a_network_address_is_never_posted():
+    shown = guide.public({**SEEDED, "address": "192.168.1.50"})
+    assert "192.168.1.50" not in str(shown)
+    assert shown["address"] == "<address>"
+    assert guide.public(SEEDED) is SEEDED

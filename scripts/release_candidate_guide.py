@@ -26,6 +26,7 @@ Standard library only, besides git and gh, run through the caller's runner.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from collections.abc import Callable
@@ -39,7 +40,7 @@ NOT_WRITTEN = "<!-- what-changed: not written -->"
 PLAN_TEMPLATE = Path(".github/ISSUE_TEMPLATE/release-candidate-test-plan.md")
 # What the short plan may differ in, besides the version lines.
 UNCHANGED_PATHS = ("bundle", "plugins/op-mcp/skills")
-VERSION_LINE = r'^\s*"?version"?\s*[:=]'
+VERSION_LINE = r'^[[:space:]]*"?version"?[[:space:]]*[:=]'
 # One comment holds at most 65,536 characters: a longer guide is posted in
 # parts, split before a "## Part" heading.
 LIMIT = 60_000
@@ -66,6 +67,19 @@ def _parts(version: str) -> re.Match[str]:
     if not match:
         raise GuideError(f"{version!r} is not a release candidate X.Y.ZrcN.")
     return match
+
+
+def public(seeded: dict[str, object]) -> dict[str, object]:
+    """The test OpenProject's numbers as posted on GitHub: an address on the
+    network stays a placeholder (CLAUDE.md, "Public repository"), only
+    loopback is shown. Returns ``seeded`` itself when nothing is hidden."""
+    try:
+        loopback = ipaddress.ip_address(str(seeded.get("address", "127.0.0.1")))
+    except ValueError:
+        loopback = None
+    if loopback is not None and loopback.is_loopback:
+        return seeded
+    return {**seeded, "address": "<address>", "url": "http://<address>:8080"}
 
 
 def marker(version: str) -> str:
@@ -194,6 +208,12 @@ def values(
             "Filled in by Claude from the test OpenProject. Use these numbers "
             "wherever the guide names them; the prompts below have them in "
             "place already."
+            + (
+                " A network address is never shown on GitHub: where the guide "
+                "says `<address>`, type the Mac's address from step 1.1."
+                if seeded and seeded.get("address") == "<address>"
+                else ""
+            )
             if seeded
             else "Claude fills these in at step 1.2 and posts this guide again "
             "with them. Use that copy: its prompts have the numbers in place."

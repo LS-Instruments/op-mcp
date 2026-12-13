@@ -2202,7 +2202,10 @@ def guide_command(
     values_file = rc.folder / "client-check.json"
     if values_file.is_file():
         seeded = json.loads(values_file.read_text())
-    previous, previous_commit = _previous(ctx, rc)
+    try:
+        previous, previous_commit = _previous(ctx, rc)
+    except _PlanStopped as stopped:
+        raise Refused(str(stopped)) from None
 
     def run(args: list[str]) -> tuple[int, str, str]:
         return ctx.run(args, False)
@@ -2223,6 +2226,20 @@ def guide_command(
         path.write_text(text, encoding="utf-8")
         print(f"The guide ({chosen}): {path}")
         if post:
+            shown = guide.public(seeded) if seeded else None
+            if shown is not None and shown is not seeded:
+                # The posted copy names no address on the network.
+                _, text, _ = guide.build(
+                    run,
+                    version=rc.version,
+                    commit=commit,
+                    previous=previous,
+                    previous_commit=previous_commit,
+                    plan_url=url,
+                    folder=rc.folder,
+                    seeded=shown,
+                    variant=chosen,
+                )
             bodies = guide.comments(text, rc.version, guide.heading(chosen))
             for posted in guide.post(run, url, bodies, rc.folder):
                 print(f"Posted: {posted}")

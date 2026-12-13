@@ -19,7 +19,9 @@ import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 import warnings
 import zipfile
 from pathlib import Path
@@ -1553,7 +1555,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0.0", "tomli>=2; python_version < '3.11'"]
+dev = ["pytest>=7.0.0", "tomli>=2; os_name == 'nt' or python_version < '3.11'"]
 
 [project.scripts]
 op-mcp = "openproject_mcp.cli:main"
@@ -1568,7 +1570,7 @@ Requires-Dist: pydantic-settings<3,>=2.16
 Requires-Dist: typing-extensions[x]>=4; python_version < "3.15"
 Provides-Extra: dev
 Requires-Dist: pytest>=7.0.0; extra == 'dev'
-Requires-Dist: tomli>=2; (python_version < '3.11') and extra == 'dev'
+Requires-Dist: tomli>=2; (os_name == 'nt' or python_version < '3.11') and extra == 'dev'
 Description-Content-Type: text/markdown
 
 Requires-Dist: in-the-description-not-a-header
@@ -1596,6 +1598,22 @@ def test_a_wheel_requiring_what_the_tag_does_passes_in_its_own_spelling(box):
         (("pytest>=7.0.0; extra == 'dev'", "pytest>=7.0.0"), "pytest"),
         (("Requires-Python: >=3.14", "Requires-Python: >=3.10"), "Requires-Python"),
         (("Requires-Dist: aiohttp<4,>=3.14.4\n", ""), "aiohttp"),
+        # Round 6, nit 7: without its parentheses, the extra binds to the
+        # last clause only, and Windows gets tomli without asking for dev.
+        (
+            (
+                "(os_name == 'nt' or python_version < '3.11') and",
+                "os_name == 'nt' or python_version < '3.11' and",
+            ),
+            "tomli",
+        ),
+        (
+            (
+                "Requires-Python: >=3.14\n",
+                "Requires-Python: >=3.14\nRequires-Python: >=3.10\n",
+            ),
+            "Requires-Python",
+        ),
     ],
 )
 def test_a_wheel_requiring_otherwise_than_the_tag_fails(box, change, said):
@@ -1784,3 +1802,170 @@ sys.exit(code)
     process, top = _child(tmp_path, body, stderr=subprocess.DEVNULL)
     assert process.wait(timeout=60) == 130
     assert (top / "posted").read_text() == "0"
+
+
+# --- the sixth review's findings (#566, PR #607) ------------------------------
+
+
+def test_a_stop_during_the_comment_says_it_may_be_posted(box, capsys):
+    """S1: once `gh issue comment` runs, the comment may be on GitHub when
+    the stop comes: the run says so, and doesn't claim it wasn't posted."""
+    answer = box._gh
+
+    def gh(args):
+        if args[:2] == ["issue", "comment"]:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.5)
+        return answer(args)
+
+    box._gh = gh
+    assert _run(box, "--only", "publication", "--post") == 130
+    err = capsys.readouterr().err
+    assert "may have been posted" in err
+    assert "not posted" not in err
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        (
+            "Get https://registry.internal.example-corp.ch/v2/: x509",
+            "Get https://<private host>/v2/: x509",
+        ),
+        ("lookup nas.lan: no such host", "lookup <private host>: no such host"),
+        ("proxy.CORP.example:3128", "<private host>:3128"),
+    ],
+)
+def test_a_host_with_a_private_label_is_replaced_whole(text, shown):
+    """S2: any label of a private suffix hides the whole name, not only up
+    to that label."""
+    assert checks._scrub(text) == shown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "url=http%3A%2F%2F10.0.0.5%3A3128",
+        "host_10.0.0.5 and v10.0.0.5",
+        "192.168.001.005",
+        "proxy http%3A%2F%2F%5Bfd12%3A3456%3A%3A1%5D%3A3128",
+    ],
+)
+def test_the_other_forms_of_a_private_address_are_scrubbed(text):
+    """Nit 2: percent-encoded, right after a letter or `_`, leading zeros.
+    Nit 1: the last guard sees them on the raw text, and not after the
+    scrub."""
+    assert checks._private_addresses(text)
+    scrubbed = checks._scrub(text)
+    assert "<private address>" in urllib.parse.unquote(scrubbed)
+    assert checks._private_addresses(scrubbed) == []
+
+
+def test_public_and_loopback_addresses_stay():
+    text = "8.8.8.8, 127.0.0.1, 0.0.0.0, ::1, 2606:4700::1111, 16.6.1.0, 12:34:56"
+    assert checks._scrub(text) == text
+    assert checks._private_addresses(text) == []
+
+
+def test_a_command_that_asks_on_the_terminal_fails_at_once(tmp_path):
+    """Nit 3: a command asking on the terminal (ssh's passphrase, through a
+    git insteadOf) has no terminal to wait on: it fails at once, not at its
+    timeout, stopped in a background process group."""
+    import pty
+
+    master, slave = pty.openpty()
+    name = os.ttyname(slave)
+    body = f"""
+fd = os.open({name!r}, os.O_RDWR)  # the session's controlling terminal now
+started = time.monotonic()
+status, _, _ = t.checks.Box().run(
+    ["sh", "-c", "printf 'Passphrase: ' > /dev/tty; read x < /dev/tty; echo answered"],
+    timeout=8,
+)
+(top / "result").write_text(f"{{status}} {{time.monotonic() - started:.1f}}")
+"""
+
+    def drain() -> None:  # a terminal shows what is written to it
+        with contextlib.suppress(OSError):
+            while os.read(master, 1024):
+                pass
+
+    threading.Thread(target=drain, daemon=True).start()
+    try:
+        process, top = _child(tmp_path, body, start_new_session=True)
+        assert process.wait(timeout=60) == 0
+    finally:
+        os.close(slave)
+        os.close(master)
+    status, seconds = (top / "result").read_text().split()
+    assert status != "124"
+    assert float(seconds) < 4
+
+
+def test_a_live_step_s_teardown_output_is_still_read(tmp_path):
+    """Nit 5: after a Ctrl-C, the step's output is still read while it tears
+    down: more than a pipe holds doesn't block it until GRACE."""
+    done = tmp_path / "finished"
+    step = tmp_path / "step.py"
+    step.write_text(
+        f"""
+import signal, sys, time
+def teardown(*_):
+    sys.stdout.write("x" * 512 * 1024 + "\\n")
+    sys.stdout.flush()
+    open({str(done)!r}, "w").write("ok")
+    sys.exit(1)
+signal.signal(signal.SIGINT, teardown)
+print("started", flush=True)
+time.sleep(60)
+"""
+    )
+    body = f"""
+import threading
+
+t.checks.GRACE = 20
+t.checks._write = lambda stream, text: None
+threading.Timer(1, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
+started = time.monotonic()
+try:
+    t.checks.Box().run([sys.executable, {str(step)!r}], live=True, timeout=60)
+except KeyboardInterrupt:
+    pass
+(top / "seconds").write_text(str(time.monotonic() - started))
+"""
+    process, top = _child(tmp_path, body)
+    assert process.wait(timeout=60) == 0
+    assert done.read_text() == "ok"
+    assert float((top / "seconds").read_text()) < 10
+
+
+IMAGES = {
+    "openproject/openproject:17.0.3": "openproject/openproject:17.0.3",
+    "localhost:5000/openproject/openproject:17": "<registry>/openproject/openproject:17",
+    "openproject/openproject@sha256:" + "a" * 64: "openproject/openproject@sha256:"
+    + "a" * 64,
+    "registry.example.com:5000/op/openproject:17@sha256:"
+    + "b" * 64: "<registry>/op/openproject:17@sha256:" + "b" * 64,
+    "mirror:5000/openproject:17": "<registry>/openproject:17",
+}
+
+
+@pytest.mark.parametrize("image", IMAGES)
+@pytest.mark.parametrize("given", ["--image", "OPENPROJECT_DOCKER_IMAGE"])
+def test_an_image_the_harness_takes_is_taken(box, monkeypatch, image, given):
+    """Nit 6: a registry with a port and a digest are images too; the name
+    shown on GitHub hides the registry the check recognised."""
+    if given == "--image":
+        assert _run(box, "--only", "publication", "--image", image) == 0
+    else:
+        monkeypatch.setenv(given, image)
+        assert _run(box, "--only", "publication") == 0
+    assert checks.guide.public_image(image) == IMAGES[image]
+
+
+@pytest.mark.parametrize(
+    "image", ["-v/x:1", "openproject/openproject", "OpenProject/x:1", "a b:1", "x:"]
+)
+def test_an_image_that_isnt_one_is_refused(box, image, capsys):
+    assert _run(box, "--only", "publication", f"--image={image}") == 2
+    assert "is not an image" in capsys.readouterr().err

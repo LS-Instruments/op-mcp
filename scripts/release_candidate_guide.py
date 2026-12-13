@@ -70,10 +70,28 @@ def _parts(version: str) -> re.Match[str]:
     return match
 
 
+_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+# An image reference as Docker reads one, with a tag, a digest or both:
+# `[registry/]name[:tag][@sha256:…]`. The first component is a registry when
+# it has a dot or a port, or is localhost (Docker's own rule); never a
+# leading `-`, which docker would read as an option.
+IMAGE = re.compile(
+    rf"(?:(?P<registry>localhost(?::\d+)?|{_HOST_LABEL}(?:\.{_HOST_LABEL})+(?::\d+)?"
+    rf"|{_HOST_LABEL}:\d+)/)?"
+    rf"(?P<name>{_COMPONENT}(?:/{_COMPONENT})*)"
+    r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(?:@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})"
+)
+
+
 def public_image(image: str) -> str:
-    """An image name as posted: a registry host of its own (a dot, a port or
-    localhost before the first slash) becomes a placeholder, since it names
-    the organisation's network; Docker Hub's short names are shown."""
+    """An image name as posted: a registry host of its own (IMAGE's
+    registry) becomes a placeholder, since it names the organisation's
+    network; Docker Hub's names are shown. A name IMAGE doesn't read hides
+    whatever comes before its first slash that could be a host."""
+    if match := IMAGE.fullmatch(image):
+        registry = match["registry"]
+        return f"<registry>{image[len(registry) :]}" if registry else image
     first, slash, rest = image.partition("/")
     if slash and ("." in first or ":" in first or first == "localhost"):
         return f"<registry>/{rest}"

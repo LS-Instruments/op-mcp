@@ -52,7 +52,7 @@ One OpenProject container runs at a time, besides the client check's when
 it is named: the harness's, which is kept (another session may share it;
 this command never stops it). The command's own containers are named
 `op-mcp-rc-test-…` and always removed. Commands run from argument lists,
-never through a shell, each in a process group of its own. Secrets (API
+never through a shell, the steps' each in a process group of its own. Secrets (API
 keys, client keys, the password) never reach the report, nor does the
 organisation's network (private addresses and host names in an error tail):
 it is checked for them before it is posted.
@@ -88,6 +88,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import urllib.parse
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -225,8 +226,9 @@ class Box:
         """(exit status, stdout, stderr). live: each line is shown as it
         comes (stderr merged into stdout). A timeout is exit status 124.
 
-        Every command runs in a process group of its own, so a terminal's
-        Ctrl-C reaches only this process (_Stops). A command that isn't live
+        Every command run here has a process group of its own, so a
+        terminal's Ctrl-C reaches only this process (_Stops). A command that
+        isn't live runs in a session of its own, without the terminal, and
         gets its group killed at its timeout or at the run's
         KeyboardInterrupt; a live one gets SIGINT and GRACE first (_live)."""
         if live:
@@ -240,7 +242,11 @@ class Box:
                 stderr=subprocess.PIPE,
                 text=True,
                 errors="replace",
-                process_group=0,
+                # A session of its own: no terminal, so a prompt on it (ssh's
+                # passphrase, through a git insteadOf) fails at once rather
+                # than stopping the command until its timeout. The session's
+                # process group is killed as a whole (_end).
+                start_new_session=True,
             )
         except FileNotFoundError:
             return 127, "", f"{args[0]}: not found"
@@ -308,13 +314,21 @@ class Box:
             stop()
 
         lines: list[str] = []
-        timer = threading.Timer(timeout, expire)
-        timer.start()
-        try:
+
+        def read() -> None:
+            # In a thread of its own, so the output is still read while the
+            # step tears down after a Ctrl-C: a full pipe would block it.
             assert process.stdout is not None
             for line in process.stdout:
                 lines.append(line)
                 _write("stderr", f"    {line}")
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        timer = threading.Timer(timeout, expire)
+        timer.start()
+        try:
+            reader.join()
             status = process.wait()
             with claim:
                 done.set()
@@ -967,16 +981,67 @@ def _canonical(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _unwrap(marker: str) -> str:
-    """A marker without the parentheses around the whole of it."""
-    while marker.startswith("(") and marker.endswith(")"):
-        depth = 0
-        for i, char in enumerate(marker):
-            depth += {"(": 1, ")": -1}.get(char, 0)
-            if depth == 0 and i < len(marker) - 1:
-                return marker
-        marker = marker[1:-1]
-    return marker
+_MARKER_TOKEN = re.compile(r"\"[^\"]*\"|'[^']*'|[()]|[<>=!~]=*|[^\s()<>=!~\"']+")
+
+
+def _marker_tokens(marker: str) -> list[str]:
+    """A marker's tokens, every string in double quotes: whitespace and
+    quote style are all that differ between two spellings of one marker."""
+    return [
+        f'"{token[1:-1]}"' if token.startswith("'") else token
+        for token in _MARKER_TOKEN.findall(marker)
+    ]
+
+
+def _top_level(tokens: list[str], word: str) -> list[list[str]]:
+    """The tokens split at `word` (and, or) outside any parentheses."""
+    parts: list[list[str]] = [[]]
+    depth = 0
+    for token in tokens:
+        depth += {"(": 1, ")": -1}.get(token, 0)
+        if depth == 0 and token == word:
+            parts.append([])
+        else:
+            parts[-1].append(token)
+    return parts
+
+
+def _enclosed(tokens: list[str]) -> bool:
+    """`( … )` around the whole of it, one pair."""
+    if tokens[:1] != ["("] or tokens[-1:] != [")"]:
+        return False
+    depth = 0
+    for i, token in enumerate(tokens):
+        depth += {"(": 1, ")": -1}.get(token, 0)
+        if depth == 0 and i < len(tokens) - 1:
+            return False
+    return True
+
+
+def _marker(text: str) -> tuple[str, str]:
+    """(the marker, the extra it is under). METADATA writes an optional
+    dependency's extra into its marker as a last clause, `(M) and extra ==
+    'dev'`: that clause comes out only when it is a conjunct of the whole
+    marker, and then the parentheses that set M apart from it go too. The
+    rest keeps its parentheses: they decide precedence."""
+    tokens = _marker_tokens(text)
+    conjuncts = _top_level(tokens, "and")
+    last = conjuncts[-1]
+    if (
+        len(_top_level(tokens, "or")) == 1
+        and len(last) == 3
+        and last[:2] == ["extra", "=="]
+        and last[2].startswith('"')
+    ):
+        rest = [
+            token
+            for i, conjunct in enumerate(conjuncts[:-1])
+            for token in (["and"] if i else []) + conjunct
+        ]
+        if len(conjuncts) == 2 and _enclosed(rest):
+            rest = rest[1:-1]
+        return " ".join(rest), last[2][1:-1]
+    return " ".join(tokens), ""
 
 
 _REQUIREMENT = re.compile(
@@ -987,21 +1052,19 @@ _REQUIREMENT = re.compile(
 
 def _requirement(text: str, extra: str = "") -> tuple[str, ...]:
     """A requirement, as one compares however it is written: the name and
-    extras normalised, the specifiers sorted, the marker without its
-    whitespace, quotes or outer parentheses, and the extra it is under
-    (METADATA writes that into the marker: `; extra == 'dev'`)."""
+    extras normalised, the specifiers sorted, the marker in one spelling
+    (_marker), and the extra it is under."""
     match = _REQUIREMENT.fullmatch(text.strip())
     if not match:
         return (f"unreadable {text.strip()!r}", "", "", "", "")
     name, extras, specifiers, marker = match.groups()
-    marker = re.sub(r"\s+", "", (marker or "").replace("'", '"'))
-    if under := re.fullmatch(r'(?:(.*)and)?extra=="([^"]+)"', marker):
-        marker, extra = under[1] or "", under[2]
+    marker, under = _marker(marker or "")
+    extra = under or extra
     return (
         _canonical(name),
         ",".join(sorted(_canonical(e) for e in (extras or "").split(",") if e.strip())),
         _specifiers(specifiers),
-        _unwrap(marker),
+        marker,
         _canonical(extra) if extra else "",
     )
 
@@ -1048,7 +1111,9 @@ def _metadata_differs(metadata: str, pyproject: str) -> list[str]:
             )
             problems.append(f"its METADATA {side}: " + ", ".join(shown))
     wanted = _specifiers(str(project.get("requires-python", "")))
-    if _specifiers(headers.get("Requires-Python") or "") != wanted:
+    if len(headers.get_all("Requires-Python") or []) > 1:
+        problems.append("its METADATA has Requires-Python more than once")
+    elif _specifiers(headers.get("Requires-Python") or "") != wanted:
         problems.append(
             f"its METADATA's Requires-Python is {headers.get('Requires-Python')!r}, "
             f"the tag's {project.get('requires-python')!r}"
@@ -2297,48 +2362,99 @@ def report(s: Session, outcomes: list[Outcome], commit: str | None) -> str:
 
 
 # What may name an organisation's network in an error from docker, git or gh:
-# an address (IPv6 with its zone), and a host under a suffix no public DNS
-# answers for. "~/.local/bin" names no host: a host has a label before it.
-_IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
+# an address (IPv6 with its zone), and a host name with a label no public DNS
+# answers for. What is left is in docs/release-candidate-testing.md: a host
+# under the organisation's own public domain, a single-label host, an address
+# written as a number or in hex.
+_IPV4 = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)")
 _IPV6 = re.compile(
     r"(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\w.-]+)?(?![\w:])"
 )
-_PRIVATE_HOST = re.compile(
-    r"(?<![\w.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+"
-    r"(?:corp|internal|intranet|intra|local|localdomain|lan|home|home\.arpa|private|priv)"
-    r"(?![\w-])",
-    re.IGNORECASE,
+# The last guard's: an IPv4 address wherever it starts and ends.
+_IPV4_ANYWHERE = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_HOST = re.compile(rf"(?<![\w.-]){_LABEL}(?:\.{_LABEL})+(?![\w-])")
+# Labels of a private name, past the first (the first names a host: `local`,
+# `home`); `home.arpa` has `home`. "~/.local/bin" names no host.
+_PRIVATE_LABELS = frozenset(
+    {
+        "corp",
+        "internal",
+        "intranet",
+        "intra",
+        "local",
+        "localdomain",
+        "lan",
+        "home",
+        "private",
+        "priv",
+    }
 )
+_ENCODED = re.compile(r"[^\s%]*(?:%[0-9A-Fa-f]{2}[^\s%]*)+")
 
 
 def _on_a_private_network(candidate: str) -> bool:
     """An address of a network of its own: private, link-local, unique
     local, shared (CGNAT); not loopback or unspecified (0.0.0.0, ::), which
-    name no network."""
+    name no network. An IPv4 address may have leading zeros."""
+    candidate = candidate.partition("%")[0]
+    if ":" not in candidate:
+        octets = [int(o) for o in candidate.split(".")]
+        candidate = ".".join(map(str, octets)) if max(octets) < 256 else ""
     try:
-        address = ipaddress.ip_address(candidate.partition("%")[0])
+        address = ipaddress.ip_address(candidate)
     except ValueError:
         return False
     return not (address.is_global or address.is_loopback or address.is_unspecified)
 
 
+def _decoded(text: str) -> str:
+    """Percent-encoding undone (twice-encoded too)."""
+    for _ in range(3):
+        if (plain := urllib.parse.unquote(text)) == text:
+            break
+        text = plain
+    return text
+
+
 def _private_addresses(text: str) -> list[str]:
+    """The last guard (_post_report): a private address in the text, its
+    percent-encoding undone, wherever it starts or ends."""
+    plain = _decoded(text)
     return [
         m[0]
-        for pattern in (_IPV4, _IPV6)
-        for m in pattern.finditer(text)
+        for pattern in (_IPV4_ANYWHERE, _IPV6)
+        for m in pattern.finditer(plain)
         if _on_a_private_network(m[0])
     ]
 
 
-def _scrub(text: str) -> str:
-    """The text without the network addresses and host names of an
-    organisation's own network (CLAUDE.md, "Public repository")."""
+def _scrub_plain(text: str) -> str:
     for pattern in (_IPV4, _IPV6):
         text = pattern.sub(
             lambda m: "<private address>" if _on_a_private_network(m[0]) else m[0], text
         )
-    return _PRIVATE_HOST.sub("<private host>", text)
+    return _HOST.sub(
+        lambda m: (
+            "<private host>"
+            if _PRIVATE_LABELS & {label.lower() for label in m[0].split(".")[1:]}
+            else m[0]
+        ),
+        text,
+    )
+
+
+def _scrub(text: str) -> str:
+    """The text without the network addresses and host names of an
+    organisation's own network (CLAUDE.md, "Public repository"). A
+    percent-encoded word that names one is shown decoded, scrubbed."""
+
+    def encoded(match: re.Match[str]) -> str:
+        plain = _decoded(match[0])
+        scrubbed = _scrub_plain(plain)
+        return scrubbed if scrubbed != plain else match[0]
+
+    return _scrub_plain(_ENCODED.sub(encoded, text))
 
 
 def _previous_shown(s: Session) -> str:
@@ -2369,9 +2485,11 @@ class _Stops:
     - Once the arguments are checked and the checkout found, before the
       first part, one handler takes SIGINT, SIGTERM and SIGHUP; a signal
       ignored already (SIGHUP under nohup) stays ignored.
-    - Every command runs in a process group of its own (Box.run): a
+    - Every command Box.run runs has a process group of its own: a
       terminal's Ctrl-C, sent to its whole foreground group, reaches only
-      this process, and the handler decides.
+      this process, and the handler decides. The servers Box.spawn starts
+      and the harness's in-process docker commands share this process's
+      group: a Ctrl-C stops them sooner, and their cleanups stop them.
     - The first signal says so and raises KeyboardInterrupt, once. Later ones
       are only counted: a second Ctrl-C cuts nothing short.
     - A live step, interrupted or out of time, gets one SIGINT for its
@@ -2385,7 +2503,8 @@ class _Stops:
       and says what may be left when it fails.
     - An interrupted run writes its report first, posts nothing, exits 130.
       The report is posted inside the handlers' window: a stop while
-      posting takes the same path.
+      posting takes the same path, but for one during `gh issue comment`,
+      which says the report may have been posted.
     - The handlers are put back at the end, whatever happens.
     """
 
@@ -2511,9 +2630,10 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
             os.environ["OPENPROJECT_DOCKER_IMAGE"],
             "OPENPROJECT_DOCKER_IMAGE",
         )
-    if image and not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+", image):
+    if image and not guide.IMAGE.fullmatch(image):
         print(
-            f"release_candidate test: {image_from} {image!r} is not an image:tag.",
+            f"release_candidate test: {image_from} {image!r} is not an image "
+            "with a tag or a digest ([registry[:port]/]name:tag, name@sha256:…).",
             file=sys.stderr,
         )
         return 2
@@ -2615,14 +2735,17 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
             # Inside the handlers' window: a stop during the lookup or the
             # comment takes the interrupted path, like one anywhere else.
             interrupted = interrupted or stops.count > 0
-            try:
-                if not interrupted and (
-                    refused := _post_report(s, args.issue, path, text)
-                ):
-                    return refused
-            except KeyboardInterrupt:
-                interrupted = True
-            if interrupted:
+            unposted = interrupted
+            if not interrupted:
+                try:
+                    result = _post_report(s, args.issue, path, text)
+                except KeyboardInterrupt:  # before the comment
+                    interrupted = unposted = True
+                else:
+                    if result == 1:
+                        return 1
+                    interrupted = result == 130  # it said what may be posted
+            if unposted:
                 _say(
                     "release_candidate test: interrupted: the report is not posted.",
                     err=True,
@@ -2636,7 +2759,9 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
 
 
 def _post_report(s: Session, issue: int | None, path: Path, text: str) -> int:
-    """The report, posted on the test plan: 0, or 1 when it is refused."""
+    """The report, posted on the test plan: 0; 1 when it is refused; 130
+    when a stop came once the comment was under way, when it may be on
+    GitHub already. A stop before that raises KeyboardInterrupt."""
     refusal = ""
     if any(secret and secret in text for secret in s.secrets):
         refusal = "the report holds a secret"
@@ -2650,11 +2775,22 @@ def _post_report(s: Session, issue: int | None, path: Path, text: str) -> int:
         url = _plan_url(s, issue)
         if not guide.ISSUE_URL.fullmatch(url):
             raise Stop(f"{url} is not an issue of {REPO}.")
-        posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
     except Stop as stopped:
         _say(f"release_candidate test: not posted: {stopped}", err=True)
         return 1
-    _say(f"Posted: {posted}")
+    try:
+        posted = s.gh("issue", "comment", url, "--body-file", str(path)).strip()
+        _say(f"Posted: {posted}")
+    except Stop as stopped:  # gh's answer was a failure
+        _say(f"release_candidate test: not posted: {stopped}", err=True)
+        return 1
+    except KeyboardInterrupt:
+        _say(
+            "release_candidate test: interrupted while posting: the report may "
+            f"have been posted: check the test plan ({url}) before posting again.",
+            err=True,
+        )
+        return 130
     return 0
 
 

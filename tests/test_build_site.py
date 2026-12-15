@@ -339,6 +339,12 @@ def test_the_head_has_the_seo_tags(page, built):
     )
     icons = [link["href"] for link in page.links if link.get("rel") == "icon"]
     assert icons and all((built / icon).is_file() for icon in icons)
+    # Google Search Console verifies the property by this tag; without it the
+    # property loses its verification (#644).
+    assert (
+        page.meta.get("google-site-verification")
+        == "6_Cniy6O_PYZFAkdeMjfiHzm7STrV8yVd4AenivkHfM"
+    )
 
 
 def test_every_listing_opens_with_the_pitch(facts):

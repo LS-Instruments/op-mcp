@@ -109,3 +109,14 @@ package = "glibc"
 scope = ["image"]
 reason = "Fixed in Debian's glibc 2.41-12+deb13u6, not yet in python:3.14.10-slim-trixie (2.41-12+deb13u5). Ends with a base image that has the fix."
 expires = 2026-12-23
+
+# The scan of 2026-12-16 (#648): Debian has fixed this shadow advisory in
+# 1:4.17.5-0+deb13u1; python:3.14.10-slim-trixie still has 1:4.17.4-2, and
+# no newer build of it is published yet.
+
+[[advisory]]
+id = "CVE-2026-150246"
+package = "shadow"
+scope = ["image"]
+reason = "Fixed in Debian's shadow 1:4.17.5-0+deb13u1, not yet in python:3.14.10-slim-trixie (1:4.17.4-2). Ends with a base image that has the fix."
+expires = 2026-12-23

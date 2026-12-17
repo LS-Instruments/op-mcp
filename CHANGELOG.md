@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/LS-Instruments/op-mcp/compare/v2.1.0...v2.1.1) (2026-12-17)
+
+
+### Packaging
+
+* lead PyPI's summary, the image label and the site description with the search terms ([caf752f](https://github.com/LS-Instruments/op-mcp/commit/caf752f3d792b0e6e5e0a83c3474f97aa06d95d3))
+
 ## [2.1.0](https://github.com/LS-Instruments/op-mcp/compare/v2.0.1...v2.1.0) (2026-12-13)
 
 

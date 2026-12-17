@@ -308,6 +308,10 @@ def test_the_head_has_the_seo_tags(page, built):
     assert "OpenProject MCP server" in page.title
     description = page.meta["description"]
     assert 120 <= len(description) <= 160, (len(description), description)
+    # Google shows the opening words; lead with what people search for (#646).
+    assert description.startswith(
+        "OpenProject MCP server and Claude project management skill"
+    )
     canonical = [link["href"] for link in page.links if link.get("rel") == "canonical"]
     assert canonical == [site.SITE_URL]
     assert site.SITE_URL == "https://ls-instruments.github.io/op-mcp/"
@@ -350,14 +354,19 @@ def test_the_head_has_the_seo_tags(page, built):
 def test_every_listing_opens_with_the_pitch(facts):
     """The maintainers chose one pitch for every listing (#523): the README,
     the site, PyPI's summary (#535), the image's label, the extension and the
-    plugin. GitHub's repository description, which the release's image
-    labels take over the Dockerfile's, is set by hand."""
+    plugin. What search engines read leads with the words people search for
+    (#646): PyPI's summary and the image's label are that lead and the pitch,
+    the site's description starts with the lead (it has to fit 160
+    characters). GitHub's repository description, which the release's image
+    labels take over the Dockerfile's, is set by hand to the same text."""
     readme = (ROOT / "README.md").read_text("utf-8")
     pitch = re.search(r"^\*\*(Let Claude .+)\*\*$", readme, re.MULTILINE)
     assert pitch, "the README's bold opening line"
     pitch = pitch[1]
+    lead = "OpenProject MCP server and Claude project management skill: "
+    searched = lead + pitch[0].lower() + pitch[1:]
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
-    assert pyproject["project"]["description"] == pitch
+    assert pyproject["project"]["description"] == searched
     dockerfile = (ROOT / "Dockerfile").read_text("utf-8").splitlines()
     instructions = "\n".join(
         line for line in dockerfile if not line.lstrip().startswith("#")
@@ -365,9 +374,9 @@ def test_every_listing_opens_with_the_pitch(facts):
     labels = re.findall(
         r'org\.opencontainers\.image\.description="([^"]*)"', instructions
     )
-    assert labels == [pitch]
+    assert labels == [searched]
+    assert site.description(facts).startswith(lead)
     listings = {
-        "the site": site.description(facts),
         "the extension": json.loads((ROOT / "bundle" / "manifest.json").read_text())[
             "description"
         ],

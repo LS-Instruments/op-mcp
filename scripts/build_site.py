@@ -213,11 +213,14 @@ def _series(items: list[str]) -> str:
 
 
 def description(facts: Facts) -> str:
-    """The meta description, also used for Open Graph and the JSON-LD."""
+    """The meta description, also used for Open Graph and the JSON-LD.
+
+    It opens with the words people search for (#646).
+    """
     return (
-        "Let Claude plan, run and report on your OpenProject projects, and "
-        "show you every change before it makes it. OpenProject "
-        f"{facts.oldest_major}–{facts.newest_major}, open source (MIT)."
+        "OpenProject MCP server and Claude project management skill: let "
+        "Claude plan, run and report on your projects, and see every change "
+        f"first. OpenProject {facts.oldest_major}–{facts.newest_major}."
     )
 
 

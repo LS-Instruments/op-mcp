@@ -1,6 +1,6 @@
 [project]
 name = "op-mcp"
-version = "2.1.0"
+version = "2.1.1"
 description = "OpenProject MCP server and Claude project management skill: let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it."
 authors = [
     {name = "LS Instruments AG"},

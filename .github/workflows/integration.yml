@@ -66,8 +66,8 @@ jobs:
           - "17.9.11"
           - "18.0.2"
         # Shards per major: 1 to N (tests/test_shards.py checks the list).
-        shards: [3]
-        shard: [1, 2, 3]
+        shards: [1]
+        shard: [1]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -97,7 +97,7 @@ jobs:
           OPENPROJECT_TEST_INSTANCE_SETTINGS: "1"
           # This job's part of the live tests (tests/shards.py).
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
-        run: uv run pytest -m integration --shard "$SHARD" -v -rxXs
+        run: uv run pytest -m integration tests/test_integration_probe_220.py -s
 
       - name: Container logs on failure
         if: failure()

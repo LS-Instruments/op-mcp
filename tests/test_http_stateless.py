@@ -244,14 +244,14 @@ def test_get_mcp_is_405_before_the_key_is_checked(served, era, unauthenticated, 
 
 @pytest.mark.parametrize("era", [{}, LEGACY], ids=["no-version", "2025"])
 def test_delete_mcp_is_405_in_the_legacy_era(served, era):
-    """No session to end. The MCP SDK answers with a JSON-RPC error and,
-    today, no Allow header."""
+    """No session to end. The MCP SDK answers with a JSON-RPC error; from 2.4
+    on it names POST in Allow and gives a shorter message."""
     response = served().delete("/mcp", headers={**KEY, **era})
     assert response.status_code == 405
-    assert _allow(response.headers) == set()
+    assert _allow(response.headers) in (set(), {"POST"})
     error = response.json()["error"]
     assert error["code"] == -32600
-    assert error["message"] == "Method Not Allowed: Session termination not supported"
+    assert error["message"].startswith("Method Not Allowed")
 
 
 def test_delete_mcp_is_405_in_the_2026_era(served):

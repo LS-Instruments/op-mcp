@@ -8,9 +8,26 @@ step 4). The test has two parts (decided by the maintainers, #566):
 - **The machine part:** one command, `release_candidate.py test`, runs every
   check a machine can do and posts its report on the candidate's test plan.
 - **The person's part:** a step-by-step guide, posted on the test plan,
-  for what needs a person: Claude Desktop and Cowork on macOS and Windows,
+  for what needs a person: Claude Desktop and Cowork on Windows and macOS,
   and the skill on claude.ai. The person follows it without reading another
   document.
+
+**What a person tests where** (decided by the maintainers, #631):
+
+- **Behaviour is tested end to end once, on Windows**, in Chat and in Cowork:
+  every prompt, the wrong token, what changed, and the skill. Windows is what
+  most people who use Claude Desktop with op-mcp have.
+- **Every other platform and install method gets a smoke test only:** op-mcp
+  installs, starts with the right uv and Python, lists each tool once, keeps
+  the token out of the logs, and answers prompt 1 (one call, the text part).
+- **More is repeated on another platform only** when the release changes
+  something platform-specific (the extension's launcher, file paths, the
+  encoding), or fixes a bug seen only there; and then only the checks that
+  change touches. Part 4 of the guide names them.
+
+The machine part still runs on macOS or Linux
+([#507](https://github.com/LS-Instruments/op-mcp/issues/507)), and so does
+the test OpenProject it starts for the person.
 
 **Every candidate, Claude runs the command and posts the guide** (CLAUDE.md).
 This holds for every contributor: anyone with a clone can run both.
@@ -159,13 +176,14 @@ part checks its pins at the tag; the evals run the plugin's skill).
 with the version, the asset URLs and the last release filled in, and posts
 it on the test plan. There are two:
 
-- **The full guide** (about 6 hours, macOS and Windows 11): the test
-  OpenProject, the extension's update over the last release and its checks,
-  runs A–H (Chat and Cowork, with and without a uv of one's own, the
-  extension and the manual configuration, the EXE and MSIX installs of
-  Desktop on Windows), the checks of what changed, and the skill on
-  claude.ai.
-- **The short plan** (about 45 minutes, macOS): for a patch release whose
+- **The full guide** (Windows 11 and macOS; about 5 hours): on Windows, the
+  extension's update over the last release and its checks, runs C (Chat) and
+  D (Cowork) with every prompt, the checks of what changed, and the skill on
+  claude.ai; then the smoke tests: without a uv of one's own, the manual
+  configuration and Desktop from the Microsoft Store on Windows, and runs A,
+  B, E and G on the Mac.
+- **The short plan** (Windows 11; about an hour and a quarter): for a patch
+  release whose
   Claude Desktop extension (`bundle/`) and skill are unchanged since the
   last release, but for their version lines. `prepare` picks it on its own
   and says why in the guide; the maintainers may still ask for the full
@@ -177,18 +195,35 @@ Before the person starts, Claude:
    in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there).
    It may use the values the guide uses (`{{project_id}}`, `{{wp_id}}`,
    `{{dana_id}}` and so on: the seeded data below). Same standard as the
-   rest of the guide, below.
+   rest of the guide, below. Two lines of the file are declarations (#625),
+   and the guide isn't rendered without them: its time, which goes in the
+   part's heading, the overview and the guide's total; and, after its
+   checks, their lines for the results template:
+
+   ```markdown
+   <!-- what-changed: time 40 min -->
+   ### 4.1 Categories: list them
+   …
+   <!-- what-changed: results -->
+   - 4.1 Categories listed: pass / fail
+   ```
+
+   When the release changes something platform-specific, or fixes a bug seen
+   only on one platform, Part 4 also names the checks to repeat there (the
+   rule at the top), and says on which computer.
 2. **Sets up the test OpenProject** when the person asks (the guide's step
    1.2): `release_candidate.py test X.Y.ZrcN --only client-check --address
    <address> --post`. It starts `op-mcp-client-check` at
-   `http://<address>:8080` (the Mac's network address for the Windows runs,
-   127.0.0.1 for the short plan), with made-up data: two **private**
+   `http://<address>:8080` (an address of the Mac that the Windows computer
+   reaches: on the same network, or over a VPN; step 1.1 checks it first),
+   with made-up data: two **private**
    projects with their work package types and modules on, three users (Dana
    a member of the first, Eli of the second, Finn of neither), a work
    package and three news entries. Its numbers go to
    `.release/X.Y.ZrcN/client-check.json`, the admin password to a private
    file beside it, and the guide is posted again with the numbers in place
-   (a network address stays `<address>` on GitHub).
+   (a network address stays `<address>` on GitHub). Posting it again marks
+   your earlier copies on the plan as replaced, with a link to the new one.
 3. **Removes it** when the person says the prompts are done, before Desktop
    goes back to a real OpenProject: `test X.Y.ZrcN --only
    client-check-cleanup`. Test data is never cleaned up by the person, in a
@@ -203,10 +238,20 @@ person may decline and follow the guide alone. When Claude guides:
 - It does the steps on the person's Mac that it can, and says so: the
   logs, the versions, downloads, backups, the request log below and the
   clean-up.
-- Checks in OpenProject's web page and in Claude Desktop stay the
-  person's: Claude doesn't replace them with its own calls or the request
-  log.
-- The person keeps their secrets. Claude never asks for the test token,
+- It checks what a step changed in OpenProject itself, **through
+  OpenProject's API** (curl with the test instance's admin token, or the
+  container's console), **never through op-mcp**, the code under test
+  (decided by the maintainers, #631). The person opens OpenProject's web page
+  only for what the API can't show: how a page looks, a wiki page's text, a
+  field the API leaves out. Claude prepares the test data the same way,
+  also what the API can't create (a category, a wiki page), in the
+  container's console.
+- Checks in Claude Desktop stay the person's: what Claude answered, the
+  permission prompts, the tool list.
+- On the Windows computer the person runs the guide's PowerShell commands
+  and reports what they print, or runs Claude Code there too, which can run
+  them.
+- The person keeps their secrets. Claude never asks for the person's token,
   and steps that need it are run by the person. Claude never reads or
   edits Desktop's configuration (`claude_desktop_config.json`) or its
   backup, which hold the person's real tokens: it may copy them with `cp`,
@@ -222,6 +267,8 @@ When it is unclear whether a step really called OpenProject (a step run in
 the wrong conversation, say), Claude checks the test OpenProject's request
 log, one line per API call (`method=… path=/api/v3/… status=…`):
 `docker logs --since 10m op-mcp-client-check 2>&1 | grep "path=/api/v3"`.
+On Windows it is also the only record of Cowork's calls: they leave no line
+in Desktop's op-mcp log.
 
 ### The guide's standard
 
@@ -234,8 +281,12 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
   box under its step. **Never an instruction inside the expected text**: a
   conditional action ("if it doesn't load, …") is a numbered step too.
 - Each step ends with a line for its result (`- [ ] Pass / Fail: ___`).
-- Facts that change data are checked in OpenProject's web page, not from
-  Claude's report.
+- What a step changed is checked in OpenProject, never from the tested
+  Claude's report: through the API when Claude guides, in the web page when
+  the person tests alone. The guide keeps the web-page steps for them.
+- The tested conversations run with Claude's memory off and, before the
+  skill's own part, without the skill, so that every answer comes from the
+  tool (#632). The clean-up puts both back.
 - Only made-up data: never a real address, token, project or person.
 
 `tests/test_release_candidate_guide.py` checks what a machine can of this.

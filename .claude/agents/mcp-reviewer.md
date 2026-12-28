@@ -355,7 +355,7 @@ breaking change). Read the sections that apply to the change.
      resource link, a long-running task) comes with its client-check prompt
      in the same pull request, as `docs/client-check.md` ("A new kind of
      answer") says: a step in `scripts/release_candidate_guide/full.md`'s
-     Part 3, headed `3.N Run A, prompt <number>: <kind>`, its column in Part
+     Part 3, headed `3.N Run C, prompt <number>: <kind>`, its column in Part
      9's results template, and its row in `docs/client-check.md`'s table
      ("The prompts"). The step asks for a fact whose form differs between
      the text and the JSON, with the answer for each in its *Expected*. Flag

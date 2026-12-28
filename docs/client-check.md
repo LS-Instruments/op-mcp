@@ -120,34 +120,40 @@ Each run starts op-mcp one of two ways, both with the candidate's version:
 
 **Without a uv of your own:** Desktop uses a uv it finds, on your shell's
 `PATH` or in a fixed list of folders, and downloads its own (uv 0.9.7)
-otherwise. Some of those folders are shared by every user account (on
-macOS, `/opt/homebrew/bin` and `/usr/local/bin`, where Homebrew installs),
-so a second account on your computer is uv-free only if they hold no uv: a
-fresh virtual machine is the safe choice. Which uv ran shows in Desktop's
-logs (search the logs folder for `UV Discovery`, ADR 0007, Context):
-`[UV Discovery] System UV not found, downloading bundled version...` means
-Desktop's own, `[UV Discovery] ✓ Found system UV: <path>` yours. Runs E and
-F count only with the first; record the line with the results.
+otherwise. Some of those folders are shared by every user account (on macOS,
+`/opt/homebrew/bin` and `/usr/local/bin`, where Homebrew installs), so a
+second account on your computer is uv-free only if they hold no uv: a fresh
+virtual machine is the safe choice. Which uv ran shows in Desktop's logs
+(search the logs folder for `UV Discovery`, ADR 0007, Context): `[UV
+Discovery] System UV not found, downloading bundled version...` means
+Desktop's own, `[UV Discovery] ✓ Found system UV: <path>` yours (on Windows
+without the path: `uv.exe`). Runs E and F count only with the first; record
+the line with the results.
 
 **The Python** is a separate fact: record its patch release (Desktop's log,
-or the `.venv/pyvenv.cfg` in the extension's folder). uv prefers a Python
+or what the Python in the extension's `.venv` answers to `--version`: its
+`pyvenv.cfg` may say `3.14` only). uv prefers a Python
 3.14 that is already installed (Homebrew's or python.org's, or one Desktop
 downloaded before into its data folder) to downloading one, so the patch
 release doesn't show whose uv ran. With Desktop's uv and no Python 3.14
 installed, it should be 3.14.0 (ADR 0007, Context); for that, the virtual
-machine needs no Python 3.14 either.
+machine needs no Python 3.14 either. With one of your own, the first start
+may use it, and move to Desktop's 3.14.0 after a restart or two (seen on
+Windows, 2.1.0rc1).
 
-**The runs.** The prompts (in the guide, below) run in full in Chat and in
-Cowork on each system; the other set-ups get the start-up checks and the
-first prompt. The start-up checks: the extension installs (runs A–F) or
-the entry starts (G, H), with no start-up error in Desktop's log; each tool
-is listed once, under the run's names; and the Python and the
-`UV Discovery` line are recorded.
+**The runs.** The prompts (in the guide, below) run in full once, on
+Windows, in Chat and in Cowork; every other set-up gets a smoke test: the
+start-up checks and the first prompt (decided by the maintainers, #631;
+[release-candidate-testing.md](release-candidate-testing.md) has the rule,
+and when more is repeated). The start-up checks: the extension installs
+(runs A–F) or the entry starts (G, H), with no start-up error in Desktop's
+log; each tool is listed once, under the run's names; the token is in no
+log; and the Python and the `UV Discovery` line are recorded.
 
 | Run | System | op-mcp from | uv of your own | Client | Prompts |
 |---|---|---|---|---|---|
-| A | macOS | the extension | yes | Chat | all |
-| B | macOS | the extension | yes | Cowork | all |
+| A | macOS | the extension | yes | Chat | 1 |
+| B | macOS | the extension | yes | Cowork | 1 |
 | C | Windows 11 | the extension | yes | Chat | all |
 | D | Windows 11 | the extension | yes | Cowork | all |
 | E | macOS | the extension | no | Chat | 1 |
@@ -155,14 +161,18 @@ is listed once, under the run's names; and the Python and the
 | G | macOS | the manual configuration | yes | Chat and Cowork | 1 |
 | H | Windows 11 | the manual configuration | yes | Chat and Cowork | 1 |
 
-On Windows, note how Desktop was installed: the installer from claude.com
-(EXE) or an MSIX package (from the Microsoft Store, for example). Run C on
-both kinds: [ADR 0007](adr/0007-desktop-and-cowork-install.md) (option C,
-item 6) asks for both, and a failure in only one of them is judged
-differently (below). Record which kind run H used. If run C fails only on
-the MSIX install and the cause is in Desktop, the README sends MSIX users to
-the manual configuration (ADR 0007, Q7): then run H's prompt 1 on that MSIX
-install too, so the fallback is tried where it is needed.
+On Windows, note where Desktop was installed from: the download from
+claude.com or the Microsoft Store (`Get-AppxPackage *Claude*` names the
+first `Claude`, the second `AnthropicPBC.Claude`). ADR 0007 calls them EXE
+and MSIX; since then the claude.com download has become an app package too,
+and both keep their files in the same folders (seen on 2.1.0rc1). Run C on
+both, in full on one and as a smoke test on the other:
+[ADR 0007](adr/0007-desktop-and-cowork-install.md) (option C, item 6) asks
+for both, and a failure in only one of them is judged differently (below).
+Record which kind run H used. If run C fails only on the Store install and
+the cause is in Desktop, the README sends its users to the manual
+configuration (ADR 0007, Q7): then run H's prompt 1 on that install too, so
+the fallback is tried where it is needed.
 
 ### Switching and cleaning up
 
@@ -183,15 +193,18 @@ install too, so the fallback is tried where it is needed.
 - **Both at once** only for the manual tests' check of a manual entry next to
   the extension: every tool then appears twice, under both names (README,
   [Claude Desktop and Cowork](../README.md#claude-desktop-and-cowork)).
+- **Claude's memory is off, and the skill is removed,** until the guide's
+  skill part (#632): with memory on, Claude can answer from an earlier
+  conversation; with the skill on, a write asks for a yes first.
 - **Each prompt starts a new conversation** (a new chat, or a new
   Cowork task) unless it says *same conversation*, so no earlier answer
   helps the model.
-- **Afterwards:** remove the check's container
-  (`docker rm -f op-mcp-client-check`), or on a test instance delete the
-  test project; revoke the token you created; remove the candidate's
-  extension or entry, restore your `claude_desktop_config.json`, and install
-  your usual op-mcp again. Desktop doesn't update an extension installed
-  from a file, so a candidate left installed stays a candidate.
+- **Afterwards:** remove the check's container (`docker rm -f
+  op-mcp-client-check`), or on a test instance delete the test project; revoke
+  the token you created; remove the candidate's extension or entry, restore
+  your `claude_desktop_config.json`, the skill and the memory setting, and
+  install your usual op-mcp again. Desktop doesn't update an extension
+  installed from a file, so a candidate left installed stays a candidate.
 
 ### The client version
 
@@ -199,7 +212,7 @@ Record, for each run:
 
 - **Desktop's version,** from its About window (on macOS, Claude → About
   Claude), for example `18.35363.2 (46c892)`, and how it was installed on
-  Windows (EXE or MSIX).
+  Windows (claude.com download or Microsoft Store).
 - **Cowork:** it runs inside Desktop, so its version is Desktop's; record
   anything Cowork shows of its own (a preview label, a version), or "none
   shown".
@@ -225,11 +238,13 @@ show what the server sent or what the model got; the #319 check's log step
 is dropped. Use the log only for start-up, the Python and errors. Open its
 folder with Settings → Developer → Open Logs Folder, as the README does; the
 extension's file is `mcp-server-op-mcp.log`. On macOS the folder is
-`~/Library/Logs/Claude/`, on a Windows EXE install `%APPDATA%\Claude\logs\`.
-An MSIX install is reported to keep its files under
-`%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`: if the
-folder Desktop opens holds no fresh log, or Edit Config's file doesn't seem
-to be the one Desktop reads, look there.
+`~/Library/Logs/Claude/`, on Windows `%LOCALAPPDATA%\Claude\Logs\` (both
+installs, 2.1.0rc1). A Store install was once reported to keep its files
+under `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`: if
+the folder Desktop opens holds no fresh log, or Edit Config's file doesn't
+seem to be the one Desktop reads, look there. On Windows, Cowork's calls
+leave no line in the extension's log: the test OpenProject's request log
+shows them.
 
 Desktop's tool-call panel shows what Desktop displays of a result, which
 needn't be what the model was given: record what it shows, but don't decide
@@ -323,10 +338,10 @@ kind of answer the check covers, and the full guide's step for it:
 
 | Kind of answer | Prompt | Step in the full guide |
 |---|---|---|
-| A list | 1 | 3.1 Run A, prompt 1: a list |
-| The paging question | 2 | 3.2 Run A, prompt 2a: the paging question |
-| A detail | 3 | 3.6 Run A, prompt 3: a detail |
-| A write | 4 | 3.7 Run A, prompt 4: a write |
+| A list | 1 | 3.1 Run C, prompt 1: a list |
+| The paging question | 2 | 3.2 Run C, prompt 2a: the paging question |
+| A detail | 3 | 3.6 Run C, prompt 3: a detail |
+| A write | 4 | 3.7 Run C, prompt 4: a write |
 
 `tests/test_release_candidate_guide.py` checks that this table and the
 guide's prompts agree. In the Claude Code comparison (above), the calls go
@@ -367,13 +382,13 @@ detail) needs no prompt: the news prompts stand for it.
    `release_candidate.py test --only client-check` seeds (`client_check` in
    `scripts/release_candidate_checks.py`), and its value to `values` in
    `scripts/release_candidate_guide.py`.
-4. Head the step `3.N Run A, prompt <number>: <kind>`, with the next
-   prompt number, for example `3.11 Run A, prompt 5: links`, and start it
+4. Head the step `3.N Run C, prompt <number>: <kind>`, with the next
+   prompt number, for example `3.11 Run C, prompt 5: links`, and start it
    with "Start a new chat."
-5. Put it in `full.md`'s Part 3 after Run A's last prompt step (the
+5. Put it in `full.md`'s Part 3 after Run C's last prompt step (the
    check of the delete), before the wrong-token steps, and renumber the
-   steps after it. Update what names them: the range of steps runs B, C
-   and D repeat and the list of prompts beside it, in words; the other
+   steps after it. Update what names them: the range of steps run D
+   repeats and the list of prompts beside it, in words; the other
    references to the renumbered steps; the overview's count of prompts;
    and a column in Part 9's results table.
 6. Add its row to the table above.
@@ -475,7 +490,8 @@ answer and the relevant log lines, using only the fictional test data (no
 real address, token, project or person), and link it from the results. A
 failure doesn't block the release unless the maintainers say so. For 2.0.0
 they have: the extension's check on Windows 11 and macOS gates the final
-release, and a failure only in the MSIX build of Desktop blocks it only if
+release, and a failure only in the MSIX build of Desktop (the Microsoft
+Store's) blocks it only if
 its cause is in op-mcp's extension; if the cause is in Desktop, the release
 goes ahead, the README sends MSIX users to the manual configuration, and an
 issue tracks the upstream fix

@@ -2275,8 +2275,11 @@ def guide_command(
                     variant=chosen,
                 )
             bodies = guide.comments(text, rc.version, guide.heading(chosen))
-            for posted in guide.post(run, url, bodies, rc.folder):
+            urls = guide.post(run, url, bodies, rc.folder)
+            for posted in urls:
                 print(f"Posted: {posted}")
+            for line in guide.retire(run, url, rc.version, urls, rc.folder):
+                print(line)
     except guide.GuideError as error:
         raise Refused(str(error)) from None
     return 0

@@ -37,11 +37,12 @@ A check marked ⚠️ needs a person's look (the evals below their baseline, say
 
 The guide is in the comments: `prepare` posted it, and Claude posts it again with the test OpenProject's numbers when it sets that OpenProject up (its step 1.2). Before the person starts, Claude writes its Part 4, the checks of what changed in {{final}}.
 
-- [ ] **Claude Desktop, the extension, on macOS:** the update over {{previous}}, the settings dialog, the logs, the Python, the tools, the token in no log.
-- [ ] **Run A** (Chat) and, in the full guide, **run B** (Cowork): the prompts, the wrong token.
-- [ ] **What changed in {{final}}** (the guide's Part 4).
-- [ ] Full guide only: **the skill on claude.ai**, and runs **E** (no uv) and **G** (manual configuration) on macOS.
-- [ ] Full guide only: **Windows 11**, in this order: **F** (no uv, before installing uv), **C** (EXE), **D** (Cowork), **H** (manual configuration), **C** on the MSIX install.
+- [ ] **Claude Desktop, the extension, on Windows 11:** the update over {{previous}}, the settings dialog, the logs, the Python, the tools, the token in no log.
+- [ ] **Run C** (Chat, Windows): the prompts (the short plan: prompt 1); in the full guide also the wrong token, and **run D** (Cowork, Windows).
+- [ ] **What changed in {{final}}** (the guide's Part 4), with the checks to repeat on the Mac if it changed something platform-specific.
+- [ ] Full guide only: **the skill on claude.ai**.
+- [ ] Full guide only: **smoke tests on Windows 11:** **F** (no uv), **H** (manual configuration), **C** on Desktop from the Microsoft Store.
+- [ ] Full guide only: **smoke tests on macOS:** **A** (Chat), **B** (Cowork), **E** (no uv), **G** (manual configuration).
 - [ ] Claude removed the test OpenProject (`test --only client-check-cleanup`) before Desktop went back to a real one.
 - [ ] The results, from the guide's template, posted here.
 

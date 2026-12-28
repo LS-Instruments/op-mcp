@@ -12,7 +12,7 @@ from openproject_mcp.api.transport import (
     Transport,
     normalize_collection,
 )
-from openproject_mcp.api.types import Collection, JobStatus, Project
+from openproject_mcp.api.types import Collection, JobStatus, Project, ProjectStorage
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,28 @@ class ProjectsGateway(Transport):
             JobStatus,
             await self._request("GET", f"/job_statuses/{quote(job_id, safe='')}"),
         )
+
+    async def get_project_storages(
+        self, filters: str | None = None
+    ) -> Collection[ProjectStorage]:
+        """
+        Retrieve the file storages projects use (#540).
+
+        OpenProject 15-18 send them all at once, without paging, leave out
+        those of a project where the API key lacks "View file links", and
+        only read them: linking a storage to a project is done in the web UI.
+
+        Args:
+            filters: Optional JSON-encoded filter string
+
+        Returns:
+            Dict: API response containing the project storages
+        """
+        endpoint = "/project_storages"
+        if filters:
+            endpoint += f"?filters={quote(filters)}"
+        result = await self._request("GET", endpoint)
+        return cast(Collection[ProjectStorage], normalize_collection(result))
 
     async def get_subprojects(self, parent_id: int) -> Collection[Project]:
         """

@@ -148,6 +148,19 @@ class Category(TypedDict, total=False):
     _links: Links
 
 
+class ProjectStorage(TypedDict, total=False):
+    """A file storage a project uses (GET /project_storages; 15-18).
+    ``_links.projectFolder`` is there only when a folder is set; its href
+    ends in the folder's ID in the storage (/api/v3/storages/3/files/4711)."""
+
+    _type: str
+    id: int
+    projectFolderMode: str
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
 class Activity(TypedDict, total=False):
     """An entry of a work package's activity history (GET
     /work_packages/{id}/activities). ``details`` are formattable on 15-18;

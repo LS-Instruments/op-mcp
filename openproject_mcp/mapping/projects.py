@@ -26,11 +26,17 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
 
-from openproject_mcp.api.types import Collection, JobStatus, Project
+from openproject_mcp.api.types import (
+    Collection,
+    JobStatus,
+    Project,
+    ProjectStorage,
+)
 from openproject_mcp.mapping.base import (
     UNDISCLOSED,
     id_of_href,
     page_of_fetch_all,
+    page_of_list,
     ref_of_link,
     timestamp_of,
 )
@@ -42,9 +48,11 @@ from openproject_mcp.results.projects import (
     ProjectCopy,
     ProjectItem,
     ProjectList,
+    ProjectStorageList,
     UpdatedProject,
 )
 from openproject_mcp.results.projects import Project as ProjectResult
+from openproject_mcp.results.projects import ProjectStorage as ProjectStorageResult
 
 # The kinds of workspace OpenProject 17+ has, each with its own _type and its
 # own path (/api/v3/programs/N); /projects lists them all (#270).
@@ -382,3 +390,48 @@ def project_copy(
         errors=_copy_errors(job) if project is not None else [],
         notices=notices,
     )
+
+
+def _folder_id(link: Mapping[str, Any] | None) -> str | None:
+    """The folder's ID in its storage, from the project folder's link
+    (/api/v3/storages/3/files/4711 -> "4711"); None without a link. The
+    storage defines the ID: a number on Nextcloud, letters and digits on
+    OneDrive."""
+    href: str | None = (link or {}).get("href")
+    return href.rsplit("/files/", 1)[1] if href else None
+
+
+def project_storage(item: ProjectStorage) -> ProjectStorageResult:
+    """A project's file storage: OpenProject 15-18 always send its ID, folder
+    mode and storage, and a folder link only when a folder is set
+    (project_storage_representer.rb; the recorded lists)."""
+    links = item["_links"]
+    return ProjectStorageResult(
+        id=item["id"],
+        storage=ref_of_link(links["storage"]),
+        folder_mode=item["projectFolderMode"],
+        folder_id=_folder_id(links.get("projectFolder")),
+    )
+
+
+def project_storage_list(result: Collection[ProjectStorage]) -> ProjectStorageList:
+    """The storages list_project_storages read: the whole list, which
+    OpenProject doesn't page. It leaves storages the API key may not see out
+    without a word, an administrator's too while the Work packages module,
+    which the permission belongs to, is off (15-18): an empty list says so."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    items = [project_storage(item) for item in elements]
+    notices = (
+        []
+        if items
+        else [
+            Notice(
+                code="storages_may_be_hidden",
+                field=None,
+                message="OpenProject also answers with an empty list when the "
+                "project's Work packages module is off, or the API key's user "
+                'lacks the "View file links" permission in the project.',
+            )
+        ]
+    )
+    return ProjectStorageList(items=items, page=page_of_list(items), notices=notices)

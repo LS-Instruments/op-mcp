@@ -139,9 +139,12 @@ compatibility page.
   folder with automatically-managed permissions*, or *Existing folder with
   manually-managed permissions* and **Select folder** (OneDrive offers the
   first two) → **Add**.
-- **Read back**: no read-back yet: op-mcp doesn't read a project's storages
-  yet (#540). The storage now shows on that tab: ask the user.
-- **Issue**: none, not in the API; reading them is #540.
+- **Read back**: `list_project_storages(project_id)` lists the storage, the
+  folder mode and the folder's ID (not its name: ask the user whether it is
+  the folder they meant). An empty list can also mean that the project's
+  *Work packages* module is off, or that the API key's user lacks the *View
+  file links* permission.
+- **Issue**: none, not in the API.
 
 ## Not in op-mcp yet
 
@@ -155,14 +158,6 @@ tool ships, its row goes.
 - **Read back**: no read-back yet. Ask the user for the figures the request
   needs.
 - **Issue**: #63.
-
-### Which storage a project uses
-
-- **Where** (checked up to the tab; the list from OpenProject's user
-  guide): Project settings → **Files** → tab **External file storages**
-  lists the project's storages.
-- **Read back**: no read-back yet.
-- **Issue**: #540.
 
 ### Archiving or unarchiving a project
 

@@ -29,6 +29,7 @@ from openproject_mcp.results.projects import (
     Project,
     ProjectCopy,
     ProjectList,
+    ProjectStorageList,
     UpdatedProject,
 )
 from openproject_mcp.services import projects as project_queries
@@ -172,6 +173,54 @@ async def get_project(
 
     project = await client.get_project(project_id)
     return projects_mapping.project(project)
+
+
+@AREA.tool(
+    annotations=READ_ONLY, failing="list the file storages of project #{project_id}"
+)
+async def list_project_storages(
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="Project whose file storages to list (ID; see list_projects)",
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> ProjectStorageList:
+    """List the file storages a project uses (Nextcloud, OneDrive or
+    SharePoint, ...) and, for each, how its project folder is set up and the
+    folder's ID in the storage.
+
+    Use it to check a link the user made in OpenProject's web interface:
+    OpenProject's API only reads these links, it can't create or change them
+    (Project settings > Files > External file storages). It gives the
+    folder's ID, not its name or its files. The files attached to a work
+    package in OpenProject itself are read with list_attachments.
+
+    Args:
+        project_id: The project whose file storages to list
+
+    Returns:
+        The project's file storages, each with its folder mode and folder ID
+    """
+    filters = encode(project_queries.storage_filters(project_id))
+    try:
+        result = await client.get_project_storages(filters)
+    except OpenProjectAPIError as e:
+        if e.status != 400:
+            raise
+        # The filter takes only active projects the API key can see, and
+        # calls any other "missing or malformed" (15-18): the project's own
+        # answer says which it is.
+        project = await client.get_project(project_id)
+        if project.get("active") is False:
+            raise InvalidArgument(
+                f"project #{project_id} is archived, and OpenProject lists "
+                "file storages only for active projects"
+            ) from e
+        raise
+    return projects_mapping.project_storage_list(result)
 
 
 @AREA.tool(annotations=ADDITIVE)

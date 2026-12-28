@@ -187,9 +187,9 @@ NOT_COVERED = [
     ),
     (
         "Linking a project to a file storage",
-        "API v3 only reads a project's storages (15–18). In the web "
-        "interface: Project settings → Files → tab External file storages → "
-        "+ Storage, once an administrator has set up the storage.",
+        "API v3 only reads a project's storages (`list_project_storages`). In "
+        "the web interface: Project settings → Files → tab External file "
+        "storages → + Storage, once an administrator has set up the storage.",
     ),
 ]
 

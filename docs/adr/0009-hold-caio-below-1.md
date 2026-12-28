@@ -1,12 +1,12 @@
 # ADR 0009: Hold caio below 1.0
 
-- **Status:** Proposed, 2026-12-28.
+- **Status:** Accepted, 2026-12-28. The decision is in [Decision](#decision).
 - **Issue:** [#660](https://github.com/LS-Instruments/op-mcp/issues/660)
-- **Revisit:** 2027-07, with the six-monthly horizon check, or earlier if any of these happens:
+- **Revisit:** 2027-07, with the six-monthly horizon check, or earlier if any of these happens ([#673](https://github.com/LS-Instruments/op-mcp/issues/673)):
   - caio 1.x again publishes a package that installs without a compiler on the systems below;
   - fastmcp or py-key-value-aio stops needing aiofile, or needs a release that requires caio 1.x;
   - an advisory affects caio 0.13 and is fixed only in 1.x.
-- **Scope:** one upper cap on one indirect dependency, and the exception it needs. If accepted, it amends [ADR 0001](0001-platform-baseline.md), section 2 (op-mcp declares only what it imports), for caio only.
+- **Scope:** one upper cap on one indirect dependency, and the exception it needs. It amends [ADR 0001](0001-platform-baseline.md), section 2 (op-mcp declares only what it imports), for caio only.
 
 Evidence marks: [V] verified on 2026-12-28 from the source named; [I] inferred.
 
@@ -72,22 +72,20 @@ The cost to accept is that caio and aiofile stay on older versions until the rev
 
 ## Decision
 
-Empty while the status is Proposed. The maintainers write what they decided,
-and say where it differs from the recommendation.
+Taken by the maintainers on 2026-12-28 ([#660 comment](https://github.com/LS-Instruments/op-mcp/issues/660#issuecomment-8156969357)): **option A**. `caio>=0.12.10,<1` is declared, as a named exception to ADR 0001's rule that op-mcp declares only what it imports. The exception is for caio alone.
+
+This differs from the recommendation in one point: **option E, the request to caio's maintainers, is left out**, because it isn't expected to have any result.
 
 ## Consequences
-
-If option A is accepted:
 
 - **Work,** all in #660 and shipped in 2.2.0:
   - the cap in `pyproject.toml`, the exception in `tests/test_dependencies.py`, and a lock refresh within the cap;
   - a check that op-mcp installs on a Linux with an older glibc and no compiler;
   - a check in the newest-dependencies run that the fastmcp it installs is the newest release in range;
-  - the "Dependencies" section of docs/versioning.md, which says op-mcp declares the packages it imports;
-  - the request to caio (option E).
+  - the "Dependencies" section of docs/versioning.md, which says op-mcp declares the packages it imports.
 - **ADR 0001's** Status line gains "Amended by ADR 0009", with the note in docs/adr/README.md.
 - **Until 2.2.0,** and for pinned older releases, users on the affected systems can add `--with 'caio<1'` to `uvx` or `uv tool install`, or `'caio<1'` to a `pip install`.
-- **Cap set:** `caio <1`, reviewed in the revisit issue of this record, 2027-07.
+- **Cap set:** `caio <1`, reviewed in #673, 2027-07.
 - **Ruled out:** nothing for later. Removing the cap needs no new record once a revisit event has happened.
 - **Semver:** patch.
 - **A sign the decision is wrong:** a fresh install picks an older fastmcp than the newest one in range because of this cap (the new check shows it), or an advisory in caio 0.13 has no fix below 1.0.

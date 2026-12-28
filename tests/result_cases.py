@@ -1856,6 +1856,24 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         )
         for label, parts in (("every part", None), ("no part", []))
     ),
+    # a project's budgets with what was spent: every cost, labor costs the
+    # key may not see, and a budget without work (#63). The recorded sums are
+    # one budget's; both budgets of the list get them
+    *(
+        ResultCase(
+            "list_budgets",
+            {"get_budgets": "budgets_collection", "get_cost_sums": sums},
+            lambda bodies: {"project_id": 3, "offset": 0, "page_size": 20},
+            label=label,
+            # at most 50 a page: each budget costs a request
+            values={"argument page_size": (30,)},
+        )
+        for label, sums in (
+            ("spent", "budget_work_packages"),
+            ("labor hidden", "budget_work_packages_as_member"),
+            ("no work", "budget_work_packages_none"),
+        )
+    ),
     # a project's file storages, one in each folder mode, and none (#540)
     ResultCase(
         "list_project_storages",

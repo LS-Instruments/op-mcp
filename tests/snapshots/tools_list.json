@@ -12386,6 +12386,212 @@
       "readOnlyHint": true,
       "title": null
     },
+    "description": "List a project's budgets and what was spent on each: the labor costs,\nthe unit costs and the overall costs of the work packages filed under it,\nclosed ones included.\n\nThe planned amounts are not available: OpenProject's API gives a budget's\nID and subject only. To compare spent with planned, ask the user for the\nplanned amount, which they see in OpenProject's web interface (project\nmenu > Budgets > the budget). Amounts are text in OpenProject's currency\nand number format, and count only what the API key's user may see: with\npermissions for their own time, hourly rate or unit costs alone, only\ntheir own.\nBudgets are created and changed in the web interface.\n\nArgs:\n    project_id: The project whose budgets to list\n    offset: Number of budgets to skip\n    page_size: Budgets per page\n\nReturns:\n    The project's budgets, each with what was spent on it",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "Number of budgets to skip, for the next pages",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Budgets per page (1-50).",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project_id": {
+          "description": "Project whose budgets to list (ID; see list_projects)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_budgets",
+    "outputSchema": {
+      "description": "The budgets of a project that list_budgets found.",
+      "properties": {
+        "items": {
+          "description": "The budgets.",
+          "items": {
+            "description": "A project's budget and what was spent on it, as list_budgets shows it.",
+            "properties": {
+              "id": {
+                "description": "Budget ID.",
+                "type": "integer"
+              },
+              "labor_costs": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the time logged on these work packages cost, as OpenProject formats it, with its currency. Only the time and the hourly rates the API key may see count: with permissions for its own alone, only its own. null when it may see none."
+              },
+              "material_costs": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the units booked on them cost (OpenProject's unit costs), formatted alike. Only the units the API key may see count, as for the labor costs. null when it may see none, or OpenProject has no cost types."
+              },
+              "overall_costs": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Labor and unit costs together, formatted alike. null when the API key may not see one of the two, since the sum would leave it out."
+              },
+              "subject": {
+                "description": "Its subject: the budget's name.",
+                "type": "string"
+              },
+              "work_package_count": {
+                "description": "How many work packages are filed under it, closed ones included, of those the API key can see.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "subject",
+              "work_package_count",
+              "labor_costs",
+              "material_costs",
+              "overall_costs"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these budgets sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List Budgets"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
     "description": "List the versions (milestones, releases) available in a project.\n\nIncludes versions shared with the project by other projects; each entry\nshows its ID, description, start and end dates, status (open, locked or\nclosed) and the project that defines it. The version ID is what\nwork-package tools take as version_id.",
     "execution": null,
     "icons": null,

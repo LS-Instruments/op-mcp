@@ -39,7 +39,7 @@ def _gateways():
 
 def test_every_gateway_method_is_on_the_client():
     gateways = list(_gateways())
-    assert len(gateways) == 11
+    assert len(gateways) == 12
     for gateway in gateways:
         assert issubclass(OpenProjectClient, gateway), gateway.__name__
         for name, _ in inspect.getmembers(gateway, inspect.isfunction):

@@ -81,6 +81,12 @@ where the server offers it; older versions get the one it replaces.
 | `list_time_entry_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/time_entries/form`, `/api/v3/work_packages/{id}` |  |
 | `update_time_entry` | all (15+) | `/api/v3/time_entries/{id}` |  |
 
+## Budgets
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_budgets` | all (15+) | `/api/v3/projects/{id}/budgets`, `/api/v3/spec.json`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
+
 ## Users and roles
 
 | Tool | OpenProject | API endpoints | Notes |
@@ -183,5 +189,6 @@ Left out on purpose, because OpenProject's API v3 doesn't offer them:
 - **Renaming a category**: API v3 only reads categories. In the web interface: Project settings → Work packages → tab Categories → the category's edit icon → Name → Save.
 - **Deleting a category**: API v3 only reads categories. In the web interface: Project settings → Work packages → tab Categories → the category's delete icon.
 - **Enabling a project module**: API v3 has no field or endpoint for a project's modules (15–18). In the web interface: Project settings → Modules; the wiki, from OpenProject 17 on: Project settings → Project wiki.
-- **Creating or editing a budget**: API v3 only reads budgets (15–18). In the web interface: the project's Budgets → + Budget, or a budget → Update.
+- **Creating or editing a budget**: API v3 only reads budgets (`list_budgets`). In the web interface: the project's Budgets → + Budget, or a budget → Update.
+- **A budget's planned amount**: API v3 gives a budget's subject only; `list_budgets` adds what was spent. In the web interface: the project's Budgets → the budget.
 - **Linking a project to a file storage**: API v3 only reads a project's storages (`list_project_storages`). In the web interface: Project settings → Files → tab External file storages → + Storage, once an administrator has set up the storage.

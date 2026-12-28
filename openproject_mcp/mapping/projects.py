@@ -244,8 +244,8 @@ def copied_project_id(job: JobStatus) -> int | None:
 
 
 def _copy_errors(job: JobStatus) -> list[str]:
-    """What a finished copy job lists as not copied (``payload.errors``,
-    OpenProject 18): each as text."""
+    """What a finished copy job lists as not copied (``payload.errors``):
+    each as text."""
     payload = job.get("payload") or {}
     errors = payload.get("errors") if isinstance(payload, Mapping) else None
     if not isinstance(errors, list):
@@ -261,16 +261,18 @@ def _copy_errors(job: JobStatus) -> list[str]:
     return found
 
 
-# What leaving a part out takes with it, that OpenProject doesn't say (#571:
-# with members not copied, a work package assigned to a member came out
-# unassigned on 15-18, and the job reported success with no errors).
+# What leaving a part out takes with it. Without the members, a work package
+# with an assignee or an accountable who isn't a member of the copy isn't
+# copied on 15 and 16, which list it in the job's errors, and comes out without
+# them on 17 and 18, which say nothing (live on 15-18, #626).
 _LEFT_OUT = {
     "members": (
         "members_not_copied",
-        "Members are left out of the copy: every work package the template "
-        "assigns to one of its members is unassigned in the copy, and "
-        "OpenProject doesn't say so. Add the members (create_membership), "
-        "then assign the work again.",
+        "Members are left out of the copy. OpenProject 15 and 16 don't copy "
+        "a work package whose assignee or accountable isn't a member of the "
+        "copy, and report each one; from 17 on it is copied without them, and "
+        "OpenProject doesn't say so. To keep both, copy the members too; or "
+        "add them (create_membership), then create or assign that work again.",
     ),
 }
 # A category's default assignee must be a member of its project

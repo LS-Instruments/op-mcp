@@ -15,9 +15,10 @@ rules in SKILL.md: propose a change set first, verify after.
    server offers unless `copy` names some; `copy=[]` copies none, only the
    project itself. The parts depend on the OpenProject version: an unknown
    one is refused with the list of those the server offers. Say what
-   leaving a part out takes with it: without `members`, every work package
-   assigned to a member of the template comes out unassigned, and
-   OpenProject doesn't say so. A category whose default assignee isn't a
+   leaving a part out takes with it: without `members`, a work package with
+   an assignee or an accountable isn't copied at all on OpenProject 15 and
+   16 (the answer lists each one), and from 17 on comes out without them,
+   which OpenProject doesn't say. A category whose default assignee isn't a
    member of the copy isn't copied either, and its work packages lose their
    category: to keep such categories, copy `members` too.
 3. **Propose** it as one change-set row: the template (ID and name), the new

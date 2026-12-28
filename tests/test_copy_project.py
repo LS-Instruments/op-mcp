@@ -297,6 +297,7 @@ async def test_only_the_parts_asked_for(call_tool):
     assert "\n**Parts left out**:\n" in text
     assert "- Project members (members): 3 in the template\n" in text
     assert "⚠️ Members are left out of the copy" in text
+    assert "OpenProject 15 and 16 don't copy a work package" in text
     assert "A category whose default assignee isn't a member of the copy" in text
 
 

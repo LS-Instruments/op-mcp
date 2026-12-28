@@ -201,7 +201,7 @@ The server is **safe by construction**:
     - op-mcp's positioning next to OpenProject's native MCP server;
     - the support window;
     - the architecture decision records whose revisit month has come;
-    - the alerts dismissed in `.github/mcpb/README.md`: do the reasons still
+    - the alerts dismissed in `ci/mcpb/README.md`: do the reasons still
       hold;
     - from 2.0.0 on, whether the vulnerability fixes were released within
       SECURITY.md's deadlines.

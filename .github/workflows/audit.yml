@@ -70,10 +70,10 @@ jobs:
         ^\.dockerignore$
         ^\.github/workflows/
         ^\.github/dependabot\.yml$
-        ^\.github/plugin-validator/
-        ^\.github/conformance/package(-lock)?\.json$
-        ^\.github/lighthouse/package(-lock)?\.json$
-        ^\.github/mcpb/package(-lock)?\.json$
+        ^ci/plugin-validator/
+        ^ci/conformance/package(-lock)?\.json$
+        ^ci/lighthouse/package(-lock)?\.json$
+        ^ci/mcpb/package(-lock)?\.json$
         ^\.pre-commit-config\.yaml$
         ^\.github/accepted-advisories\.toml$
         ^scripts/accepted_advisories\.py$

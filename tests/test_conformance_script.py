@@ -19,7 +19,7 @@ import yaml
 from conftest import ERAS
 
 ROOT = Path(__file__).resolve().parent.parent
-SUITE_DIR = ROOT / ".github" / "conformance"
+SUITE_DIR = ROOT / "ci" / "conformance"
 
 _spec = importlib.util.spec_from_file_location(
     "conformance", ROOT / "scripts" / "conformance.py"
@@ -626,7 +626,7 @@ def test_the_ci_job_runs_each_revision_and_keeps_the_results():
     upload = next(s for s in job["steps"] if "upload-artifact" in s.get("uses", ""))
     assert upload["if"] == "always()"
     install = next(s for s in job["steps"] if "npm ci" in s.get("run", ""))
-    assert "--prefix .github/conformance --ignore-scripts" in install["run"]
+    assert "--prefix ci/conformance --ignore-scripts" in install["run"]
 
 
 def test_the_ci_job_can_become_a_required_check():

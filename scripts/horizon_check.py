@@ -239,8 +239,7 @@ def body(month: str, root: Path = ROOT) -> str:
         "(SECURITY.md).",
         "- [ ] **Decision records due:** each record below (CONTRIBUTING.md, "
         '"Architecture decisions").',
-        "- [ ] **Dismissed alerts:** the reasons in `.github/mcpb/README.md` "
-        "still hold.",
+        "- [ ] **Dismissed alerts:** the reasons in `ci/mcpb/README.md` still hold.",
         "- [ ] **Vulnerability deadlines,** from 2.0.0 on: the fixes since the "
         'last check were released within the deadlines in SECURITY.md ("Deadlines").',
         "",

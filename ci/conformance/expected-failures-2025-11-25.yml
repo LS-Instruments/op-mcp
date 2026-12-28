@@ -1,5 +1,5 @@
 # The MCP conformance suite's expected failures for op-mcp at 2025-11-25
-# (.github/conformance/package.json pins the suite; #276).
+# (ci/conformance/package.json pins the suite; #276).
 #
 # Written by `python scripts/conformance.py baseline`; edit only the
 # reasons. The run fails on a failure missing here and on an entry that

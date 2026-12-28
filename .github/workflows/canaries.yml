@@ -15,7 +15,7 @@ name: Canaries
 # - OpenProject releases: a major newer than the integration matrix, or a
 #   release of a major in it newer than the version the matrix runs.
 # - the MCP conformance suite: a release newer than the pin in
-#   .github/conformance/package.json that Dependabot doesn't propose (a
+#   ci/conformance/package.json that Dependabot doesn't propose (a
 #   prerelease on another line than the pin's, #276).
 #
 # Each finding opens an issue ("Canary: ..."), or comments on the open one,

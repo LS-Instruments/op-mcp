@@ -29,7 +29,7 @@ name: Release
 # image, an expired entry in its accepted list) fails again on every re-run:
 # fix it on main, which makes the next version. The same holds for the
 # bundle jobs, which run after PyPI: a failure from the tag's bundle/,
-# scripts/build_bundle.py, .github/mcpb/ or pins fails again on every re-run,
+# scripts/build_bundle.py, ci/mcpb/ or pins fails again on every re-run,
 # and leaves the version on PyPI and GHCR with its GitHub release a draft;
 # fix it on main, which makes the next version. Re-running fixes only a
 # temporary cause, such as PyPI not yet listing the new file. That is decided
@@ -108,7 +108,7 @@ jobs:
         ^\.github/workflows/(release|changes|audit)\.yml$
         ^bundle/
         ^scripts/build_bundle\.py$
-        ^\.github/mcpb/
+        ^ci/mcpb/
 
   release-please:
     name: Release pull request / release
@@ -572,7 +572,7 @@ jobs:
 
   # The Claude Desktop extension (#203; ADR 0007): bundle/ with this
   # version and its pins (scripts/build_bundle.py), validated and packed by
-  # the pinned mcpb CLI (.github/mcpb, Node 26), checked against the built
+  # the pinned mcpb CLI (ci/mcpb, Node 26), checked against the built
   # files, and started once as Claude Desktop starts it. Its uv.lock takes
   # op-mcp from PyPI, so a release builds it after the pypi job; a dry run of
   # a version that isn't tagged yet locks op-mcp from the wheel the build job
@@ -617,7 +617,7 @@ jobs:
 
       # --ignore-scripts: the CLI and its dependencies need no install script.
       - name: Install the pinned mcpb CLI
-        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix ci/mcpb --ignore-scripts --no-audit --no-fund
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -647,7 +647,7 @@ jobs:
 
       - name: Validate and pack it
         run: |
-          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          mcpb=ci/mcpb/node_modules/.bin/mcpb
           "$mcpb" --version
           "$mcpb" validate "$RUNNER_TEMP/bundle/manifest.json"
           mkdir bundle-dist

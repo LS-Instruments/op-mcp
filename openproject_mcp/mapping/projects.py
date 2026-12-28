@@ -273,6 +273,16 @@ _LEFT_OUT = {
         "then assign the work again.",
     ),
 }
+# A category's default assignee must be a member of its project
+# (app/models/category.rb, the same on 15-18), so without the members such a
+# category fails to copy (#626); 15 and 16 don't report it. Not every one:
+# from 17 on, whoever copies becomes a member before the categories are
+# copied, unless they are an administrator.
+_CATEGORIES_NEED_MEMBERS = (
+    " A category whose default assignee isn't a member of the copy isn't "
+    "copied, and the work packages filed under it have no category there: to "
+    "keep such categories, copy the members too."
+)
 
 
 def copy_notices(
@@ -289,11 +299,21 @@ def copy_notices(
     parent other than the one asked for, or the template's when none was
     (read back), and, for a copy that still runs, how to check on it
     later."""
+    categories = any(
+        option.part == "categories" and option.in_template != 0
+        for option in options
+        if option.part in copied
+    )
     notices = [
         Notice(
             code=_LEFT_OUT[option.part][0],
             field="copy",
-            message=_LEFT_OUT[option.part][1],
+            message=_LEFT_OUT[option.part][1]
+            + (
+                _CATEGORIES_NEED_MEMBERS
+                if option.part == "members" and categories
+                else ""
+            ),
         )
         for option in options
         if option.part in _LEFT_OUT

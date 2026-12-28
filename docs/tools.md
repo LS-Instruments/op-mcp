@@ -122,7 +122,8 @@ OpenProject copies in the background; this waits up to 60 seconds for
 it, then reads the new project back. The answer lists the parts copied
 and those left out, with how many of each the template holds, and what
 leaving a part out takes with it: without members, work assigned to a
-member comes out unassigned. A copy still running after the wait is
+member comes out unassigned, and a category whose default assignee is a
+member may not be copied. A copy still running after the wait is
 reported with how to check on it later; a copy that failed is an error
 that names the copy job's status. If the call is cancelled or times
 out, the copy keeps running in OpenProject: look for it with

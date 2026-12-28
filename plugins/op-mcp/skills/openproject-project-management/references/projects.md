@@ -17,7 +17,9 @@ rules in SKILL.md: propose a change set first, verify after.
    one is refused with the list of those the server offers. Say what
    leaving a part out takes with it: without `members`, every work package
    assigned to a member of the template comes out unassigned, and
-   OpenProject doesn't say so.
+   OpenProject doesn't say so. A category whose default assignee isn't a
+   member of the copy isn't copied either, and its work packages lose their
+   category: to keep such categories, copy `members` too.
 3. **Propose** it as one change-set row: the template (ID and name), the new
    name and identifier, the parent, and the parts copied and left out.
    Without `parent_id`, the copy keeps the template's parent (top level if

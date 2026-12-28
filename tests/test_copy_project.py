@@ -262,7 +262,13 @@ async def test_only_the_parts_asked_for(call_tool):
     """Named in any of the forms a caller may write them; the members left
     out, which the template has, take their assignees with them."""
     form = _with_count(
-        _recorded("18", "project_copy_form"), "copyMembers", "3 objects of this type"
+        _with_count(
+            _recorded("18", "project_copy_form"),
+            "copyMembers",
+            "3 objects of this type",
+        ),
+        "copyCategories",
+        "2 objects of this type",
     )
     fake = _Client(form=form, project=_top_level())
     result = await call_tool(
@@ -291,6 +297,33 @@ async def test_only_the_parts_asked_for(call_tool):
     assert "\n**Parts left out**:\n" in text
     assert "- Project members (members): 3 in the template\n" in text
     assert "⚠️ Members are left out of the copy" in text
+    assert "A category whose default assignee isn't a member of the copy" in text
+
+
+@pytest.mark.parametrize(
+    ("count", "copy"),
+    [
+        ("2 objects of this type", ["work_packages"]),
+        ("No objects of this type", ["work_packages", "categories"]),
+    ],
+    ids=["categories left out too", "a template without categories"],
+)
+async def test_members_left_out_with_no_category_to_lose(call_tool, count, copy):
+    """The warning names categories only when some are copied (#626)."""
+    form = _with_count(
+        _with_count(
+            _recorded("18", "project_copy_form"),
+            "copyMembers",
+            "3 objects of this type",
+        ),
+        "copyCategories",
+        count,
+    )
+    fake = _Client(form=form, project=_top_level())
+    result = await call_tool("copy_project", {**ARGS, "copy": copy}, fake)
+    [notice] = result.structured_content["notices"]
+    assert notice["code"] == "members_not_copied"
+    assert "default assignee" not in notice["message"]
 
 
 async def test_none_of_the_parts(call_tool):

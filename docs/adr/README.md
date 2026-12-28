@@ -44,6 +44,7 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 | [0006](0006-text-and-structured-content-parity.md) | The text and the structured content carry the same facts | Accepted |
 | [0007](0007-desktop-and-cowork-install.md) | How op-mcp installs in Claude Desktop and Cowork | Accepted |
 | [0008](0008-parity-gaps-across-areas.md) | When the parity gaps of #277's areas are closed | Accepted |
+| [0009](0009-hold-caio-below-1.md) | Hold caio below 1.0 | Proposed |
 
 Amendments: [ADR 0002](0002-output-contract.md) is amended by
 [ADR 0003](0003-output-schema-corrections.md) (D2),

@@ -273,6 +273,7 @@ def record(image: str) -> Path:
         areas.run("relations", record_relations, instance, save, links)
         areas.run("projects", record_projects, instance, save, pid, member)
         record_2_1_areas(areas, instance, save, pid, links, scope)
+        record_2_2_areas(areas, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -1870,6 +1871,201 @@ puts 'JSON=' + {{id: page.id}}.to_json
         "wiki_page_attachments_collection",
         *instance.call("GET", f"/wiki_pages/{page['id']}/attachments"),
     )
+
+
+def record_2_2_areas(areas: Areas, instance, save):
+    """The responses #540, #63 and #541 build on."""
+    areas.run("project storages", record_project_storages, instance, save)
+    areas.run("budgets", record_budgets, instance, save)
+    areas.run("archiving", record_archiving, instance, save)
+
+
+def _by_project(project_id: int) -> str:
+    return quote(
+        json.dumps([{"projectId": {"operator": "=", "values": [str(project_id)]}}])
+    )
+
+
+def record_project_storages(instance, save) -> None:
+    """list_project_storages (#540): a project with a storage in each folder
+    mode, one without a storage, and one that doesn't exist, whose ID the
+    filter refuses (400). The storages are made in the container, since the
+    API can't link one to a project, and lead nowhere."""
+    project = instance.create_scratch_project(prefix="contract-storages")
+    other = instance.create_scratch_project(prefix="contract-storages")
+    tag = secrets.token_hex(3)
+    made = rails_json(
+        instance,
+        f"""
+project = Project.find({int(project["id"])}); admin = User.find_by(login: 'admin'); User.current = admin
+project.enabled_module_names = (project.enabled_module_names + ['storages']).uniq
+project.save!
+ids = [['Contract drawings', 'manual', '4711'], ['Contract archive', 'inactive', nil], ['Contract reports', 'automatic', nil]].map do |name, mode, folder|
+  key = "#{{name.split.last}}-{tag}"
+  storage = Storages::NextcloudStorage.create!(name: "#{{name}} {tag}", host: "https://#{{key}}.example.test/", creator: admin)
+  link = Storages::ProjectStorage.new(project: project, storage: storage, creator: admin, project_folder_mode: mode, project_folder_id: folder)
+  link.save!(validate: false)
+  link.id
+end
+puts 'JSON=' + {{ids: ids}}.to_json
+""",
+    )
+    assert len(made["ids"]) == 3, made
+
+    def storages(project_id: int):
+        return instance.call(
+            "GET", f"/project_storages?filters={_by_project(project_id)}"
+        )
+
+    status, listed = storages(project["id"])
+    save("project_storages_collection", status, listed)
+    assert listed.get("total") == 3, listed
+    save("project_storages_collection_empty", *storages(other["id"]))
+    save("error_400_project_storages_unknown_project", *storages(999_999_999))
+
+
+def record_budgets(instance, save) -> None:
+    """A project's budgets, and what the work packages filed under one have
+    cost (#63): labour (3 h at 50) and units (2 at 20) on one budget, nothing
+    on the other; and the same sums for a member who may not see costs. The
+    API only reads budgets, so they are made in the container."""
+    project = instance.create_scratch_project(prefix="contract-budgets")
+    pid = project["id"]
+    member = instance.create_user_with_token()
+    role = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    instance.request(
+        "POST",
+        "/memberships",
+        {
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "principal": {"href": f"/api/v3/users/{member['id']}"},
+                "roles": [{"href": f"/api/v3/roles/{role}"}],
+            }
+        },
+    )
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract prototype",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    made = rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)}); admin = User.find_by(login: 'admin'); User.current = admin
+user = User.find({int(member["id"])}); wp = WorkPackage.find({int(work["id"])})
+project.enabled_module_names = (project.enabled_module_names + ['budgets', 'costs']).uniq
+project.save!
+used = Budget.create!(project: project, author: admin, subject: 'Contract prototype budget', description: 'x', fixed_date: Date.today)
+unused = Budget.create!(project: project, author: admin, subject: 'Contract tooling budget', description: 'x', fixed_date: Date.today)
+wp.update_columns(budget_id: used.id)
+who = HourlyRate.new.respond_to?(:principal=) ? :principal : :user
+HourlyRate.create!(project: project, who => user, valid_from: Date.today - 30, rate: 50)
+on = ->(entry) {{ entry.respond_to?(:entity=) ? entry.entity = wp : entry.work_package = wp; entry.save!; entry }}
+time = on.(TimeEntry.new(project: project, user: user, logged_by: admin, activity: TimeEntryActivity.first, hours: 3, spent_on: Date.today))
+type = CostType.create!(name: 'Contract unit {secrets.token_hex(3)}', unit: 'piece', unit_plural: 'pieces')
+CostRate.create!(cost_type: type, valid_from: Date.today - 30, rate: 20)
+units = on.(CostEntry.new(project: project, user: user, logged_by: admin, cost_type: type, units: 2, spent_on: Date.today, comments: ''))
+puts 'JSON=' + {{used: used.id, unused: unused.id, labor: time.reload.costs.to_s, units: units.reload.costs.to_s}}.to_json
+""",
+    )
+    assert float(made["labor"]) == 150 and float(made["units"]) == 40, made
+    save("budgets_collection", *instance.call("GET", f"/projects/{pid}/budgets"))
+    save("budget", *instance.call("GET", f"/budgets/{made['used']}"))
+
+    def spent(api, budget: int):
+        filters = quote(
+            json.dumps(
+                [
+                    {"status": {"operator": "*", "values": []}},
+                    {"budget": {"operator": "=", "values": [str(budget)]}},
+                ]
+            )
+        )
+        return api.call(
+            "GET",
+            f"/projects/{pid}/work_packages?pageSize=1&showSums=true&filters={filters}",
+        )
+
+    save("budget_work_packages", *spent(instance, made["used"]))
+    save("budget_work_packages_none", *spent(instance, made["unused"]))
+    as_member = as_user(instance, member)
+    save(
+        "budgets_collection_as_member",
+        *as_member.call("GET", f"/projects/{pid}/budgets"),
+    )
+    save("budget_work_packages_as_member", *spent(as_member, made["used"]))
+    plain = instance.create_scratch_project(prefix="contract-budgets")
+    save(
+        "budgets_collection_module_off",
+        *instance.call("GET", f"/projects/{plain['id']}/budgets"),
+    )
+
+
+def record_archiving(instance, save) -> None:
+    """Archiving a project and restoring it (#541): the subproject goes with
+    it and stays archived when the parent is back, a subproject can't come
+    back before its parent (422), and a project whose version another
+    project's work uses can't be archived (422)."""
+    parent = instance.create_scratch_project(prefix="contract-archive")
+    child = instance.request(
+        "POST", "/projects", _project_body("contract-archive-child", parent["id"])
+    )
+    path = f"/projects/{parent['id']}"
+
+    def active(value: bool, project_id: int):
+        return instance.call("PATCH", f"/projects/{project_id}", {"active": value})
+
+    save("project_archived", *active(False, parent["id"]))
+    save("project_archived_read", *instance.call("GET", path))
+    save(
+        "project_archived_subproject",
+        *instance.call("GET", f"/projects/{child['id']}"),
+    )
+    save("error_422_project_archived_ancestor", *active(True, child["id"]))
+    save("project_unarchived", *active(True, parent["id"]))
+    save("project_unarchived_subproject", *active(True, child["id"]))
+    archived = quote(json.dumps([{"active": {"operator": "=", "values": ["f"]}}]))
+    active(False, child["id"])
+    save(
+        "projects_collection_archived",
+        *instance.call("GET", f"/projects?offset=1&pageSize=100&filters={archived}"),
+    )
+    owner = instance.create_scratch_project(prefix="contract-archive")
+    user = instance.create_scratch_project(prefix="contract-archive")
+    version = instance.request(
+        "POST",
+        "/versions",
+        {
+            "name": "Contract shared",
+            "sharing": "system",
+            "_links": {"definingProject": {"href": f"/api/v3/projects/{owner['id']}"}},
+        },
+    )
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract shared version",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{user['id']}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(user['id'])}"},
+            },
+        },
+    )
+    status, planned = instance.call(
+        "PATCH",
+        f"/work_packages/{work['id']}",
+        {"lockVersion": work["lockVersion"], "_links": version_links(work, version)},
+    )
+    assert status == 200, planned
+    save("error_422_project_archive_version_in_use", *active(False, owner["id"]))
 
 
 if __name__ == "__main__":

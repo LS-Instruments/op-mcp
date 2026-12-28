@@ -122,9 +122,11 @@ OpenProject copies in the background; this waits up to 60 seconds for
 it, then reads the new project back. The answer lists the parts copied
 and those left out, with how many of each the template holds, and what
 leaving a part out takes with it: without members, work assigned to a
-member comes out unassigned. A copy still running after the wait is
-reported with how to check on it later; a copy that failed is an error
-that names the copy job's status. If the call is cancelled or times
+member comes out unassigned (OpenProject 17+) or isn't copied at all (15
+and 16), and a category whose default assignee is a member may not be
+copied. A copy still running after the wait is reported with how to
+check on it later; a copy that failed is an error that names the copy
+job's status. If the call is cancelled or times
 out, the copy keeps running in OpenProject: look for it with
 list_projects before copying again.
 
@@ -174,7 +176,7 @@ subprojects" in the parent.
 | `parts[].name` | string | Its name in OpenProject, such as 'Work packages: categories'. |
 | `parts[].copied` | boolean | Whether it is copied: the call asked for it. A part not copied is left out of the new project; OpenProject doesn't report that, nor what it takes with it. |
 | `parts[].in_template` | integer or null | How many of it the template holds, as OpenProject's copy form counts them before the copy; null when op-mcp can't read the count (OpenProject words it in the API key's language). |
-| `errors` | array of string | What OpenProject reported it couldn't copy (OpenProject 18 lists it with a finished copy); [] when it reported nothing. |
+| `errors` | array of string | What OpenProject reported it couldn't copy, such as a work package or a category, with the reason; [] when it reported nothing. It doesn't report everything: see the notices. |
 | `notices` | array of object | What to know about the copy: what leaving a part out takes with it, a parent other than the one asked for, how to check on a copy that still runs. |
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |

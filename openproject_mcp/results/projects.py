@@ -187,8 +187,9 @@ class ProjectCopy(ResultModel):
         description="Every part the template's copy form offers, copied or not."
     )
     errors: list[str] = Field(
-        description="What OpenProject reported it couldn't copy (OpenProject "
-        "18 lists it with a finished copy); [] when it reported nothing."
+        description="What OpenProject reported it couldn't copy, such as "
+        "a work package or a category, with the reason; [] when it reported "
+        "nothing. It doesn't report everything: see the notices."
     )
     notices: list[Notice] = Field(
         description="What to know about the copy: what leaving a part out "

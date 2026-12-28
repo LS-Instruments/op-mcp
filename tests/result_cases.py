@@ -1856,6 +1856,24 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         )
         for label, parts in (("every part", None), ("no part", []))
     ),
+    # a project's file storages, one in each folder mode, and none (#540)
+    ResultCase(
+        "list_project_storages",
+        {"get_project_storages": "project_storages_collection"},
+        lambda bodies: {
+            "project_id": id_of_href(
+                bodies["get_project_storages"]["_embedded"]["elements"][0]["_links"][
+                    "project"
+                ]["href"]
+            )
+        },
+    ),
+    ResultCase(
+        "list_project_storages",
+        {"get_project_storages": "project_storages_collection_empty"},
+        lambda bodies: {"project_id": 3},
+        label="no storage",
+    ),
     # sprints: a project's, every one, and those in progress (the status
     # filter reads every sprint and keeps them); a sprint in progress and one
     # in planning, without dates; the sprint's work packages and the backlog

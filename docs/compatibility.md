@@ -32,6 +32,7 @@ where the server offers it; older versions get the one it replaces.
 | `create_project` | all (15+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
 | `delete_project` | all (15+) | `/api/v3/projects/{id}` |  |
 | `get_project` | all (15+) | `/api/v3/projects/{id}` |  |
+| `list_project_storages` | all (15+) | `/api/v3/project_storages`, `/api/v3/projects/{id}` |  |
 | `list_projects` | all (15+) | `/api/v3/projects` |  |
 | `update_project` | all (15+) | `/api/v3/projects/{id}` |  |
 
@@ -183,4 +184,4 @@ Left out on purpose, because OpenProject's API v3 doesn't offer them:
 - **Deleting a category**: API v3 only reads categories. In the web interface: Project settings → Work packages → tab Categories → the category's delete icon.
 - **Enabling a project module**: API v3 has no field or endpoint for a project's modules (15–18). In the web interface: Project settings → Modules; the wiki, from OpenProject 17 on: Project settings → Project wiki.
 - **Creating or editing a budget**: API v3 only reads budgets (15–18). In the web interface: the project's Budgets → + Budget, or a budget → Update.
-- **Linking a project to a file storage**: API v3 only reads a project's storages (15–18). In the web interface: Project settings → Files → tab External file storages → + Storage, once an administrator has set up the storage.
+- **Linking a project to a file storage**: API v3 only reads a project's storages (`list_project_storages`). In the web interface: Project settings → Files → tab External file storages → + Storage, once an administrator has set up the storage.

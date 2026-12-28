@@ -1,0 +1,111 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "open": {
+       "href": "/api/v3/project_storages/3/open"
+      },
+      "openWithConnectionEnsured": {
+       "href": "/api/v3/project_storages/3/open"
+      },
+      "project": {
+       "href": "/api/v3/projects/16",
+       "title": "contract-storages-1863e041"
+      },
+      "self": {
+       "href": "/api/v3/project_storages/3"
+      },
+      "storage": {
+       "href": "/api/v3/storages/3",
+       "title": "Contract reports 648c56"
+      }
+     },
+     "_type": "ProjectStorage",
+     "createdAt": "2026-12-28T17:14:54.047Z",
+     "id": 3,
+     "projectFolderMode": "automatic",
+     "updatedAt": "2026-12-28T17:14:54.047Z"
+    },
+    {
+     "_links": {
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "open": {
+       "href": "/api/v3/project_storages/2/open"
+      },
+      "openWithConnectionEnsured": {
+       "href": "/api/v3/project_storages/2/open"
+      },
+      "project": {
+       "href": "/api/v3/projects/16",
+       "title": "contract-storages-1863e041"
+      },
+      "self": {
+       "href": "/api/v3/project_storages/2"
+      },
+      "storage": {
+       "href": "/api/v3/storages/2",
+       "title": "Contract archive 648c56"
+      }
+     },
+     "_type": "ProjectStorage",
+     "createdAt": "2026-12-28T17:14:54.035Z",
+     "id": 2,
+     "projectFolderMode": "inactive",
+     "updatedAt": "2026-12-28T17:14:54.035Z"
+    },
+    {
+     "_links": {
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "open": {
+       "href": "/api/v3/project_storages/1/open"
+      },
+      "openWithConnectionEnsured": {
+       "href": "/api/v3/project_storages/1/open"
+      },
+      "project": {
+       "href": "/api/v3/projects/16",
+       "title": "contract-storages-1863e041"
+      },
+      "projectFolder": {
+       "href": "/api/v3/storages/1/files/4711"
+      },
+      "self": {
+       "href": "/api/v3/project_storages/1"
+      },
+      "storage": {
+       "href": "/api/v3/storages/1",
+       "title": "Contract drawings 648c56"
+      }
+     },
+     "_type": "ProjectStorage",
+     "createdAt": "2026-12-28T17:14:54.021Z",
+     "id": 1,
+     "projectFolderMode": "manual",
+     "updatedAt": "2026-12-28T17:14:54.021Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2216%22%5D%7D%7D%5D&offset=1&pageSize=20"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "total": 3
+ },
+ "coreVersion": "18.0.2",
+ "status": 200
+}

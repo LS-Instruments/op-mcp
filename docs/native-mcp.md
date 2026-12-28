@@ -105,14 +105,15 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 62 tools. Besides what both servers do: projects
+- **Wider coverage.** 63 tools. Besides what both servers do: projects
   (create, copy, update, delete), deleting work packages, listing children
   and filtering by parent, the work packages a relation can link to,
   memberships and roles, versions (create, read, update, delete),
-  categories, news, attachments, wiki pages (read), sprints and backlog
-  (read, OpenProject 17.3+), priorities and time-entry activities. Its work-package list filters by due, overdue,
-  created and updated dates, priority, parent, % complete and open or
-  closed, and sorts. See [tools.md](tools.md).
+  categories, news, attachments, wiki pages (read), a project's file
+  storages (read), sprints and backlog (read, OpenProject 17.3+),
+  priorities and time-entry activities. Its work-package list filters by
+  due, overdue, created and updated dates, priority, parent, % complete and
+  open or closed, and sorts. See [tools.md](tools.md).
 - **Rescheduling reports.** After a write that can move dates (creating a
   child, updating or deleting a work package, creating, changing or deleting
   a relation), the answer lists the other work packages whose dates or

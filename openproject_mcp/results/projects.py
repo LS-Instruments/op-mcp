@@ -195,3 +195,35 @@ class ProjectCopy(ResultModel):
         "takes with it, a parent other than the one asked for, how to check "
         "on a copy that still runs."
     )
+
+
+class ProjectStorage(ResultModel):
+    """A file storage a project uses, as list_project_storages shows it."""
+
+    id: int = Field(
+        description="ID of the link between the project and the storage, not "
+        "the storage's own."
+    )
+    storage: Ref | None = Field(
+        description="The file storage, such as a Nextcloud or OneDrive: its ID "
+        "and name."
+    )
+    folder_mode: str = Field(
+        description="How the project's folder is set up: manual (an existing "
+        "folder was chosen; its permissions are managed in the storage), "
+        "automatic (OpenProject creates the folder and manages its "
+        "permissions) or inactive (no specific folder). New modes may be added."
+    )
+    folder_id: str | None = Field(
+        description="The project folder's ID in the storage; not its name, "
+        "which OpenProject doesn't give here. null when no folder is set, "
+        "also for an automatic one OpenProject hasn't created yet."
+    )
+
+
+class ProjectStorageList(ResultModel):
+    """The file storages of a project that list_project_storages found."""
+
+    items: list[ProjectStorage] = Field(description="The file storages.")
+    page: Page = Field(description="Where these storages sit in the whole list.")
+    notices: list[Notice] = Field(description="What to know about this answer.")

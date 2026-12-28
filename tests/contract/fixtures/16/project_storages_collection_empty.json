@@ -1,0 +1,17 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": []
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2214%22%5D%7D%7D%5D&offset=1&pageSize=20"
+   }
+  },
+  "_type": "Collection",
+  "count": 0,
+  "total": 0
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

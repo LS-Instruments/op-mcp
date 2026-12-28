@@ -1372,6 +1372,7 @@ version = "2.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
+    { name = "caio" },
     { name = "fastmcp" },
     { name = "mcp" },
     { name = "multidict" },
@@ -1405,6 +1406,7 @@ audit = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.4,<4" },
     { name = "aioresponses", marker = "extra == 'dev'", specifier = ">=0.7.6" },
+    { name = "caio", specifier = ">=0.12.10,<1" },
     { name = "fastmcp", specifier = ">=4.2.7,<5" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.26" },
     { name = "mcp", specifier = ">=2.3,<3" },

@@ -801,7 +801,9 @@ op-mcp supports **one Python version**, today 3.14, named in
 - **Dependency ranges:** `pyproject.toml` declares exactly the packages
   `openproject_mcp` imports, each with a floor and a cap on the next major,
   and every cap names the issue it is reviewed in (ADR 0001, decision 7;
-  `tests/test_dependencies.py` checks all three). The same workflow's second
+  `tests/test_dependencies.py` checks all three). The one exception is
+  caio, which nothing imports: it is declared only to hold it below 1.0
+  (ADR 0009). The same workflow's second
   job runs the unit tests with each of them at its floor, from wheels only.
   Raise a floor when you use something newer, and when its version has no
   wheel for the supported Python.

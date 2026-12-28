@@ -24,11 +24,14 @@ from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, NameList
 from openproject_mcp.registry import Area
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CreatedProject,
     DeletedProject,
     Project,
     ProjectCopy,
     ProjectList,
+    ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 from openproject_mcp.services import projects as project_queries
@@ -172,6 +175,54 @@ async def get_project(
 
     project = await client.get_project(project_id)
     return projects_mapping.project(project)
+
+
+@AREA.tool(
+    annotations=READ_ONLY, failing="list the file storages of project #{project_id}"
+)
+async def list_project_storages(
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="Project whose file storages to list (ID; see list_projects)",
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> ProjectStorageList:
+    """List the file storages a project uses (Nextcloud, OneDrive or
+    SharePoint, ...) and, for each, how its project folder is set up and the
+    folder's ID in the storage.
+
+    Use it to check a link the user made in OpenProject's web interface:
+    OpenProject's API only reads these links, it can't create or change them
+    (Project settings > Files > External file storages). It gives the
+    folder's ID, not its name or its files. The files attached to a work
+    package in OpenProject itself are read with list_attachments.
+
+    Args:
+        project_id: The project whose file storages to list
+
+    Returns:
+        The project's file storages, each with its folder mode and folder ID
+    """
+    filters = encode(project_queries.storage_filters(project_id))
+    try:
+        result = await client.get_project_storages(filters)
+    except OpenProjectAPIError as e:
+        if e.status != 400:
+            raise
+        # The filter takes only active projects the API key can see, and
+        # calls any other "missing or malformed" (15-18): the project's own
+        # answer says which it is.
+        project = await client.get_project(project_id)
+        if project.get("active") is False:
+            raise InvalidArgument(
+                f"project #{project_id} is archived, and OpenProject lists "
+                "file storages only for active projects"
+            ) from e
+        raise
+    return projects_mapping.project_storage_list(result)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -341,6 +392,77 @@ async def update_project(
         ) from e
 
 
+@AREA.tool(annotations=DESTRUCTIVE, failing="archive project #{project_id}")
+async def archive_project(
+    project_id: Annotated[int, Field(gt=0, description="ID of the project to archive")],
+    client: OpenProjectClient = CLIENT,
+) -> ArchivedProject:
+    """Archive a project and all its subprojects: nothing is deleted, but
+    their members can no longer open them or their work packages.
+
+    Only an OpenProject administrator can undo it (unarchive_project), one
+    project at a time. So first tell the user which subprojects go with it
+    (list_projects with parent_id, level by level) and get their yes.
+    A program or a portfolio takes its projects along in the same way.
+    Archiving needs the permission "Archive project" in the project and in
+    each active subproject. OpenProject refuses it while work packages of
+    other projects use one of their versions.
+    """
+    # Read before: who may archive a project may not see it afterwards.
+    before = await client.get_all_projects(
+        encode(project_queries.subproject_filters(project_id))
+    )
+    result = await client.set_project_active(project_id, active=False)
+    done = f"archived project #{project_id}"
+    check = (
+        "Check it with list_projects (active_only=false), as an administrator: "
+        "nobody else sees an archived project"
+    )
+    require_updated(result, done, check)
+    try:
+        return projects_mapping.archived_project(result, before)
+    except Exception as e:
+        raise after_write(e, done, check) from e
+
+
+@AREA.tool(annotations=ADDITIVE, failing="unarchive project #{project_id}")
+async def unarchive_project(
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="ID of the archived project to restore (list_projects "
+            "with active_only=false shows archived ones to administrators)",
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> UnarchivedProject:
+    """Restore an archived project. Only an OpenProject administrator can.
+
+    Its subprojects stay archived; the answer names them. A project under an
+    archived one can't be restored before its parent.
+    """
+    before = await client.get_all_projects(
+        encode(project_queries.subproject_filters(project_id))
+    )
+    try:
+        result = await client.set_project_active(project_id, active=True)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to unarchive project #{project_id}: {e} It doesn't exist, "
+            "or it is archived and the API key isn't an administrator's: "
+            "nobody else can see or restore an archived project.",
+        ) from e
+    done = f"restored project #{project_id}"
+    check = f"Check it with get_project (project_id={project_id})"
+    require_updated(result, done, check)
+    try:
+        return projects_mapping.unarchived_project(result, before)
+    except Exception as e:
+        raise after_write(e, done, check) from e
+
+
 @AREA.tool(annotations=DESTRUCTIVE)
 async def delete_project(
     project_id: Annotated[int, Field(gt=0, description="ID of the project to delete")],
@@ -463,9 +585,11 @@ async def copy_project(
     it, then reads the new project back. The answer lists the parts copied
     and those left out, with how many of each the template holds, and what
     leaving a part out takes with it: without members, work assigned to a
-    member comes out unassigned. A copy still running after the wait is
-    reported with how to check on it later; a copy that failed is an error
-    that names the copy job's status. If the call is cancelled or times
+    member comes out unassigned (OpenProject 17+) or isn't copied at all (15
+    and 16), and a category whose default assignee is a member may not be
+    copied. A copy still running after the wait is reported with how to
+    check on it later; a copy that failed is an error that names the copy
+    job's status. If the call is cancelled or times
     out, the copy keeps running in OpenProject: look for it with
     list_projects before copying again.
 

@@ -1,0 +1,94 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "ancestors": [
+       {
+        "href": "/api/v3/projects/17",
+        "title": "contract-archive-95af25f8"
+       }
+      ],
+      "categories": {
+       "href": "/api/v3/projects/18/categories"
+      },
+      "delete": {
+       "href": "/api/v3/projects/18",
+       "method": "delete"
+      },
+      "parent": {
+       "href": "/api/v3/projects/17",
+       "title": "contract-archive-95af25f8"
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2218%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/18",
+       "title": "contract-archive-child"
+      },
+      "status": {
+       "href": null
+      }
+     },
+     "_type": "Project",
+     "active": false,
+     "createdAt": "2026-12-28T17:09:26.054Z",
+     "description": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "id": 18,
+     "identifier": "contract-archive-child",
+     "name": "contract-archive-child",
+     "public": false,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-28T17:09:26.267Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "representations": [
+    {
+     "href": "/projects.csv?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=100",
+     "identifier": "csv",
+     "title": "CSV",
+     "type": "text/csv"
+    },
+    {
+     "href": "/projects.xls?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=100",
+     "identifier": "xls",
+     "title": "XLS",
+     "type": "application/vnd.ms-excel"
+    }
+   ],
+   "self": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

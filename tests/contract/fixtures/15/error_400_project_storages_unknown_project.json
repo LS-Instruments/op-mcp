@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+  "message": "The query parameter 'filters' is missing or malformed."
+ },
+ "coreVersion": "15.5.1",
+ "status": 400
+}

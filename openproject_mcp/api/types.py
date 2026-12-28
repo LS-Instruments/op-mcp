@@ -148,6 +148,45 @@ class Category(TypedDict, total=False):
     _links: Links
 
 
+class ProjectStorage(TypedDict, total=False):
+    """A file storage a project uses (GET /project_storages; 15-18).
+    ``_links.projectFolder`` is there only when a folder is set; its href
+    ends in the folder's ID in the storage (/api/v3/storages/3/files/4711)."""
+
+    _type: str
+    id: int
+    projectFolderMode: str
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class Budget(TypedDict, total=False):
+    """A project's budget (GET /projects/{id}/budgets, /budgets/{id}). The
+    API gives its ID and subject only, not the planned amounts (15-18)."""
+
+    _type: str
+    id: int
+    subject: str
+    _links: Links
+
+
+class CostSums(TypedDict, total=False):
+    """What a list of work packages has cost (``totalSums`` of a list asked
+    for with showSums=true): amounts as text, in the instance's currency and
+    the API key's number format ("150.00 €")."""
+
+    laborCosts: str | None
+    materialCosts: str | None
+    overallCosts: str | None
+
+
+class SummedWorkPackages(Collection[dict[str, Any]], total=False):
+    """A list of work packages with its sums (showSums=true)."""
+
+    totalSums: CostSums
+
+
 class Activity(TypedDict, total=False):
     """An entry of a work package's activity history (GET
     /work_packages/{id}/activities). ``details`` are formattable on 15-18;

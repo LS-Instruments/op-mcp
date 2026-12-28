@@ -16,3 +16,14 @@ def list_filters(
         where("name_and_identifier", "~", [text]) if text else None,
         where("parent_id", "=", [str(parent_id)]) if parent_id else None,
     )
+
+
+def subproject_filters(project_id: int) -> list[Filter]:
+    """The subprojects of a project at every level, archived ones too (which
+    OpenProject lists for administrators alone; 15-18, #541)."""
+    return [where("ancestor", "=", [str(project_id)])]
+
+
+def storage_filters(project_id: int) -> list[Filter]:
+    """The file storages of one project (#540)."""
+    return [where("projectId", "=", [str(project_id)])]

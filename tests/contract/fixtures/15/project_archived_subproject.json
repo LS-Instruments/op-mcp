@@ -1,0 +1,104 @@
+{
+ "body": {
+  "_embedded": {
+   "parent": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/17/categories"
+     },
+     "delete": {
+      "href": "/api/v3/projects/17",
+      "method": "delete"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2217%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/17",
+      "title": "contract-archive-d283edff"
+     },
+     "status": {
+      "href": null
+     }
+    },
+    "_type": "Project",
+    "active": false,
+    "createdAt": "2026-12-28T17:14:05.763Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 17,
+    "identifier": "contract-archive-d283edff",
+    "name": "contract-archive-d283edff",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-28T17:14:05.871Z"
+   }
+  },
+  "_links": {
+   "ancestors": [
+    {
+     "href": "/api/v3/projects/17",
+     "title": "contract-archive-d283edff"
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/projects/18/categories"
+   },
+   "delete": {
+    "href": "/api/v3/projects/18",
+    "method": "delete"
+   },
+   "parent": {
+    "href": "/api/v3/projects/17",
+    "title": "contract-archive-d283edff"
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2218%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/projects/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/18",
+    "title": "contract-archive-child"
+   },
+   "status": {
+    "href": null
+   }
+  },
+  "_type": "Project",
+  "active": false,
+  "createdAt": "2026-12-28T17:14:05.813Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "id": 18,
+  "identifier": "contract-archive-child",
+  "name": "contract-archive-child",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-28T17:14:05.875Z"
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

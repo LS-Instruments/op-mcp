@@ -52,6 +52,7 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CopyPart,
     CreatedProject,
     DeletedProject,
@@ -61,6 +62,7 @@ from openproject_mcp.results.projects import (
     ProjectList,
     ProjectStorage,
     ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 from openproject_mcp.results.relations import (
@@ -2588,6 +2590,33 @@ SAMPLES: list[ResultModel] = [
     UpdatedProject(**PROJECT.model_dump()),
     UpdatedProject(**PROGRAM.model_dump()),
     UpdatedProject(**SPACED_PROJECT.model_dump()),
+    # Archived with and without subprojects, one of whose names reads as list
+    # syntax, and restored (#541).
+    ArchivedProject(
+        **(PROJECT.model_dump() | {"active": False}),
+        archived_subprojects=[
+            Ref(id=8541, name="Firmware board"),
+            Ref(id=8542, name="Casing (ID: old)"),
+        ],
+        notices=[
+            Notice(code="archive_note", field=None, message="A note on project 8543.")
+        ],
+    ),
+    ArchivedProject(
+        **(PROGRAM.model_dump() | {"active": False}),
+        archived_subprojects=[],
+        notices=[],
+    ),
+    UnarchivedProject(
+        **PROJECT.model_dump(),
+        still_archived_subprojects=[Ref(id=8544, name="Paint shop")],
+        notices=[
+            Notice(code="restore_note", field=None, message="A note on project 8545.")
+        ],
+    ),
+    UnarchivedProject(
+        **SPACED_PROJECT.model_dump(), still_archived_subprojects=[], notices=[]
+    ),
     DeletedProject(id=8510),
     *COPY_PARTS,
     PROJECT_COPY,

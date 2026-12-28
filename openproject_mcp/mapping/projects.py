@@ -40,8 +40,9 @@ from openproject_mcp.mapping.base import (
     ref_of_link,
     timestamp_of,
 )
-from openproject_mcp.results import Notice
+from openproject_mcp.results import Notice, Ref
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CopyPart,
     CreatedProject,
     DeletedProject,
@@ -49,6 +50,7 @@ from openproject_mcp.results.projects import (
     ProjectItem,
     ProjectList,
     ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 from openproject_mcp.results.projects import Project as ProjectResult
@@ -170,6 +172,62 @@ def created_project(project: Project) -> CreatedProject:
 def updated_project(project: Project) -> UpdatedProject:
     """The project update_project changed, from OpenProject's answer."""
     return UpdatedProject(**_fields(project))
+
+
+def _subprojects(found: Collection[Project], *, active: bool) -> list[Ref]:
+    """The active, or the archived, of the subprojects read, a parent before
+    its subprojects."""
+    elements = (found.get("_embedded") or {}).get("elements") or []
+    chosen = [item for item in elements if item["active"] is active]
+    chosen.sort(key=lambda item: len(item["_links"].get("ancestors") or []))
+    return [Ref(id=item["id"], name=item["name"]) for item in chosen]
+
+
+def _cut_notices(found: Collection[Project], field: str) -> list[Notice]:
+    """A notice when the subprojects read aren't all of them."""
+    page = page_of_fetch_all(found)
+    if not page.truncated:
+        return []
+    return [
+        Notice(
+            code="subprojects_cut",
+            field=field,
+            message=f"The project has {page.total} subprojects, more than are "
+            "read here: the list isn't complete.",
+        )
+    ]
+
+
+def archived_project(project: Project, before: Collection[Project]) -> ArchivedProject:
+    """The project archive_project archived, from OpenProject's answer, and
+    the subprojects that were active ``before``."""
+    return ArchivedProject(
+        **_fields(project),
+        archived_subprojects=_subprojects(before, active=True),
+        notices=[
+            Notice(
+                code="administrator_restores",
+                field=None,
+                message="Only an OpenProject administrator can restore an "
+                "archived project, or still see it: for an API key that isn't "
+                'an administrator\'s, it is now "Not found", with its work '
+                "packages.",
+            ),
+            *_cut_notices(before, "archived_subprojects"),
+        ],
+    )
+
+
+def unarchived_project(
+    project: Project, before: Collection[Project]
+) -> UnarchivedProject:
+    """The project unarchive_project restored, from OpenProject's answer, and
+    the subprojects that were archived ``before``, and still are."""
+    return UnarchivedProject(
+        **_fields(project),
+        still_archived_subprojects=_subprojects(before, active=False),
+        notices=_cut_notices(before, "still_archived_subprojects"),
+    )
 
 
 def deleted_project(project_id: int) -> DeletedProject:

@@ -162,18 +162,6 @@ compatibility page.
 OpenProject's API offers these, but op-mcp has no tool for them yet. When a
 tool ships, its row goes.
 
-### Archiving or unarchiving a project
-
-- **Where** (from OpenProject's user guide): to archive, Project settings →
-  **Information** → the **⋯** (More) menu at the top right → **Archive
-  project**. It needs a project administrator, or a role with the *Archive
-  project* permission. To unarchive: **Project lists** → turn the **Active**
-  filter off → the project's **⋯** menu → **Unarchive**.
-- **Read back**: `get_project(project_id)` says whether the project is
-  active; `list_projects(name_contains=<identifier>, active_only=false)`
-  finds it while archived.
-- **Issue**: #541.
-
 ### Adding or removing a watcher
 
 - **Where** (from OpenProject's user guide): open the work package → tab

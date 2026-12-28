@@ -1835,6 +1835,24 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"update_project": "project_updated"},
         _updated_project,
     ),
+    # Archiving and restoring (#541). Both read the subprojects first: the
+    # recorded list has one, archived, whose parent is the project.
+    ResultCase(
+        "archive_project",
+        {
+            "set_project_active": "project_archived",
+            "get_all_projects": "projects_collection_archived",
+        },
+        arguments=lambda bodies: {"project_id": bodies["set_project_active"]["id"]},
+    ),
+    ResultCase(
+        "unarchive_project",
+        {
+            "set_project_active": "project_unarchived",
+            "get_all_projects": "projects_collection_archived",
+        },
+        arguments=lambda bodies: {"project_id": bodies["set_project_active"]["id"]},
+    ),
     ResultCase(
         "delete_project",
         arguments=lambda bodies: {"project_id": 5},

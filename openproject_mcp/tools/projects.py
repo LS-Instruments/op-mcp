@@ -24,12 +24,14 @@ from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, NameList
 from openproject_mcp.registry import Area
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CreatedProject,
     DeletedProject,
     Project,
     ProjectCopy,
     ProjectList,
     ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 from openproject_mcp.services import projects as project_queries
@@ -388,6 +390,77 @@ async def update_project(
             f"updated project #{project_id}",
             f"Check it with get_project (project_id={project_id})",
         ) from e
+
+
+@AREA.tool(annotations=DESTRUCTIVE, failing="archive project #{project_id}")
+async def archive_project(
+    project_id: Annotated[int, Field(gt=0, description="ID of the project to archive")],
+    client: OpenProjectClient = CLIENT,
+) -> ArchivedProject:
+    """Archive a project and all its subprojects: nothing is deleted, but
+    their members can no longer open them or their work packages.
+
+    Only an OpenProject administrator can undo it (unarchive_project), one
+    project at a time. So first tell the user which subprojects go with it
+    (list_projects with parent_id, level by level) and get their yes.
+    A program or a portfolio takes its projects along in the same way.
+    Archiving needs the permission "Archive project" in the project and in
+    each active subproject. OpenProject refuses it while work packages of
+    other projects use one of their versions.
+    """
+    # Read before: who may archive a project may not see it afterwards.
+    before = await client.get_all_projects(
+        encode(project_queries.subproject_filters(project_id))
+    )
+    result = await client.set_project_active(project_id, active=False)
+    done = f"archived project #{project_id}"
+    check = (
+        "Check it with list_projects (active_only=false), as an administrator: "
+        "nobody else sees an archived project"
+    )
+    require_updated(result, done, check)
+    try:
+        return projects_mapping.archived_project(result, before)
+    except Exception as e:
+        raise after_write(e, done, check) from e
+
+
+@AREA.tool(annotations=ADDITIVE, failing="unarchive project #{project_id}")
+async def unarchive_project(
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="ID of the archived project to restore (list_projects "
+            "with active_only=false shows archived ones to administrators)",
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> UnarchivedProject:
+    """Restore an archived project. Only an OpenProject administrator can.
+
+    Its subprojects stay archived; the answer names them. A project under an
+    archived one can't be restored before its parent.
+    """
+    before = await client.get_all_projects(
+        encode(project_queries.subproject_filters(project_id))
+    )
+    try:
+        result = await client.set_project_active(project_id, active=True)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to unarchive project #{project_id}: {e} It doesn't exist, "
+            "or it is archived and the API key isn't an administrator's: "
+            "nobody else can see or restore an archived project.",
+        ) from e
+    done = f"restored project #{project_id}"
+    check = f"Check it with get_project (project_id={project_id})"
+    require_updated(result, done, check)
+    try:
+        return projects_mapping.unarchived_project(result, before)
+    except Exception as e:
+        raise after_write(e, done, check) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE)

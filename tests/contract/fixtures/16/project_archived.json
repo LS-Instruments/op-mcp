@@ -1,0 +1,50 @@
+{
+ "body": {
+  "_links": {
+   "ancestors": [],
+   "categories": {
+    "href": "/api/v3/projects/17/categories"
+   },
+   "delete": {
+    "href": "/api/v3/projects/17",
+    "method": "delete"
+   },
+   "parent": {
+    "href": null
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2217%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/projects/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/17",
+    "title": "contract-archive-95af25f8"
+   },
+   "status": {
+    "href": null
+   }
+  },
+  "_type": "Project",
+  "active": false,
+  "createdAt": "2026-12-28T17:09:25.998Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "id": 17,
+  "identifier": "contract-archive-95af25f8",
+  "name": "contract-archive-95af25f8",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-28T17:09:26.107Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

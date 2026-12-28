@@ -1,9 +1,10 @@
-# Projects from a template
+# Projects: copy a template, archive
 
-Recipes for starting a project as a copy of a template project: the same
+Recipes for starting a project as a copy of a template project (the same
 work packages, categories, versions, members, boards and views, without the
-manual setup. A copy is a write like any other, so it follows the two hard
-rules in SKILL.md: propose a change set first, verify after.
+manual setup), and for archiving one that is over. Both are writes like any
+other, so they follow the two hard rules in SKILL.md: propose a change set
+first, verify after.
 
 ## Plan a project from a template
 
@@ -54,3 +55,29 @@ rules in SKILL.md: propose a change set first, verify after.
   status. Check with `list_projects(name_contains=<identifier>,
   active_only=false)` whether a project was made anyway before proposing a
   retry.
+
+## Archive a project, or bring it back
+
+Archiving hides a project and all its subprojects from their members.
+Nothing is deleted, but only an OpenProject administrator can undo it, so
+treat it as a destructive action: a change set of its own, confirmed on its
+own.
+
+1. **List what goes with it**: `list_projects(parent_id=<project>)`, again
+   for each subproject found, and the open work still in them
+   (`list_work_packages(project_id)`). Name them all in the change set, and
+   say that only an administrator can restore them, one project at a time.
+2. **After approval**, run `archive_project(project_id)`. It needs the
+   permission *Archive project* in the project and in each active
+   subproject. OpenProject refuses it while
+   work packages of other projects use one of its versions: give those work
+   packages another version first, as a change set of its own.
+3. **Verify** from the answer: the project is no longer active, and the
+   subprojects archived with it match the list. Don't read the project
+   again: unless the API key is an administrator's, OpenProject now answers
+   "Not found".
+
+To restore one, `unarchive_project(project_id)` with an administrator's API
+key; `list_projects(active_only=false)` finds it. Its subprojects stay
+archived, and the answer names them: ask which to restore, and restore a
+parent before its subprojects.

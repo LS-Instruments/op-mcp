@@ -55,7 +55,9 @@ from openproject_mcp.presentation.common import (
     truncation_warning,
     yes_no,
 )
+from openproject_mcp.results import Ref
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CopyPart,
     CreatedProject,
     DeletedProject,
@@ -64,6 +66,7 @@ from openproject_mcp.results.projects import (
     ProjectItem,
     ProjectList,
     ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 
@@ -263,6 +266,34 @@ def _(result: UpdatedProject) -> str:
     text = f"✅ Project #{result.id} updated successfully!\n\n"
     text += f"**Name**: {result.name}\n"
     return text + _confirmed(result)
+
+
+def _subproject_lines(heading: str, subprojects: list[Ref]) -> str:
+    """The subprojects an archiving or a restoring names, one per line."""
+    if not subprojects:
+        return f"\n**{heading}**: none\n"
+    lines = "".join(f"- {list_value(s.name or '')} (ID: {s.id})\n" for s in subprojects)
+    return f"\n**{heading}**:\n{lines}"
+
+
+@render.register
+def _(result: ArchivedProject) -> str:
+    text = f"✅ Project #{result.id} archived\n\n"
+    text += f"**Name**: {result.name}\n"
+    text += _confirmed(result)
+    text += _subproject_lines("Subprojects archived too", result.archived_subprojects)
+    return text + notices_block(result.notices)
+
+
+@render.register
+def _(result: UnarchivedProject) -> str:
+    text = f"✅ Project #{result.id} restored\n\n"
+    text += f"**Name**: {result.name}\n"
+    text += _confirmed(result)
+    text += _subproject_lines(
+        "Subprojects still archived", result.still_archived_subprojects
+    )
+    return text + notices_block(result.notices)
 
 
 @render.register

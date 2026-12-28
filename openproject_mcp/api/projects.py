@@ -169,6 +169,26 @@ class ProjectsGateway(Transport):
             ),
         )
 
+    async def set_project_active(self, project_id: int, active: bool) -> Project:
+        """
+        Archive a project (``active=False``) or restore it.
+
+        OpenProject 15-18 archive its subprojects too; restoring one doesn't
+        restore them. Who may archive a project may no longer read it after,
+        so use this answer rather than reading the project again.
+
+        Args:
+            project_id: The project ID
+            active: False to archive the project, True to restore it
+
+        Returns:
+            Dict: The project after the change
+        """
+        return cast(
+            Project,
+            await self._request("PATCH", f"/projects/{project_id}", {"active": active}),
+        )
+
     async def delete_project(self, project_id: int) -> bool:
         """
         Delete a project.

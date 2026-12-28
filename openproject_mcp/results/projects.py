@@ -123,6 +123,29 @@ class UpdatedProject(Project):
     """The project update_project changed, as OpenProject returned it."""
 
 
+class ArchivedProject(Project):
+    """The project archive_project archived, as OpenProject returned it, and
+    the subprojects archived with it."""
+
+    archived_subprojects: list[Ref] = Field(
+        description="The subprojects, at every level, that were active and "
+        "are now archived with it, a parent before its subprojects."
+    )
+    notices: list[Notice] = Field(description="What to know about this answer.")
+
+
+class UnarchivedProject(Project):
+    """The project unarchive_project restored, as OpenProject returned it,
+    and the subprojects that are still archived."""
+
+    still_archived_subprojects: list[Ref] = Field(
+        description="Its subprojects, at every level, that stay archived: "
+        "OpenProject doesn't restore them with it. Restore each with "
+        "unarchive_project, a parent before its subprojects."
+    )
+    notices: list[Notice] = Field(description="What to know about this answer.")
+
+
 class DeletedProject(ResultModel):
     """The project delete_project deleted. OpenProject archives it at once
     and finishes the deletion in the background: for a while, get_project

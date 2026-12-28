@@ -343,6 +343,8 @@ def test_an_unchanged_address_logs_only_the_ready_line(caplog):
         create_client(settings)
     assert "is read as" not in caplog.text
     assert "OpenProject client ready for https://op.example " in caplog.text
+    # On Windows, piped stderr may not be UTF-8 (#616).
+    assert caplog.text.isascii()
 
 
 def test_importing_the_server_needs_no_configuration(tmp_path):

@@ -86,8 +86,9 @@ def create_client(settings: OpenProjectSettings | None = None) -> OpenProjectCli
             without_userinfo(settings.openproject_url),
             "; ".join(changes),
         )
+    # No emoji: piped to a client on Windows, stderr may not be UTF-8 (#616).
     logger.info(
-        "✅ OpenProject client ready for %s (proxy: %s)",
+        "OpenProject client ready for %s (proxy: %s)",
         without_userinfo(settings.openproject_url),
         without_userinfo(settings.openproject_proxy) or "none",
     )

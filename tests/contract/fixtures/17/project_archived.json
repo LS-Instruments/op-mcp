@@ -1,0 +1,55 @@
+{
+ "body": {
+  "_links": {
+   "ancestors": [],
+   "categories": {
+    "href": "/api/v3/workspaces/20/categories"
+   },
+   "delete": {
+    "href": "/api/v3/projects/20",
+    "method": "delete"
+   },
+   "favor": {
+    "href": "/api/v3/workspaces/20/favorite",
+    "method": "post"
+   },
+   "parent": {
+    "href": null
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2220%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/20",
+    "title": "contract-archive-8f0bfb7f"
+   },
+   "status": {
+    "href": null
+   }
+  },
+  "_type": "Project",
+  "active": false,
+  "createdAt": "2026-12-28T17:16:28.307Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "favorited": false,
+  "id": 20,
+  "identifier": "contract-archive-8f0bfb7f",
+  "name": "contract-archive-8f0bfb7f",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-28T17:16:28.470Z"
+ },
+ "coreVersion": "17.9.11",
+ "status": 200
+}

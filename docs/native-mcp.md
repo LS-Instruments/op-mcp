@@ -105,9 +105,9 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 64 tools. Besides what both servers do: projects
-  (create, copy, update, delete), deleting work packages, listing children
-  and filtering by parent, the work packages a relation can link to,
+- **Wider coverage.** 66 tools. Besides what both servers do: projects
+  (create, copy, update, archive, delete), deleting work packages, listing
+  children and filtering by parent, the work packages a relation can link to,
   memberships and roles, versions (create, read, update, delete),
   categories, news, attachments, wiki pages (read), a project's file
   storages (read), what was spent on its budgets (read), sprints and

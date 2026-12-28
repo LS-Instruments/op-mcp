@@ -212,7 +212,7 @@ jobs:
 
       # zizmor's cache-poisoning finding is wrong here: setup-node v4 caches
       # only when `cache:` is set, and it isn't.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:  # zizmor: ignore[cache-poisoning]
           node-version: 22
 

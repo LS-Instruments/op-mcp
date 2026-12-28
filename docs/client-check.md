@@ -400,7 +400,9 @@ detail) needs no prompt: the news prompts stand for it.
 [ADR 0007](adr/0007-desktop-and-cowork-install.md) (option C, item 6, and
 Consequences) adds these to the manual tests' section 0.
 
-**On each candidate** (C 6), on Windows 11 and macOS:
+**On each candidate** (C 6), on Windows 11. The record asks for them on macOS
+too; since #631 macOS gets the smoke test alone, unless the release changes
+something platform-specific:
 
 - [ ] **An install from the organisation's directory** (mcpb#283: it may
       never finish). It needs a Team or Enterprise organisation and an

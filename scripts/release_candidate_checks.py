@@ -2326,7 +2326,10 @@ def _post_values(s: Session, seeded: dict[str, object], checks: list[Check]) -> 
         posted = guide.post(run, url, bodies, s.folder)
         checks.append(Check("Posted on the test plan", PASS, posted[0]))
         for line in guide.retire(run, url, s.version, posted, s.folder):
-            s.box.progress(line)
+            done = line.startswith(guide.RETIRED)
+            checks.append(
+                Check("Earlier copies marked as replaced", PASS if done else LOOK, line)
+            )
     table = "\n".join(f"| {k} | {v} |" for k, v in _shown(s, seeded).items())
     return Outcome("client-check", checks, 0, f"| Value | |\n|---|---|\n{table}")
 

@@ -95,12 +95,17 @@ def test_expected_text_gives_no_instruction(variant):
     """What to see, never what to do: no prompt to send in an Expected
     paragraph."""
     text = _render(variant)
+    # An Expected inside a numbered step hides from this check, and from the
+    # person who looks for it after the steps.
+    assert not re.findall(r"(?m)^.+\*\*Expected.*$", text)
     for paragraph in re.findall(
         r"(?ms)^\*\*Expected[^\n]*$.*?(?=^- \[ \]|^### |^\*\*A failure)", text
     ):
         assert "```" not in paragraph
         assert not re.search(
-            r"\b(go on to|skip to|send|paste|click)\b", paragraph, re.I
+            r"\b(go on to|skip to|send|paste|click|repeat step|quit Desktop)\b",
+            paragraph,
+            re.I,
         )
 
 
@@ -281,6 +286,25 @@ def _part(text: str, number: int) -> str:
     return match[0]
 
 
+def _run_steps(steps: dict[str, str], run: str) -> str:
+    """Every step of Parts 6 and 7 that a run's name heads."""
+    head = re.compile(rf"[67]\.\d+ Run {re.escape(run)}:")
+    return _flat(" ".join(s for h, s in steps.items() if head.match(h)))
+
+
+def test_the_other_install_is_the_one_the_person_doesn_t_have() -> None:
+    """Whichever Desktop the person has, 6.11 installs the other one."""
+    step = _flat(_step(_steps(_render("full", SEEDED)), "6.11 "))
+    assert "If you had the claude.com download, install Claude from the" in step
+    assert "If you had the Store's, install the download" in step
+
+
+def test_the_token_reaches_the_mac() -> None:
+    """1.5 creates the token on Windows; Part 7 needs one on the Mac."""
+    step = _flat(_step(_steps(_render("full", SEEDED)), "7.2 "))
+    assert "do steps 1.4 and 1.5 again" in step
+
+
 def test_behaviour_is_tested_end_to_end_once_on_windows() -> None:
     """The maintainers' rule (#631): every prompt runs on Windows, in Chat and
     in Cowork; every other set-up gets the start-up checks and prompt 1."""
@@ -290,15 +314,21 @@ def test_behaviour_is_tested_end_to_end_once_on_windows() -> None:
     # Every prompt, and its repeat in Cowork, is in Part 3 alone.
     assert "Repeat **3.1 to 3.10** in Cowork" in _part(text, 3)
     smoke = _part(text, 6) + _part(text, 7)
+    # No prompt of their own: they refer to prompt 1, and to no other.
+    assert "```text" not in smoke
     assert not re.search(r"\b3\.([2-9]|1[0-2])\b", smoke)
     steps = _steps(text)
-    for run in ("F", "H", "C (Store)", "A", "B", "E", "G"):
-        mine = [
-            s
-            for h, s in steps.items()
-            if re.match(rf"[67]\.\d+ Run {re.escape(run)}:", h)
-        ]
-        assert any("**prompt 1** (step 3.1)" in _flat(s) for s in mine), run
+    for run in ("F", "H", "C (other install)", "A", "E", "G"):
+        said = _run_steps(steps, run)
+        assert "**prompt 1** (step 3.1)" in said, run
+        for check in ("start-up", "Python", "each tool once|once each|appear once"):
+            assert re.search(check, said), (run, check)
+        token = "token in no log|token isn't in the logs"
+        assert re.search(token, said), run
+        if run not in ("H", "G"):  # the manual configuration names its own uvx
+            assert "UV Discovery" in said, run
+    # B is A's installation, in Cowork.
+    assert "**prompt 1** (step 3.1) in Cowork" in _run_steps(steps, "B")
     short = _render("short", SEEDED)
     for number in (2, 3, 4):
         assert "(Windows, " in _part(short, number).split("\n", 1)[0], number
@@ -314,6 +344,8 @@ def test_each_part_uses_its_own_system_s_commands(variant) -> None:
         assert "Cmd+Q" not in _part(text, number), number
     if variant == "full":
         assert "```powershell" not in _part(text, 7)
+        assert "```powershell" in _step(_steps(text), "8.2 Windows")
+        assert "```bash" in _step(_steps(text), "8.3 Mac")
 
 
 def test_the_guide_waives_the_confirmation_in_the_skills_own_words() -> None:

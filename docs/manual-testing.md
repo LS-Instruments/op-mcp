@@ -15,8 +15,12 @@ from your instance. Use a test project: several prompts change data.
 ## 0. The Claude Desktop extension
 
 On a release candidate, install its `op-mcp.mcpb` (README, "Claude Desktop
-and Cowork") on Windows 11 and macOS, in place of any manual `openproject`
-entry, and check, in Chat and in Cowork (the
+and Cowork"), in place of any manual `openproject` entry, end to end on
+Windows 11; on macOS a smoke test is enough (it installs, starts, lists each
+tool once, keeps the token out of the logs and answers one prompt; decided
+by the maintainers, #631,
+[release-candidate-testing.md](release-candidate-testing.md)). Check, in Chat
+and in Cowork (the
 [client check](client-check.md) says how to tell which part of a result
 each gives its model, and what to record; its prompts are in the
 candidate's guide):
@@ -29,8 +33,8 @@ candidate's guide):
   and never the token.
 - **The tools:** named `mcp__op-mcp__<tool>`, each listed once. Then run the
   sections below with them.
-- **The Python:** the patch release it runs, from Desktop's log or the
-  `.venv/pyvenv.cfg` in the extension's folder. Desktop's own uv installs
+- **The Python:** the patch release it runs, from Desktop's log or from the
+  Python in the extension's `.venv` (`--version`). Desktop's own uv installs
   3.14.0 when no Python 3.14 is installed; uv prefers one that is. So the
   patch release doesn't show whose uv ran: Desktop's `UV Discovery` log
   lines do (the client check's [Claude Desktop](client-check.md#claude-desktop)

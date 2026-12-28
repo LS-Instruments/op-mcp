@@ -129,6 +129,8 @@ class FakeBox(checks.Box):
         self.serving = RC
         self.pytest_status = 0
         self.evals_out = EVALS_SUMMARY
+        self.comments: list[dict[str, object]] = []  # on the test plan
+        self.patched = (0, "", "")
         self.issues = [
             {"title": f"test: release-candidate test plan for {RC}", "url": PLAN}
         ]
@@ -277,6 +279,10 @@ class FakeBox(checks.Box):
             return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
         if args[:2] == ["issue", "view"] and args[2] == "704":
             return 0, json.dumps({"title": self.titles["704"]}), ""
+        if args[:2] == ["issue", "view"] and args[-1] == "comments":
+            return 0, json.dumps({"comments": self.comments}), ""
+        if args[:3] == ["api", "-X", "PATCH"]:
+            return self.patched
         if args[:2] == ["issue", "view"]:
             url = f"https://github.com/LS-Instruments/op-mcp/issues/{args[2]}"
             title = self.titles.get(args[2], "Something else")
@@ -755,6 +761,28 @@ def test_client_check_running_already_posts_the_guide_with_its_numbers(box):
     # The short plan: a patch release whose extension and skill are unchanged.
     assert "the short plan" in posted
     assert "192.168.1.50" not in _report(box)
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
+    """#632: `--only client-check` for a new address posted the guide again
+    and left the older copy as if it were the one to use."""
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
+    (folder / "client-check.json").write_text(json.dumps(seeded))
+    older = f"{PLAN}#issuecomment-77"
+    body = checks.guide.marker(RC) + "\nthe older guide"
+    box.comments = [{"url": older, "body": body, "viewerDidAuthor": True}]
+    box.patched = (status, "", "HTTP 403" if status else "")
+    assert _run(box, "--only", "client-check", "--post") == 0
+    (edit,) = [c for c in box.log if c[:4] == ["gh", "api", "-X", "PATCH"]]
+    assert "repos/LS-Instruments/op-mcp/issues/comments/77" in edit
+    written = Path(edit[-1].removeprefix("body=@")).read_text()
+    assert f"{PLAN}#issuecomment-1" in written and "the older guide" in written
+    (line,) = [x for x in _report(box).splitlines() if "marked as replaced |" in x]
+    assert ("⚠️" if status else "✅") in line and older in line
 
 
 class SeedingBox(FakeBox):

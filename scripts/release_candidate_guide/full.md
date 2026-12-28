@@ -18,7 +18,7 @@ is the same on every system, so repeating every prompt there finds nothing
 new. More is repeated on the Mac only when {{final}} changes something that
 differs between systems (how the extension starts, file paths, text
 encoding), or fixes a problem seen only on the Mac: then Part 4 says which
-steps.
+steps, and you do them on the Mac after step 7.6.
 
 You don't need to open any other document. Follow the steps in order. Each
 step ends with a line for your result: write **Pass** or **Fail**, and a
@@ -55,10 +55,10 @@ this guide.
 **You need:**
 
 - A **Windows 11** computer (or virtual machine) with Claude Desktop, the
-  **claude.com download**. Later you also install it from the **Microsoft
-  Store** (step 6.11). If yours is the Store's (step 2.1 shows it), do it the
-  other way round: Parts 2 to 6 with the Store's, step 6.11 with the
-  claude.com download.
+  **claude.com download** or the **Microsoft Store**'s, whichever you have
+  (step 2.1 shows it). Step 6.11 replaces it with the other one, for the last
+  smoke test. This guide calls them **your install** and **the other
+  install**.
 - A **Mac** (Apple Silicon) with Claude Desktop, and Claude Code with a
   clone of op-mcp (Claude starts the test OpenProject there, in Docker: it
   needs about 3 GB of free memory). The two computers must reach each other,
@@ -98,7 +98,7 @@ installed.
 | 3 | Runs C (Chat) and D (Cowork): all prompts | Windows | 70 min |
 | 4 | The checks of what changed in {{final}} | Windows | {{changed_time}} |
 | 5 | The skill on claude.ai | Windows | 40 min |
-| 6 | Smoke tests: runs F (no uv), H (manual configuration), C (Store) | Windows | 50 min |
+| 6 | Smoke tests: runs F (no uv), H (manual configuration), C (other install) | Windows | 50 min |
 | 7 | Smoke tests: runs A (Chat), B (Cowork), E (no uv), G (manual configuration) | Mac | 45 min |
 | 8 | Clean up and post the results | Windows and Mac | 20 min |
 | 9 | The results template | | |
@@ -111,7 +111,7 @@ installed.
 | D | Windows 11 | the extension | yes | Cowork | end to end: all four prompts |
 | F | Windows 11 | the extension | no | Chat | smoke test |
 | H | Windows 11 | the manual configuration | yes | Chat and Cowork | smoke test |
-| C (Store) | Windows 11, Desktop from the Microsoft Store | the extension | yes | Chat | smoke test |
+| C (other install) | Windows 11, Desktop from the other source | the extension | yes | Chat | smoke test |
 | A | macOS | the extension | yes | Chat | smoke test |
 | B | macOS | the extension | yes | Cowork | smoke test |
 | E | macOS | the extension | no | Chat | smoke test |
@@ -326,20 +326,22 @@ still there.
    Test the OpenProject connection, and quote the error exactly if it fails.
    ```
 
-4. Write down the answer. **Expected:** the call fails with a message
-   starting `Access denied:`, and the hint names both `OPENPROJECT_API_KEY`
-   and the extension's "OpenProject API token" setting. (If the call
-   succeeds, Desktop hasn't used the wrong token yet: quit Desktop,
-   open it again, repeat step 3, and note it.)
-5. Open **Configure** again. Put the **right** token `<your-test-key>` back.
+4. If the call succeeds, Desktop hasn't used the wrong token yet: quit
+   Desktop, open it again, repeat step 3, and note it.
+5. Write down the answer.
+6. Open **Configure** again. Put the **right** token `<your-test-key>` back.
    Click **Save**. **Don't** restart Desktop.
-6. Start a new chat and send:
+7. Start a new chat and send:
 
    ```text
    Test the OpenProject connection
    ```
 
-7. Write down whether it works now, without a restart.
+8. Write down whether it works now, without a restart.
+
+**Expected (step 5):** the call failed with a message starting `Access
+denied:`, and the hint names both `OPENPROJECT_API_KEY` and the extension's
+"OpenProject API token" setting. Both answers of step 8 are fine.
 
 - [ ] Pass / Fail: ___ (Access denied with both names: ___; right token works without restart: yes / no)
 
@@ -643,7 +645,7 @@ in any run, is **a failure**.
 
 ---
 
-## Part 6: Smoke tests on Windows, runs F, H and C (Store) (50 min)
+## Part 6: Smoke tests on Windows, runs F, H and C (other install) (50 min)
 
 Each run checks that op-mcp starts in that set-up, and that prompt 1 gets
 its answer. Nothing else is repeated here.
@@ -690,7 +692,8 @@ its answer. Nothing else is repeated here.
 1. Look at the uv line, as in 2.9.
 2. If the newest line says `Found system UV`, uv wasn't fully hidden: write
    it down, say so in the results, and go on to 6.5.
-3. Look at the start-up log, as in 2.8.
+3. Look at the start-up log, as in 2.8. The address is the plain one here,
+   so there is no `is read as` line.
 4. Look at the Python, as in 2.10.
 5. Look at the tools, as in 2.11.
 6. Look for the token in the logs, as in 2.12.
@@ -760,8 +763,12 @@ Python {{python}}.x; each tool once; the token in no log.
    Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\mcp-server-openproject.log" -Pattern "error" | Select-Object -Last 5 | ForEach-Object Line
    ```
 
-3. Run `uv python find {{python}}`, and write down the version in the path it
-   prints.
+3. Ask the Python that uv chooses for its version, and write it down:
+
+   ```powershell
+   & (uv python find {{python}}) --version
+   ```
+
 4. Look for the token in the logs, as in 2.12.
 
 **Expected:** **openproject** is listed once, and no op-mcp extension; its
@@ -789,26 +796,29 @@ tools appear once each; no start-up error in the log; the token in no log.
 
 - [ ] Pass / Fail: ___
 
-### 6.11 Run C (Store): Desktop from the Microsoft Store
+### 6.11 Run C (other install): Desktop from the other source
 
 1. Uninstall Desktop: Windows Settings → Apps → Installed apps → Claude →
    **Uninstall**.
-2. Install Claude from the **Microsoft Store**, and sign in.
-3. Write down its version, and compare it with `{{desktop_floor}}`, as in
+2. If you had the claude.com download, install Claude from the **Microsoft
+   Store**. If you had the Store's, install the download from
+   https://claude.com/download.
+3. Sign in, and check with the command of 2.1 that the name is the other one
+   now.
+4. Write down its version, and compare it with `{{desktop_floor}}`, as in
    2.1: it must be `{{desktop_floor}}` or later.
-4. If it is older, update it: Microsoft Store → **Library** → **Get
-   updates**. Write down the new version.
-5. Settings → Developer → Edit Config shows its configuration file. Make
+5. If it is older, update it, as in 2.1. Write down the new version.
+6. Settings → Developer → Edit Config shows its configuration file. Make
    sure the file has no `openproject` entry.
-6. Install `op-mcp-{{version}}.mcpb`, as in 2.6, with the address
+7. Install `op-mcp-{{version}}.mcpb`, as in 2.6, with the address
    `http://{{address}}:8080` and `<your-test-key>`. Switch it on, and wait
    for the first start.
 
 **Expected:** it installs without refusing this Desktop version.
 
-- [ ] Pass / Fail: ___ (Desktop ___)
+- [ ] Pass / Fail: ___ (Desktop ___, from claude.com / Store)
 
-### 6.12 Run C (Store): the start-up checks
+### 6.12 Run C (other install): the start-up checks
 
 1. Do steps 1 and 3 to 6 of 6.3. If the logs folder has no fresh log, look
    in the folder that Settings → Developer → **Open Logs Folder** opens.
@@ -818,12 +828,13 @@ Python {{python}}.x; each tool once; the token in no log.
 
 - [ ] Pass / Fail: ___ (line: ___; Python {{python}}.___)
 
-### 6.13 Run C (Store): prompt 1
+### 6.13 Run C (other install): prompt 1
 
 1. Run **prompt 1** (step 3.1) in a new chat.
-2. **Only if run C (Store) fails, and the cause is in Desktop:** do run H
-   (6.6 to 6.8) on this install too. Users of the Store install are then
-   told to use the manual configuration, so it must work here.
+2. **Only if run C failed on the Store install** (here, or in Parts 2 and
+   3), **and the cause is in Desktop:** make sure that run H (6.6 to 6.8)
+   was done on the Store install; if not, do it there now. Its users are
+   told to use the manual configuration then, so it must work there.
 
 - [ ] Pass / Fail: ___ (part: ___)
 
@@ -850,8 +861,8 @@ Run the commands in **Terminal**. To quit Desktop on the Mac, press
 
 5. Write down which op-mcp you have installed: an extension and its version,
    a manual `openproject` entry in that file, or none.
-6. Remove it: the extension with **Uninstall** (Settings → Extensions →
-   op-mcp), the entry by deleting it from the file (keep the rest valid
+6. Remove it: the extension with **Uninstall** (Settings → Desktop app →
+   Extensions → Manage → op-mcp), the entry by deleting it from the file (keep the rest valid
    JSON). Remove any other OpenProject connector too.
 7. Quit Desktop, and open it again.
 
@@ -868,10 +879,13 @@ Run the commands in **Terminal**. To quit Desktop on the Mac, press
 2. Desktop → **Settings** → **Desktop app** → scroll to **Extensions** →
    **Manage**. Drag `op-mcp-{{version}}.mcpb` into that window, and click
    **Install**.
-3. In **Configure**, enter the address `http://{{address}}:8080` and the
+3. Your token is on Windows. If you can't reach it from the Mac (in a
+   password manager, say), create a second one: in the Mac's browser, do
+   steps 1.4 and 1.5 again. In this part, `<your-test-key>` is that one.
+4. In **Configure**, enter the address `http://{{address}}:8080` and the
    token `<your-test-key>`. Click **Save**. Write down the menu path to
    these settings.
-4. Switch it on, and wait for the first start.
+5. Switch it on, and wait for the first start.
 
 **Expected:** it installs without refusing this Desktop version, and shows
 version **{{bundle_version}}**; the dialog has two fields with descriptions,
@@ -910,7 +924,9 @@ once under Connectors.
    printf 'searched for %s characters\n' "$(pbpaste | wc -c | tr -d ' ')"; grep -rlF "$(pbpaste)" ~/Library/Logs/Claude/; echo "exit code $?"
    ```
 
-3. Copy something else, so that the token leaves the clipboard.
+3. If it says `searched for 0 characters`, the clipboard was empty: repeat
+   steps 1 and 2.
+4. Copy something else, so that the token leaves the clipboard.
 
 **Expected:** the token's length, no file names, then `exit code 1`. A file
 name means the token is in a log: **a failure**, and a leak.
@@ -971,8 +987,8 @@ name means the token is in a log: **a failure**, and a leak.
    write it down, say so in the results, and go on to 7.10.
 
 **Expected:** the newest uv line is `[UV Discovery] System UV not found,
-downloading bundled version...` (**run E counts only with this line**); the
-rest as in 7.3 and 7.4.
+downloading bundled version...` (**run E counts only with this line**); no
+start-up error; Python {{python}}.x; each tool once; the token in no log.
 
 - [ ] Pass / Fail: ___ (line: ___; Python {{python}}.___)
 
@@ -1033,7 +1049,7 @@ down.
 2. Run:
 
    ```bash
-   grep -hi "error" ~/Library/Logs/Claude/mcp-server-openproject.log | tail -5; uv python find {{python}}
+   grep -hi "error" ~/Library/Logs/Claude/mcp-server-openproject.log | tail -5; "$(uv python find {{python}})" --version
    ```
 
 3. Look for the token in the logs, as in 7.4.
@@ -1171,11 +1187,11 @@ OpenProject {{openproject_version}} (the test container), made-up projects and u
 
 | Run | System | Desktop (install) | Cowork shows | Model | op-mcp from | Own uv (UV Discovery) | Python |
 |---|---|---|---|---|---|---|---|
-| C | Windows 11 … | … (…), claude.com download | — | … | extension | yes (Found system UV) | {{python}}.… |
+| C | Windows 11 … | … (…), claude.com download / Microsoft Store | — | … | extension | yes (Found system UV) | {{python}}.… |
 | D | Windows 11 … | same as C | … / none shown (chat with a folder / Cowork tab) | … | extension | yes | same as C |
 | F | Windows 11 … | same as C | — | … | extension | no (System UV not found) | {{python}}.… |
 | H | Windows 11 … | same as C | … | … | manual configuration | yes | {{python}}.… (uv python find) |
-| C (Store) | Windows 11 … | …, Microsoft Store | — | … | extension | yes | {{python}}.… |
+| C (other install) | Windows 11 … | …, Microsoft Store / claude.com download | — | … | extension | yes | {{python}}.… |
 | A | macOS … | … (…) | — | … | extension | yes (Found system UV) | {{python}}.… |
 | B | macOS … | same as A | … | … | extension | yes | same as A |
 | E | macOS … | same as A | — | … | extension | no (System UV not found) | {{python}}.… |
@@ -1194,7 +1210,7 @@ Smoke tests:
 |---|---|---|---|---|
 | F | pass | pass | pass | |
 | H (Chat / Cowork) | | | | |
-| C (Store) | | | | |
+| C (other install) | | | | |
 | A | | | | |
 | B | same as A | same as A | | |
 | E | | | | |

@@ -20,6 +20,8 @@ step 4). The test has two parts (decided by the maintainers, #566):
 - **Every other platform and install method gets a smoke test only:** op-mcp
   installs, starts with the right uv and Python, lists each tool once, keeps
   the token out of the logs, and answers prompt 1 (one call, the text part).
+  The short plan has none: its extension is the last release's, and the
+  machine part starts op-mcp on the Mac.
 - **More is repeated on another platform only** when the release changes
   something platform-specific (the extension's launcher, file paths, the
   encoding), or fixes a bug seen only there; and then only the checks that
@@ -210,7 +212,16 @@ Before the person starts, Claude:
 
    When the release changes something platform-specific, or fixes a bug seen
    only on one platform, Part 4 also names the checks to repeat there (the
-   rule at the top), and says on which computer.
+   rule at the top), and says on which computer. In the full guide the
+   person does those of the Mac after step 7.6, when the candidate is
+   installed there; in the short plan, Part 4 also says how to back up
+   Desktop's configuration, install the candidate and put the old set-up
+   back.
+
+   The test OpenProject also holds OpenProject's demo projects, which its
+   admin sees: a check that searches everywhere finds their work packages
+   too. Name the two test projects in the prompt, or expect the demo ones
+   (#632).
 2. **Sets up the test OpenProject** when the person asks (the guide's step
    1.2): `release_candidate.py test X.Y.ZrcN --only client-check --address
    <address> --post`. It starts `op-mcp-client-check` at

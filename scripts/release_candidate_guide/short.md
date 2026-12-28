@@ -18,7 +18,7 @@ Claude, or paste them into the template at the bottom and post it on
 Windows**. The Mac needs no test by hand here: the extension is the same as
 {{previous}}'s, and Claude's own part starts op-mcp on the Mac. Only when
 {{final}} changes something that differs between systems does Part 4 name
-steps for the Mac too.
+steps for the Mac too, with how to install the candidate there.
 
 **You need** a **Windows 11** computer with Claude Desktop, and a **Mac**
 with Docker and Claude Code, in a clone of op-mcp, for the test OpenProject.

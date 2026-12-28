@@ -441,6 +441,9 @@ def _comment_id(url: object) -> str | None:
     return match[1] if match else None
 
 
+RETIRED = "Marked as replaced:"
+
+
 def retire(
     run: Run, issue: str, version: str, urls: list[str], folder: Path
 ) -> list[str]:
@@ -467,12 +470,16 @@ def retire(
             said.append(f"An earlier guide by someone else is still there: {url}")
             continue
         path = folder / f"replaced-{number}.md"
-        path.write_text(
-            f"<!-- op-mcp-rc-guide-replaced {version} -->\n"
-            f"**Replaced: use the guide posted again, at {urls[0]}**\n"
-            + body.removeprefix(marker(version)),
-            encoding="utf-8",
-        )
+        try:
+            path.write_text(
+                f"<!-- op-mcp-rc-guide-replaced {version} -->\n"
+                f"**Replaced: use the guide posted again, at {urls[0]}**\n"
+                + body.removeprefix(marker(version)),
+                encoding="utf-8",
+            )
+        except OSError as error:
+            said.append(f"The earlier guide isn't marked as replaced ({error}): {url}")
+            continue
         status, out, err = run(
             [
                 "gh", "api", "-X", "PATCH", "--silent",
@@ -483,7 +490,7 @@ def retire(
         said.append(
             f"The earlier guide isn't marked as replaced ({(err or out).strip()}): {url}"
             if status
-            else f"Marked as replaced: {url}"
+            else f"{RETIRED} {url}"
         )
     return said
 

@@ -182,8 +182,13 @@ NOT_COVERED = [
     ),
     (
         "Creating or editing a budget",
-        "API v3 only reads budgets (15–18). In the web interface: the "
+        "API v3 only reads budgets (`list_budgets`). In the web interface: the "
         "project's Budgets → + Budget, or a budget → Update.",
+    ),
+    (
+        "A budget's planned amount",
+        "API v3 gives a budget's subject only; `list_budgets` adds what was "
+        "spent. In the web interface: the project's Budgets → the budget.",
     ),
     (
         "Linking a project to a file storage",

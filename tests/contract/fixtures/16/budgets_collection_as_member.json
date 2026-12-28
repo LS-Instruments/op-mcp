@@ -1,0 +1,52 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "attachments": {
+       "href": "/api/v3/budgets/1/attachments"
+      },
+      "self": {
+       "href": "/api/v3/budgets/1",
+       "title": "Contract prototype budget"
+      },
+      "staticPath": {
+       "href": "/budgets/1"
+      }
+     },
+     "_type": "Budget",
+     "id": 1,
+     "subject": "Contract prototype budget"
+    },
+    {
+     "_links": {
+      "attachments": {
+       "href": "/api/v3/budgets/2/attachments"
+      },
+      "self": {
+       "href": "/api/v3/budgets/2",
+       "title": "Contract tooling budget"
+      },
+      "staticPath": {
+       "href": "/budgets/2"
+      }
+     },
+     "_type": "Budget",
+     "id": 2,
+     "subject": "Contract tooling budget"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/projects/15/budgets"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

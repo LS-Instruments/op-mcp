@@ -15,7 +15,7 @@ here: see "What the connector already does" at the end.
    the last entry of the project's menu on the left. Mention who may do it
    when the row says so.
 3. **Name the issue** when the row has one: "This is tracked in op-mcp's
-   issue #63: https://github.com/LS-Instruments/op-mcp/issues/63. You can
+   issue #53: https://github.com/LS-Instruments/op-mcp/issues/53. You can
    follow it, or upvote it with a thumbs-up." For a step that isn't in the
    API, say that it depends on OpenProject, not on the connector.
 4. **Read it back** once the user says it's done, with the row's tool, and
@@ -126,8 +126,19 @@ compatibility page.
   (**Hours**, **User**, **Comment**) → **Create**. To change one (from
   OpenProject's user guide): the budget list → the budget's subject →
   **Update** → change the planned costs → save.
-- **Read back**: no read-back yet: op-mcp doesn't read budgets yet (#63).
-- **Issue**: none, not in the API; reading budgets is #63.
+- **Read back**: `list_budgets(project_id)` lists it by its subject, with
+  what was spent on it. The planned amounts aren't in the API: ask the user
+  to check them on the page.
+- **Issue**: none, not in the API.
+
+### A budget's planned amount
+
+- **Where** (from OpenProject's user guide): project menu → **Budgets** →
+  the budget's subject: its planned, spent and available costs.
+- **Read back**: `list_budgets(project_id)` gives what was spent, not what
+  was planned. For "are we within budget?", ask the user for the planned
+  amount, then compare; never guess it.
+- **Issue**: none, not in the API.
 
 ### Linking a project to a file storage
 
@@ -150,14 +161,6 @@ compatibility page.
 
 OpenProject's API offers these, but op-mcp has no tool for them yet. When a
 tool ships, its row goes.
-
-### Reading a project's budgets
-
-- **Where** (from OpenProject's user guide): project menu → **Budgets** →
-  the budget's subject: its planned, spent and available costs.
-- **Read back**: no read-back yet. Ask the user for the figures the request
-  needs.
-- **Issue**: #63.
 
 ### Archiving or unarchiving a project
 

@@ -8,6 +8,7 @@ here; tests/test_registration.py fails if one is missing.
 from openproject_mcp.registry import Area
 from openproject_mcp.tools import (
     attachments,
+    budgets,
     connection,
     hierarchy,
     memberships,
@@ -30,6 +31,7 @@ AREAS: tuple[Area, ...] = (
     hierarchy.AREA,
     relations.AREA,
     time_entries.AREA,
+    budgets.AREA,
     versions.AREA,
     news.AREA,
     attachments.AREA,

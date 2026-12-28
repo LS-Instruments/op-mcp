@@ -32,6 +32,7 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
     WikiPage,
 )
+from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.memberships import (
@@ -967,6 +968,45 @@ SPRINT = Sprint(
     created_at=datetime(2026, 8, 3, 9, 30, 15, 123000, tzinfo=UTC),
     updated_at=datetime(2026, 8, 4, 10, 45, 30, 456000, tzinfo=UTC),
 )
+
+
+# Budgets (#63): one with every cost; one whose labor costs the API key may not
+# see, and one whose unit costs it may not; and one on an OpenProject without cost types, its subject read as list
+# syntax.
+BUDGET_ITEMS = [
+    BudgetItem(
+        id=8531,
+        subject="Prototype",
+        work_package_count=8532,
+        labor_costs="8,533.50 €",
+        material_costs="1,034.25 €",
+        overall_costs="9,567.75 €",
+    ),
+    BudgetItem(
+        id=8534,
+        subject="Tooling",
+        work_package_count=8535,
+        labor_costs=None,
+        material_costs="8,540.00 €",
+        overall_costs=None,
+    ),
+    BudgetItem(
+        id=8536,
+        subject="Travel (ID: old)",
+        work_package_count=8537,
+        labor_costs="8,538.00 EUR",
+        material_costs=None,
+        overall_costs="8,539.00 EUR",
+    ),
+    BudgetItem(
+        id=8551,
+        subject="Testing",
+        work_package_count=8552,
+        labor_costs="8,553.00 €",
+        material_costs=None,
+        overall_costs=None,
+    ),
+]
 
 
 # A project's file storages (#540): a chosen folder; a folder ID as OneDrive
@@ -2438,6 +2478,38 @@ SAMPLES: list[ResultModel] = [
     WRITE_UNCHECKED,
     Rescheduling(work_packages=[], checked=0, complete=True, error=None),
     WRITE_MOVED.changes[0],
+    # budgets
+    *BUDGET_ITEMS,
+    BudgetList(
+        items=BUDGET_ITEMS,
+        page=Page(
+            offset=0,
+            count=3,
+            total=8540,
+            total_exact=True,
+            next_offset=3,
+            truncated=False,
+        ),
+        notices=[
+            Notice(
+                code="labor_costs_hidden",
+                field="labor_costs",
+                message="A note on the 8541 labor costs.",
+            )
+        ],
+    ),
+    BudgetList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
     # projects
     PROJECT,
     PROGRAM,

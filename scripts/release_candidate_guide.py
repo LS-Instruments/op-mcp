@@ -3,8 +3,9 @@
 
 Rendered from the templates in release_candidate_guide/, beside this script:
 
-- `full.md`: every run, on macOS and Windows 11, Chat and Cowork, the
-  extension and the manual configuration, and the skill on claude.ai;
+- `full.md`: the behaviour end to end once, on Windows 11 (Chat, Cowork and
+  the skill on claude.ai), and a smoke test of every other set-up, on Windows
+  and macOS (#631);
 - `short.md`: the short plan, for a patch release whose Claude Desktop
   extension (`bundle/`) and skill are unchanged since the last release (only
   their version lines may differ): the extension update, one list prompt,
@@ -14,6 +15,12 @@ In a template, `{{> name.md}}` includes another file of that folder, and
 `{{name}}` is a value (`values`). Part 4, the checks of what changed, comes
 from `.release/X.Y.ZrcN/what-changed.md`, which may use the same values;
 `what-changed.md` in the folder is its stub, which says it isn't written yet.
+That file declares its time and its lines of the results template (#625):
+
+    <!-- what-changed: time 40 min -->
+    ### 4.1 …
+    <!-- what-changed: results -->
+    - 4.1 …: pass / fail
 
 `release_candidate.py prepare` posts the guide on the candidate's test plan
 with placeholders where the test OpenProject's numbers go;
@@ -31,6 +38,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -38,6 +46,12 @@ TEMPLATES = HERE / "release_candidate_guide"
 VARIANTS = ("full", "short")
 STUB = "what-changed.md"
 NOT_WRITTEN = "<!-- what-changed: not written -->"
+_CHANGED_TIME = re.compile(
+    r"^<!-- what-changed: time ([1-9][0-9]{0,2}) min -->[ \t]*\n?", re.M
+)
+_CHANGED_RESULTS = re.compile(r"^<!-- what-changed: results -->[ \t]*$", re.M)
+# A row of a guide's overview, with the part's time.
+_PART_TIME = re.compile(r"^\| \d+ \|.*\| (\d+) min \|$", re.M)
 PLAN_TEMPLATE = Path(".github/ISSUE_TEMPLATE/release-candidate-test-plan.md")
 # What the short plan may differ in, besides the version lines.
 UNCHANGED_PATHS = ("bundle", "plugins/op-mcp/skills")
@@ -229,6 +243,48 @@ def what_changed(folder: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+class Changed(NamedTuple):
+    """Part 4 as its file declares it: the checks, their time in minutes, and
+    their lines of the results template (#625)."""
+
+    checks: str
+    minutes: int
+    results: str
+
+
+def read_changed(text: str) -> Changed:
+    """Part 4's file, its two declarations taken out of the text. Both are
+    required: without them the guide would announce a time that is wrong and
+    leave the person to write the results' lines."""
+    times = _CHANGED_TIME.findall(text)
+    if len(times) != 1:
+        raise GuideError(
+            f"{STUB} needs one line <!-- what-changed: time N min -->, with "
+            f"the minutes its checks take: it has {len(times)}."
+        )
+    pieces = _CHANGED_RESULTS.split(_CHANGED_TIME.sub("", text))
+    if len(pieces) != 2 or not pieces[1].strip():
+        raise GuideError(
+            f"{STUB} needs one line <!-- what-changed: results --> after its "
+            "checks, then their lines for the results template."
+        )
+    checks, results = (piece.strip() for piece in pieces)
+    if "```" in results:
+        raise GuideError(
+            f"{STUB}'s results go inside the template's copy box: no ``` in them."
+        )
+    return Changed(checks, int(times[0]), results)
+
+
+def duration(minutes: int) -> str:
+    """A guide's total as the reader sees it: minutes up to an hour and a
+    half, then hours, rounded up to the next half."""
+    if minutes <= 90:
+        return f"{minutes} minutes"
+    halves = -(-minutes // 30)
+    return f"{halves // 2}{'½' if halves % 2 else ''} hours"
+
+
 def plan_title(top: Path, version: str) -> str:
     """The test plan's title, from the issue template."""
     text = (top / PLAN_TEMPLATE).read_text(encoding="utf-8")
@@ -256,10 +312,12 @@ def values(
     stand where they go. `desktop_floor` is the manifest's (desktop_floor)."""
     m = _parts(version)
     desktop_later, desktop_older = _around(desktop_floor)
+    part_4 = read_changed(changed)
+    fixed = sum(int(n) for n in _PART_TIME.findall(_read(f"{variant}.md")))
     plan_number = plan_url.rsplit("/", 1)[-1] if plan_url else ""
     seed = seeded or {}
     unseeded = {
-        "address": "127.0.0.1" if variant == "short" else "<address>",
+        "address": "<address>",
         "openproject_version": "<its version>",
         "project_id": "<project ID>",
         "target_project_id": "<target project ID>",
@@ -284,7 +342,10 @@ def values(
         "desktop_older": desktop_older,
         "identifier": identifier(version),
         "variant_reason": variant_reason,
-        "what_changed": changed,
+        "what_changed": part_4.checks,
+        "changed_time": f"{part_4.minutes} min",
+        "changed_results": part_4.results,
+        "total_time": duration(fixed + part_4.minutes),
         "password_file": f".release/{m[0]}/client-check-password",
         "values_note": (
             "Filled in by Claude from the test OpenProject. Use these numbers "
@@ -321,7 +382,7 @@ def render(variant: str, filled: dict[str, str]) -> str:
     text = _INCLUDE.sub(lambda m: _read(m[1]), _read(f"{variant}.md"))
     if _INCLUDE.search(text):
         raise GuideError("An included template includes another: one level only.")
-    # Twice: what_changed may name values itself.
+    # Twice: what_changed and changed_results may name values themselves.
     for _ in range(2):
         text = _VALUE.sub(lambda m: filled.get(m[1], m[0]), text)
     if left := sorted(set(_VALUE.findall(text))):
@@ -357,8 +418,8 @@ def _require_plan(issue: str) -> None:
         raise GuideError(f"{issue!r} is not an issue of LS-Instruments/op-mcp.")
 
 
-def posted(run: Run, issue: str, version: str) -> bool:
-    """Whether the issue has a comment with this candidate's guide already."""
+def _comments(run: Run, issue: str) -> list[dict[str, object]]:
+    """The issue's comments, as gh gives them."""
     _require_plan(issue)
     status, out, err = run(["gh", "issue", "view", issue, "--json", "comments"])
     if status:
@@ -367,9 +428,71 @@ def posted(run: Run, issue: str, version: str) -> bool:
         found = json.loads(out or "{}").get("comments") or []
     except ValueError, AttributeError:
         raise GuideError(f"Reading the plan's comments gave {out[:80]!r}") from None
-    return any(
-        marker(version) in str(c.get("body", "")) for c in found if isinstance(c, dict)
-    )
+    return [c for c in found if isinstance(c, dict)]
+
+
+def posted(run: Run, issue: str, version: str) -> bool:
+    """Whether the issue has a comment with this candidate's guide already."""
+    return any(marker(version) in str(c.get("body", "")) for c in _comments(run, issue))
+
+
+def _comment_id(url: object) -> str | None:
+    match = re.search(r"#issuecomment-([0-9]+)$", str(url))
+    return match[1] if match else None
+
+
+RETIRED = "Marked as replaced:"
+
+
+def retire(
+    run: Run, issue: str, version: str, urls: list[str], folder: Path
+) -> list[str]:
+    """Marks this candidate's earlier guides on the issue as replaced by the
+    one just posted at `urls` (#625, #632): a line on top that links it; the
+    old text stays below, folded, with any box ticked in it. Only the user's
+    own comments that start as a guide does. What it did, a line each, and
+    what is left to do by hand: the new guide is posted by now, so a failure
+    here never raises."""
+    new = {_comment_id(url) for url in urls}
+    if None in new or not new:
+        return ["Earlier guides aren't marked as replaced: gh named no new comment."]
+    try:
+        found = _comments(run, issue)
+    except GuideError as error:
+        return [f"Earlier guides aren't marked as replaced: {error}"]
+    said = []
+    for comment in found:
+        body, url = str(comment.get("body", "")), comment.get("url")
+        number = _comment_id(url)
+        if not body.startswith(marker(version)) or number is None or number in new:
+            continue
+        if comment.get("viewerDidAuthor") is not True:
+            said.append(f"An earlier guide by someone else is still there: {url}")
+            continue
+        path = folder / f"replaced-{number}.md"
+        try:
+            path.write_text(
+                f"<!-- op-mcp-rc-guide-replaced {version} -->\n"
+                f"**Replaced: use the guide posted again, at {urls[0]}**\n"
+                + body.removeprefix(marker(version)),
+                encoding="utf-8",
+            )
+        except OSError as error:
+            said.append(f"The earlier guide isn't marked as replaced ({error}): {url}")
+            continue
+        status, out, err = run(
+            [
+                "gh", "api", "-X", "PATCH", "--silent",
+                f"repos/LS-Instruments/op-mcp/issues/comments/{number}",
+                "-F", f"body=@{path}",
+            ]
+        )  # fmt: skip
+        said.append(
+            f"The earlier guide isn't marked as replaced ({(err or out).strip()}): {url}"
+            if status
+            else f"{RETIRED} {url}"
+        )
+    return said
 
 
 def post(run: Run, issue: str, bodies: list[str], folder: Path) -> list[str]:

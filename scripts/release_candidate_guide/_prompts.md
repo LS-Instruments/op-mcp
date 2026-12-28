@@ -2,13 +2,17 @@
 
 - **Each prompt starts a new conversation**, unless the step says *same
   conversation*.
-- If Desktop asks to allow a tool call, allow it, and note that it asked.
+- **When Desktop asks to allow a tool call,** allow the ones that only read
+  (List news, Get news, and so on), and the write the step names. Deny any
+  other write, and note it.
 - Check in the tool-call panel that each call goes to **op-mcp** (in runs G
   and H: **openproject**). A call to another server voids the run.
-- Check facts that change data in OpenProject's web page, not from Claude's
-  report.
+- What a step changed is checked **in OpenProject**, never from the tested
+  Claude's own report. **When Claude guides you,** the Claude that guides
+  checks it through OpenProject's API: skip the steps that open
+  OpenProject's web page only to check, unless it asks you to look.
 
-### 3.1 Run A, prompt 1: a list
+### 3.1 Run C, prompt 1: a list
 
 1. Start a new chat.
 2. Paste exactly:

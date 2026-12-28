@@ -108,7 +108,9 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   (`prepare` posts it). Before the person starts, write the guide's
   Part 4, the checks of what changed, and offer to guide them through the
   test, step by step; set up and remove the test OpenProject when they ask
-  (docs/release-candidate-testing.md, #629).
+  (docs/release-candidate-testing.md, #629). The person tests end to end on
+  Windows; other platforms get a smoke test. While guiding, check what a
+  step changed through OpenProject's API, never through op-mcp (#631).
 
 ## Python
 

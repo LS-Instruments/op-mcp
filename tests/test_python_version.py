@@ -299,6 +299,11 @@ ALLOWED = {
     ): "the canary tries the next Python on purpose; the job derives NEXT from"
     " .python-version (test_the_canary_takes_next_only_from_python_version)",
     (
+        ".github/workflows/newest-dependencies.yml",
+        "$RUNNER_TEMP/newest",
+    ): "the virtual environment the job's install step creates on"
+    " .python-version; the steps after it use it",
+    (
         "tests/test_release_candidate_script.py",
         "3.14",
     ): "test data: the release notes' install command, which pins the Python"

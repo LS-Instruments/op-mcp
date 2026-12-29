@@ -82,7 +82,7 @@ jobs:
         ^bundle/
         ^scripts/build_bundle\.py$
         ^scripts/plugin_constraints\.py$
-        ^\.github/mcpb/
+        ^ci/mcpb/
         ^\.github/workflows/(install-smoke|changes)\.yml$
 
   install:
@@ -322,12 +322,12 @@ jobs:
       # --ignore-scripts: the CLI and its dependencies need no install script.
       - name: Install the pinned mcpb CLI
         if: steps.what.outputs.built == 'true'
-        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix ci/mcpb --ignore-scripts --no-audit --no-fund
 
       - name: Build, validate and pack the bundle
         if: steps.what.outputs.built == 'true'
         run: |
-          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          mcpb=ci/mcpb/node_modules/.bin/mcpb
           out="$RUNNER_TEMP/bundle"
           uv run --no-project python scripts/build_bundle.py --out "$out"
           "$mcpb" validate "$out/manifest.json"

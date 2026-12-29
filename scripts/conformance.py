@@ -1,8 +1,8 @@
 """Run the official MCP conformance suite against op-mcp (#276).
 
 The suite is @modelcontextprotocol/conformance, pinned with its lockfile in
-.github/conformance/ (install it with
-`npm ci --prefix .github/conformance --ignore-scripts`). It acts as an MCP
+ci/conformance/ (install it with
+`npm ci --prefix ci/conformance --ignore-scripts`). It acts as an MCP
 client and checks a server over streamable HTTP, scenario by scenario, at one
 revision of the specification. CI's "MCP conformance" job runs it at each
 revision op-mcp serves; the job is informational for now (CONTRIBUTING.md,
@@ -19,7 +19,7 @@ revision op-mcp serves; the job is informational for now (CONTRIBUTING.md,
         entry: it passes, was skipped or wasn't run), or when a scenario the
         suite should have run wrote no result.
     python scripts/conformance.py baseline --spec-version REV --from DIR/REV
-        Rewrites .github/conformance/expected-failures-REV.yml from a run's
+        Rewrites ci/conformance/expected-failures-REV.yml from a run's
         results: the checks that failed, each with the reason the file gave
         it, or a TODO for a new one. A TODO fails tests/test_conformance_script.py
         until someone writes why it fails.
@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-SUITE_DIR = ROOT / ".github" / "conformance"
+SUITE_DIR = ROOT / "ci" / "conformance"
 SUITE_BIN = SUITE_DIR / "node_modules" / ".bin" / "conformance"
 PACKAGE = "@modelcontextprotocol/conformance"
 
@@ -211,7 +211,7 @@ def render_baseline(
     """
     lines = [
         f"# The MCP conformance suite's expected failures for op-mcp at {revision}",
-        "# (.github/conformance/package.json pins the suite; #276).",
+        "# (ci/conformance/package.json pins the suite; #276).",
         "#",
         "# Written by `python scripts/conformance.py baseline`; edit only the",
         "# reasons. The run fails on a failure missing here and on an entry that",
@@ -518,7 +518,7 @@ def run(revisions: Sequence[str], out: Path, suite: Path | None = None) -> int:
     if not suite.is_file():
         raise ConformanceError(
             f"{suite} is missing; install the pinned suite with "
-            "`npm ci --prefix .github/conformance --ignore-scripts`"
+            "`npm ci --prefix ci/conformance --ignore-scripts`"
         )
     out.mkdir(parents=True, exist_ok=True)
     legs = []

@@ -83,7 +83,7 @@ CHECKLIST = {
     "Positioning": ("positioning", "native mcp server"),
     "Support window": ("support window",),
     "Decision records due": ("revisit month",),
-    "Dismissed alerts": ("dismissed", ".github/mcpb/readme.md"),
+    "Dismissed alerts": ("dismissed", "ci/mcpb/readme.md"),
     "Vulnerability deadlines": ("from 2.0.0 on", "security.md"),
 }
 

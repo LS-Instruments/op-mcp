@@ -25,7 +25,7 @@ library only.
     python scripts/canaries.py conformance < registry
         Reads the npm registry's document for the MCP conformance suite
         (JSON) and prints a finding (one JSON line) when a release newer than
-        the pin in .github/conformance/package.json is one Dependabot doesn't
+        the pin in ci/conformance/package.json is one Dependabot doesn't
         propose: a prerelease on another line than the pin's.
     python scripts/canaries.py report < findings
         Reads findings (JSON, one per line) and, with gh, opens an issue for
@@ -61,7 +61,7 @@ SPEC = "https://github.com/modelcontextprotocol/modelcontextprotocol"
 OPENPROJECT = "https://github.com/opf/openproject"
 INTEGRATION = ROOT / ".github" / "workflows" / "integration.yml"
 RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
-SUITE = ROOT / ".github" / "conformance" / "package.json"
+SUITE = ROOT / "ci" / "conformance" / "package.json"
 SUITE_PACKAGE = "@modelcontextprotocol/conformance"
 NPM_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?")
 
@@ -285,7 +285,7 @@ def _npm_version(version: str) -> tuple[Version, tuple[tuple[int, int | str], ..
 
 
 def suite_pin(package_json: str | None = None) -> str:
-    """The conformance suite's version in .github/conformance/package.json."""
+    """The conformance suite's version in ci/conformance/package.json."""
     text = package_json if package_json is not None else SUITE.read_text("utf-8")
     pin = str(json.loads(text)["dependencies"][SUITE_PACKAGE])
     _npm_version(pin)  # an exact version, or ValueError
@@ -325,12 +325,12 @@ def conformance(registry: dict[str, Any], pin: str, run: str) -> list[Finding]:
     newest = max(unproposed, key=_npm_version)
     body = (
         f"{SUITE_PACKAGE} {newest} is out (npm dist-tag `{tags[newest]}`), newer "
-        f"than the {pin} that .github/conformance/package.json pins for CI's "
+        f"than the {pin} that ci/conformance/package.json pins for CI's "
         f'"MCP conformance" job. Dependabot doesn\'t propose it: it proposes '
         f"final releases and the pin's own prerelease line only.\n\n"
         f"To move the pin: change package.json, refresh the lockfile "
         f"(`npm install --package-lock-only --ignore-scripts` in "
-        f".github/conformance), run the suite at both revisions and regenerate "
+        f"ci/conformance), run the suite at both revisions and regenerate "
         f'their expected failures (CONTRIBUTING.md, "Tests"). Read what the '
         f"release adds first: a new scenario or revision can need a change in "
         f"op-mcp.\n\nRun: {run}"

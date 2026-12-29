@@ -80,22 +80,22 @@ def test_dependabot_has_one_entry_per_ecosystem():
 
 def test_dependabot_updates_every_pinned_ecosystem():
     """uv.lock, the base images, the actions, the npm packages CI runs (the
-    Claude Code that validates the plugin, .github/plugin-validator, the MCP
-    conformance suite, .github/conformance, the Lighthouse that checks the
-    landing page, .github/lighthouse, and the mcpb CLI that validates and
-    packs the Claude Desktop extension, .github/mcpb) and the pre-commit
+    Claude Code that validates the plugin, ci/plugin-validator, the MCP
+    conformance suite, ci/conformance, the Lighthouse that checks the
+    landing page, ci/lighthouse, and the mcpb CLI that validates and
+    packs the Claude Desktop extension, ci/mcpb) and the pre-commit
     hooks."""
     updates = _dependabot()
     assert set(updates) == {"uv", "docker", "github-actions", "npm", "pre-commit"}
     npm = updates["npm"]
     assert "directory" not in npm
     assert npm["directories"] == [
-        "/.github/plugin-validator",
-        "/.github/conformance",
-        "/.github/lighthouse",
-        "/.github/mcpb",
+        "/ci/plugin-validator",
+        "/ci/conformance",
+        "/ci/lighthouse",
+        "/ci/mcpb",
     ]
-    lockfiles = {path.parent for path in (ROOT / ".github").glob("*/package-lock.json")}
+    lockfiles = {path.parent for path in (ROOT / "ci").glob("*/package-lock.json")}
     assert lockfiles == {
         ROOT / directory.lstrip("/") for directory in npm["directories"]
     }
@@ -115,14 +115,14 @@ def test_the_audit_runs_when_an_npm_pin_changes():
     for directory in _dependabot()["npm"]["directories"]:
         for name in ("package.json", "package-lock.json"):
             assert matched(f"{directory.lstrip('/')}/{name}"), (directory, name)
-    assert not matched(".github/lighthouse/node_modules/lighthouse/package.json")
+    assert not matched("ci/lighthouse/node_modules/lighthouse/package.json")
 
 
 def test_the_mcpb_cli_is_pinned_exactly_with_its_advisories_explained():
     """ADR 0007, Q4: the official CLI at exactly 2.1.2, by package.json and
     its lockfile; the reason its three open advisories are dismissed, and
     when they are rechecked, next to the pin."""
-    folder = ROOT / ".github" / "mcpb"
+    folder = ROOT / "ci" / "mcpb"
     package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     (pinned,) = package["dependencies"].values()
     assert package["dependencies"] == {"@anthropic-ai/mcpb": pinned}
@@ -327,9 +327,7 @@ def test_ci_runs_mcpb_on_the_supported_node():
         jobs = [
             job
             for job in workflow["jobs"].values()
-            if any(
-                ".github/mcpb" in step.get("run", "") for step in job.get("steps", [])
-            )
+            if any("ci/mcpb" in step.get("run", "") for step in job.get("steps", []))
         ]
         assert jobs, f"{name} doesn't run the mcpb CLI"
         for job in jobs:
@@ -342,9 +340,8 @@ def test_ci_runs_mcpb_on_the_supported_node():
             installs = [
                 step["run"]
                 for step in job["steps"]
-                if "npm " in step.get("run", "") and ".github/mcpb" in step["run"]
+                if "npm " in step.get("run", "") and "ci/mcpb" in step["run"]
             ]
             assert installs and all(
-                "npm ci --prefix .github/mcpb --ignore-scripts" in run
-                for run in installs
+                "npm ci --prefix ci/mcpb --ignore-scripts" in run for run in installs
             ), (name, installs)

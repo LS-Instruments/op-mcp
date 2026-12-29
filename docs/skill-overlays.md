@@ -141,9 +141,9 @@ Build it from a clone, at the tag of the release you want, with
 git clone --branch v<version> https://github.com/LS-Instruments/op-mcp.git
 cd op-mcp
 uv run python scripts/build_bundle.py --url https://openproject.example.com --out build/bundle
-npm ci --prefix .github/mcpb --ignore-scripts
-.github/mcpb/node_modules/.bin/mcpb validate build/bundle/manifest.json
-.github/mcpb/node_modules/.bin/mcpb pack build/bundle op-mcp.mcpb
+npm ci --prefix ci/mcpb --ignore-scripts
+ci/mcpb/node_modules/.bin/mcpb validate build/bundle/manifest.json
+ci/mcpb/node_modules/.bin/mcpb pack build/bundle op-mcp.mcpb
 ```
 
 - `--url` is read as op-mcp reads `OPENPROJECT_URL` (README,

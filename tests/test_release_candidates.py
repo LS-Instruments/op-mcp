@@ -514,9 +514,7 @@ def test_the_bundle_is_attested_by_a_job_that_doesnt_run_the_cli():
     }
     assert not any("mcpb" in step.get("run", "") for step in attest["steps"])
     (step,) = [
-        s
-        for s in attest["steps"]
-        if s.get("uses", "").startswith("actions/attest-build-provenance@")
+        s for s in attest["steps"] if s.get("uses", "").startswith("actions/attest@")
     ]
     assert step["with"]["subject-path"] == "bundle-dist/op-mcp.mcpb"
     assert "permissions" not in JOBS["bundle"]  # the workflow's: contents: read

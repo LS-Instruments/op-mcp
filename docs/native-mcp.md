@@ -96,7 +96,7 @@ What it does well:
 |---|---|
 | Labels, custom-field discovery or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
-| Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog | op-mcp |
+| Creating, changing, archiving or deleting projects; deleting work packages; creating versions; memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
@@ -105,14 +105,16 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 62 tools. Besides what both servers do: projects
-  (create, copy, update, delete), deleting work packages, listing children
-  and filtering by parent, the work packages a relation can link to,
+- **Wider coverage.** 66 tools. Besides what both servers do: projects
+  (create, copy, update, archive, delete), deleting work packages, listing
+  children and filtering by parent, the work packages a relation can link to,
   memberships and roles, versions (create, read, update, delete),
-  categories, news, attachments, wiki pages (read), sprints and backlog
-  (read, OpenProject 17.3+), priorities and time-entry activities. Its work-package list filters by due, overdue,
-  created and updated dates, priority, parent, % complete and open or
-  closed, and sorts. See [tools.md](tools.md).
+  categories, news, attachments, wiki pages (read), a project's file
+  storages (read), what was spent on its budgets (read), sprints and
+  backlog (read, OpenProject 17.3+), priorities and time-entry activities.
+  Its work-package list filters by due, overdue, created and updated dates,
+  priority, parent, % complete and open or closed, and sorts. See
+  [tools.md](tools.md).
 - **Rescheduling reports.** After a write that can move dates (creating a
   child, updating or deleting a work package, creating, changing or deleting
   a relation), the answer lists the other work packages whose dates or
@@ -177,7 +179,8 @@ differ.
 | `delete_time_entry` | `delete_time_entry` |
 
 op-mcp tools with no counterpart: `test_connection`; `create_project`,
-`copy_project`, `update_project`, `delete_project`; `delete_work_package`,
+`copy_project`, `update_project`, `archive_project`, `unarchive_project`,
+`delete_project`, `list_project_storages`; `list_budgets`; `delete_work_package`,
 `list_work_package_children`, `list_priorities`, `list_categories`;
 `get_work_package_relation`, `list_relation_candidates`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership

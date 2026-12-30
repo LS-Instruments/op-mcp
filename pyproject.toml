@@ -1,6 +1,6 @@
 [project]
 name = "op-mcp"
-version = "2.1.0"
+version = "2.2.0"
 description = "OpenProject MCP server and Claude project management skill: let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it."
 authors = [
     {name = "LS Instruments AG"},
@@ -31,6 +31,9 @@ dependencies = [
     "pydantic>=2.14,<3",  # also brings pydantic_core, pinned exactly by it; cap: #278
     "pydantic-settings>=2.16,<3",  # cap: #278
     "starlette>=1.3.1,<2",  # imported by auth.py and health.py; cap: #278
+    # Not imported (ADR 0009): fastmcp brings it, and 1.x has no ready-made
+    # package for older Linux systems or Windows on ARM.
+    "caio>=0.12.10,<1",  # cap: #673
 ]
 
 [project.urls]

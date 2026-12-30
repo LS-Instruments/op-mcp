@@ -4,7 +4,7 @@ description: Project management in OpenProject through the OpenProject MCP serve
 license: MIT
 compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see references/which-server.md.
 metadata:
-  version: "2.1.0"  # x-release-please-version
+  version: "2.2.0"  # x-release-please-version
 ---
 
 # OpenProject project management
@@ -32,7 +32,7 @@ The user owns the tracker and its data. A write they didn't expect is costly
 to find and awkward to undo.
 
 1. **Propose before you write.** Never create, update, re-parent, relate,
-   close or delete anything (projects included) without first showing the
+   close, archive or delete anything (projects included) without first showing the
    user a change set (format below) and getting an explicit go-ahead. Reads
    (listing, searching, verifying) need no approval.
 2. **Verify after you write.** Read the result back (work packages,
@@ -43,8 +43,8 @@ to find and awkward to undo.
    date moved), propose the fix as a new change set; don't correct it
    silently.
 
-**Destructive actions** (any delete, and closing work) go in a change set of
-their own, confirmed on its own. Besides the destructive rows, it holds only
+**Destructive actions** (any delete, archiving a project, closing work) go in a change
+set of their own, confirmed on its own. Besides the destructive rows, it holds only
 the edits that repair what they leave behind: description updates, pins, and
 the replacement relation when you change a relation's type or direction. Any
 other create or update, even one from the same request, goes in a separate
@@ -133,7 +133,8 @@ clearly fits a role, ask the user. Never hard-code IDs.
    - `public=false` unless the user says otherwise;
    - `parent_id` only when the user asks for a subproject.
 3. After approval, create it; verify with `get_project`; report the numeric ID
-   and the identifier. From a template: [references/projects.md](references/projects.md).
+   and the identifier. From a template, or to archive a
+   project: [references/projects.md](references/projects.md).
 
 ## Load a plan
 
@@ -491,6 +492,8 @@ Never say "listed above" unless it is.
 - [references/versions.md](references/versions.md): rename, share, lock,
   close or delete a version, and its wiki page; what moving a project under
   another parent does to versions.
+- [references/projects.md](references/projects.md): copy a template project,
+  archive a project or bring it back.
 - [references/ui-paths.md](references/ui-paths.md): where to click in
   OpenProject for each step the connector can't do, and how to read it back.
 - [references/which-server.md](references/which-server.md): when

@@ -55,7 +55,9 @@ from openproject_mcp.presentation.common import (
     truncation_warning,
     yes_no,
 )
+from openproject_mcp.results import Ref
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CopyPart,
     CreatedProject,
     DeletedProject,
@@ -63,6 +65,8 @@ from openproject_mcp.results.projects import (
     ProjectCopy,
     ProjectItem,
     ProjectList,
+    ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 
@@ -264,6 +268,34 @@ def _(result: UpdatedProject) -> str:
     return text + _confirmed(result)
 
 
+def _subproject_lines(heading: str, subprojects: list[Ref]) -> str:
+    """The subprojects an archiving or a restoring names, one per line."""
+    if not subprojects:
+        return f"\n**{heading}**: none\n"
+    lines = "".join(f"- {list_value(s.name or '')} (ID: {s.id})\n" for s in subprojects)
+    return f"\n**{heading}**:\n{lines}"
+
+
+@render.register
+def _(result: ArchivedProject) -> str:
+    text = f"✅ Project #{result.id} archived\n\n"
+    text += f"**Name**: {result.name}\n"
+    text += _confirmed(result)
+    text += _subproject_lines("Subprojects archived too", result.archived_subprojects)
+    return text + notices_block(result.notices)
+
+
+@render.register
+def _(result: UnarchivedProject) -> str:
+    text = f"✅ Project #{result.id} restored\n\n"
+    text += f"**Name**: {result.name}\n"
+    text += _confirmed(result)
+    text += _subproject_lines(
+        "Subprojects still archived", result.still_archived_subprojects
+    )
+    return text + notices_block(result.notices)
+
+
 @render.register
 def _(result: DeletedProject) -> str:
     return f"✅ Project #{result.id} deleted successfully"
@@ -315,3 +347,37 @@ def _(result: ProjectCopy) -> str:
         text += f": {result.job_message}"
     text += f"\n**Job status**: /api/v3/job_statuses/{result.job_id}\n"
     return text + notices_block(result.notices)
+
+
+# What each folder mode means, after its published value (#540); a mode
+# OpenProject adds later is printed alone.
+_FOLDER_MODES = {
+    "manual": "an existing folder, its permissions managed in the storage",
+    "automatic": "OpenProject creates the folder and manages its permissions",
+    "inactive": "no specific folder",
+}
+
+
+@render.register
+def _(result: ProjectStorageList) -> str:
+    noun, singular = "file storages", "file storage"
+    footer = pagination_footer(result.page, noun, singular=singular)
+    if not result.items:
+        head = f"✅ No {noun} on this page.\n" if footer else f"No {noun} found."
+        return head + footer + notices_block(result.notices)
+    text = "✅ **File storages of the project:**\n\n"
+    text += truncation_warning(result.page, noun)
+    for item in result.items:
+        storage = item.storage
+        if storage is None or storage.id is None:
+            text += "- hidden (a storage you can't see)\n"
+        else:
+            name = list_value(storage.name or "Unknown")
+            text += f"- **{name}** (storage ID: {storage.id})\n"
+        text += f"  Link to the project: ID {item.id}\n"
+        meaning = _FOLDER_MODES.get(item.folder_mode)
+        text += f"  Folder mode: {item.folder_mode}"
+        text += f" ({meaning})\n" if meaning else "\n"
+        folder = "not set" if item.folder_id is None else f"ID {item.folder_id}"
+        text += f"  Project folder: {folder}\n"
+    return text + footer + notices_block(result.notices)

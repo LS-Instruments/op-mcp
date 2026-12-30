@@ -95,12 +95,17 @@ def test_expected_text_gives_no_instruction(variant):
     """What to see, never what to do: no prompt to send in an Expected
     paragraph."""
     text = _render(variant)
+    # An Expected inside a numbered step hides from this check, and from the
+    # person who looks for it after the steps.
+    assert not re.findall(r"(?m)^.+\*\*Expected.*$", text)
     for paragraph in re.findall(
         r"(?ms)^\*\*Expected[^\n]*$.*?(?=^- \[ \]|^### |^\*\*A failure)", text
     ):
         assert "```" not in paragraph
         assert not re.search(
-            r"\b(go on to|skip to|send|paste|click)\b", paragraph, re.I
+            r"\b(go on to|skip to|send|paste|click|repeat step|quit Desktop)\b",
+            paragraph,
+            re.I,
         )
 
 
@@ -109,7 +114,7 @@ def test_every_step_ends_with_a_result_line(variant):
     text = _render(variant)
     text = text[: text.index("```markdown")]  # the results template
     for step in re.split(r"(?m)^### ", text)[1:]:
-        if step.startswith(("How to run", "1.3 Nothing to do")):
+        if step.startswith("How to run"):
             continue
         assert "- [ ] Pass / Fail:" in step, step[:60]
 
@@ -121,7 +126,7 @@ def test_the_seeded_numbers_are_in_the_prompts():
     assert "<project ID>`" in text  # still named in the values table
 
 
-PROMPT_STEP = re.compile(r"3\.\d+ Run A, prompt (\d+)[a-z]?(?:: |$)")
+PROMPT_STEP = re.compile(r"3\.\d+ Run C, prompt (\d+)[a-z]?(?:: |$)")
 
 
 def _answer_kinds() -> list[tuple[str, str, str]]:
@@ -142,7 +147,7 @@ def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
     """docs/client-check.md lists each kind of answer the client check
     covers, with its prompt's number and the full guide's step for it; the
     guide is where the prompts live (#471). Each step is in the guide, is
-    headed "3.N Run A, prompt <number>: <kind>" with the row's number, and
+    headed "3.N Run C, prompt <number>: <kind>" with the row's number, and
     has a prompt; and each of the guide's prompt steps has its row."""
     rows = _answer_kinds()
     assert len(rows) >= 4
@@ -154,7 +159,7 @@ def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
         assert heading in steps, f"{kind}: no step {heading!r} in the full guide"
         match = PROMPT_STEP.match(heading)
         assert match and match[1] == number, (
-            f"{kind}: the step must be headed '3.N Run A, prompt {number}: "
+            f"{kind}: the step must be headed '3.N Run C, prompt {number}: "
             f"<kind>', with the row's prompt number; it is {heading!r}"
         )
         assert "```text" in steps[heading], f"{kind}: step {heading!r} has no prompt"
@@ -163,13 +168,13 @@ def test_every_kind_of_answer_has_its_prompt_in_the_guide() -> None:
         if heading.startswith("3.") and "1. Start a new chat." in step:
             assert PROMPT_STEP.match(heading), (
                 f"step {heading!r} starts a prompt: head it "
-                "'3.N Run A, prompt <number>: <kind>' and give it its row"
+                "'3.N Run C, prompt <number>: <kind>' and give it its row"
             )
     numbers = [number for _, number, _ in rows]
     assert len(set(numbers)) == len(numbers), f"a prompt number twice: {numbers}"
     in_guide = {match[1] for match in map(PROMPT_STEP.match, steps) if match}
     assert in_guide == set(numbers), (
-        "each 'Run A, prompt N' step of the full guide needs its row in "
+        "each 'Run C, prompt N' step of the full guide needs its row in "
         f"docs/client-check.md, 'The prompts': the guide has {sorted(in_guide)}, "
         f"the table {sorted(numbers)}"
     )
@@ -257,18 +262,90 @@ def test_the_entry_to_delete_never_outlives_part_5() -> None:
     )
 
 
-def test_the_client_check_s_write_and_delete_pass_with_the_skill_on() -> None:
-    """From 5.3 on the skill is on in Desktop, and runs C, D and C (MSIX)
-    repeat 3.1 to 3.10: with it, the write and the delete show a change set
-    and wait (#519). 3.7 and 3.9 say to answer yes, and the Windows runs say
-    the skill is on, so that the test post never stays behind."""
+def test_the_prompts_run_without_the_skill_and_without_memory() -> None:
+    """An older skill on the account, or Claude's memory, changed the answers
+    of the 2.1.0rc1 test (#632): both go in 2.3 and come back in the
+    clean-up. A write that asks first all the same passes with a yes."""
+    for variant, restored in (("full", "8.4 "), ("short", "5.2 ")):
+        steps = _steps(_render(variant, SEEDED))
+        before = _flat(_step(steps, "2.3 "))
+        assert "**Memory**" in before and "delete it" in before
+        after = _flat(_step(steps, restored))
+        assert "turn back on what was on (step 2.3)" in after
+        assert "upload" in after
     steps = _steps(_render("full", SEEDED))
-    for start in ("3.7 Run A, prompt 4", "3.9 Run A, delete"):
+    for start in ("3.7 Run C, prompt 4", "3.9 Run C, delete"):
         step = _step(steps, start)
         assert "If Claude shows what it will do and asks" in _flat(step), start
-        assert "   Yes\n" in step or "   Yes.\n" in step, start
-    for start in ("7.9 Run C (EXE)", "7.10 Run D", "7.12 Run C (MSIX)"):
-        assert "skill is on" in _flat(_step(steps, start)), start
+        assert "   Yes\n" in step, start
+
+
+def _part(text: str, number: int) -> str:
+    match = re.search(rf"(?ms)^## Part {number}: .*?(?=^## Part |\Z)", text)
+    assert match, number
+    return match[0]
+
+
+def _run_steps(steps: dict[str, str], run: str) -> str:
+    """Every step of Parts 6 and 7 that a run's name heads."""
+    head = re.compile(rf"[67]\.\d+ Run {re.escape(run)}:")
+    return _flat(" ".join(s for h, s in steps.items() if head.match(h)))
+
+
+def test_the_other_install_is_the_one_the_person_doesn_t_have() -> None:
+    """Whichever Desktop the person has, 6.11 installs the other one."""
+    step = _flat(_step(_steps(_render("full", SEEDED)), "6.11 "))
+    assert "If you had the claude.com download, install Claude from the" in step
+    assert "If you had the Store's, install the download" in step
+
+
+def test_the_token_reaches_the_mac() -> None:
+    """1.5 creates the token on Windows; Part 7 needs one on the Mac."""
+    step = _flat(_step(_steps(_render("full", SEEDED)), "7.2 "))
+    assert "do steps 1.4 and 1.5 again" in step
+
+
+def test_behaviour_is_tested_end_to_end_once_on_windows() -> None:
+    """The maintainers' rule (#631): every prompt runs on Windows, in Chat and
+    in Cowork; every other set-up gets the start-up checks and prompt 1."""
+    text = _render("full", SEEDED)
+    for number in (2, 3, 4, 5):
+        assert "(Windows, " in _part(text, number).split("\n", 1)[0], number
+    # Every prompt, and its repeat in Cowork, is in Part 3 alone.
+    assert "Repeat **3.1 to 3.10** in Cowork" in _part(text, 3)
+    smoke = _part(text, 6) + _part(text, 7)
+    # No prompt of their own: they refer to prompt 1, and to no other.
+    assert "```text" not in smoke
+    assert not re.search(r"\b3\.([2-9]|1[0-2])\b", smoke)
+    steps = _steps(text)
+    for run in ("F", "H", "C (other install)", "A", "E", "G"):
+        said = _run_steps(steps, run)
+        assert "**prompt 1** (step 3.1)" in said, run
+        for check in ("start-up", "Python", "each tool once|once each|appear once"):
+            assert re.search(check, said), (run, check)
+        token = "token in no log|token isn't in the logs"
+        assert re.search(token, said), run
+        if run not in ("H", "G"):  # the manual configuration names its own uvx
+            assert "UV Discovery" in said, run
+    # B is A's installation, in Cowork.
+    assert "**prompt 1** (step 3.1) in Cowork" in _run_steps(steps, "B")
+    short = _render("short", SEEDED)
+    for number in (2, 3, 4):
+        assert "(Windows, " in _part(short, number).split("\n", 1)[0], number
+
+
+@pytest.mark.parametrize("variant", guide.VARIANTS)
+def test_each_part_uses_its_own_system_s_commands(variant) -> None:
+    """The parts on Windows give PowerShell, the Mac's Terminal: a command of
+    the wrong shell is a step the person can't do. Part 1 uses both."""
+    text = _render(variant, SEEDED)
+    for number in (2, 3, 4, 5, 6) if variant == "full" else (2, 3, 4, 5):
+        assert "```bash" not in _part(text, number), number
+        assert "Cmd+Q" not in _part(text, number), number
+    if variant == "full":
+        assert "```powershell" not in _part(text, 7)
+        assert "```powershell" in _step(_steps(text), "8.2 Windows")
+        assert "```bash" in _step(_steps(text), "8.3 Mac")
 
 
 def test_the_guide_waives_the_confirmation_in_the_skills_own_words() -> None:
@@ -323,7 +400,7 @@ def test_the_guide_checks_and_records_the_desktop_version(
     assert re.search(r"(?m)^.*2\.13.*no refusal.*$", _results(text))
     assert re.search(r"too old", _step(steps, "2.6 ").split("**Expected")[1])
     if variant == "full":
-        for start in ("7.1 ", "7.12 "):
+        for start in ("6.11 ", "7.1 "):
             assert f"`{floor}` or later" in _flat(_step(steps, start)), start
 
 
@@ -365,20 +442,87 @@ def test_the_comparison_examples_fit_the_floor(floor: str) -> None:
 
 
 def test_what_changed_may_name_the_values():
-    changed = "### 4.1 A check\n\n1. Send:\n\n   ```text\n   Show work package {{wp_id}}.\n   ```\n\n- [ ] Pass / Fail: ___"
-    assert "Show work package 38." in _render("short", SEEDED, changed)
+    checks = "### 4.1 A check\n\n1. Send:\n\n   ```text\n   Show work package {{wp_id}}.\n   ```\n\n- [ ] Pass / Fail: ___"
+    text = _render("short", SEEDED, _changed(checks, "- 4.1 #{{wp_id}} shown: …"))
+    assert "Show work package 38." in text
+    assert "- 4.1 #38 shown: …" in _results(text)
+
+
+def _changed(checks: str, results: str = "- 4.1 …", minutes: int = 40) -> str:
+    return (
+        f"<!-- what-changed: time {minutes} min -->\n{checks}\n\n"
+        f"<!-- what-changed: results -->\n{results}\n"
+    )
+
+
+@pytest.mark.parametrize("variant", guide.VARIANTS)
+def test_part_4_sets_its_own_time_and_results(variant) -> None:
+    """#625: Part 4 is written per candidate, so its time and its lines of the
+    results template can't be in the template."""
+    results = "- 4.1 Budgets listed: …\n- 4.2 A project archived: …"
+    text = _render(variant, SEEDED, _changed("### 4.1 Budgets", results, 40))
+    assert re.search(r"(?m)^## Part 4: .* \(Windows, 40 min\)$", text)
+    assert re.search(r"(?m)^\| 4 \| .* \| 40 min \|$", text)
+    assert results in _results(text)
+    assert "what-changed:" not in text
+    # The total is the sum of the overview's rows.
+    rows = [int(n) for n in re.findall(r"(?m)^\| \d \| .* \| (\d+) min \|$", text)]
+    assert len(rows) == (8 if variant == "full" else 5)
+    assert text.split("\n", 1)[0].endswith(f"about {guide.duration(sum(rows))})")
+    longer = _render(variant, SEEDED, _changed("### 4.1 Budgets", results, 160))
+    assert longer.split("\n", 1)[0] != text.split("\n", 1)[0]
+
+
+@pytest.mark.parametrize("variant", guide.VARIANTS)
+def test_a_part_s_heading_gives_the_overview_s_time(variant) -> None:
+    text = _render(variant, SEEDED)
+    rows = dict(re.findall(r"(?m)^\| (\d) \| .* \| (\d+ min) \|$", text))
+    for number, time in rows.items():
+        assert time in _part(text, int(number)).split("\n", 1)[0], number
+
+
+@pytest.mark.parametrize(
+    ("minutes", "said"),
+    [
+        (75, "75 minutes"),
+        (90, "90 minutes"),
+        (91, "2 hours"),
+        (270, "4½ hours"),
+        (285, "5 hours"),
+    ],
+)
+def test_the_total_reads_as_a_person_says_it(minutes: int, said: str) -> None:
+    assert guide.duration(minutes) == said
+
+
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [
+        ("### 4.1 A check", "time N min"),
+        ("<!-- what-changed: time 40 min -->\n### 4.1 A check", "results"),
+        ("### 4.1\n<!-- what-changed: results -->\n- 4.1", "time N min"),
+        (_changed("### 4.1", " "), "results"),
+        (_changed("### 4.1", "```\n- 4.1\n```"), "copy box"),
+        (_changed(_changed("### 4.1")), "it has 2"),
+    ],
+)
+def test_a_part_4_without_its_time_or_results_is_refused(changed, why) -> None:
+    with pytest.raises(guide.GuideError, match=why):
+        _render("full", SEEDED, changed)
 
 
 def test_an_unknown_value_is_refused():
     with pytest.raises(guide.GuideError, match="nonsense"):
-        _render("short", None, "{{nonsense}}")
+        _render("short", None, _changed("{{nonsense}}"))
 
 
-def test_the_guide_fits_one_comment():
-    for variant in guide.VARIANTS:
+def test_the_guide_fits_its_comments():
+    """The short plan in one, the full guide in two, with room for Part 4."""
+    for variant, most in (("short", 1), ("full", 2)):
         bodies = guide.comments(_render(variant), RC, guide.heading(variant))
-        assert len(bodies) == 1
-        assert bodies[0].startswith(guide.marker(RC))
+        assert len(bodies) <= most
+        assert all(b.startswith(guide.marker(RC)) for b in bodies)
+        assert all(len(b) < 65_536 for b in bodies)
 
 
 def test_a_long_guide_is_split_before_a_part(monkeypatch):
@@ -494,3 +638,59 @@ def test_a_private_registry_is_never_posted():
     assert guide.public({**SEEDED, "image": "openproject/openproject:18.0.2"})[
         "image"
     ] == ("openproject/openproject:18.0.2")
+
+
+NEW = f"{PLAN}#issuecomment-30"
+
+
+def _retire(tmp_path, found, urls=(NEW,), status=0):
+    calls = []
+
+    def run(args):
+        calls.append(args)
+        if args[:3] == ["gh", "issue", "view"]:
+            return 0, json.dumps({"comments": found}), ""
+        return status, "", "HTTP 403" if status else ""
+
+    said = guide.retire(run, PLAN, RC, list(urls), tmp_path)
+    return said, [c for c in calls if c[:2] == ["gh", "api"]]
+
+
+def _comment(number: int, body: str, mine: bool = True) -> dict[str, object]:
+    return {
+        "url": f"{PLAN}#issuecomment-{number}",
+        "body": body,
+        "viewerDidAuthor": mine,
+    }
+
+
+def test_an_earlier_guide_is_marked_as_replaced(tmp_path) -> None:
+    """#625, #632: posted again, the guide left its earlier copies in place,
+    one of them with Part 4 still not written. Their text stays, with any box
+    ticked in it, below a link to the new one."""
+    (old,) = guide.comments("- [x] Pass / Fail: pass", RC, "The guide")
+    found = [
+        _comment(10, old),
+        _comment(11, "A result. See " + guide.marker(RC)),
+        _comment(12, guide.marker("2.1.1rc2") + "\nanother candidate's"),
+        _comment(30, old),
+    ]
+    said, calls = _retire(tmp_path, found)
+    assert said == [f"Marked as replaced: {PLAN}#issuecomment-10"]
+    (call,) = calls
+    assert "repos/LS-Instruments/op-mcp/issues/comments/10" in call
+    body = Path(call[-1].removeprefix("body=@")).read_text()
+    assert NEW in body and "- [x] Pass / Fail: pass" in body
+    # No guide any more: neither retired again nor taken for the posted one.
+    assert guide.marker(RC) not in body
+
+
+def test_what_cant_be_marked_as_replaced_is_said(tmp_path) -> None:
+    old = guide.marker(RC) + "\nold"
+    said, calls = _retire(tmp_path, [_comment(10, old, mine=False)])
+    assert not calls and "by someone else" in said[0]
+    said, calls = _retire(tmp_path, [_comment(10, old)], status=1)
+    assert calls and "HTTP 403" in said[0]
+    # Without the new comment's own URL, it could be the one marked.
+    said, calls = _retire(tmp_path, [_comment(10, old)], urls=(PLAN,))
+    assert not calls and "gh named no new comment" in said[0]

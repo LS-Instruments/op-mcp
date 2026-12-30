@@ -215,7 +215,7 @@ __marimo__/
 .claude/worktrees/
 .claude/settings.local.json
 
-# The npm packages CI installs from .github/*/package-lock.json (npm ci)
+# The npm packages CI installs from ci/*/package-lock.json (npm ci)
 node_modules/
 
 # Agent evals (docs/agent-evals.md): the OpenProject URL and keys and the

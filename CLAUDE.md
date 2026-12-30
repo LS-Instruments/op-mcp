@@ -108,7 +108,9 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   (`prepare` posts it). Before the person starts, write the guide's
   Part 4, the checks of what changed, and offer to guide them through the
   test, step by step; set up and remove the test OpenProject when they ask
-  (docs/release-candidate-testing.md, #629).
+  (docs/release-candidate-testing.md, #629). The person tests end to end on
+  Windows; other platforms get a smoke test. While guiding, check what a
+  step changed through OpenProject's API, never through op-mcp (#631).
 
 ## Python
 
@@ -179,6 +181,11 @@ the maintainers on 2026-12-12).
   - the plain opening and the quick start first;
   - the technical detail further down, or in `docs/`, linked from the
     opening.
+- **Tell users of every feature in its own pull request** (#699): the README
+  and the site, in the words above. Site text for what isn't released yet
+  goes between `{{#with <tool>}}`, or `{{#with X.Y.Z}}` when it is no new tool,
+  and `{{/with}}` (CONTRIBUTING.md, "Checks
+  to run locally", the landing page).
 
 ## Reviewing
 

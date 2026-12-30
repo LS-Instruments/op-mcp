@@ -126,11 +126,19 @@ that haven't been checked yet.
    milestone's description.
 5. **Build it.** One issue, one pull request, following
    [Workflow](#workflow):
+   - a feature isn't done until users are told of it: its pull request also
+     updates the README ("What Claude can do", or the comparison) and the
+     site (#699; "The landing page" under
+     [Checks to run locally](#checks-to-run-locally) says how);
    - keep each issue's status current, and report progress as
      [Reporting progress](#reporting-progress) says;
    - review as [CLAUDE.md](CLAUDE.md) ("Reviewing") says;
    - merge once it is reviewed and the checks are green.
 6. **Release it.** Follow [Releasing](#releasing):
+   - before the release candidate, compare the milestone's features with what
+     the README and `landing/index.html` say, marked text included, reading
+     both as a Claude Desktop user would (#699). The check in
+     `tests/test_user_texts.py` sees new tools, not a new use of an old one;
    - the release candidate, tested with
      [the test plan](docs/release-candidate-testing.md);
    - the release;
@@ -392,8 +400,15 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   from their sources in the repository. Don't write those numbers into
   `landing/` by hand. `tests/test_build_site.py` builds it and checks the
   facts, the head tags and JSON-LD, the links and the `--python` pins. The
-  deployed page takes its facts from the latest published release, so write
-  only what that release does. To look at it, or to redraw the social
+  deployed page takes its facts from the latest published release, and shows
+  only what that release does. Put text about a feature that isn't released
+  yet between `{{#with <tool>}}` and `{{/with}}`, in the feature's own pull
+  request: the page leaves it out until a release has the tool (#699). For a
+  feature that is no new tool, name its release instead: `{{#with X.Y.Z}}`.
+  No check finds a forgotten mark, so look for one when reviewing. Once the
+  feature is released, the marks can go. `tests/test_user_texts.py` fails for a tool that
+  the README or the page doesn't tell users about, unless it is listed there
+  with a reason. To look at it, or to redraw the social
   preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
   commit both files):
 
@@ -415,7 +430,7 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   working tree's other facts, which no
   release has between releases: it checks the template, it isn't deployed.
   On pull requests that change it, its *Lighthouse* job runs Lighthouse,
-  pinned in `.github/lighthouse/`, and fails below the thresholds in
+  pinned in `ci/lighthouse/`, and fails below the thresholds in
   `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
   95, performance 90); the reports are the run's `lighthouse` artifact. It is
   informational, not a required check.
@@ -627,7 +642,7 @@ would install it for every user.
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Agent evals | `tests/agent_evals/` (the cases in `tests/agent_evals/evals/`), `scripts/run_evals.py` | What the project-management skill makes an agent do, with `claude plugin eval` against op-mcp from the checkout and the test container. Run by hand before a release, on a Claude subscription; never in CI. See [docs/agent-evals.md](docs/agent-evals.md). |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
-| MCP conformance | `scripts/conformance.py`, `.github/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
+| MCP conformance | `scripts/conformance.py`, `ci/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
 
 **Writing unit tests.** Read an existing test for the same area first (for
 example `tests/test_cov_versions.py`) and follow its style.
@@ -724,7 +739,7 @@ them and commit the files you need under `tests/contract/fixtures/<major>/`.
 
 **MCP conformance.** CI's *MCP conformance* job runs the official MCP
 conformance suite, `@modelcontextprotocol/conformance` pinned in
-`.github/conformance/package.json` and its lockfile, against op-mcp at each
+`ci/conformance/package.json` and its lockfile, against op-mcp at each
 protocol revision it serves (2025-11-25 and 2026-07-28). `scripts/conformance.py`
 starts op-mcp from its command line on 127.0.0.1, without client
 authentication and with no OpenProject behind it, and runs every scenario
@@ -736,7 +751,7 @@ that applies at the revision.
 - **Expected failures:** many scenarios call the suite's own test tools,
   prompts and resources (`test_image_content`, `test_simple_prompt`, ...),
   which op-mcp doesn't have, or features op-mcp doesn't declare.
-  `.github/conformance/expected-failures-<revision>.yml` lists each such
+  `ci/conformance/expected-failures-<revision>.yml` lists each such
   check, with the reason on its line. The run fails on a failure that isn't
   listed, on a listed one that no longer fails (it passes, is skipped, or
   is gone after a suite update), and on a scenario that wrote no result.
@@ -750,7 +765,7 @@ that applies at the revision.
 - **Locally** (Node 22 or newer; the output directory must be new or empty):
 
   ```bash
-  npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
+  npm ci --prefix ci/conformance --ignore-scripts --no-audit --no-fund
   uv run python scripts/conformance.py run --out /tmp/conformance       # both revisions
   uv run python scripts/conformance.py run --out /tmp/c2 --spec-version 2025-11-25
   # Rewrite a revision's expected failures from that run, keeping the
@@ -801,7 +816,9 @@ op-mcp supports **one Python version**, today 3.14, named in
 - **Dependency ranges:** `pyproject.toml` declares exactly the packages
   `openproject_mcp` imports, each with a floor and a cap on the next major,
   and every cap names the issue it is reviewed in (ADR 0001, decision 7;
-  `tests/test_dependencies.py` checks all three). The same workflow's second
+  `tests/test_dependencies.py` checks all three). The one exception is
+  caio, which nothing imports: it is declared only to hold it below 1.0
+  (ADR 0009). The same workflow's second
   job runs the unit tests with each of them at its floor, from wheels only.
   Raise a floor when you use something newer, and when its version has no
   wheel for the supported Python.
@@ -829,9 +846,13 @@ checked; this section is how to work with it.
   own, see docs/versioning.md, "Dependencies"); the Python and uv base images,
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
-  plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
-  (`.github/conformance/`); the Lighthouse that checks the landing page
-  (`.github/lighthouse/`); and the ruff pre-commit hook.
+  plugin in CI (`ci/plugin-validator/`); the MCP conformance suite
+  (`ci/conformance/`); the Lighthouse that checks the landing page
+  (`ci/lighthouse/`); and the ruff pre-commit hook. The npm packages are in
+  `ci/`, not in `.github/`, where GitHub refused Dependabot's npm pull
+  requests (#658). In a fork, as this repository is on GitHub, version
+  updates run only once a maintainer has switched them on: Insights →
+  Dependency graph → Dependabot → Enable (web page only; done on 2026-12-28).
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
@@ -934,7 +955,7 @@ the repository: enable it again in the Actions tab and run it by hand.
      supporting only the latest op-mcp release ([SECURITY.md](SECURITY.md)).
    - **The decision records whose revisit month has come:** each is
      revisited through its revisit issue (see "Architecture decisions").
-   - **The alerts dismissed** in `.github/mcpb/README.md`: do the reasons
+   - **The alerts dismissed** in `ci/mcpb/README.md`: do the reasons
      still hold?
    - **From 2.0.0 on, the vulnerability deadlines:** were the fixes since the
      last check released within the deadlines in
@@ -1189,7 +1210,7 @@ on their own.
    attestation; the amd64 image is checked again right before the push, from
    the same build), builds the Claude Desktop extension once the version is
    on PyPI (`scripts/build_bundle.py`, packed by the pinned mcpb CLI in
-   `.github/mcpb/`, checked, started once, checked again against a build of
+   `ci/mcpb/`, checked, started once, checked again against a build of
    its own in a job where the CLI never ran, and attested), attaches the wheel,
    the sdist, the skill zip (`openproject-project-management.zip`, for
    claude.ai) and the extension (`op-mcp.mcpb`, the same name for every
@@ -1200,7 +1221,7 @@ on their own.
    GHCR. Re-run them (step 6) when the cause is outside the tag, such as
    PyPI not yet listing the new file, or an npm or PyPI outage. A cause in
    the tag's own files (`bundle/`, `scripts/build_bundle.py`,
-   `.github/mcpb/`, the pins) fails again on every re-run, because a run on
+   `ci/mcpb/`, the pins) fails again on every re-run, because a run on
    a tag uses the tag's copy: fix it on `main` and release the next patch
    version. This version stays on PyPI and GHCR, its GitHub release stays a
    draft, and the `release` branch doesn't move to it. The maintainers
@@ -1253,7 +1274,8 @@ on their own.
      GHCR has its image tags (step 7);
    - the GitHub release is public, the latest, with the wheel, the sdist,
      the skill zip and `op-mcp.mcpb`;
-   - the site shows the new version. The Release workflow starts its deploy
+   - the site shows the new version, and names the release's new features
+     (#699). The Release workflow starts its deploy
      once the release is public (#590), and only warns if it can't; the
      command below prints `Release <strong>X.Y.Z`. If it prints the previous
      version once the Pages run has finished, run it by hand:
@@ -1614,8 +1636,8 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
      (`/plugin marketplace remove op-mcp`; one marketplace per name), then
      `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
      `@release` one back afterwards.
-   - **Claude Desktop and Cowork, the extension**, on Windows 11 and macOS,
-     with the [client check](docs/client-check.md) (its set-up; its prompts
+   - **Claude Desktop and Cowork, the extension**, end to end on Windows 11
+     and, in the full guide, with a smoke test on macOS (#631), with the [client check](docs/client-check.md) (its set-up; its prompts
      and results template are in the guide; #374): install
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/op-mcp.mcpb`
      as the README says, with and without a uv of your own, in Chat and in

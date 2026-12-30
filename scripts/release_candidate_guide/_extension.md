@@ -1,34 +1,48 @@
-## Part 2: Install the candidate extension over {{previous}} (Mac, 25 min)
+## Part 2: Install the candidate extension over {{previous}} (Windows, 25 min)
 
 This part does the extension's own checks: the update from {{previous}},
-the settings dialog, the tool names, the Python, and the logs.
+the settings dialog, the tool names, the Python, and the logs. Run the
+commands in **PowerShell**.
+
+**To quit Desktop on Windows,** right-click Claude's icon next to the clock
+and choose **Quit**. Closing the window is not enough.
 
 ### 2.1 Record the versions
 
-1. In Claude Desktop: menu **Claude → About Claude**. Write down the version,
-   for example `19.xxxx.x (abcdef)`.
-2. Apple menu → **About This Mac**: write down the macOS version.
-3. Write down the model you will use in the tested conversations (shown next
+1. In Claude Desktop, open the **About** window (menu **☰** at the top left →
+   **Help**). Write down the version, for example `19.xxxx.x (abcdef)`.
+2. Find out where Desktop was installed from:
+
+   ```powershell
+   Get-AppxPackage *Claude* | Select-Object Name, Version
+   ```
+
+   `AnthropicPBC.Claude` is the **Microsoft Store** install; `Claude` is the
+   **claude.com download**.
+3. Windows **Settings → System → About**: write down the edition and the
+   version.
+4. Write down the model you will use in the tested conversations (shown next
    to the message box). Use the same one throughout.
-4. Compare the Desktop version with `{{desktop_floor}}`, the oldest the
+5. Compare the Desktop version with `{{desktop_floor}}`, the oldest the
    candidate extension installs on. Compare number by number from the left:
    the first number that differs decides. For example, `{{desktop_later}}` is
    later, `{{desktop_older}}` is older.
-5. If it is older, update Desktop (menu **Claude → Check for Updates…**).
-6. If you updated it, write down the new version too.
+6. If it is older, update Desktop (menu **☰** → **Help** → **Check for
+   Updates…**, or Microsoft Store → **Library** → **Get updates**).
+7. If you updated it, write down the new version too.
 
-- [ ] Pass / Fail: ___ (Desktop ___, macOS ___, model ___; {{desktop_floor}} or later: yes / updated from ___)
+- [ ] Pass / Fail: ___ (Desktop ___, from claude.com / Store, Windows ___, model ___; {{desktop_floor}} or later: yes / updated from ___)
 
 ### 2.2 Back up your Desktop configuration
 
-1. Claude Desktop → **Settings** → **Developer** → **Edit Config**. This shows
-   the file `claude_desktop_config.json`.
-2. In Terminal, keep a copy:
+1. Keep a copy of Desktop's configuration file:
 
-   ```bash
-   cp ~/Library/Application\ Support/Claude/claude_desktop_config.json ~/Desktop/claude_desktop_config.backup.json
+   ```powershell
+   Copy-Item "$env:APPDATA\Claude\claude_desktop_config.json" "$env:USERPROFILE\claude_desktop_config.backup.json"
    ```
 
+2. If it says that the file doesn't exist, look where **Settings** →
+   **Developer** → **Edit Config** shows it, and copy it from there.
 3. Write down which op-mcp you have installed now, so that you can put it
    back at the end: an extension (Settings → Desktop app → Extensions →
    Manage, and its version), a manual `openproject` entry in the file, or
@@ -36,23 +50,28 @@ the settings dialog, the tool names, the Python, and the logs.
 
 - [ ] Pass / Fail: ___ (I had: ___)
 
-### 2.3 Make the candidate the only op-mcp
+### 2.3 Only the candidate: no other op-mcp, no skill, no memory
 
-1. If the config file has an `openproject` entry under `mcpServers`, delete
-   that entry (keep the rest of the file valid JSON) and save.
+1. If the configuration file has an `openproject` entry under `mcpServers`,
+   delete that entry (keep the rest of the file valid JSON) and save.
 2. Remove any other OpenProject connector or extension you have, **except**
    an op-mcp **{{previous}}** extension: keep that one for the update check.
-3. Quit Desktop completely with **Cmd+Q**, then open it again. Closing the
-   window is not enough.
+3. Click **Plugins** in Claude's sidebar. If **Your plugins** lists
+   "Openproject project management" (**the skill**), write down its version
+   and delete it: these checks run without it.
+4. Turn Claude's memory off: **Settings** → **Capabilities** → **Memory**,
+   every switch there. Write down which were on. With memory on, Claude can
+   answer from an earlier conversation instead of the tool.
+5. Quit Desktop, and open it again.
 
-- [ ] Pass / Fail: ___
+- [ ] Pass / Fail: ___ (skill before: ___; memory before: ___)
 
 ### 2.4 Install {{previous}} first (skip if you already have the {{previous}} extension)
 
 1. Download the {{previous}} extension:
 
-   ```bash
-   curl -L -o ~/Downloads/op-mcp-{{previous}}.mcpb https://github.com/LS-Instruments/op-mcp/releases/download/v{{previous}}/op-mcp.mcpb
+   ```powershell
+   curl.exe -L -o "$env:USERPROFILE\Downloads\op-mcp-{{previous}}.mcpb" https://github.com/LS-Instruments/op-mcp/releases/download/v{{previous}}/op-mcp.mcpb
    ```
 
 2. Desktop → **Settings** → **Desktop app** → scroll to **Extensions** →
@@ -85,8 +104,8 @@ the connection works, OpenProject {{openproject_version}}, supported.
 
 1. Download the candidate:
 
-   ```bash
-   curl -L -o ~/Downloads/op-mcp-{{version}}.mcpb https://github.com/LS-Instruments/op-mcp/releases/download/v{{version}}/op-mcp.mcpb
+   ```powershell
+   curl.exe -L -o "$env:USERPROFILE\Downloads\op-mcp-{{version}}.mcpb" https://github.com/LS-Instruments/op-mcp/releases/download/v{{version}}/op-mcp.mcpb
    ```
 
 2. Drag `op-mcp-{{version}}.mcpb` into the same Extensions window (Settings
@@ -110,8 +129,8 @@ workflow.)
 
 ### 2.7 The settings dialog
 
-1. Open the extension's settings: **Settings → Extensions → op-mcp →
-   Configure**. Write down the exact menu path you used.
+1. Open the extension's settings: **Settings → Desktop app → Extensions →
+   Manage → op-mcp → Configure**. Write down the exact menu path you used.
 2. Look at the dialog.
 3. In the address field, enter a **page address** instead of the plain one:
 
@@ -130,10 +149,13 @@ API token**, each with a short description; the token is masked (dots).
 
 ### 2.8 The logs: start-up and address
 
-1. In Terminal, run:
+1. Desktop → Settings → **Developer** → **Open Logs Folder**. The commands
+   of this guide look in `%LOCALAPPDATA%\Claude\Logs`: if Desktop opened
+   another folder, put that one in them.
+2. Run:
 
-   ```bash
-   grep -h "is read as\|Error\|error" ~/Library/Logs/Claude/mcp-server-op-mcp.log | tail -5
+   ```powershell
+   Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\mcp-server-op-mcp.log" -Pattern "is read as", "error" | Select-Object -Last 5 | ForEach-Object Line
    ```
 
 **Expected:** a line `OPENPROJECT_URL is read as http://{{address}}:8080
@@ -143,43 +165,39 @@ API token**, each with a short description; the token is masked (dots).
 
 ### 2.9 The logs: which uv Desktop used
 
-1. In Terminal, run:
+1. Run:
 
-   ```bash
-   grep -rh "UV Discovery" ~/Library/Logs/Claude/ | tail -3
+   ```powershell
+   Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\*.log" -Pattern "UV Discovery" | Select-Object -Last 3 | ForEach-Object Line
    ```
 
-**Expected** (you have a uv of your own): `[UV Discovery] ✓ Found system UV:
-<path>`. Write the line down.
+**Expected:** with a uv of your own on this computer, `[UV Discovery] ✓
+Found system UV: uv.exe`; without one, `[UV Discovery] System UV not found,
+downloading bundled version...`. Both are fine: write the line down.
 
 - [ ] Pass / Fail: ___ (UV Discovery line: ___)
 
 ### 2.10 The Python
 
-1. In Terminal, run:
+1. Run:
 
-   ```bash
-   cat ~/Library/Application\ Support/Claude/Claude\ Extensions/local.mcpb.ls-instruments-ag.op-mcp/.venv/pyvenv.cfg
+   ```powershell
+   Get-ChildItem "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Claude" -Recurse -Filter python.exe -ErrorAction SilentlyContinue | Where-Object FullName -like "*op-mcp*\.venv\Scripts\python.exe" | ForEach-Object { $_.FullName; & $_.FullName --version }
    ```
 
-2. Then run:
+2. Open the folder above `.venv` in Explorer.
 
-   ```bash
-   ls -a ~/Library/Application\ Support/Claude/Claude\ Extensions/local.mcpb.ls-instruments-ag.op-mcp/
-   ```
-
-**Expected:** the first shows a line `version_info = {{python}}.x`: write
-down the full version. The second lists a `.venv` folder and a `uv.lock`
-file. (If the folder isn't there, look in `~/Library/Application
-Support/Claude/Claude Extensions/` for the one ending in `op-mcp`, and use
-that name.)
+**Expected:** step 1 prints one path and `Python {{python}}.x`: write down
+the full version. (Desktop may start on a Python {{python}} of your own, and
+move to one it downloads after a restart or two: both are fine.) The folder
+of step 2 holds a `.venv` folder and a `uv.lock` file.
 
 - [ ] Pass / Fail: ___ (Python {{python}}.___)
 
 ### 2.11 The tools
 
-1. Open the extension in Settings → Extensions → op-mcp, and look at its
-   tool list.
+1. Open the extension in Settings → Desktop app → Extensions → Manage →
+   op-mcp, and look at its tool list.
 2. Open a new chat, click **+** → **Connectors**, and look at the list.
 
 **Expected:** each tool appears once (there are {{tool_count}}), for example
@@ -192,16 +210,18 @@ names the server **op-mcp**.
 ### 2.12 The token never appears in the logs
 
 1. Copy `<your-test-key>` to the clipboard (from where you stored it).
-2. In Terminal, run:
+2. Run:
 
-   ```bash
-   grep -rlF "$(pbpaste)" ~/Library/Logs/Claude/ ; echo "exit code $?"
+   ```powershell
+   $t = Get-Clipboard; $found = @(Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\*" -SimpleMatch -Pattern $t -List); $found.Path; "searched for $("$t".Length) characters; files with them: $($found.Count)"; $t = $null
    ```
 
-3. Copy something else, so that the token leaves the clipboard.
+3. If it says `searched for 0 characters`, the clipboard was empty: repeat
+   steps 1 and 2.
+4. Copy something else, so that the token leaves the clipboard.
 
-**Expected:** no file names, then `exit code 1`. A file name means the token
-is in a log: **a failure**, and a leak.
+**Expected:** no file names, then the token's length and `files with them:
+0`. A file name means the token is in a log: **a failure**, and a leak.
 
 - [ ] Pass / Fail: ___
 
@@ -211,7 +231,8 @@ The extension declares the oldest Claude Desktop it installs on, as the
 range `>={{desktop_floor}}`; Desktop refuses it on an older version. Your
 Desktop is that version or later (step 2.1).
 
-1. Open Settings → Extensions → op-mcp, and look at its version.
+1. Open Settings → Desktop app → Extensions → Manage → op-mcp, and look at
+   its version.
 
 **Expected:** op-mcp **{{bundle_version}}** is installed, and 2.6 showed no
 message that this Desktop is too old. A refusal on this Desktop is **a

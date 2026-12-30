@@ -15,7 +15,7 @@ here: see "What the connector already does" at the end.
    the last entry of the project's menu on the left. Mention who may do it
    when the row says so.
 3. **Name the issue** when the row has one: "This is tracked in op-mcp's
-   issue #63: https://github.com/LS-Instruments/op-mcp/issues/63. You can
+   issue #53: https://github.com/LS-Instruments/op-mcp/issues/53. You can
    follow it, or upvote it with a thumbs-up." For a step that isn't in the
    API, say that it depends on OpenProject, not on the connector.
 4. **Read it back** once the user says it's done, with the row's tool, and
@@ -126,8 +126,19 @@ compatibility page.
   (**Hours**, **User**, **Comment**) → **Create**. To change one (from
   OpenProject's user guide): the budget list → the budget's subject →
   **Update** → change the planned costs → save.
-- **Read back**: no read-back yet: op-mcp doesn't read budgets yet (#63).
-- **Issue**: none, not in the API; reading budgets is #63.
+- **Read back**: `list_budgets(project_id)` lists it by its subject, with
+  what was spent on it. The planned amounts aren't in the API: ask the user
+  to check them on the page.
+- **Issue**: none, not in the API.
+
+### A budget's planned amount
+
+- **Where** (from OpenProject's user guide): project menu → **Budgets** →
+  the budget's subject: its planned, spent and available costs.
+- **Read back**: `list_budgets(project_id)` gives what was spent, not what
+  was planned. For "are we within budget?", ask the user for the planned
+  amount, then compare; never guess it.
+- **Issue**: none, not in the API.
 
 ### Linking a project to a file storage
 
@@ -139,42 +150,17 @@ compatibility page.
   folder with automatically-managed permissions*, or *Existing folder with
   manually-managed permissions* and **Select folder** (OneDrive offers the
   first two) → **Add**.
-- **Read back**: no read-back yet: op-mcp doesn't read a project's storages
-  yet (#540). The storage now shows on that tab: ask the user.
-- **Issue**: none, not in the API; reading them is #540.
+- **Read back**: `list_project_storages(project_id)` lists the storage, the
+  folder mode and the folder's ID (not its name: ask the user whether it is
+  the folder they meant). An empty list can also mean that the project's
+  *Work packages* module is off, or that the API key's user lacks the *View
+  file links* permission.
+- **Issue**: none, not in the API.
 
 ## Not in op-mcp yet
 
 OpenProject's API offers these, but op-mcp has no tool for them yet. When a
 tool ships, its row goes.
-
-### Reading a project's budgets
-
-- **Where** (from OpenProject's user guide): project menu → **Budgets** →
-  the budget's subject: its planned, spent and available costs.
-- **Read back**: no read-back yet. Ask the user for the figures the request
-  needs.
-- **Issue**: #63.
-
-### Which storage a project uses
-
-- **Where** (checked up to the tab; the list from OpenProject's user
-  guide): Project settings → **Files** → tab **External file storages**
-  lists the project's storages.
-- **Read back**: no read-back yet.
-- **Issue**: #540.
-
-### Archiving or unarchiving a project
-
-- **Where** (from OpenProject's user guide): to archive, Project settings →
-  **Information** → the **⋯** (More) menu at the top right → **Archive
-  project**. It needs a project administrator, or a role with the *Archive
-  project* permission. To unarchive: **Project lists** → turn the **Active**
-  filter off → the project's **⋯** menu → **Unarchive**.
-- **Read back**: `get_project(project_id)` says whether the project is
-  active; `list_projects(name_contains=<identifier>, active_only=false)`
-  finds it while archived.
-- **Issue**: #541.
 
 ### Adding or removing a watcher
 

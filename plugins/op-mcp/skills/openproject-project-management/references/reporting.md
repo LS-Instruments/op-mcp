@@ -35,6 +35,11 @@ Every `list_work_packages` call below takes the report's `project_id`.
   logged on the project's work packages, on the project itself and on its
   meetings. Not per work package: that missed the time logged on the
   project alone or on meetings. Group by person and activity.
+- **Budget**: `list_budgets(project_id)`: what was spent on each budget,
+  over its whole life, not only in the period. The planned amount isn't in
+  the API: ask the user for it before saying whether the project is within
+  budget ([ui-paths.md](ui-paths.md) says where they see it). Costs the
+  connector can't see are not a zero: say they are missing.
 - **Quality**: bugs created (`type_ids`, `created_after`,
   `active_only=false`) and bugs closed in the period.
 - **Next week**: `due_after` and `due_before` for next week, or the next

@@ -2,7 +2,7 @@
 
 The template is bundle/: a `uv` bundle (manifest 0.4) whose project installs
 op-mcp from PyPI. This script writes a copy of it with the release's facts
-filled in; the pinned mcpb CLI (.github/mcpb/) then validates and packs it
+filled in; the pinned mcpb CLI (ci/mcpb/) then validates and packs it
 into op-mcp.mcpb, which the Release workflow attaches to the GitHub release.
 
     uv run python scripts/build_bundle.py [--out DIR]

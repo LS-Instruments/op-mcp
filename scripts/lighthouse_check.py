@@ -1,7 +1,7 @@
 """Check a Lighthouse report against the landing page's thresholds (#346).
 
 The Pages workflow (.github/workflows/pages.yml, job lighthouse) runs the
-pinned Lighthouse (.github/lighthouse/) against the built page and passes the
+pinned Lighthouse (ci/lighthouse/) against the built page and passes the
 JSON reports here: one with every category, and one with accessibility in
 the dark colour scheme. It prints the scores as Markdown tables, for the job
 summary, and fails when a category is below its threshold or missing.

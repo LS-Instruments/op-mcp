@@ -21,6 +21,7 @@ import re
 import secrets
 from typing import Any
 
+import openproject_container as oc
 import pytest
 from fastmcp.exceptions import ToolError
 
@@ -237,3 +238,109 @@ async def test_a_taken_identifier(openproject_target, template, call):
         f"Invalid input: Failed to copy project #{template_id}: "
     )
     assert "Copy projects" not in str(caught.value)
+
+
+async def test_a_category_with_an_assignee_needs_the_members(
+    openproject_target, openproject_instance, template, copies, call
+):
+    """Without the members, a category whose default assignee isn't a member
+    of the copy isn't copied, and its work package has no category there. The
+    warning says so on every major; OpenProject itself, only from 17. Work
+    assigned to such a person (by the category, or by hand) isn't copied on
+    15 and 16, which report it, and comes out unassigned from 17 on (#626).
+    The key here is an administrator's, so nobody becomes a member."""
+    template_id, _ = template
+    user = openproject_instance.create_user_with_token(token=False)
+    role = next(
+        r["id"]
+        for r in openproject_instance.request("GET", "/roles?pageSize=100")[
+            "_embedded"
+        ]["elements"]
+        if r["name"] == "Member"
+    )
+    openproject_instance.request(
+        "POST",
+        "/memberships",
+        {
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{template_id}"},
+                "principal": {"href": f"/api/v3/users/{user['id']}"},
+                "roles": [{"href": f"/api/v3/roles/{role}"}],
+            }
+        },
+    )
+    made = openproject_instance.create_categories(template_id, "Assigned", "Plain")
+    ruby = (
+        f"Category.find({made['Assigned']}).update!(assigned_to_id: {user['id']}); "
+        'puts "ASSIGNED"'
+    )
+    assert "ASSIGNED" in oc.rails_runner(openproject_instance.container, ruby).stdout
+    category = {"href": f"/api/v3/categories/{made['Assigned']}"}
+    person = {"href": f"/api/v3/users/{user['id']}"}
+    type_id = openproject_instance.type_id(template_id)
+    # A category gives new work its default assignee: "Filed" is freed of it.
+    for subject, links in (
+        ("Filed", {"category": category}),
+        ("Assigned work", {"assignee": person}),
+        ("Accounted work", {"responsible": person}),
+    ):
+        wp = openproject_instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": subject,
+                "_links": {
+                    "project": {"href": f"/api/v3/projects/{template_id}"},
+                    "type": {"href": f"/api/v3/types/{type_id}"},
+                    **links,
+                },
+            },
+        )
+        if subject == "Filed":
+            openproject_instance.request(
+                "PATCH",
+                f"/work_packages/{wp['id']}",
+                {
+                    "lockVersion": wp["lockVersion"],
+                    "_links": {"assignee": {"href": None}},
+                },
+            )
+    major = _major(openproject_target)
+    assert major is not None
+
+    for members, expected in ((False, ["Plain"]), (True, ["Assigned", "Plain"])):
+        identifier = f"mcp-copy-{secrets.token_hex(4)}"
+        text, copied = await call(
+            "copy_project",
+            template_id=template_id,
+            name=f"Copy {identifier}",
+            identifier=identifier,
+            copy=["categories", "work_packages", *(["members"] if members else [])],
+        )
+        assert copied["finished"] is True, text
+        copies.append(copied["project"]["id"])
+        listed = openproject_instance.request(
+            "GET", f"/projects/{copied['project']['id']}/categories"
+        )["_embedded"]["elements"]
+        assert sorted(c["name"] for c in listed) == expected, text
+        assert ("A category whose default assignee" in text) is not members, text
+        work = {
+            wp["subject"]: wp["_links"]
+            for wp in openproject_instance.request(
+                "GET", f"/projects/{copied['project']['id']}/work_packages"
+            )["_embedded"]["elements"]
+        }
+        assert work["Filed"]["category"].get("title") == (
+            "Assigned" if members else None
+        )
+        errors = "\n".join(copied["errors"])
+        assert ("Category 'Assigned'" in errors) is (not members and major >= 17), text
+        for subject, link in (
+            ("Assigned work", "assignee"),
+            ("Accounted work", "responsible"),
+        ):
+            dropped = not members and major < 17
+            assert (subject not in work) is dropped, text
+            assert (subject in errors) is dropped, text
+            if not dropped:
+                assert (work[subject][link].get("href") is None) is not members, text

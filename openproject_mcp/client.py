@@ -7,6 +7,7 @@ before; import from here.
 """
 
 from openproject_mcp.api.attachments import AttachmentsGateway
+from openproject_mcp.api.budgets import BudgetsGateway
 from openproject_mcp.api.errors import (
     AuthError,
     Conflict,
@@ -67,6 +68,7 @@ class OpenProjectClient(
     VersionsGateway,
     NewsGateway,
     AttachmentsGateway,
+    BudgetsGateway,
     SprintsGateway,
     ReferenceDataGateway,
 ):

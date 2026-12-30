@@ -1835,6 +1835,24 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"update_project": "project_updated"},
         _updated_project,
     ),
+    # Archiving and restoring (#541). Both read the subprojects first: the
+    # recorded list has one, archived, whose parent is the project.
+    ResultCase(
+        "archive_project",
+        {
+            "set_project_active": "project_archived",
+            "get_all_projects": "projects_collection_archived",
+        },
+        arguments=lambda bodies: {"project_id": bodies["set_project_active"]["id"]},
+    ),
+    ResultCase(
+        "unarchive_project",
+        {
+            "set_project_active": "project_unarchived",
+            "get_all_projects": "projects_collection_archived",
+        },
+        arguments=lambda bodies: {"project_id": bodies["set_project_active"]["id"]},
+    ),
     ResultCase(
         "delete_project",
         arguments=lambda bodies: {"project_id": 5},
@@ -1855,6 +1873,42 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             label=label,
         )
         for label, parts in (("every part", None), ("no part", []))
+    ),
+    # a project's budgets with what was spent: every cost, labor costs the
+    # key may not see, and a budget without work (#63). The recorded sums are
+    # one budget's; both budgets of the list get them
+    *(
+        ResultCase(
+            "list_budgets",
+            {"get_budgets": "budgets_collection", "get_cost_sums": sums},
+            lambda bodies: {"project_id": 3, "offset": 0, "page_size": 20},
+            label=label,
+            # at most 50 a page: each budget costs a request
+            values={"argument page_size": (30,)},
+        )
+        for label, sums in (
+            ("spent", "budget_work_packages"),
+            ("labor hidden", "budget_work_packages_as_member"),
+            ("no work", "budget_work_packages_none"),
+        )
+    ),
+    # a project's file storages, one in each folder mode, and none (#540)
+    ResultCase(
+        "list_project_storages",
+        {"get_project_storages": "project_storages_collection"},
+        lambda bodies: {
+            "project_id": id_of_href(
+                bodies["get_project_storages"]["_embedded"]["elements"][0]["_links"][
+                    "project"
+                ]["href"]
+            )
+        },
+    ),
+    ResultCase(
+        "list_project_storages",
+        {"get_project_storages": "project_storages_collection_empty"},
+        lambda bodies: {"project_id": 3},
+        label="no storage",
     ),
     # sprints: a project's, every one, and those in progress (the status
     # filter reads every sprint and keeps them); a sprint in progress and one

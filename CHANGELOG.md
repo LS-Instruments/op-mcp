@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.2.0](https://github.com/LS-Instruments/op-mcp/compare/v2.1.0...v2.2.0) (2026-12-29)
+
+
+### Features
+
+* **budgets:** list a project's budgets and what was spent ([6f45b3b](https://github.com/LS-Instruments/op-mcp/commit/6f45b3b94cb6871561b22526052c5e9a687eee03))
+* **projects:** archive a project and bring it back ([316c6b7](https://github.com/LS-Instruments/op-mcp/commit/316c6b7f30512adeb771c9428a37b5cb6c12a09e))
+* **projects:** list the file storages a project uses ([883ff31](https://github.com/LS-Instruments/op-mcp/commit/883ff31344ec7fece6a5a6cb6164f3f24144bd02))
+
+
+### Bug Fixes
+
+* **deps:** hold caio below 1.0, so installs need no compiler ([2ab8870](https://github.com/LS-Instruments/op-mcp/commit/2ab887027f85f38d8e39cf1797280160aa5d343b))
+* say that a copy without members can lose categories ([0baa0a8](https://github.com/LS-Instruments/op-mcp/commit/0baa0a8affd1b589f2941adf77597491e9ece72b))
+* say that a copy without members can lose work packages ([5a86c84](https://github.com/LS-Instruments/op-mcp/commit/5a86c84dcc4fb32c9fb676b0ac374e93429580ee))
+* write the start-up and log lines without emoji ([c56d277](https://github.com/LS-Instruments/op-mcp/commit/c56d277c87c5afa3f417f6977ebc7c733b5c2f23))
+
+
+### Security
+
+* **deps:** move the image to python:3.14.11-slim-trixie ([8d12572](https://github.com/LS-Instruments/op-mcp/commit/8d1257244a2dfcc835c85d2e2abdf15daf34b73b))
+
+
+### Packaging
+
+* lead PyPI's summary, the image label and the site description with the search terms ([caf752f](https://github.com/LS-Instruments/op-mcp/commit/caf752f3d792b0e6e5e0a83c3474f97aa06d95d3))
+
 ## [2.1.0](https://github.com/LS-Instruments/op-mcp/compare/v2.0.1...v2.1.0) (2026-12-13)
 
 

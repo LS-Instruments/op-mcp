@@ -300,8 +300,10 @@ def test_stdio_starts_without_fastmcp_banner(
 def test_http_startup_line_names_fastmcp(runs, clean_env, monkeypatch, capsys):
     monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
     cli.main(["--transport", "http"])
-    assert capsys.readouterr().err.startswith(
-        f"🚀 OpenProject MCP server {__version__} with FastMCP "
+    err = capsys.readouterr().err
+    assert err.isascii(), "stderr may not be UTF-8 on Windows (#616)"
+    assert err.startswith(
+        f"OpenProject MCP server {__version__} with FastMCP "
         f"{fastmcp.__version__} (http, stateless) on 127.0.0.1:8000;"
     )
     assert runs[0]["show_banner"] is False  # #520

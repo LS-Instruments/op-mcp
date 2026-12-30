@@ -29,7 +29,7 @@ name: Pages
 # github-pages environment without its deployment-branch rules.
 #
 # On pull requests that change the page, it is built both ways and checked
-# with Lighthouse (pinned in .github/lighthouse/) against the thresholds in
+# with Lighthouse (pinned in ci/lighthouse/) against the thresholds in
 # scripts/lighthouse_check.py; the reports are the run's `lighthouse`
 # artifact. Informational: not a required check (.github/rulesets/main.json).
 
@@ -46,7 +46,7 @@ on:
       - "scripts/build_site.py"
       - "scripts/lighthouse_check.py"
       - ".github/workflows/pages.yml"
-      - ".github/lighthouse/**"
+      - "ci/lighthouse/**"
   release:
     types: [published]
   schedule:
@@ -78,7 +78,7 @@ jobs:
       # The template from main, also for a release (its tag holds an older
       # template, or none); the whole history and the tags, for the
       # release's facts.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.event_name == 'release' && 'main' || '' }}
           fetch-depth: 0
@@ -89,7 +89,7 @@ jobs:
       # standard library, so it runs without the project's environment
       # (--no-project): nothing locked is installed in the job that builds
       # what is deployed.
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: false
 
@@ -167,7 +167,7 @@ jobs:
 
       - name: Upload the page
         if: steps.plan.outputs.deploy == 'true'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: ${{ runner.temp }}/site
 
@@ -199,28 +199,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       # No python-version: uv reads .python-version. No cache in a workflow
       # that deploys (zizmor: cache-poisoning). The scripts and http.server
       # use only the standard library: --no-project, nothing locked installed.
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: false
 
-      # zizmor's cache-poisoning finding is wrong here: setup-node v4 caches
-      # only when `cache:` is set, and it isn't.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+      # zizmor's cache-poisoning finding is wrong here: setup-node caches
+      # only when `cache:` is set or, unless package-manager-cache is false,
+      # when a root package.json names npm.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:  # zizmor: ignore[cache-poisoning]
           node-version: 22
+          package-manager-cache: false
 
       # --ignore-scripts: Lighthouse and its dependencies need no install
       # script. It runs the runner's Google Chrome.
       - name: Install the pinned Lighthouse
         timeout-minutes: 3
-        run: npm ci --prefix .github/lighthouse --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix ci/lighthouse --ignore-scripts --no-audit --no-fund
 
       # With the working tree's facts, as the build job's tree build: the
       # report scores quality and layout, not which release the facts are.
@@ -238,7 +240,7 @@ jobs:
             curl -fsS -o /dev/null http://127.0.0.1:8000/ && break
             sleep 1
           done
-          lighthouse=.github/lighthouse/node_modules/.bin/lighthouse
+          lighthouse=ci/lighthouse/node_modules/.bin/lighthouse
           "$lighthouse" --version
           mkdir -p "$RUNNER_TEMP/lighthouse"
           "$lighthouse" http://127.0.0.1:8000/ --quiet \
@@ -259,7 +261,7 @@ jobs:
 
       - name: Upload the reports
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: lighthouse
           path: ${{ runner.temp }}/lighthouse

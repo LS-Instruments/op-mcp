@@ -562,6 +562,25 @@ UPDATES = [
         id="update_project",
     ),
     pytest.param(
+        "archive_project",
+        {"project_id": 4},
+        f"{API}/projects/4",
+        {},
+        "OpenProject may have archived project #4",
+        "Check it with list_projects (active_only=false), as an administrator: "
+        "nobody else sees an archived project",
+        id="archive_project",
+    ),
+    pytest.param(
+        "unarchive_project",
+        {"project_id": 4},
+        f"{API}/projects/4",
+        {},
+        "OpenProject may have restored project #4",
+        "Check it with get_project (project_id=4)",
+        id="unarchive_project",
+    ),
+    pytest.param(
         "update_time_entry",
         {"time_entry_id": 7, "hours": 2.0},
         f"{API}/time_entries/7",
@@ -601,7 +620,7 @@ UPDATES = [
 ]
 
 # Answers the rescheduling watch of a parent change reads (#176): no
-# relations, no children.
+# relations, no children. Nor any subproject, for the archiving (#541).
 EMPTY_COLLECTION = {"_type": "Collection", "total": 0, "count": 0, "_embedded": {}}
 
 
@@ -610,7 +629,7 @@ async def _update(tool_text, client, http, tool, arguments, reads):
     for url, payload in reads.items():
         http.get(url, payload=payload, repeat=True)
     http.get(
-        re.compile(rf"{re.escape(API)}/(relations|work_packages)\?.*"),
+        re.compile(rf"{re.escape(API)}/(projects|relations|work_packages)\?.*"),
         payload={**EMPTY_COLLECTION, "_embedded": {"elements": []}},
         repeat=True,
     )

@@ -57,18 +57,19 @@ jobs:
     env:
       FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       # No cache: always resolve from PyPI, like a first install.
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: false
 
       # `uv pip install` ignores uv.lock and, with --resolution highest, picks
       # the newest version of every dependency, as uvx does.
       - name: Install the newest dependencies
+        id: newest
         run: |
           python=$(tr -d '[:space:]' < .python-version)
           uv venv --python "$python" "$RUNNER_TEMP/newest"
@@ -84,7 +85,47 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # A cap can make the resolver settle for an older fastmcp without a word
+      # (ADR 0009). It doesn't block a pull request, since a new fastmcp can
+      # cause it as well as the change: when a pull request touches the
+      # ranges, read this step's result. The nightly run fails on it.
+      - name: fastmcp is the newest its range allows
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: |
+          range=$(python3 -c 'import tomllib; print(next(d for d in tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"] if d.startswith("fastmcp>")))')
+          newest=$(echo "$range" | uv pip compile --quiet --python "$RUNNER_TEMP/newest" --no-deps --no-header --no-annotate -)
+          got=$(uv pip list --python "$RUNNER_TEMP/newest" --format freeze | grep '^fastmcp==')
+          echo "installed: $got; newest in $range: $newest"
+          if [ "$got" != "$newest" ]; then
+            echo "::error::A fresh install gets $got, not $newest: another range in pyproject.toml holds it back (see ADR 0009)."
+            exit 1
+          fi
+
+      # What a fresh install resolves must have a ready-made package for every
+      # package on the systems that have no C compiler to fall back on: caio
+      # 1.x has none for these (#660, ADR 0009). --target unpacks the packages
+      # for a platform other than the runner's; nothing in them runs.
+      - name: Installs without a compiler on older Linux and Windows on ARM
+        if: ${{ !cancelled() && steps.newest.outcome == 'success' }}
+        run: |
+          python=$(tr -d '[:space:]' < .python-version)
+          status=0
+          for platform in x86_64-manylinux_2_28 aarch64-manylinux_2_28 aarch64-pc-windows-msvc; do
+            resolved="$RUNNER_TEMP/$platform.txt"
+            uv pip compile --quiet --python-version "$python" --python-platform "$platform" pyproject.toml -o "$resolved"
+            if uv pip install --quiet --python "$RUNNER_TEMP/newest" --python-version "$python" --python-platform "$platform" \
+              --only-binary :all: --no-deps --target "$RUNNER_TEMP/$platform" -r "$resolved"; then
+              echo "- $platform: every package is ready-made" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::On $platform, a fresh install has to compile a package."
+              status=1
+            fi
+          done
+          exit "$status"
+
+      # Also when a check above failed: they say nothing about the tests.
       - name: Run the unit tests
+        if: ${{ !cancelled() && steps.newest.outcome == 'success' }}
         run: |
           status=0
           "$RUNNER_TEMP/newest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
@@ -100,11 +141,11 @@ jobs:
     env:
       FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: false
 

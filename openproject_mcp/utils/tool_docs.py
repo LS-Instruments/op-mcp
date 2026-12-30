@@ -31,6 +31,7 @@ DOCS_ORDER = (
     "hierarchy",
     "relations",
     "time_entries",
+    "budgets",
     "users",
     "memberships",
     "versions",

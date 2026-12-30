@@ -197,7 +197,7 @@ def serve(transport: Transport, settings: Settings) -> int:
     host, port = settings.mcp_http_host, settings.mcp_http_port
     hosts = _allowed_hosts(settings)
     print(
-        f"🚀 {_startup_line(f'{transport}, stateless')} on {host}:{port}; "
+        f"{_startup_line(f'{transport}, stateless')} on {host}:{port}; "
         f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}; "
         f"allowed hosts: {_describe(hosts)}",
         file=sys.stderr,

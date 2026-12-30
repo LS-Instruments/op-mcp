@@ -208,8 +208,15 @@ class Fake:
         if args[:2] == ["issue", "view"] and args[-1] == "comments":
             if "issue view" in self.fail:
                 return 1, "", "HTTP 502"
-            bodies = self.comments.get(args[2], [])
-            return 0, json.dumps({"comments": [{"body": b} for b in bodies]}), ""
+            found = [
+                {
+                    "body": body,
+                    "url": f"{args[2]}#issuecomment-{number}",
+                    "viewerDidAuthor": True,
+                }
+                for number, body in enumerate(self.comments.get(args[2], []), 1)
+            ]
+            return 0, json.dumps({"comments": found}), ""
         if args[:2] == ["issue", "view"] and args[2] == "992":
             return 0, "<!DOCTYPE html><title>Unicorn!</title>", ""
         if args[:2] == ["issue", "view"] and args[2] == "993":
@@ -271,6 +278,12 @@ class Fake:
         return None
 
     def gh(self, args: list[str]) -> tuple[int, str, str]:
+        if args[:3] == ["api", "-X", "PATCH"]:  # a comment edited (retire)
+            found = next(a for a in args if "/issues/comments/" in a)
+            (bodies,) = self.comments.values()  # one plan in these tests
+            file = args[-1].removeprefix("body=@")
+            bodies[int(found.rsplit("/", 1)[1]) - 1] = Path(file).read_text()
+            return 0, "", ""
         prefix = f"repos/{REPO}/git/matching-refs/tags/"
         if args[0] == "api" and (wanted := [a for a in args if a.startswith(prefix)]):
             if "rc list" in self.fail:
@@ -2953,8 +2966,10 @@ def test_prepare_posts_the_guide_on_the_plan(planned, capsys):
     root, fake = planned
     assert _prepare(fake) == 0
     (issue,) = fake.issues
-    (body,) = fake.comments[issue["url"]]
-    assert body.startswith(f"<!-- op-mcp-rc-guide {RC} -->")
+    bodies = fake.comments[issue["url"]]
+    # The full guide is longer than one comment holds.
+    assert all(b.startswith(f"<!-- op-mcp-rc-guide {RC} -->") for b in bodies)
+    body = "".join(bodies)
     # 2.0.0 is no patch release: the full guide, every run.
     assert "the full guide" in body and "Run F" in body
     assert f"releases/download/v{RC}/op-mcp.mcpb" in body
@@ -2972,12 +2987,13 @@ def test_prepare_posts_the_guide_on_the_plan(planned, capsys):
 def test_a_second_run_posts_no_second_guide(planned):
     root, fake = planned
     assert _prepare(fake) == 0
+    once = _guides(fake)
     (state := root / ".release" / RC / "guide.url").unlink()
     plan = fake.issues[0]["url"]
     commit = _git(root, "rev-parse", "HEAD")
     summary = script._post_guide(_ctx(fake), script.candidate(RC, root), plan, commit)
     assert summary == f"The guide is on the test plan already: {plan}"
-    assert len(_guides(fake)) == 1
+    assert _guides(fake) == once
     assert not state.exists()
 
 
@@ -3008,10 +3024,17 @@ def test_the_guide_command_posts_it_again(planned, capsys):
     assert _prepare(fake) == 0
     capsys.readouterr()
     ctx = _ctx(fake)
+    before = len(_guides(fake))
     assert script.guide_command(RC, ctx, root, "short", post=True) == 0
-    bodies = _guides(fake)
-    assert len(bodies) == 2
-    assert "the short plan" in bodies[1] and "as asked for" in bodies[1]
+    *earlier, last = _guides(fake)
+    assert len(earlier) == before
+    assert "the short plan" in last and "as asked for" in last
+    # Every earlier comment points to the new one, whatever their number (#625).
+    new = f"{fake.issues[0]['url']}#issuecomment-{before + 1}"
+    assert all(f"use the guide posted again, at {new}" in body for body in earlier)
+    assert capsys.readouterr().out.count("Marked as replaced: ") == before
+    marker = f"<!-- op-mcp-rc-guide {RC} -->"
+    assert [marker in body for body in _guides(fake)] == [False] * before + [True]
 
 
 def test_without_a_plan_no_guide_is_posted(world, capsys):
@@ -3064,7 +3087,8 @@ def test_the_guide_posted_from_the_command_line_names_no_network_address(
     (folder / "client-check.json").write_text(json.dumps(SEEDED))
     assert _guide(fake, "--post") == 0
     (issue,) = fake.issues
-    posted = fake.comments[issue["url"]][-1]
+    marker = f"<!-- op-mcp-rc-guide {RC} -->"
+    posted = "".join(b for b in fake.comments[issue["url"]] if b.startswith(marker))
     assert LAN not in posted and "http://<address>:8080" in posted
     assert "news of project 3" in posted  # the numbers themselves are shown
     assert LAN in (folder / "guide.md").read_text()
@@ -3132,7 +3156,7 @@ def test_the_guide_goes_on_the_issue_named_only_if_it_is_the_plan(planned, capsy
     assert other not in fake.comments
     count = len(fake.comments[plan["url"]])
     assert _guide(fake, "--post", "--issue", str(plan["number"])) == 0
-    assert len(fake.comments[plan["url"]]) == count + 1
+    assert len(fake.comments[plan["url"]]) == 2 * count
 
 
 def test_prepare_with_two_open_plans_of_its_title_posts_no_guide(planned, capsys):

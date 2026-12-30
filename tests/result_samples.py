@@ -19,6 +19,7 @@ from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.mapping.base import page_of_list
+from openproject_mcp.mapping.projects import project_storage_list
 from openproject_mcp.mapping.sprints import scan_notice
 from openproject_mcp.mapping.users import KINDS_UNKNOWN
 from openproject_mcp.mapping.work_packages import UNSET_PROGRESS, scan_capped
@@ -31,6 +32,7 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
     WikiPage,
 )
+from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.memberships import (
@@ -50,6 +52,7 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 from openproject_mcp.results.projects import (
+    ArchivedProject,
     CopyPart,
     CreatedProject,
     DeletedProject,
@@ -57,6 +60,9 @@ from openproject_mcp.results.projects import (
     ProjectCopy,
     ProjectItem,
     ProjectList,
+    ProjectStorage,
+    ProjectStorageList,
+    UnarchivedProject,
     UpdatedProject,
 )
 from openproject_mcp.results.relations import (
@@ -964,6 +970,76 @@ SPRINT = Sprint(
     created_at=datetime(2026, 8, 3, 9, 30, 15, 123000, tzinfo=UTC),
     updated_at=datetime(2026, 8, 4, 10, 45, 30, 456000, tzinfo=UTC),
 )
+
+
+# Budgets (#63): one with every cost; one whose labor costs the API key may not
+# see, and one whose unit costs it may not; and one on an OpenProject without cost types, its subject read as list
+# syntax.
+BUDGET_ITEMS = [
+    BudgetItem(
+        id=8531,
+        subject="Prototype",
+        work_package_count=8532,
+        labor_costs="8,533.50 €",
+        material_costs="1,034.25 €",
+        overall_costs="9,567.75 €",
+    ),
+    BudgetItem(
+        id=8534,
+        subject="Tooling",
+        work_package_count=8535,
+        labor_costs=None,
+        material_costs="8,540.00 €",
+        overall_costs=None,
+    ),
+    BudgetItem(
+        id=8536,
+        subject="Travel (ID: old)",
+        work_package_count=8537,
+        labor_costs="8,538.00 EUR",
+        material_costs=None,
+        overall_costs="8,539.00 EUR",
+    ),
+    BudgetItem(
+        id=8551,
+        subject="Testing",
+        work_package_count=8552,
+        labor_costs="8,553.00 €",
+        material_costs=None,
+        overall_costs=None,
+    ),
+]
+
+
+# A project's file storages (#540): a chosen folder; a folder ID as OneDrive
+# writes them, in a storage whose name reads as list syntax; no folder; and a
+# storage the API key can't see, in a mode OpenProject might add.
+PROJECT_STORAGES = [
+    ProjectStorage(
+        id=8521,
+        storage=Ref(id=8522, name="Drawings cloud"),
+        folder_mode="manual",
+        folder_id="8523",
+    ),
+    ProjectStorage(
+        id=8524,
+        storage=Ref(id=8525, name="Reports (ID: old)"),
+        folder_mode="automatic",
+        folder_id="01AZJL5PN6Y2GOVW8526",
+    ),
+    ProjectStorage(
+        id=8527,
+        storage=Ref(id=8528, name="Archive share"),
+        folder_mode="inactive",
+        folder_id=None,
+    ),
+    ProjectStorage(
+        id=8529,
+        storage=Ref(id=None, name=None),
+        folder_mode="mirrored",
+        folder_id=None,
+    ),
+]
 
 
 # projects: a subproject with a description, a program in a portfolio, a
@@ -2404,6 +2480,38 @@ SAMPLES: list[ResultModel] = [
     WRITE_UNCHECKED,
     Rescheduling(work_packages=[], checked=0, complete=True, error=None),
     WRITE_MOVED.changes[0],
+    # budgets
+    *BUDGET_ITEMS,
+    BudgetList(
+        items=BUDGET_ITEMS,
+        page=Page(
+            offset=0,
+            count=3,
+            total=8540,
+            total_exact=True,
+            next_offset=3,
+            truncated=False,
+        ),
+        notices=[
+            Notice(
+                code="labor_costs_hidden",
+                field="labor_costs",
+                message="A note on the 8541 labor costs.",
+            )
+        ],
+    ),
+    BudgetList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
     # projects
     PROJECT,
     PROGRAM,
@@ -2457,6 +2565,24 @@ SAMPLES: list[ResultModel] = [
         notices=[],
         show_hierarchy=False,
     ),
+    *PROJECT_STORAGES,
+    ProjectStorageList(
+        items=PROJECT_STORAGES,
+        page=Page(
+            offset=0,
+            count=4,
+            total=4,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[
+            Notice(
+                code="storage_note", field=None, message="A note on the 8531 storages."
+            )
+        ],
+    ),
+    project_storage_list({"_embedded": {"elements": []}}),
     CreatedProject(**PROJECT.model_dump()),
     CreatedProject(**PROGRAM.model_dump()),
     CreatedProject(**TOP_LEVEL_PROJECT.model_dump()),
@@ -2464,6 +2590,33 @@ SAMPLES: list[ResultModel] = [
     UpdatedProject(**PROJECT.model_dump()),
     UpdatedProject(**PROGRAM.model_dump()),
     UpdatedProject(**SPACED_PROJECT.model_dump()),
+    # Archived with and without subprojects, one of whose names reads as list
+    # syntax, and restored (#541).
+    ArchivedProject(
+        **(PROJECT.model_dump() | {"active": False}),
+        archived_subprojects=[
+            Ref(id=8541, name="Firmware board"),
+            Ref(id=8542, name="Casing (ID: old)"),
+        ],
+        notices=[
+            Notice(code="archive_note", field=None, message="A note on project 8543.")
+        ],
+    ),
+    ArchivedProject(
+        **(PROGRAM.model_dump() | {"active": False}),
+        archived_subprojects=[],
+        notices=[],
+    ),
+    UnarchivedProject(
+        **PROJECT.model_dump(),
+        still_archived_subprojects=[Ref(id=8544, name="Paint shop")],
+        notices=[
+            Notice(code="restore_note", field=None, message="A note on project 8545.")
+        ],
+    ),
+    UnarchivedProject(
+        **SPACED_PROJECT.model_dump(), still_archived_subprojects=[], notices=[]
+    ),
     DeletedProject(id=8510),
     *COPY_PARTS,
     PROJECT_COPY,

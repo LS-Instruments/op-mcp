@@ -305,9 +305,7 @@ def _registry(**tags: str) -> dict:
 
 def test_the_pin_read_is_the_one_ci_installs():
     lock = json.loads(
-        (ROOT / ".github" / "conformance" / "package-lock.json").read_text(
-            encoding="utf-8"
-        )
+        (ROOT / "ci" / "conformance" / "package-lock.json").read_text(encoding="utf-8")
     )
     package = f"node_modules/{canaries.SUITE_PACKAGE}"
     assert canaries.suite_pin() == lock["packages"][package]["version"]

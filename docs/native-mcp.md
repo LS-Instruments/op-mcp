@@ -96,7 +96,7 @@ What it does well:
 |---|---|
 | Labels, custom-field discovery or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
-| Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog | op-mcp |
+| Creating, changing, archiving or deleting projects; deleting work packages; creating versions; memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |

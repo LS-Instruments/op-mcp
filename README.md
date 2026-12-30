@@ -47,12 +47,12 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 ## What Claude can do
 
 - **Plan a project from a brief:** phases, tasks, milestones and dependencies, with the fixed dates pinned, shown as a change set before anything is created.
-- **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, posted as project news if you ask.
+- **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, with what was spent on each budget, posted as project news if you ask.
 - **Track time:** log, correct and list time entries.
 - **Work the backlog and sprints** (OpenProject 17.3 or later): re-prioritise, re-assign, move work between versions.
-- **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, with every side effect listed before and after.
+- **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, archive a finished project or bring one back (with an administrator's API key), with every side effect listed before and after.
 
-Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
+Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, time tracking, budgets, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
 
 ## op-mcp and OpenProject's own MCP server
 

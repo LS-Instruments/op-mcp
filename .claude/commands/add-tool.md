@@ -244,6 +244,17 @@ per pull request.
      body is at its 500-line limit, and every change to it costs a skill
      acceptance run and the evals at release time: add only what changes
      how the agent works.
+   - **The users' part** (#699). Decide what a Claude Desktop user is told
+     about the new tool, in plain words, and write it in the same pull
+     request:
+     - the README: "What Claude can do", or the comparison with
+       OpenProject's own server;
+     - the site, `landing/index.html`, with the new text between
+       `{{#with <tool>}}` and `{{/with}}`: the page leaves it out until a
+       release has the tool;
+     - the words of both in `USER_TEXTS` in `tests/test_user_texts.py`. A
+       tool that is only a step of something they already tell goes in
+       `LEFT_OUT` there instead, with the reason in one line.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
      let exceptions propagate; don't wrap the body in `try` to re-raise. The
      helper's wrapper turns what the body raises, rendering included, into a

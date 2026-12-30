@@ -96,7 +96,7 @@ What it does well:
 |---|---|
 | Labels, custom-field discovery or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
-| Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog | op-mcp |
+| Creating, changing, archiving or deleting projects; deleting work packages; creating versions; memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
@@ -179,7 +179,8 @@ differ.
 | `delete_time_entry` | `delete_time_entry` |
 
 op-mcp tools with no counterpart: `test_connection`; `create_project`,
-`copy_project`, `update_project`, `delete_project`; `delete_work_package`,
+`copy_project`, `update_project`, `archive_project`, `unarchive_project`,
+`delete_project`, `list_project_storages`; `list_budgets`; `delete_work_package`,
 `list_work_package_children`, `list_priorities`, `list_categories`;
 `get_work_package_relation`, `list_relation_candidates`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership

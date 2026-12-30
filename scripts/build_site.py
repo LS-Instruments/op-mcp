@@ -19,7 +19,9 @@ so the page can't drift from it (ENGINEERING.md, principle 2):
 The facts are read from the working tree, or with `--facts-from REF` from a
 git ref. The Pages workflow passes the latest published release's tag, so
 the page describes what `uvx op-mcp==<version>` installs, not `main` between
-releases. Between releases the working tree has the last release's version
+releases. Text about a feature no release has yet goes between
+`{{#with <tool>}}` and `{{/with}}`, or `{{#with X.Y.Z}}` when it is no new
+tool: the page leaves it out until the facts have that tool or version. Between releases the working tree has the last release's version
 with main's other facts, a pairing no release has: build from it to check the
 template, and with `--facts-from` to see the page as deployed. The script reads files and parses Python with `ast`; it imports
 nothing from op-mcp, so it works on any release's files.
@@ -61,6 +63,8 @@ IMAGE_URL = f"{REPO_URL}/pkgs/container/op-mcp"
 # Files whose placeholders are filled; everything else is copied as it is.
 FILLED = {".html", ".xml", ".txt"}
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
+# Text left out of the page until a release has the tool, or is that version.
+WITH = re.compile(r"\{\{#with ([a-z_]+|\d+\.\d+\.\d+)\}\}(.*?)\{\{/with\}\}", re.DOTALL)
 
 # OpenProject's own MCP server is in the Community edition from this major on
 # (docs/native-mcp.md); the page names the supported majors before it.
@@ -97,6 +101,7 @@ class Facts:
     python: str
     tool_count: int
     areas: tuple[tuple[str, int], ...]
+    tools: frozenset[str]
     oldest_major: int
     newest_major: int
     error_categories: int
@@ -154,6 +159,7 @@ def _int_constant(source: str, name: str, path: str) -> int:
 
 
 TOOL_COUNT = re.compile(r"The server offers \*\*(\d+) tools\*\*")
+TOOL_HEADING = re.compile(r"^### `([a-z_]+)`$", re.MULTILINE)
 AREA_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\(#[^)]+\) \((?P<count>\d+)\)$")
 
 
@@ -177,6 +183,9 @@ def read_facts(read: Reader) -> Facts:
     )
     if sum(n for _, n in areas) != int(count[1]):
         raise ValueError("docs/tools.md: the areas don't add up to the tool count")
+    names = frozenset(TOOL_HEADING.findall(tools))
+    if len(names) != int(count[1]):
+        raise ValueError("docs/tools.md: the tools' headings don't match the count")
 
     compat = read("openproject_mcp/compat.py")
     oldest = _int_constant(compat, "OLDEST_SUPPORTED_MAJOR", "compat.py")
@@ -198,6 +207,7 @@ def read_facts(read: Reader) -> Facts:
         python=python,
         tool_count=int(count[1]),
         areas=areas,
+        tools=names,
         oldest_major=oldest,
         newest_major=newest,
         error_categories=len(errors.elts),
@@ -310,6 +320,20 @@ def values(facts: Facts) -> dict[str, str]:
     }
 
 
+def only_released(text: str, facts: Facts) -> str:
+    """The text without the passages about what the facts don't have yet."""
+
+    def numbers(version: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in version.split("."))
+
+    def released(what: str) -> bool:
+        if what[0].isdigit():
+            return numbers(what) <= numbers(facts.version)
+        return what in facts.tools
+
+    return WITH.sub(lambda m: m[2] if released(m[1]) else "", text)
+
+
 def fill(text: str, table: dict[str, str], name: str) -> str:
     unknown = sorted({m[1] for m in PLACEHOLDER.finditer(text)} - set(table))
     if unknown:
@@ -359,7 +383,10 @@ def build(out: Path, facts: Facts, template: Path = TEMPLATE) -> list[Path]:
         target = out / source.relative_to(template)
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix in FILLED:
-            text = fill(source.read_text(encoding="utf-8"), table, source.name)
+            text = only_released(source.read_text(encoding="utf-8"), facts)
+            text = fill(text, table, source.name)
+            if "{{" in text or "}}" in text:
+                raise ValueError(f"{source.name}: a {{{{...}}}} mark is malformed")
             target.write_text(text, encoding="utf-8")
         else:
             shutil.copyfile(source, target)

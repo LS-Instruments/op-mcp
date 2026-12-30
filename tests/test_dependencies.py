@@ -3,7 +3,8 @@
 Each runtime dependency is a package that ``openproject_mcp`` imports, with a
 floor and an upper cap, and each cap names the issue it is reviewed in
 (ADR 0001, section 2 and decision 7), as does every other upper cap: the
-extras', the dependency groups' and the bundle's. A package that is imported
+extras', the dependency groups' and the bundle's. The exceptions, declared
+only for their cap, are in CAPPED_ONLY (ADR 0009). A package that is imported
 but only arrives through another dependency breaks when that dependency drops
 it; one that is declared but never imported is weight and attack surface for
 nothing.
@@ -27,6 +28,9 @@ PYPROJECT = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 # op-mcp's own could only conflict with that pin. (The `fastmcp` module is
 # installed by fastmcp-slim; the fastmcp package pins fastmcp-slim[client,server].)
 PINNED_BY = {"pydantic-core": "pydantic", "fastmcp-slim": "fastmcp"}
+# Declared only to cap them, though op-mcp doesn't import them. Each needs an
+# accepted decision record (the value) that names it.
+CAPPED_ONLY = {"caio": "0009"}
 
 
 def _imported_modules() -> set[str]:
@@ -78,7 +82,20 @@ def test_every_import_is_declared_and_every_declaration_imported():
         name = _distribution(module)
         imported.add(PINNED_BY.get(name, name))
     assert sorted(imported - declared) == [], "imported but not declared"
-    assert sorted(declared - imported) == [], "declared but never imported"
+    assert sorted(declared - imported - set(CAPPED_ONLY)) == [], (
+        "declared but never imported"
+    )
+
+
+def test_a_package_declared_only_for_its_cap_has_an_accepted_record():
+    imported = {_distribution(module) for module in _imported_modules()}
+    for name, number in CAPPED_ONLY.items():
+        assert name in _declared(), f"{name} is no longer declared: drop it here"
+        assert name not in imported, f"{name} is imported now: drop it here"
+        (record,) = (ROOT / "docs" / "adr").glob(f"{number}-*.md")
+        text = record.read_text(encoding="utf-8")
+        assert re.search(r"^- \*\*Status:\*\* Accepted\b", text, re.M), record.name
+        assert name in text.splitlines()[0], record.name
 
 
 def test_every_dependency_has_a_floor_and_a_cap():

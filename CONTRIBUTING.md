@@ -126,11 +126,19 @@ that haven't been checked yet.
    milestone's description.
 5. **Build it.** One issue, one pull request, following
    [Workflow](#workflow):
+   - a feature isn't done until users are told of it: its pull request also
+     updates the README ("What Claude can do", or the comparison) and the
+     site (#699; "The landing page" under
+     [Checks to run locally](#checks-to-run-locally) says how);
    - keep each issue's status current, and report progress as
      [Reporting progress](#reporting-progress) says;
    - review as [CLAUDE.md](CLAUDE.md) ("Reviewing") says;
    - merge once it is reviewed and the checks are green.
 6. **Release it.** Follow [Releasing](#releasing):
+   - before the release candidate, compare the milestone's features with what
+     the README and `landing/index.html` say, marked text included, reading
+     both as a Claude Desktop user would (#699). The check in
+     `tests/test_user_texts.py` sees new tools, not a new use of an old one;
    - the release candidate, tested with
      [the test plan](docs/release-candidate-testing.md);
    - the release;
@@ -392,8 +400,15 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   from their sources in the repository. Don't write those numbers into
   `landing/` by hand. `tests/test_build_site.py` builds it and checks the
   facts, the head tags and JSON-LD, the links and the `--python` pins. The
-  deployed page takes its facts from the latest published release, so write
-  only what that release does. To look at it, or to redraw the social
+  deployed page takes its facts from the latest published release, and shows
+  only what that release does. Put text about a feature that isn't released
+  yet between `{{#with <tool>}}` and `{{/with}}`, in the feature's own pull
+  request: the page leaves it out until a release has the tool (#699). For a
+  feature that is no new tool, name its release instead: `{{#with X.Y.Z}}`.
+  No check finds a forgotten mark, so look for one when reviewing. Once the
+  feature is released, the marks can go. `tests/test_user_texts.py` fails for a tool that
+  the README or the page doesn't tell users about, unless it is listed there
+  with a reason. To look at it, or to redraw the social
   preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
   commit both files):
 
@@ -801,7 +816,9 @@ op-mcp supports **one Python version**, today 3.14, named in
 - **Dependency ranges:** `pyproject.toml` declares exactly the packages
   `openproject_mcp` imports, each with a floor and a cap on the next major,
   and every cap names the issue it is reviewed in (ADR 0001, decision 7;
-  `tests/test_dependencies.py` checks all three). The same workflow's second
+  `tests/test_dependencies.py` checks all three). The one exception is
+  caio, which nothing imports: it is declared only to hold it below 1.0
+  (ADR 0009). The same workflow's second
   job runs the unit tests with each of them at its floor, from wheels only.
   Raise a floor when you use something newer, and when its version has no
   wheel for the supported Python.
@@ -1257,7 +1274,8 @@ on their own.
      GHCR has its image tags (step 7);
    - the GitHub release is public, the latest, with the wheel, the sdist,
      the skill zip and `op-mcp.mcpb`;
-   - the site shows the new version. The Release workflow starts its deploy
+   - the site shows the new version, and names the release's new features
+     (#699). The Release workflow starts its deploy
      once the release is public (#590), and only warns if it can't; the
      command below prints `Release <strong>X.Y.Z`. If it prints the previous
      version once the Pages run has finished, run it by hand:

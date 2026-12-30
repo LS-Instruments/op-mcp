@@ -47,12 +47,12 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 ## What Claude can do
 
 - **Plan a project from a brief:** phases, tasks, milestones and dependencies, with the fixed dates pinned, shown as a change set before anything is created.
-- **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, posted as project news if you ask.
+- **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, with what was spent on each budget, posted as project news if you ask.
 - **Track time:** log, correct and list time entries.
 - **Work the backlog and sprints** (OpenProject 17.3 or later): re-prioritise, re-assign, move work between versions.
-- **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, with every side effect listed before and after.
+- **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, archive a finished project (only an administrator can bring one back), with every side effect listed before and after.
 
-Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
+Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, time tracking, budgets, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
 
 ## op-mcp and OpenProject's own MCP server
 
@@ -93,7 +93,7 @@ The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/).
 
 <!-- x-release-please-start-version -->
 ```bash
-uvx --python 3.14 op-mcp==2.1.0 --version
+uvx --python 3.14 op-mcp==2.2.0 --version
 ```
 <!-- x-release-please-end -->
 
@@ -197,7 +197,7 @@ op-mcp --help
 
 <!-- x-release-please-start-version -->
 
-Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==2.1.0 --transport http`. From a clone, prefix them with `uv run`.
+Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==2.2.0 --transport http`. From a clone, prefix them with `uv run`.
 
 <!-- x-release-please-end -->
 
@@ -247,7 +247,7 @@ Both run the server from PyPI with pinned Python and op-mcp versions (see [Run i
 claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --python 3.14 op-mcp==2.1.0
+  -- uvx --python 3.14 op-mcp==2.2.0
 ```
 <!-- x-release-please-end -->
 
@@ -263,7 +263,7 @@ To use a server running with `--transport http` instead, add it by URL with one 
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
-      "args": ["--python", "3.14", "op-mcp==2.1.0"],
+      "args": ["--python", "3.14", "op-mcp==2.2.0"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"
@@ -474,6 +474,7 @@ LOG_LEVEL=DEBUG
 
 - **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
 - **`Failed to build cryptography` on an Intel Mac** (asking for Rust or `cargo`): cryptography publishes no ready-made package for Intel Macs, so uv tries to compile it. Intel Macs aren't supported ([#230](https://github.com/LS-Instruments/op-mcp/issues/230)); install a Rust toolchain if you want to try anyway, or run op-mcp from the Docker image.
+- **`Failed to build caio`** (``linker `cc` not found``) with op-mcp 2.1.0 or earlier, on an older Linux such as Debian 11 or on Windows on ARM: the newest caio, which one of op-mcp's dependencies uses, has no ready-made package for these systems. Update op-mcp, or add `--with 'caio<1'` before `op-mcp==…`. Further information: [#660](https://github.com/LS-Instruments/op-mcp/issues/660).
 - **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
 - **The Claude Code plugin's server doesn't start, and uv says "No solution found" or can't find a version of a dependency**: the plugin pins every dependency at the version its release was tested with, and PyPI no longer serves that version. Update the plugin (see [Claude plugin and skill](#claude-plugin-and-skill)); if the newest release is still affected, [open an issue](https://github.com/LS-Instruments/op-mcp/issues). Until it is fixed, `uvx --python 3.14 op-mcp==…` as in [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) resolves the dependencies afresh.
 - **The Claude Desktop extension's first start fails or times out**: it downloads Python and op-mcp's packages from GitHub and PyPI, which a firewall or proxy may block. Desktop's logs (Settings → Developer → Open Logs Folder) show uv's error. The manual configuration is the fallback (see [Claude Desktop and Cowork](#claude-desktop-and-cowork)).

@@ -381,7 +381,9 @@ pins, and a `uv.lock` of its own checked against the release's); `uvx op-mcp`
 and `pip` resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
-  a floor and a cap on the next major (ADR 0001, decision 7); every cap names
+  a floor and a cap on the next major (ADR 0001, decision 7), and one it
+  doesn't import, caio, only to cap it
+  ([ADR 0009](adr/0009-hold-caio-below-1.md)); every cap names
   the issue it is reviewed in, and the six-monthly horizon check looks at
   each ([CONTRIBUTING.md](../CONTRIBUTING.md#horizon-check)).
 - **Tested at both ends:** CI tests the locked versions; the *Newest

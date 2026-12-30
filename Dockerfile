@@ -14,7 +14,7 @@
 # come from uv.lock. The Python minor version is the one in .python-version
 # (tests/test_python_version.py), and both python lines name the same image
 # (tests/test_supply_chain.py).
-FROM ghcr.io/astral-sh/uv:0.11.24@sha256:99ea34acedc870ba4ad11a1f540a1c04267c9f30aadc465a94406f52dfda2c36 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # --- build: resolve the locked dependencies and install the package into a venv
 FROM python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS build

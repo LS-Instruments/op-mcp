@@ -136,8 +136,8 @@ that haven't been checked yet.
    - merge once it is reviewed and the checks are green.
 6. **Release it.** Follow [Releasing](#releasing):
    - before the release candidate, compare the milestone's features with what
-     the README and the site, built from the working tree, say, reading both
-     as a Claude Desktop user would (#699). The check in
+     the README and `landing/index.html` say, marked text included, reading
+     both as a Claude Desktop user would (#699). The check in
      `tests/test_user_texts.py` sees new tools, not a new use of an old one;
    - the release candidate, tested with
      [the test plan](docs/release-candidate-testing.md);
@@ -401,10 +401,12 @@ uv run python scripts/commit_messages.py           # the branch's commit message
   `landing/` by hand. `tests/test_build_site.py` builds it and checks the
   facts, the head tags and JSON-LD, the links and the `--python` pins. The
   deployed page takes its facts from the latest published release, and shows
-  only what that release does. Put text about a tool that isn't released yet
-  between `{{#with <tool>}}` and `{{/with}}`, in the tool's own pull request:
-  the page leaves it out until a release has the tool (#699). Once it is
-  released, the marks can go. `tests/test_user_texts.py` fails for a tool that
+  only what that release does. Put text about a feature that isn't released
+  yet between `{{#with <tool>}}` and `{{/with}}`, in the feature's own pull
+  request: the page leaves it out until a release has the tool (#699). For a
+  feature that is no new tool, name its release instead: `{{#with X.Y.Z}}`.
+  No check finds a forgotten mark, so look for one when reviewing. Once the
+  feature is released, the marks can go. `tests/test_user_texts.py` fails for a tool that
   the README or the page doesn't tell users about, unless it is listed there
   with a reason. To look at it, or to redraw the social
   preview after changing `landing/og-image.svg` (needs Chrome or Chromium;

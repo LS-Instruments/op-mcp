@@ -19,9 +19,9 @@ so the page can't drift from it (ENGINEERING.md, principle 2):
 The facts are read from the working tree, or with `--facts-from REF` from a
 git ref. The Pages workflow passes the latest published release's tag, so
 the page describes what `uvx op-mcp==<version>` installs, not `main` between
-releases. Text about a tool no release has yet goes between
-`{{#with <tool>}}` and `{{/with}}`: the page leaves it out until the facts
-have that tool. Between releases the working tree has the last release's version
+releases. Text about a feature no release has yet goes between
+`{{#with <tool>}}` and `{{/with}}`, or `{{#with X.Y.Z}}` when it is no new
+tool: the page leaves it out until the facts have that tool or version. Between releases the working tree has the last release's version
 with main's other facts, a pairing no release has: build from it to check the
 template, and with `--facts-from` to see the page as deployed. The script reads files and parses Python with `ast`; it imports
 nothing from op-mcp, so it works on any release's files.
@@ -63,8 +63,8 @@ IMAGE_URL = f"{REPO_URL}/pkgs/container/op-mcp"
 # Files whose placeholders are filled; everything else is copied as it is.
 FILLED = {".html", ".xml", ".txt"}
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
-# Text about a tool, left out of the page until a release has the tool.
-WITH_TOOL = re.compile(r"\{\{#with ([a-z_]+)\}\}(.*?)\{\{/with\}\}", re.DOTALL)
+# Text left out of the page until a release has the tool, or is that version.
+WITH = re.compile(r"\{\{#with ([a-z_]+|\d+\.\d+\.\d+)\}\}(.*?)\{\{/with\}\}", re.DOTALL)
 
 # OpenProject's own MCP server is in the Community edition from this major on
 # (docs/native-mcp.md); the page names the supported majors before it.
@@ -320,9 +320,18 @@ def values(facts: Facts) -> dict[str, str]:
     }
 
 
-def only_released(text: str, tools: frozenset[str]) -> str:
-    """The text without the passages about tools the facts don't have."""
-    return WITH_TOOL.sub(lambda m: m[2] if m[1] in tools else "", text)
+def only_released(text: str, facts: Facts) -> str:
+    """The text without the passages about what the facts don't have yet."""
+
+    def numbers(version: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in version.split("."))
+
+    def released(what: str) -> bool:
+        if what[0].isdigit():
+            return numbers(what) <= numbers(facts.version)
+        return what in facts.tools
+
+    return WITH.sub(lambda m: m[2] if released(m[1]) else "", text)
 
 
 def fill(text: str, table: dict[str, str], name: str) -> str:
@@ -374,7 +383,7 @@ def build(out: Path, facts: Facts, template: Path = TEMPLATE) -> list[Path]:
         target = out / source.relative_to(template)
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix in FILLED:
-            text = only_released(source.read_text(encoding="utf-8"), facts.tools)
+            text = only_released(source.read_text(encoding="utf-8"), facts)
             text = fill(text, table, source.name)
             if "{{" in text or "}}" in text:
                 raise ValueError(f"{source.name}: a {{{{...}}}} mark is malformed")

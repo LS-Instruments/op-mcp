@@ -7,11 +7,12 @@ for it, or in LEFT_OUT, with the reason. The skill has the same check
 (tests/test_skill.py, #601).
 
 Site text for a tool no release has yet goes between ``{{#with <tool>}}`` and
-``{{/with}}`` in landing/, so it can be written with the tool
-(scripts/build_site.py).
+``{{/with}}`` in landing/, so it can be written with the tool; for another
+feature, ``{{#with X.Y.Z}}`` names its release (scripts/build_site.py).
 """
 
 import asyncio
+import dataclasses
 import html
 import re
 
@@ -35,8 +36,8 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"copy_project", "update_project", "delete_project"}),
     ),
     (
-        "archive a finished project or bring one back",
-        "archive a finished project or bring one back",
+        "archive a finished project (only an administrator can bring one back)",
+        "archive a finished project (only an administrator can bring one back)",
         frozenset({"archive_project", "unarchive_project"}),
     ),
     (
@@ -125,7 +126,7 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
     ),
 )
 
-# Tools that neither text names, each with the reason in one line.
+# Tools that the two texts needn't name, each with the reason in one line.
 LEFT_OUT = {
     "add_work_package_comment": "OpenProject's own server does it too",
     "check_permissions": "a check of the set-up, not a use",
@@ -219,18 +220,28 @@ def test_the_sites_marks_name_real_tools(tools):
         match[1]
         for path in site.TEMPLATE.rglob("*")
         if path.is_file() and path.suffix in site.FILLED
-        for match in site.WITH_TOOL.finditer(path.read_text(encoding="utf-8"))
+        for match in site.WITH.finditer(path.read_text(encoding="utf-8"))
     }
-    assert sorted(marked - tools) == []
+    assert sorted(m for m in marked - tools if not m[0].isdigit()) == []
 
 
 def test_text_about_an_unreleased_tool_stays_off_the_page():
+    facts = site.read_facts(site.tree_reader())
+    before = dataclasses.replace(facts, tools=facts.tools - {"list_budgets"})
     text = "Report{{#with list_budgets}}, with\nbudgets{{/with}}."
-    assert site.only_released(text, frozenset()) == "Report."
-    assert (
-        site.only_released(text, frozenset({"list_budgets"}))
-        == "Report, with\nbudgets."
-    )
+    assert site.only_released(text, before) == "Report."
+    assert site.only_released(text, facts) == "Report, with\nbudgets."
+
+
+@pytest.mark.parametrize(
+    ("version", "shown"),
+    [("2.9.9", False), ("2.10.0", True), ("2.10.1", True), ("3.0.0", True)],
+)
+def test_text_about_a_later_release_stays_off_the_page(version, shown):
+    facts = dataclasses.replace(site.read_facts(site.tree_reader()), version=version)
+    text = "Report{{#with 2.10.0}} faster{{/with}}."
+    expected = "Report faster." if shown else "Report."
+    assert site.only_released(text, facts) == expected
 
 
 def test_a_malformed_mark_fails_the_build(tmp_path):

@@ -182,8 +182,9 @@ the maintainers on 2026-12-12).
   - the technical detail further down, or in `docs/`, linked from the
     opening.
 - **Tell users of every feature in its own pull request** (#699): the README
-  and the site, in the words above. Site text for a tool that isn't released
-  yet goes between `{{#with <tool>}}` and `{{/with}}` (CONTRIBUTING.md, "Checks
+  and the site, in the words above. Site text for what isn't released yet
+  goes between `{{#with <tool>}}`, or `{{#with X.Y.Z}}` when it is no new tool,
+  and `{{/with}}` (CONTRIBUTING.md, "Checks
   to run locally", the landing page).
 
 ## Reviewing

@@ -179,7 +179,8 @@ differ.
 | `delete_time_entry` | `delete_time_entry` |
 
 op-mcp tools with no counterpart: `test_connection`; `create_project`,
-`copy_project`, `update_project`, `delete_project`; `delete_work_package`,
+`copy_project`, `update_project`, `archive_project`, `unarchive_project`,
+`delete_project`, `list_project_storages`; `list_budgets`; `delete_work_package`,
 `list_work_package_children`, `list_priorities`, `list_categories`;
 `get_work_package_relation`, `list_relation_candidates`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership

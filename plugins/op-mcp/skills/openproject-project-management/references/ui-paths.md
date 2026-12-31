@@ -212,5 +212,7 @@ and run them.
 - Create, open, change or cancel a single meeting, fill its agenda and
   record outcomes: `create_meeting`, `update_meeting`, `delete_meeting` and
   the agenda tools (see [requests.md](requests.md), "Meetings").
+- See which files of a storage are linked to a work package, and open them:
+  `list_work_package_file_links` (see [requests.md](requests.md)).
 - File work under an existing category: `category_id`.
 - Attach a file to a wiki page: `upload_attachment` with `wiki_page_id`.

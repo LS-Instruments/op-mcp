@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 
 import openproject_container as oc  # noqa: E402
+from fake_storage import FakeStorage  # noqa: E402
 
 from openproject_mcp import compat  # noqa: E402
 from openproject_mcp.services import meetings as meeting_queries  # noqa: E402
@@ -283,6 +284,7 @@ def record(image: str) -> Path:
         areas.run("saved queries", record_queries, instance, save)
         areas.run("notifications", record_notifications, instance, save)
         areas.run("comment edits", record_comment_edits, instance, save)
+        areas.run("file links", record_file_links, instance, save)
         areas.run("meetings", record_meetings, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
@@ -1771,7 +1773,9 @@ puts 'JSON=' + {{kept: kept.id, dropped: dropped.id, cf: cf.id}}.to_json
     save("work_package_moved_dropping", *move(dropped))
 
 
-def _send_no_redirect(instance, method: str, path: str, body: dict[str, Any]):
+def _send_no_redirect(
+    instance, method: str, path: str, body: dict[str, Any] | None = None
+):
     """(status, Location, body text) of an API call, without following a
     redirect: the copy answers 303 to its job status."""
 
@@ -1780,7 +1784,9 @@ def _send_no_redirect(instance, method: str, path: str, body: dict[str, Any]):
             return None
 
     req = urllib.request.Request(
-        f"{instance.url}/api/v3{path}", data=json.dumps(body).encode(), method=method
+        f"{instance.url}/api/v3{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
     )
     token = base64.b64encode(f"apikey:{instance.api_key}".encode()).decode()
     req.add_header("Authorization", f"Basic {token}")
@@ -2471,6 +2477,92 @@ puts 'JSON=' + {{role: role.id, project_activity: journal.id}}.to_json
         "error_500_project_activity",
         *instance.call("GET", f"/activities/{made['project_activity']}"),
     )
+
+
+def record_file_links(instance, save) -> None:
+    """The files linked to a work package (#707), as list_work_package_file_links
+    receives them, from made-up storages (tests/fake_storage.py): a list with
+    every state a file can have, the count alone (pageSize=0), no files, and
+    what a member without the permission to see them gets, for the list (empty,
+    not refused) and for the work package (no fileLinks link). The storages, by
+    how the sign-in to each stands, and where OpenProject forwards to for a
+    file: an address, or an error without a sign-in."""
+    project = instance.create_scratch_project(prefix="contract-files")
+    pid = project["id"]
+    type_id = instance.type_id(pid)
+
+    def work_package(subject: str) -> int:
+        return instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": subject,
+                "_links": {
+                    "project": {"href": f"/api/v3/projects/{pid}"},
+                    "type": {"href": f"/api/v3/types/{type_id}"},
+                },
+            },
+        )["id"]
+
+    work, none, slow = (
+        work_package(f"Contract {name}") for name in ("files", "no files", "slow")
+    )
+    reader = instance.create_user_with_token()
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract no files {secrets.token_hex(3)}', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, reader, pid, made["role"])
+    storage = FakeStorage(instance.container)
+    try:
+        kinds = ("up", "new", "expired", "broken", "onedrive")
+        links = storage.link(pid, dict.fromkeys(kinds, work) | {"slow": slow})
+        path = f"/work_packages/{work}/file_links"
+        status, listed = instance.call("GET", f"{path}?offset=1&pageSize=20")
+        save("file_links_collection", status, listed)
+        save("file_links_count", *instance.call("GET", f"{path}?pageSize=0"))
+        save(
+            "file_links_collection_empty",
+            *instance.call(
+                "GET", f"/work_packages/{none}/file_links?offset=1&pageSize=20"
+            ),
+        )
+        as_reader = as_user(instance, reader)
+        save(
+            "file_links_collection_hidden",
+            *as_reader.call("GET", f"{path}?offset=1&pageSize=20"),
+        )
+        save(
+            "work_package_files_hidden",
+            *as_reader.call("GET", f"/work_packages/{work}"),
+        )
+        save(
+            "work_package_files_visible",
+            *instance.call("GET", f"/work_packages/{none}"),
+        )
+        for key in kinds:
+            save(
+                f"storage_{key}",
+                *instance.call("GET", f"/storages/{storage.storages[key]}"),
+            )
+        for name, link in (("", links["7101"]), ("_onedrive", links["7601"])):
+            status, location, text = _send_no_redirect(
+                instance, "GET", f"/file_links/{link}/open"
+            )
+            save(f"file_link_open{name}", status, {"location": location, "body": text})
+        started = time.monotonic()
+        answer = instance.call("GET", f"/work_packages/{slow}/file_links")
+        print(f"  slow storage: {time.monotonic() - started:.1f}s", flush=True)
+        save("file_links_collection_slow", *answer)
+    finally:
+        storage.close()
+    states = {
+        link["_links"]["status"]["title"] for link in listed["_embedded"]["elements"]
+    }
+    assert states == {"View allowed", "View not allowed", "Not found", "Error"}, states
 
 
 def record_meetings(instance, save) -> None:

@@ -282,6 +282,7 @@ Download attachment 88 to /Users/me/Downloads
 Upload /path/to/spec.pdf to #456
 Show wiki page 12 and its files
 Attach /path/to/round-report.md to wiki page 12
+Which SharePoint, OneDrive or Nextcloud files are linked to #456, and may I open them?
 List the news of project 3
 Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
 Which meetings are coming up in project 3?
@@ -292,8 +293,9 @@ Start it, record a decision for the first item, then cancel the meeting
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
 file path), `upload_attachment` (`file_path`, and `work_package_id` or
-`wiki_page_id`), `get_wiki_page`, `list_news`, `create_news` (`title`,
-`summary` and `description` are all required). A wiki page's ID is in the
+`wiki_page_id`), `get_wiki_page`, `list_work_package_file_links`,
+`list_news`, `create_news` (`title`, `summary` and `description` are all
+required). A wiki page's ID is in the
 link of the *Watch* item of the page's ⋯ menu (`/wiki_pages/<id>/watch`);
 the uploaded Markdown file reads `text/plain`. For the meetings:
 `list_meetings` (`project_id`; `timing`: `upcoming`, `past` or `all`) and
@@ -308,6 +310,12 @@ answer says that it doesn't give the agenda, on 17.4 and 17.5 that it doesn't
 give the outcomes: never that there are none. Creating a meeting says that
 nobody was e-mailed, and works from 17.4 on; an older version answers
 "Unavailable" and names 17.4.
+
+**Expected** for the linked files (they need a file storage in OpenProject):
+each file with its storage and its address there. Before you have signed in to
+the storage in OpenProject, the files are listed with access *unknown*, and
+the answer says where to sign in. A user whose role lacks *View file links*
+gets "Access denied", never "no files".
 
 The two file paths behave differently by transport:
 

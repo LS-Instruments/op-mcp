@@ -110,6 +110,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "list_file_links": _all_pages,
     "get_all_work_packages": _all_pages,
     "list_views": _all_pages,
 }
@@ -129,6 +130,8 @@ class FakeClient:
     """An OpenProject client whose methods return the given bodies: a fresh
     copy on each call, a collection normalized as the gateways do, and a
     body some gateway reads into something else (``VIEWS``) as it does."""
+
+    base_url = "https://op.example.test"
 
     def __init__(
         self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
@@ -1136,6 +1139,31 @@ def _available_watchers(bodies: Bodies) -> dict[str, Any]:
     page_size = int(query["pageSize"][0])
     offset = (int(query["offset"][0]) - 1) * page_size
     return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
+
+
+# --- file links -------------------------------------------------------------------
+
+_FILE_STATES = tuple(
+    f"urn:openproject-org:api:v3:file-links:{state}"
+    for state in (
+        "permission:ViewAllowed",
+        "permission:ViewNotAllowed",
+        "NotFound",
+        "Error",
+    )
+)
+_SIGN_INS = tuple(
+    f"urn:openproject-org:api:v3:storages:authorization:{state}"
+    for state in ("NotConnected", "FailedAuthorization", "Connected", "Error")
+)
+
+
+def _linked_files(bodies: Bodies) -> dict[str, Any]:
+    return {"work_package_id": 7411, "offset": 0, "page_size": 20}
+
+
+def _file_address(bodies: Bodies, file_link_id: int) -> str:
+    return f"https://files.example.test/index.php/f/{file_link_id}?openfile=1"
 
 
 # --- saved queries -----------------------------------------------------------------
@@ -2294,6 +2322,30 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("added", "watcher_added"),
             ("already watching", "watcher_added_again"),
         )
+    ),
+    # file links: files in every state, a storage nobody signed in to behind
+    # the unknown ones; and none, where the work package says that the key's
+    # user would see them
+    ResultCase(
+        "list_work_package_file_links",
+        {"list_file_links": "file_links_collection", "get_storage": "storage_new"},
+        _linked_files,
+        fixed={"get_file_link_address": _file_address},
+        values={
+            "_embedded.elements[]._links.status.href": _FILE_STATES,
+            "_links.authorizationState.href": _SIGN_INS,
+        },
+    ),
+    ResultCase(
+        "list_work_package_file_links",
+        {
+            "list_file_links": "file_links_collection_empty",
+            "get_work_package": "work_package_files_visible",
+        },
+        _linked_files,
+        # No file to ask for: the tool only names them.
+        fixed={"get_storage": {}, "get_file_link_address": _file_address},
+        label="none",
     ),
     ResultCase(
         "remove_work_package_watcher",

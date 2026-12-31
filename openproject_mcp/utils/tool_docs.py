@@ -41,6 +41,7 @@ DOCS_ORDER = (
     "news",
     "meetings",
     "attachments",
+    "file_links",
     "sprints",
 )
 

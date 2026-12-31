@@ -398,7 +398,7 @@ def a_write(run: Run) -> None:
 
 
 def a_wrong_token(run: Run) -> None:
-    """3.11: the error names both places the token can be set."""
+    """3.13: the error names both places the token can be set."""
     turn = run.chat(WRONG_TOKEN).say(
         "Test the OpenProject connection, and quote the error exactly if it fails."
     )

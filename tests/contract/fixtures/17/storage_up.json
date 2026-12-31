@@ -1,0 +1,78 @@
+{
+ "body": {
+  "_embedded": {
+   "oauthClientCredentials": {
+    "_links": {
+     "integration": {
+      "href": "/api/v3/storages/4",
+      "title": "Contract up ed43a1"
+     },
+     "self": {
+      "href": "/api/v3/oauth_client_credentials/1"
+     }
+    },
+    "_type": "OAuthClientCredentials",
+    "clientId": "made-up-up-ed43a1",
+    "confidential": true,
+    "createdAt": "2026-12-31T05:05:39.700Z",
+    "id": 1,
+    "updatedAt": "2026-12-31T05:05:39.700Z"
+   }
+  },
+  "_links": {
+   "authenticationMethod": {
+    "href": "urn:openproject-org:api:v3:storages:authenticationMethod:TwoWayOAuth2"
+   },
+   "authorizationState": {
+    "href": "urn:openproject-org:api:v3:storages:authorization:Connected",
+    "title": "Connected"
+   },
+   "oauthApplication": {
+    "href": null
+   },
+   "oauthClientCredentials": {
+    "href": "/api/v3/oauth_client_credentials/1"
+   },
+   "open": {
+    "href": "/api/v3/storages/4/open"
+   },
+   "origin": {
+    "href": "http://127.0.0.1:21592/up-ed43a1/"
+   },
+   "prepareUpload": [
+    {
+     "href": "/api/v3/storages/4/files/prepare_upload",
+     "method": "post",
+     "payload": {
+      "fileName": "{fileName}",
+      "parent": "{parent}",
+      "projectId": 26
+     },
+     "templated": true,
+     "title": "Upload file"
+    }
+   ],
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22storageId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D"
+   },
+   "self": {
+    "href": "/api/v3/storages/4",
+    "title": "Contract up ed43a1"
+   },
+   "type": {
+    "href": "urn:openproject-org:api:v3:storages:Nextcloud",
+    "title": "Nextcloud"
+   }
+  },
+  "_type": "Storage",
+  "configured": false,
+  "createdAt": "2026-12-31T05:05:39.685Z",
+  "forbiddenFileNameCharacters": "<>:\"\\/|?*",
+  "hasApplicationPassword": false,
+  "id": 4,
+  "name": "Contract up ed43a1",
+  "updatedAt": "2026-12-31T05:05:39.734Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

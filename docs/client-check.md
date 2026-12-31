@@ -87,6 +87,9 @@ questions: they are in [The extension's checks from ADR
   Give each a short description of your own. The third summary has 194
   characters: a list shows its first 150 and `...`, so `HERON` is only in a
   list's JSON and in the detail (below).
+- **For the links prompt, a work package with a linked file.** The release
+  candidate's command makes one, with a made-up storage; by hand, it takes a
+  file storage in OpenProject. Without one, write "not run: no linked file".
 - **A meeting** in the project (OpenProject 17.4 or later, with the Meetings
   module on), *Weekly status*, a one-time meeting that sends no invitations,
   with three topics on its agenda in this order: *Pump test* (notes: The
@@ -275,6 +278,7 @@ prompt gives its own answer for each part in its step of the guide
 | 3.1: the detail's first line, as received | `📰 News Entry #<entry ID>` | `{"id": <entry ID>, "title": …` | either |
 | 3.2: the detail's creation time, character for character | milliseconds and `Z`: `2026-12-01T09:15:30.123Z` | six decimals, or none for a whole second: `2026-12-01T09:15:30.123000Z` | either |
 | 4: the write result's first line | `✅ News entry created successfully!` | `{"id": …` | either |
+| 5.1: the linked file's address in its storage, as received | `Address in the storage: https://…` | `"storage_url": "https://…"` | either |
 
 The JSON's spacing may differ from the examples. Count only a quote in one
 form or a field name with its underscore: plain words that both forms
@@ -348,6 +352,7 @@ kind of answer the check covers, and the full guide's step for it:
 | A detail | 3 | 3.6 Run C, prompt 3: a detail |
 | A write | 4 | 3.7 Run C, prompt 4: a write |
 | A list in pages inside a detail | 5 | 3.11 Run C, prompt 5: a list in pages inside a detail |
+| Links | 6 | 3.12 Run C, prompt 6: links |
 
 `tests/test_release_candidate_guide.py` checks that this table and the
 guide's prompts agree. In the Claude Code comparison (above), the calls go
@@ -389,9 +394,10 @@ detail) needs no prompt: the news prompts stand for it.
    `scripts/release_candidate_checks.py`), and its value to `values` in
    `scripts/release_candidate_guide.py`.
 4. Head the step `3.N Run C, prompt <number>: <kind>`, with the next
-   prompt number, for example `3.12 Run C, prompt 6: links`, and start it
+   prompt number, for example `3.13 Run C, prompt 7: an image`, and start it
    with "Start a new chat."
-5. Put it in `full.md`'s Part 3 after Run C's last prompt step, before the wrong-token steps, and renumber the
+5. Put it in `full.md`'s Part 3 after Run C's last prompt step (the
+   links), before the wrong-token steps, and renumber the
    steps after it. Update what names them: the range of steps run D
    repeats and the list of prompts beside it, in words; the other
    references to the renumbered steps; the overview's count of prompts;

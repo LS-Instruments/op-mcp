@@ -21,6 +21,7 @@ from openproject_mcp.api.errors import (
     UnreadableAnswer,
     ValidationError,
 )
+from openproject_mcp.api.file_links import FileLinksGateway
 from openproject_mcp.api.meetings import MeetingsGateway
 from openproject_mcp.api.memberships import MembershipsGateway
 from openproject_mcp.api.news import NewsGateway
@@ -75,6 +76,7 @@ class OpenProjectClient(
     BudgetsGateway,
     SprintsGateway,
     WatchersGateway,
+    FileLinksGateway,
     MeetingsGateway,
     QueriesGateway,
     NotificationsGateway,

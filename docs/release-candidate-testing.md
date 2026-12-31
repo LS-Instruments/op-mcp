@@ -292,7 +292,8 @@ Before the person starts, Claude:
    with made-up data: two **private**
    projects with their work package types and modules on, three users (Dana
    a member of the first, Eli of the second, Finn of neither), a work
-   package, three news entries and a meeting with an agenda. Its numbers go to
+   package with a linked file (of a made-up storage), three news entries and
+   a meeting with an agenda. Its numbers go to
    `.release/X.Y.ZrcN/client-check.json`, the admin password to a private
    file beside it, and the guide is posted again with the numbers in place
    (a network address stays `<address>` on GitHub). Posting it again marks

@@ -27,8 +27,7 @@ list_categories(project_id), list_custom_fields(project_id, type_id), \
 list_statuses, list_priorities. Type, status \
 and priority names and IDs differ between instances.
 - A work package can also be named by a project-based ID such as 'PROJ-42' \
-(OpenProject 17.4+): pass it as given, in its case, without looking up the \
-numeric ID first.
+(OpenProject 17.4+): pass it as given, in its case, with no look-up.
 
 Relations and scheduling
 - OpenProject stores the reverse types (precedes, blocked, duplicated, \
@@ -75,9 +74,10 @@ open work only, whatever active_only says. \
 list_sprint_work_packages shows open and closed work by default. \
 list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
-list_relation_candidates, list_available_watchers, list_notifications, \
-list_queries, run_query, list_sprints, list_news and list_meetings return a \
-page at a time, and get_meeting its agenda: pass offset for the next one. \
+list_relation_candidates, list_available_watchers, \
+list_work_package_file_links, list_notifications, list_queries, run_query, \
+list_sprints, list_news and list_meetings return one page, and get_meeting \
+one of its agenda: pass offset for the next. \
 list_sprint_work_packages and list_backlog_work_packages return only the \
 first page (up to 100). \
 list_projects returns every project at once, saying if a safety limit cut \

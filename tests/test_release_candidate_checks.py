@@ -878,6 +878,9 @@ class SeedingBox(FakeBox):
             ruby = args[-1]
             if "Token::API" in ruby:
                 return 0, "TOKEN=client-check-token-secret\n", ""
+            if "Storages::FileLink" in ruby:
+                assert "{" not in ruby, ruby  # the work package is filled in
+                return 0, "FILE=linked\n", ""
             return 0, "MODULES=work_package_tracking,news,costs\n", ""
         return super()._docker(args)
 

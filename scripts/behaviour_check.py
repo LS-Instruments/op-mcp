@@ -155,7 +155,13 @@ class Chat:
 
     def say(self, prompt: str) -> Turn:
         command = [
-            *(self.bench.claude, "-p", "--output-format", "stream-json", "--verbose"),
+            *(
+                self.bench.claude,
+                "--print",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+            ),
             *("--strict-mcp-config", "--mcp-config", str(self.config)),
             # No settings, instructions or hooks of the computer's own.
             *("--setting-sources", "local"),
@@ -462,9 +468,12 @@ class Bench:
         else:
             uvx = shutil.which("uvx")
             if not uvx:
-                raise CannotRun("uv (`uvx`) isn't on PATH")
+                raise CannotRun("Install uv first: `uvx` isn't on PATH")
             python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
-            self.server = [uvx, "--python", python, f"op-mcp=={self.version}"]
+            self.server = [
+                *(uvx, "--isolated", "--no-config", "--python", python),
+                f"op-mcp=={self.version}",
+            ]
         self.titles = [entry["title"] for entry in self._news()]
         if len(self.titles) != 3:
             raise CannotRun(

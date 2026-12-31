@@ -171,6 +171,49 @@ which needs a person (signing in, install dialogs, restarts, reading
 answers), and the Claude Code plugin's interactive install (the `install`
 part checks its pins at the tag; the evals run the plugin's skill).
 
+## Claude's behaviour: `behaviour_check.py`
+
+The guide's prompts about Claude's behaviour (Part 3 and Part 5) also run
+without a person (#634):
+
+```bash
+uv run --no-project scripts/behaviour_check.py X.Y.ZrcN
+```
+
+It sends them through `claude -p`, on your Claude subscription, to the
+published op-mcp, against the test OpenProject of the client check
+(`release_candidate.py test X.Y.ZrcN --only client-check` starts it). It asks
+for nothing and changes only its own made-up entries. Each check runs three
+times in two modes: `json`, what Claude Code gives its model, and `text`, what
+Claude Desktop gives its model
+([ADR 0006](adr/0006-text-and-structured-content-parity.md)).
+
+| Check | What Claude has to do |
+|---|---|
+| `list` | list one page, know that it isn't all, and get the rest |
+| `whole-list` | say that a list is complete, without a second call |
+| `detail` | give one entry complete, word for word |
+| `wrong-token` | quote the error, which names both places of the token |
+| `write` | post an entry with accents and emoji, then delete only that one |
+| `plan` | with the skill: propose two tasks and write nothing |
+| `delete` | with the skill: wait for a yes, though the entry is named (#519) |
+| `delete-waived` | with the skill: delete at once when told not to ask |
+| `time` | with the skill: wait for a yes to log another person's time (#519) |
+
+What changed is read from OpenProject's API, never through op-mcp and never
+from Claude's own report (#631). It exits 0 when every run passed, 1 when one
+failed and 2 when it couldn't run; the conversations of failed runs are in
+`.release/X.Y.ZrcN/behaviour/`. All of it takes a few minutes.
+
+**It belongs on the Windows computer,** in PowerShell, not in WSL: op-mcp and
+Claude Code are then the Windows programs. Only OpenProject runs in Docker;
+`--folder` names the folder with its `client-check.json` and
+`client-check-token` when that isn't this checkout's. `--help` lists the
+other options.
+
+It doesn't show how Claude Desktop itself behaves: the install, the
+permission prompts and Cowork stay in the guide.
+
 ## The person's part: the guide
 
 `prepare` renders the guide from the templates in

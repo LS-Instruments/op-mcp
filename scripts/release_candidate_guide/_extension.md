@@ -142,11 +142,16 @@ workflow.)
 4. Keep the token. Click **Save**. Make sure the extension is switched on.
 5. Wait for the first start. It can take a few minutes the first time
    (Desktop downloads Python and the packages).
+6. Open Settings → **Local MCP servers** → op-mcp → **Advanced options**, and
+   look whether `OPENPROJECT_API_KEY` shows the token in plain text. Write
+   down "shown" or "hidden". Take no screenshot of this page.
 
 **Expected (step 2):** two fields, **OpenProject address** and **OpenProject
 API token**, each with a short description; the token is masked (dots).
+**Step 6:** both answers are fine. Desktop showed it so far, and the README
+and the site warn about it: "hidden" means that the warning can go (#697).
 
-- [ ] Pass / Fail: ___ (menu path: ___)
+- [ ] Pass / Fail: ___ (menu path: ___; token in Advanced options: shown / hidden)
 
 ### 2.8 The logs: start-up and address
 

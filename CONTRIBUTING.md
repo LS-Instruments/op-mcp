@@ -866,13 +866,13 @@ checked; this section is how to work with it.
   yanks keeps being installed, and one that is deleted stops the plugin's
   server from starting, until the next release replaces the pins: another
   reason to release refreshes on that cadence.
-- **The conformance suite** is a prerelease (`0.2.0-alpha.N`, the line that
-  knows the 2026-07-28 revision). Dependabot proposes the next prereleases of
-  that line and final releases, not a new prerelease line (`0.3.0-alpha.0`);
-  the nightly *Canaries* workflow opens an issue "Canary: MCP conformance
-  suite past the pin (*version*)" for one. A pull request that moves the pin,
-  Dependabot's too, regenerates both revisions' expected failures in the same
-  pull request (see "Tests", MCP conformance).
+- **The conformance suite** is a final release (`0.2.0`, the first final one
+  that knows the 2026-07-28 revision). Dependabot proposes final releases
+  only; the nightly *Canaries* workflow opens an issue "Canary: MCP
+  conformance suite past the pin (*version*)" for a newer prerelease
+  (`0.3.0-alpha.0`). A pull request that moves the pin, Dependabot's too,
+  regenerates both revisions' expected failures in the same pull request
+  (see "Tests", MCP conformance).
 - **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`
   (released, as "Packaging"), or `security(deps)` when you make it because of
   an advisory. Never `chore`: release-please hides it, so the refresh would

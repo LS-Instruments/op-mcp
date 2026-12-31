@@ -78,6 +78,7 @@ from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     display_value,
     list_value,
+    marked_lines,
     notices_block,
     one_line,
     pagination_footer,
@@ -614,15 +615,20 @@ def _by(user: Ref | None, *, listed: bool = True) -> str:
 def _activity(activity: WorkPackageActivity) -> str:
     """An activity, whole: its kind, who made it and when, its comment and
     every change. A user's name, a comment and a change's text (which quotes
-    the values, a subject included) can hold line breaks (OpenProject 15-18):
-    each is printed on one line, so its next line can't read as another
-    activity (#423); in a list, whitespace is layout (#419)."""
+    the values, a subject included) can hold line breaks (OpenProject 15-18).
+    A name and a change are printed on one line, so their next line can't
+    read as another activity (#423). A comment of several lines keeps them,
+    each marked (``marked_lines``): update_work_package_comment takes the
+    whole text back, so an agent must read its lists and code blocks as they
+    are (#59)."""
     text = f"**Activity #{activity.id}** - {activity.kind}\n"
     text += f"  By: {_by(activity.user)}\n"
     text += f"  Date: {sent_time(activity.created_at)}\n"
-    comment = one_line(activity.comment or "")
-    if comment:
-        text += f"  Comment: {comment}\n"
+    comment = activity.comment or ""
+    if len(comment.splitlines()) > 1 and comment.strip():
+        text += '  Comment (each of its lines after "| "):\n' + marked_lines(comment)
+    elif comment.strip():
+        text += f"  Comment: {comment.splitlines()[0]}\n"
     if activity.internal:
         text += "  🔒 Internal comment\n"
     changes = [line for line in map(one_line, activity.details) if line]

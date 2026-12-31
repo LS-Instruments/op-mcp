@@ -1,5 +1,8 @@
 """A value with a line break keeps a list's layout (#423). Network-free.
 
+A work package's comment keeps its lines instead, each marked
+(``marked_lines``, #59), and a list prints the rest as follows.
+
 A list prints each name, title and description that OpenProject 15-18 let
 hold a line break with its lines joined by single spaces
 (``presentation.common.one_line``, as list_news's summaries since #419), so
@@ -673,18 +676,32 @@ async def _activities_text(tool_text, activity):
     return await tool_text("list_work_package_activities", fake, work_package_id=483)
 
 
-async def test_list_activities_prints_a_comment_on_one_line(tool_text):
-    activity = _activity(comment={"format": "markdown", "raw": BROKEN})
+async def test_list_activities_marks_each_line_of_a_comment(tool_text):
+    """update_work_package_comment takes the text back whole (#59), so its
+    lines are kept, and each has the mark, whatever breaks it."""
+    raw = BROKEN + "\n\n**Activity #9** - comment\n    code"
+    activity = _activity(comment={"format": "markdown", "raw": raw})
     text = await _activities_text(tool_text, activity)
-    assert_joined(text, f"  Comment: {FLAT}\n")
+    assert (
+        '  Comment (each of its lines after "| "):\n'
+        "    | First\n    | Second\n    | Third\n    | Fourth\n    | Fifth\n"
+        "    | Sixth\tSeventh\n    |\n    | **Activity #9** - comment\n"
+        "    |     code\n"
+    ) in text
+    assert not any(c in text for c in OTHER_BREAKS), text
 
 
-async def test_list_activities_prints_a_long_comment_whole_on_one_line(tool_text):
-    """A comment is printed whole, its lines joined (#277 area 7): no other
-    tool gives an activity's comment."""
+async def test_list_activities_prints_a_comment_of_one_line_as_it_is(tool_text):
+    activity = _activity(comment={"format": "markdown", "raw": "a  `b  c`\n"})
+    text = await _activities_text(tool_text, activity)
+    assert "  Comment: a  `b  c`\n" in text
+
+
+async def test_list_activities_prints_a_long_comment_whole(tool_text):
+    """No other tool gives an activity's comment (#277 area 7)."""
     activity = _activity(comment={"format": "markdown", "raw": "word\r\n" * 40})
     text = await _activities_text(tool_text, activity)
-    assert f"  Comment: {'word ' * 39}word\n" in text
+    assert "    | word\n" * 40 in text
     assert "..." not in text
 
 

@@ -25,10 +25,25 @@ def one_line(text: str) -> str:
     Every run of whitespace (LF, CRLF, a lone CR, U+2028, tabs, spaces)
     becomes one space and the ends lose theirs, so a line break in a value
     (a name, a title, a subject, a description, a comment) can't start a
-    line at the margin that reads as another entry (#419, #423). Whitespace only gives "". A detail prints
+    line at the margin that reads as another entry (#419, #423; a work
+    package's comment keeps its lines, ``marked_lines``). Whitespace only gives "". A detail prints
     the value as OpenProject sent it.
     """
     return " ".join(text.split())
+
+
+def marked_lines(text: str) -> str:
+    """A value of several lines inside a list, its line breaks kept: each of
+    its lines on one of its own, indented and after ``| ``.
+
+    For a text a tool takes back whole, where a joined line would lose its
+    lists and code blocks (a work package's comment, #59). Every line carries
+    the mark, so none can read as the list's own (#423), whatever character
+    breaks it. The parity check reads such a block back (tests/parity.py).
+    """
+    return "".join(
+        f"    | {line}\n" if line else "    |\n" for line in text.splitlines()
+    )
 
 
 # What makes a value on a list line read as list syntax: bold, a code span,
@@ -64,7 +79,7 @@ def list_value(text: str) -> str:
 
     Not a list value, and printed through ``one_line`` alone: free text
     that fills the rest of its own labelled line (a description, a summary,
-    a comment, an activity's change text, a field's plain value in a
+    a time entry's comment, an activity's change text, a field's plain value in a
     write's list of changes), and a value OpenProject restricts so it
     can't hold these (an attachment's file name, a project's identifier,
     an enum such as a status key). A detail prints a value as OpenProject

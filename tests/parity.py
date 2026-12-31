@@ -66,7 +66,9 @@ so it can't read as another entry. ``sample_findings`` reads every JSON
 string in a list's text back (``quoted_values``) and finds a value there
 too, but only a value ``list_value`` quotes (``quoted_in_a_list``): any
 other must print unquoted, as before; the ellipsis check allows the closing
-quote between a value and "...".
+quote between a value and "...". A list may also keep a value's lines, each
+after a mark (``presentation.common.marked_lines``, #59), which both sample
+checks take off first (``unmarked``).
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list and the notices of an empty list
@@ -695,6 +697,12 @@ def layout(value: str) -> str:
     return " ".join(value.split())
 
 
+def unmarked(text: str) -> str:
+    """``text`` without the mark ``marked_lines`` puts before each line of a
+    value of several lines in a list (#59), so its value can be found."""
+    return re.sub(r"(?m)^    \|(?: |$)", "", text)
+
+
 def quoted_values(text: str) -> set[str]:
     """Every value ``text`` prints as a JSON string, decoded: a list may
     JSON-quote a value (maintainers' decision D6 on #463). Each double quote
@@ -762,7 +770,7 @@ def sample_findings(
         if not scopes:
             continue
         rendered = render(sample)
-        joined = layout(rendered)
+        joined = layout(unmarked(rendered) if is_list(type(sample)) else rendered)
         quoted = {layout(value) for value in quoted_values(rendered)}
         for path, value in leaves(sample.model_dump(mode="json")):
             listed = listed_at(sample, path)
@@ -991,6 +999,8 @@ def ellipsis_findings(
         if not scopes:
             continue
         text = render(sample)
+        if is_list(type(sample)):
+            text = unmarked(text)
         for path, value in _strings(sample):
             listed = listed_at(sample, path)
             if len(layout(value) if listed else value) < 4:

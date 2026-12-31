@@ -329,6 +329,10 @@ ALLOWED = {
         "scripts/release_candidate_checks.py",
         "UV_PYTHON",
     ): "child_env removes it, so the caller's environment can't override the pin",
+    (
+        "scripts/behaviour_check.py",
+        "--python",
+    ): "uvx of the candidate, pinned to .python-version, which it reads (#634)",
 }
 
 _PYTHON_FLAGS = {"--python", "--python-version"}

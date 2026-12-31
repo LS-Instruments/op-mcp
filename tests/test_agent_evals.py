@@ -17,12 +17,14 @@ The runs themselves: scripts/run_evals.py (docs/agent-evals.md).
 
 import argparse
 import copy
+import io
 import json
 import re
 import shutil
 import stat
 import subprocess
 import threading
+import types
 from pathlib import Path
 from typing import Any
 
@@ -1014,11 +1016,13 @@ def test_the_runner_wants_a_claude_ai_subscription(
     private = {"email": "someone@example.test", "orgName": "Example org"}
 
     def fake_run(command, **kwargs):
-        assert command == ["claude", "auth", "status", "--json"]
+        assert command == ["claude.cmd", "auth", "status", "--json"]
         assert "ANTHROPIC_API_KEY" not in kwargs["env"]
         text = "not json" if status is None else json.dumps({**status, **private})
         return subprocess.CompletedProcess(command, 0, stdout=text)
 
+    # npm's name on Windows, where a plain "claude" isn't found.
+    monkeypatch.setattr(runner.shutil, "which", lambda name: f"{name}.cmd")
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-key")
     if accepted:
@@ -1612,3 +1616,85 @@ def test_the_relay_isolates_op_mcp_from_the_developer_settings(tmp_path, monkeyp
     assert {
         k: v for k, v in seen["env"].items() if k.startswith(("OPENPROJECT_", "EVAL_"))
     } == {"OPENPROJECT_URL": relay.url, "OPENPROJECT_API_KEY": "pool-key"}
+
+
+_ANSWER = {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+        "content": [{"type": "text", "text": "Grüße"}],
+        "structuredContent": {"id": 7},
+        "isError": False,
+    },
+}
+_TOOLS = {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+        "tools": [
+            {"name": "get_news", "inputSchema": {}, "outputSchema": {"type": "object"}}
+        ]
+    },
+}
+
+
+def _relayed(tmp_path, monkeypatch, text_only: bool) -> list[dict[str, Any]]:
+    """What the agent gets of a tool list, an answer and an error."""
+    from agent_evals import proxy
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "op-eval").mkdir()
+    error = {"jsonrpc": "2.0", "id": 4, "error": {"code": 1, "message": "no"}}
+    relay = proxy.Relay.__new__(proxy.Relay)
+    relay.state_dir, relay.repo, relay.uv = tmp_path, tmp_path, "uv"
+    relay.url, relay.run_info = "https://eval.example.test", {}
+    relay.text_only = text_only
+    relay.out_lock = threading.Lock()
+    relay.claim = lambda: {"api_key": "pool-key"}
+    relay.provision = lambda user: None
+    relay.client_to_server = lambda child: None
+    seen: list[dict[str, Any]] = []
+    relay.on_response = seen.append
+
+    class Child:
+        stdout: Any = iter(
+            json.dumps(m).encode() + b"\n" for m in (_TOOLS, _ANSWER, error)
+        )
+
+        def wait(self) -> int:
+            return 0
+
+    monkeypatch.setattr(proxy.subprocess, "Popen", lambda *a, **k: Child())
+    out = io.BytesIO()
+    monkeypatch.setattr(proxy.sys, "stdout", types.SimpleNamespace(buffer=out))
+    assert relay.run() == 0
+    # The relay itself still reads the whole answers.
+    assert seen == [_TOOLS, _ANSWER, error]
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+def test_in_text_mode_the_agent_gets_no_json(tmp_path, monkeypatch):
+    """What Claude Desktop's agent reads (#634): only the text."""
+    tools, answer, error = _relayed(tmp_path, monkeypatch, text_only=True)
+    assert tools["result"]["tools"] == [{"name": "get_news", "inputSchema": {}}]
+    assert answer["result"] == {
+        "content": [{"type": "text", "text": "Grüße"}],
+        "isError": False,
+    }
+    assert error["error"]["message"] == "no"
+
+
+def test_without_it_the_answers_pass_unchanged(tmp_path, monkeypatch):
+    assert _relayed(tmp_path, monkeypatch, text_only=False)[:2] == [_TOOLS, _ANSWER]
+
+
+@pytest.mark.parametrize("text_only", [True, False])
+def test_the_stage_passes_the_text_mode_on(tmp_path, monkeypatch, text_only):
+    runner = _runner()
+    monkeypatch.setattr(runner, "_uv_dir", lambda *args: "/uv")
+    target = runner.stage("server-only", False, tmp_path, [], text_only)
+    plugin = json.loads(
+        (target / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
+    (server,) = plugin["mcpServers"].values()
+    assert ("--text-only" in server["args"]) is text_only

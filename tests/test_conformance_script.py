@@ -40,9 +40,8 @@ def check(check_id: str, status: str, message: str = "") -> dict:
 
 
 def test_the_suite_is_pinned_to_one_version_with_its_lockfile():
-    """An exact version (a prerelease, 0.2.0-alpha.N: the line that knows
-    2026-07-28), and the lockfile resolves it, with an integrity hash for
-    every package, so a run changes only with a change here."""
+    """An exact version, and the lockfile resolves it, with an integrity hash
+    for every package, so a run changes only with a change here."""
     package = json.loads((SUITE_DIR / "package.json").read_text(encoding="utf-8"))
     pin = package["dependencies"][conformance.PACKAGE]
     assert re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", pin)

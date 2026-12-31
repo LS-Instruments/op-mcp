@@ -347,7 +347,14 @@ Scheduling mode: automatic (its dates follow
               Find the documents: see which files in SharePoint, OneDrive or
               Nextcloud are linked to a work package, who changed them last,
               and the link to open each. Claude reads what is in them through
-              that storage's own connector, if you have one.{{/with}}{{#with list_notifications}}
+              that storage's own connector, if you have one.{{/with}}{{#with 2.3.0}}
+              Attach small files: Claude attaches a text file it wrote, such as
+              a report, to a work package or a wiki page, and reads small files
+              already there, up to 16 KiB each (a few pages of text). For a
+              larger file, or a file of your own such as a PDF or a picture,
+              <strong>the connector</strong> has to run on your computer, as
+              the Claude Desktop extension does; otherwise use OpenProject's web
+              pages.{{/with}}{{#with list_notifications}}
               Catch up: see what is new for you (who mentioned you, what was
               assigned to you) and mark notifications as read.{{/with}}{{#with run_query}}
               Claude also lists the views your team saved in OpenProject and

@@ -143,8 +143,10 @@ round, attach it to the page as a file: the API can't write a page's text.
 2. Check the page: `get_wiki_page(wiki_page_id)` gives its title, its
    project and the files already on it. Confirm the title with the user.
 3. Propose the upload, a write: the file, the name it is stored under and
-   its description. Then `upload_attachment(file_path, wiki_page_id,
-   file_name, description)`. A Markdown file is stored as `text/plain`.
+   its description. Then `upload_attachment(content_text, file_name,
+   wiki_page_id, description)` for a report you wrote, up to 16 KiB, or
+   with `file_path` instead of `content_text` for a file on the computer the
+   connector runs on. A Markdown file is stored as `text/plain`.
 4. Verify: `get_wiki_page(wiki_page_id)` lists the new file.
 
 *Not found* also means that the API key's user isn't a member of the page's

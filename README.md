@@ -55,6 +55,7 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 - **Track time:** log, correct and list time entries.
 - **Keep people in the loop:** see who watches a work package, and add or remove watchers, so OpenProject notifies the right people. Correct a comment already posted: Claude shows you the old text next to the new one.
 - **Find the documents:** see which files in SharePoint, OneDrive or Nextcloud are linked to a work package, who changed them last, and the link to open each. Claude reads what is in them through that storage's own connector, if you have one.
+- **Attach small files:** Claude attaches a text file it wrote, such as a report, to a work package or a wiki page, and reads small files already there, up to 16 KiB each (a few pages of text). For a larger file, or a file of your own such as a PDF or a picture, the connector has to run on your computer, as the Claude Desktop extension does; otherwise use OpenProject's web pages.
 - **Catch up:** see what is new for you (who mentioned you, what was assigned to you) and mark notifications as read.
 - **Prepare and follow up meetings:** see which meetings are coming up, what is on the agenda, and what was decided. Create a meeting, fill its agenda and record the decisions: Claude shows you the plan first, and nobody is invited by e-mail unless you ask for it (this needs OpenProject 17.4 or later, the decisions 17.6).
 - **Work the backlog and sprints** (OpenProject 17.3 or later): re-prioritise, re-assign, move work between versions.

@@ -113,7 +113,7 @@ What it does well:
   (list, mark as read or unread), memberships and roles, versions (create,
   read, update, delete), categories, meetings with their agendas and
   outcomes (create, read, update, delete; outcomes: create and read),
-  news, attachments, wiki pages (read), a
+  news, attachments (by path, or by content up to 16 KiB), wiki pages (read), a
   project's file storages and the files linked to a work package (read), what
   was spent on its budgets (read), sprints and backlog (read, OpenProject
   17.3+), priorities and time-entry activities.

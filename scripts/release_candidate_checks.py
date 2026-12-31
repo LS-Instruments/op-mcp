@@ -1949,6 +1949,12 @@ TOPICS = (
         "Order the spare seals this week. The code word for this check is OTTER.",
     ),
 )
+# A file at the most download_attachment gives as base64 (MAX_CONTENT_BYTES in
+# openproject_mcp/tools/attachments.py), for the prompt on it (#297): bytes no
+# text holds, the same in every test, whose base64 ends in words.
+FILE_NAME = "bench-log.bin"
+FILE_SIZE = 16 * 1024
+FILE_END = "ENDOFTHEBENCHLOGRQ=="
 PEOPLE = (("dana", "Dana"), ("eli", "Eli"), ("finn", "Finn"))
 MODULES_RUBY = """
 names = %w[work_package_tracking news costs time_tracking meetings].map(&:to_sym) &
@@ -1986,15 +1992,19 @@ class _Api:
         self.s, self.url, self.key = s, url, key
 
     def __call__(self, method: str, path: str, body: dict | None = None) -> dict:
+        data = json.dumps(body).encode() if body is not None else None
+        return self.send(method, path, data, "application/json")
+
+    def send(self, method: str, path: str, body: bytes | None, kind: str) -> dict:
         auth = base64.b64encode(f"apikey:{self.key}".encode()).decode()
         status, _, data = self.s.box.http(
             method,
             f"{self.url}/api/v3{path}",
             headers={
                 "Authorization": f"Basic {auth}",
-                "Content-Type": "application/json",
+                "Content-Type": kind,
             },
-            body=json.dumps(body).encode() if body is not None else None,
+            body=body,
             timeout=60,
         )
         if status >= 300:
@@ -2051,6 +2061,43 @@ def _has_agendas(version: str) -> bool:
     version counts as a new one."""
     found = re.match(r"(\d+)\.(\d+)", version)
     return not found or (int(found[1]), int(found[2])) >= (17, 4)
+
+
+def _file_content() -> bytes:
+    """FILE_SIZE bytes whose base64 ends in FILE_END."""
+    end = base64.b64decode(FILE_END)
+    blocks = (hashlib.sha256(b"bench %d" % n).digest() for n in range(FILE_SIZE // 32))
+    return b"".join(blocks)[: FILE_SIZE - len(end)] + end
+
+
+def _seed_file(api: _Api, work_package_id: object) -> object:
+    """The file attached to the work package; its ID."""
+    boundary = secrets.token_hex(16)
+    parts = (
+        (
+            'name="metadata"',
+            "application/json",
+            json.dumps({"fileName": FILE_NAME}).encode(),
+        ),
+        (
+            f'name="file"; filename="{FILE_NAME}"',
+            "application/octet-stream",
+            _file_content(),
+        ),
+    )
+    form = b"".join(
+        f"--{boundary}\r\nContent-Disposition: form-data; {name}\r\n"
+        f"Content-Type: {kind}\r\n\r\n".encode()
+        + data
+        + b"\r\n"
+        for name, kind, data in parts
+    )
+    return api.send(
+        "POST",
+        f"/work_packages/{work_package_id}/attachments",
+        form + f"--{boundary}--\r\n".encode(),
+        f"multipart/form-data; boundary={boundary}",
+    )["id"]
 
 
 def _seed_meeting(api: _Api, project_id: object) -> object:
@@ -2264,6 +2311,7 @@ def client_check(s: Session) -> Outcome:
     seeded["wp_id"] = wp["id"]
     if "FILE=linked" not in _rails(s, FILE_RUBY.format(work_package=int(wp["id"]))):
         raise Stop("Couldn't link the made-up file to the work package.")
+    seeded["attachment_id"] = _seed_file(api, wp["id"])
     for title, summary in NEWS:
         entry = api(
             "POST",
@@ -2291,7 +2339,7 @@ def client_check(s: Session) -> Outcome:
         ),
         Check(
             "Two private projects with their types and modules on, three users, "
-            f"two memberships, a work package with a linked file, three news entries, "
+            f"two memberships, a work package with a linked file and an attached one, three news entries, "
             f"{meeting_made}",
             PASS,
             f"modules: {modules[1] if modules else '?'}",

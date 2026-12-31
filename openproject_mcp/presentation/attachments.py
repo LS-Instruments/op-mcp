@@ -29,7 +29,8 @@ area 2):
   its lines say, before the file's own text, whether the whole file is
   given: "the whole file", or for cut inline text "the first 5 characters"
   ("the first character" for one; the cut counts characters, the size
-  bytes).
+  bytes). A file returned as base64 says so there: "the whole file, as
+  base64" (#297).
 
 createdAt is printed from the timestamp in the form OpenProject sends it
 (``sent_time``; #277, Q2), in a list too. A list prints each description
@@ -188,10 +189,16 @@ def _(result: DownloadedAttachment) -> str:
     size = result.size_bytes
     about = f"ID: {result.id}, {result.content_type}, {size} bytes"
     if result.text is None:
-        # A saved file is always whole: truncated is true only for text. The
-        # text still states truncated in every state the result can hold, as
-        # tests/parity.py's boolean_findings requires, so this branch stays.
+        # A saved file, or one returned as base64, is always whole: truncated is
+        # true only for text. The text still states truncated in every state the
+        # result can hold, as tests/parity.py's boolean_findings requires, so
+        # this branch stays.
         whole = "only part of it" if result.truncated else "the whole file"
+        if result.content_base64 is not None:
+            return (
+                f"✅ **{result.file_name}** ({about}, {whole}, as base64):\n\n"
+                f"{result.content_base64}"
+            )
         return (
             f"✅ Downloaded '{result.file_name}' ({about}, {whole}) to "
             f"{result.saved_to}"

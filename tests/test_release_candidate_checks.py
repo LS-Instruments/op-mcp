@@ -9,6 +9,7 @@ write outside this machine is the comment `--post` asks for, on the test
 plan.
 """
 
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -28,6 +29,8 @@ import zipfile
 from pathlib import Path
 
 import pytest
+
+from openproject_mcp.tools.attachments import MAX_CONTENT_BYTES
 
 if sys.platform == "win32":
     # `test` refuses to run there: it stops a step's whole process group.
@@ -871,6 +874,7 @@ class SeedingBox(FakeBox):
     def __init__(self, top: Path):
         super().__init__(top)
         self.bodies: list[tuple[str, str, dict]] = []
+        self.attached: list[tuple[str, bytes]] = []
         self.ids = iter(range(10, 100))
 
     def _docker(self, args):
@@ -893,6 +897,9 @@ class SeedingBox(FakeBox):
         path = url.removeprefix(prefix)
         if "Authorization" not in (headers or {}):
             return 401, {}, b""
+        if path.endswith("/attachments"):
+            self.attached.append((headers["Content-Type"], body))
+            return 200, {}, json.dumps({"id": next(self.ids)}).encode()
         data = json.loads(body) if body else {}
         self.bodies.append((method, path, data))
         if path == "":
@@ -939,10 +946,26 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
     assert f"news of project {seeded['project_id']}, 2 entries" in guide_text
     assert f"| {seeded['entry_id']} |" in guide_text
     assert f"| {seeded['meeting_id']} |" in guide_text
+    ((kind, form),) = seeding.attached
+    assert kind.startswith("multipart/form-data; boundary=")
+    assert checks._file_content() in form
+    assert f"| {seeded['attachment_id']} |" in guide_text
     # Bound to the address asked for, never every interface.
     run = next(c for c in seeding.log if c[:3] == ["docker", "run", "-d"])
     assert "127.0.0.1:8080:80" in run
     assert _writes(seeding) == []
+
+
+def test_the_seeded_file_is_the_largest_op_mcp_gives_as_base64():
+    """The guide's prompt on it (3.13) names its size and its end (#297)."""
+    content = checks._file_content()
+    assert len(content) == checks.FILE_SIZE == MAX_CONTENT_BYTES
+    assert base64.b64encode(content).decode().endswith(checks.FILE_END)
+    step = (ROOT / "scripts/release_candidate_guide/full.md").read_text(
+        encoding="utf-8"
+    )
+    assert f"`{checks.FILE_END}`" in step
+    assert f"*{checks.FILE_NAME}*, {checks.FILE_SIZE} bytes" in step
 
 
 @pytest.mark.parametrize(

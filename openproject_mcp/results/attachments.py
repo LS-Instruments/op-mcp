@@ -93,7 +93,8 @@ class UploadedAttachment(Attachment):
 
 
 class DownloadedAttachment(ResultModel):
-    """What download_attachment did: the file it saved, or its text."""
+    """What download_attachment did: the file it saved, or its content, as text
+    or as base64."""
 
     id: int = Field(description="The attachment's ID.")
     file_name: str = Field(description="The attachment's file name.")
@@ -106,17 +107,21 @@ class DownloadedAttachment(ResultModel):
     saved_to: str | None = Field(
         description="Where the file was saved, on the machine the server runs "
         "on (relative to the server's files directory when it is reached over "
-        "HTTP); null when its text is returned instead."
+        "HTTP); null when its content is returned instead."
     )
     text: str | None = Field(
         description="The file's content, as text (UTF-8), cut to "
         "max_inline_chars characters when truncated is true; null when the "
-        "file was saved instead."
+        "file was saved, or returned as base64, instead."
     )
     truncated: bool = Field(
         description="true when text holds only the first max_inline_chars "
         "characters of the file; false when it holds the whole file, or the "
-        "file was saved."
+        "file was saved or returned as base64."
+    )
+    content_base64: str | None = Field(
+        description="The whole file, encoded as base64 (RFC 4648, padded, "
+        "without line breaks), when as_base64 asked for it; null otherwise."
     )
 
 

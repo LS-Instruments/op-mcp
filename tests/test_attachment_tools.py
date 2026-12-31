@@ -58,6 +58,8 @@ def test_upload_input_defaults():
         "file_path": "/tmp/report.pdf",
         "file_name": None,
         "description": "Monthly report",
+        "content_text": None,
+        "content_base64": None,
     }
 
 
@@ -67,7 +69,6 @@ def test_upload_input_defaults():
         {"work_package_id": 0, "file_path": "/tmp/x"},
         {"work_package_id": -1, "file_path": "/tmp/x"},
         {"work_package_id": 1, "file_path": ""},
-        {"work_package_id": 1},
     ],
 )
 def test_upload_input_rejects_invalid(kwargs):

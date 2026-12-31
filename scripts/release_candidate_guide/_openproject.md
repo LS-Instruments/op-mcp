@@ -120,6 +120,7 @@ use that copy:** the older one is marked as replaced.
 | `<entry ID>` (the news entry "Build server maintenance") | {{entry_id}} |
 | `<WP ID>` (the work package "Move preview test") | {{wp_id}} |
 | `<meeting ID>` (the meeting "Weekly status") | {{meeting_id}} |
+| `<attachment ID>` (the file *bench-log.bin* on "Move preview test") | {{attachment_id}} |
 | Dana Example's user ID (a member of *Client check* only) | {{dana_id}} |
 | Eli Example's user ID (a member of *Move target* only) | {{eli_id}} |
 | Finn Example's user ID (a member of neither) | {{finn_id}} |
@@ -127,7 +128,7 @@ use that copy:** the older one is marked as replaced.
 The test data, made up: *Client check {{version}}* holds three news entries
 (*Office move*, *Holiday schedule*, then *Build server maintenance*, whose
 summary ends with the code word `HERON`), one work package, *Move preview
-test*, and one meeting, *Weekly status*, with three topics on its agenda. The test OpenProject also has OpenProject's own demo projects: as its
+test*, with a file, *bench-log.bin*, and one meeting, *Weekly status*, with three topics on its agenda. The test OpenProject also has OpenProject's own demo projects: as its
 admin you see them too.
 
 - [ ] Pass / Fail: ___

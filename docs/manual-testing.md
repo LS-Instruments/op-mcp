@@ -282,6 +282,8 @@ Download attachment 88 to /Users/me/Downloads
 Upload /path/to/spec.pdf to #456
 Show wiki page 12 and its files
 Attach /path/to/round-report.md to wiki page 12
+Write three lines about #456 and attach them to it as notes.md, by sending the text
+Get attachment 88 as base64 and tell me its size and its first 20 characters
 Which SharePoint, OneDrive or Nextcloud files are linked to #456, and may I open them?
 List the news of project 3
 Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
@@ -292,7 +294,8 @@ Start it, record a decision for the first item, then cancel the meeting
 ```
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
-file path), `upload_attachment` (`file_path`, and `work_package_id` or
+file path; or `as_base64`), `upload_attachment` (`file_path`, or `file_name`
+with `content_text` or `content_base64`; and `work_package_id` or
 `wiki_page_id`), `get_wiki_page`, `list_work_package_file_links`,
 `list_news`, `create_news` (`title`, `summary` and `description` are all
 required). A wiki page's ID is in the
@@ -325,6 +328,10 @@ The two file paths behave differently by transport:
 - Over HTTP, `~` is not expanded and file paths are refused unless the
   server sets `OP_MCP_FILES_DIR`. Then only paths inside that directory work,
   and a relative path is relative to it.
+
+A file's content in the call or the answer (`content_text`, `content_base64`,
+`as_base64`) works the same over both, up to 16 KiB; a larger file gets
+"Invalid input", which names the limit.
 
 ## Scenarios
 

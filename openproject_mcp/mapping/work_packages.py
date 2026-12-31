@@ -53,6 +53,7 @@ comment is read as an activity (``work_package_comment``).
 
 import re
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -81,6 +82,8 @@ from openproject_mcp.results.work_packages import (
     AllowedValue,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -674,6 +677,28 @@ def _allowed_link(value: Mapping[str, Any]) -> Ref:
     return Ref(id=id_of_href(value.get("href")), name=_allowed_value_name(value))
 
 
+def _selectable(elements: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The items of a linked collection that a field can hold, each hierarchy
+    item (a hierarchy's or a weighted item list's) labelled with its path
+    ("Detector / Lens"), since two branches can hold the same label.
+
+    OpenProject 15-18 send a hierarchy whole, depth first, after its root,
+    which has neither label nor depth and which no work package can hold;
+    the items below the root have depth 0 (flatten_tree_hash and
+    HierarchyItemRepresenter, lib/api/v3/custom_fields/hierarchy)."""
+    kept: list[Mapping[str, Any]] = []
+    path: list[str] = []
+    for item in elements:
+        if item.get("_type") == "HierarchyItem":
+            label, depth = item.get("label"), item.get("depth")
+            if label is None and depth is None:
+                continue
+            path[depth or 0 :] = [str(label or "Unknown")]
+            item = {**item, "label": " / ".join(path)}
+        kept.append(item)
+    return kept
+
+
 def _allowed(
     field_schema: Mapping[str, Any], collection: Mapping[str, Any] | None
 ) -> tuple[list[AllowedValue], int] | None:
@@ -688,12 +713,198 @@ def _allowed(
         return [_allowed_link(v) for v in linked], len(linked)
     if isinstance(linked, Mapping) and linked.get("href") and collection is not None:
         elements = (collection.get("_embedded") or {}).get("elements") or []
-        values: list[AllowedValue] = [_allowed_resource(v) for v in elements]
-        return values, collection.get("total", len(values))
+        kept = _selectable(elements)
+        values: list[AllowedValue] = [_allowed_resource(v) for v in kept]
+        left_out = len(elements) - len(kept)
+        return values, collection.get("total", len(elements)) - left_out
     plain = field_schema.get("allowedValues")
     if isinstance(plain, list):
         return list(plain), len(plain)
     return None
+
+
+# --- a type's custom fields (#56) -----------------------------------------------
+
+# The notices of list_custom_fields.
+VALUES_UNAVAILABLE = "values_unavailable"
+VALUES_CUT = "values_cut"
+SEARCH_INCOMPLETE = "search_incomplete"
+
+# The kind of value of a custom field, by its type in a schema, on
+# OpenProject 15-18 (CustomFieldInjector, lib/api/v3/utilities/
+# custom_field_injector.rb); "[]" before it means several values.
+_CUSTOM_FIELD_KINDS = {
+    "String": "text",
+    "Formattable": "long text",
+    "Integer": "integer",
+    "Float": "decimal",
+    "Boolean": "boolean",
+    "Date": "date",
+    "DateTime": "date and time",
+    "Link": "link",
+    "CustomOption": "list",
+    "User": "user",
+    "Version": "version",
+    "CustomField::Hierarchy::Item": "hierarchy item",  # weighted item lists too
+    "CalculatedValue": "calculated value",
+}
+
+
+def is_restricted(field_schema: Mapping[str, Any]) -> bool:
+    """Whether a custom field takes only values OpenProject lists: a schema
+    places its value under ``_links``, as every recorded major does for a
+    list, user or version field, and for no other (a hierarchy field too,
+    LINK_FORMATS in CustomFieldInjector)."""
+    return field_schema.get("location") == "_links"
+
+
+def custom_fields_of(schema: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """The custom fields of a work package schema or a form's, by key, in the
+    order OpenProject sends them."""
+    return {
+        key: field
+        for key, field in schema.items()
+        if _CUSTOM_FIELD_KEY.fullmatch(key) and _is_form_field(key, field)
+    }
+
+
+def _matching(values: list[AllowedValue], text: str) -> list[AllowedValue]:
+    """The values whose name holds ``text``, whatever its case; one named
+    exactly so first, so that a cut never hides it."""
+    wanted = text.casefold()
+
+    def name(value: AllowedValue) -> str:
+        return str((value.name or "") if isinstance(value, Ref) else value).casefold()
+
+    found = [value for value in values if wanted in name(value)]
+    return sorted(found, key=lambda value: name(value) != wanted)
+
+
+def _custom_field(
+    key: str,
+    field: Mapping[str, Any],
+    allowed: tuple[list[AllowedValue], int] | None,
+) -> CustomField:
+    kind = str(field["type"])
+    values, total = allowed if allowed is not None else ([], None)
+    single = kind.removeprefix("[]")
+    return CustomField(
+        key=key,
+        name=field["name"],
+        kind=_CUSTOM_FIELD_KINDS.get(single, single),
+        multiple=kind != single,
+        required=field["required"],
+        writable=field["writable"],
+        restricted=is_restricted(field),
+        allowed_values=values[:ALLOWED_VALUES_LIMIT],
+        allowed_total=total,
+    )
+
+
+def _unread_notice(keys: Sequence[str], why: str) -> Notice:
+    return Notice(
+        code=VALUES_UNAVAILABLE,
+        field="items",
+        message=f"The values that {', '.join(keys)} accept aren't available: "
+        f"{why} For an existing work package this API key may edit, "
+        "get_work_package_allowed_values may give them.",
+    )
+
+
+def custom_field_list(
+    schema: Mapping[str, Any],
+    form_schema: Mapping[str, Any],
+    linked: Mapping[str, Mapping[str, Any]],
+    *,
+    project_id: int,
+    work_package_type: WorkPackageType,
+    may_create: bool,
+    refused: AbstractSet[str] = frozenset(),
+    field: str | None = None,
+    value_contains: str | None = None,
+) -> CustomFieldList:
+    """The custom fields list_custom_fields found in ``schema``, the schema of
+    project ``project_id``'s work packages of ``work_package_type``: all of
+    them, or only ``field``. The values they accept, all of them or those
+    whose name holds ``value_contains``, are in ``form_schema``, the form's
+    for a new work package ({} when it wasn't read; ``may_create`` false when
+    OpenProject refused it), and in ``linked``, the collections it links, read
+    by the tool, by field; ``refused``: the fields whose collection
+    OpenProject refused (403)."""
+    items: list[CustomField] = []
+    unsearched: list[str] = []
+    for key, sent in custom_fields_of(schema).items():
+        if field is not None and key != field:
+            continue
+        allowed = None
+        if is_restricted(sent):
+            allowed = _allowed(form_schema.get(key) or {}, linked.get(key))
+        if allowed is not None and value_contains is not None:
+            values, total = allowed
+            if total > len(values):
+                unsearched.append(key)
+            found = _matching(values, value_contains)
+            allowed = found, len(found)
+        items.append(_custom_field(key, sent, allowed))
+
+    notices = []
+    unread = [i.key for i in items if i.restricted and i.allowed_total is None]
+    if unread and not may_create:
+        notices.append(
+            _unread_notice(
+                unread,
+                "OpenProject gives them only to someone who may create work "
+                "packages in the project, and this API key may not.",
+            )
+        )
+    else:
+        for keys, why in (
+            (
+                [key for key in unread if key in refused],
+                "OpenProject doesn't let this API key read them.",
+            ),
+            (
+                [key for key in unread if key not in refused],
+                "op-mcp couldn't read them.",
+            ),
+        ):
+            if keys:
+                notices.append(_unread_notice(keys, why))
+    cut = [i.key for i in items if (i.allowed_total or 0) > len(i.allowed_values)]
+    if cut:
+        what, then = (
+            ("values", "To find another, call this tool again with field and")
+            if value_contains is None
+            else ("matching values", "To find another, give a longer text in")
+        )
+        example = " (part of its name)" if value_contains is None else ""
+        notices.append(
+            Notice(
+                code=VALUES_CUT,
+                field="items",
+                message=f"Only the first {ALLOWED_VALUES_LIMIT} {what} are listed "
+                f"for {', '.join(cut)}. {then} value_contains{example}.",
+            )
+        )
+    if unsearched:
+        notices.append(
+            Notice(
+                code=SEARCH_INCOMPLETE,
+                field="value_contains",
+                message=f"{', '.join(unsearched)} accept more values than "
+                "OpenProject sends at once, so only part of them was searched. "
+                "list_memberships lists all the project's people.",
+            )
+        )
+    return CustomFieldList(
+        project_id=project_id,
+        type=Ref(id=work_package_type["id"], name=work_package_type["name"]),
+        field=field,
+        value_contains=value_contains,
+        items=items,
+        page=page_of_list(items),
+        notices=notices,
+    )
 
 
 def _allowed_field(

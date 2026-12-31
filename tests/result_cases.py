@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, get_args
 from urllib.parse import parse_qs, urlsplit
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
@@ -110,7 +111,18 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "list_work_package_relations": _all_pages,
     "list_file_links": _all_pages,
     "get_all_work_packages": _all_pages,
+    "list_views": _all_pages,
 }
+
+
+def json_copy(value: Any) -> Any:
+    """A copy of a JSON value, as ``copy.deepcopy`` makes it, in half the
+    time: the parity check copies a response for each of its tool runs."""
+    if isinstance(value, dict):
+        return {key: json_copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_copy(item) for item in value]
+    return value
 
 
 class FakeClient:
@@ -135,7 +147,7 @@ class FakeClient:
                 if callable(value):
                     value = value(self._bodies, *args, **kwargs)
                 return copy.deepcopy(value)
-            body = copy.deepcopy(self._bodies[name])
+            body = json_copy(self._bodies[name])
             if name in VIEWS:
                 return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body
@@ -649,6 +661,38 @@ def _categories_of(bodies: Bodies) -> dict[str, Any]:
     return {"project_id": id_of_href(first["_links"]["project"]["href"])}
 
 
+def _custom_fields_of(bodies: Bodies) -> dict[str, Any]:
+    """The project and type of the recorded schema, from its self link
+    (".../work_packages/schemas/<project>-<type>")."""
+    href = bodies["get_work_package_schema"]["_links"]["self"]["href"]
+    project, type_id = href.rsplit("/", 1)[1].split("-")
+    return {"project_id": int(project), "type_id": int(type_id)}
+
+
+# The types of the recorded project (custom_fields_types: Task, Milestone,
+# Summary task), the only ones the tool accepts. The first of them is the one
+# the calls ask for, so its ID can't change alone; the user field's values,
+# whose IDs have the same path, can. The call for a type without custom fields
+# asks for the second: the other IDs can change to it.
+_CUSTOM_FIELD_TYPES = {"argument type_id": (1, 2, 3)}
+_CUSTOM_FIELD_IDS = {**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (1,)}
+
+
+def _custom_field_searched(bodies: Bodies) -> dict[str, Any]:
+    """One field, and part of the name of one of its values (Raw)."""
+    schema = bodies["get_work_package_schema"]
+    key = next(
+        k for k, v in schema.items() if k[-1:].isdigit() and v["name"][9:] == "finish"
+    )
+    return {**_custom_fields_of(bodies), "field": key, "value_contains": "aw"}
+
+
+def _form_refused(*args: Any, **kwargs: Any) -> Any:
+    """The create form for a key that may not create work packages, as
+    recorded (error_403_custom_fields_form)."""
+    raise OpenProjectAPIError(403, "You are not authorized to access this resource.")
+
+
 def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
     """The recorded list's project, its first page of 5, and ``given``: the
     filters of the case, each a value or a function of the bodies."""
@@ -1044,6 +1088,28 @@ def _linked_files(bodies: Bodies) -> dict[str, Any]:
 
 def _file_address(bodies: Bodies, file_link_id: int) -> str:
     return f"https://files.example.test/index.php/f/{file_link_id}?openfile=1"
+
+
+# --- saved queries -----------------------------------------------------------------
+
+
+def _listed_queries(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's project, from the filter in its self href."""
+    href = bodies["list_queries"]["_links"]["self"]["href"]
+    filters = json.loads(parse_qs(urlsplit(href).query)["filters"][0])
+    return {
+        "project_id": int(filters[0]["project_id"]["values"][0]),
+        "offset": 1,
+        "page_size": 2,
+    }
+
+
+def _query_run(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {
+        "query_id": bodies["run_query"]["id"],
+        "offset": offset,
+        "page_size": page_size,
+    }
 
 
 # --- notifications -----------------------------------------------------------------
@@ -1599,6 +1665,35 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         fixed={"list_work_package_children": EMPTY_WORK_PACKAGES},
         label="no children",
     ),
+    # saved queries (#54): a project's, and none; what one finds, grouped with
+    # sums, in manual order (which op-mcp pages itself), someone else's public
+    # one, and one without filters
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection", "list_views": "views_collection"},
+        _listed_queries,
+    ),
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection_empty"},
+        lambda bodies: {"project_id": 7421, "offset": 0, "page_size": 50},
+        label="none",
+    ),
+    *(
+        ResultCase(
+            "run_query",
+            {"run_query": fixture, "get_statuses": "statuses_collection"},
+            _query_run(*page),
+            label=label,
+            values={"_embedded.results._embedded.elements[].percentageDone": _PROGRESS},
+        )
+        for label, fixture, page in (
+            ("grouped", "query_run_grouped", (0, 2)),
+            ("by hand", "query_run_by_hand", (1, 2)),
+            ("public", "query_run_public", (0, 20)),
+            ("no filters", "query_run_dropped_filter", (0, 20)),
+        )
+    ),
     # work-package reference lists, activities and allowed values (#277 area
     # 7): every type and one project's (17+: also under /workspaces), the
     # statuses, the priorities; a work package's activities, and none; an
@@ -1628,6 +1723,55 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=lambda bodies: {"project_id": 3},
         fixed={"get_categories": EMPTY_COLLECTION},
         label="no categories",
+    ),
+    # a type's custom fields (#56): with the values they accept, for a key
+    # that may not create work packages and so can't read them, and none
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+            "get_by_href": "custom_fields_users",
+        },
+        _custom_fields_of,
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+        },
+        _custom_field_searched,
+        label="searched",
+        # The multi-value list and the date field, on every recorded major.
+        values={
+            **_CUSTOM_FIELD_IDS,
+            "argument field": ("customField10", "customField6"),
+        },
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_as_viewer",
+        },
+        _custom_fields_of,
+        fixed={"get_create_form": _form_refused},
+        label="as a viewer",
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_none",
+        },
+        _custom_fields_of,
+        label="no custom fields",
+        values={**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (2,)},
     ),
     ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
     ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),

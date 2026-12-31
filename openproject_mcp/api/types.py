@@ -227,6 +227,78 @@ class SummedWorkPackages(Collection[dict[str, Any]], total=False):
     totalSums: CostSums
 
 
+class WorkSums(TypedDict, total=False):
+    """The sums of a saved query's results or of one of their groups, sent
+    when the query shows sums. Also the costs, which count what the API key
+    may not see as zero (``CostSums``), and the summed custom fields."""
+
+    estimatedTime: str | None
+    remainingTime: str | None
+    storyPoints: int | None
+
+
+class QueryGroup(TypedDict, total=False):
+    """A group of a saved query's results. ``value`` is null for the work
+    packages without one."""
+
+    value: Any
+    count: int
+    sums: WorkSums
+    _links: Links
+
+
+class QueryResults(TypedDict, total=False):
+    """The work packages a saved query finds: one page of them, but the
+    groups and the sums of all."""
+
+    total: int
+    count: int
+    pageSize: int
+    offset: int
+    _embedded: CollectionEmbedded[WorkPackage]
+    groups: list[QueryGroup]
+    totalSums: WorkSums
+
+
+class QueryEmbedded(TypedDict, total=False):
+    results: QueryResults
+
+
+class QueryFilter(TypedDict, total=False):
+    """A filter of a saved query. Plain values are in ``values``, linked ones
+    (users, versions, ...) in ``_links.values``."""
+
+    _type: str
+    name: str
+    values: list[Any]
+    _links: Links
+
+
+class Query(TypedDict, total=False):
+    """A saved query (GET /queries, /queries/{id}). ``hidden`` is true for one
+    without a view, such as a board's column. Only a single one embeds its
+    results."""
+
+    _type: str
+    id: int
+    name: str
+    filters: list[QueryFilter]
+    public: bool
+    hidden: bool
+    _embedded: QueryEmbedded
+    _links: Links
+
+
+class View(TypedDict, total=False):
+    """How OpenProject shows a saved query (GET /views): the kind is in
+    ``_type`` ("Views::Gantt"), the query in ``_links.query``."""
+
+    _type: str
+    id: int
+    name: str
+    _links: Links
+
+
 class Activity(TypedDict, total=False):
     """An entry of a work package's activity history (GET
     /work_packages/{id}/activities). ``details`` are formattable on 15-18;

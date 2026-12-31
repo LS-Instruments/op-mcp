@@ -26,6 +26,7 @@ from openproject_mcp.api.memberships import MembershipsGateway
 from openproject_mcp.api.news import NewsGateway
 from openproject_mcp.api.notifications import NotificationsGateway
 from openproject_mcp.api.projects import ProjectsGateway
+from openproject_mcp.api.queries import QueriesGateway
 from openproject_mcp.api.reference import ReferenceDataGateway
 from openproject_mcp.api.relations import RelationsGateway
 from openproject_mcp.api.sprints import SprintsGateway
@@ -75,6 +76,7 @@ class OpenProjectClient(
     SprintsGateway,
     WatchersGateway,
     FileLinksGateway,
+    QueriesGateway,
     NotificationsGateway,
     ReferenceDataGateway,
 ):

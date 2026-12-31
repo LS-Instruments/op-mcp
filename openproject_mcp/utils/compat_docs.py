@@ -101,6 +101,8 @@ SERVICE_CALLS = {
         "addresses": {"get_file_link_address"},
         "why_no_list": {"count_file_links"},
     },
+    # The saved queries' kinds, and what one finds (#54).
+    "query_services": {"view_types": {"list_views"}, "run": {"run_query"}},
 }
 
 _INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
@@ -144,6 +146,14 @@ NOTES = {
         "`available_assignees` (under `/workspaces` on 17+), since the form "
         "links the current project's."
     ),
+    "list_custom_fields": (
+        "Also follows the allowed-values links in the form, as "
+        "`get_work_package_allowed_values` does (`/api/v3/principals` for a "
+        "user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On "
+        "18 the fields follow the form variant the project uses for the type. "
+        "The allowed values need the permission to create work packages in "
+        "the project."
+    ),
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."
     ),
@@ -157,6 +167,12 @@ NOTES = {
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
         "depend on the version: `phases` from 16, `sprints` and "
         "`backlog_buckets` from 17."
+    ),
+    "run_query": (
+        "For a query in an order set by hand, OpenProject answers with its "
+        "first work packages (250 by default, its setting "
+        "`forced_single_page_size`), whatever page is asked for; op-mcp pages "
+        "those, and says when there are more."
     ),
     "list_sprints": "Needs the Backlogs module in the project.",
     "get_sprint": "Needs the Backlogs module in the project.",

@@ -9,8 +9,8 @@ to search labels and to read a work package's form.
 
 - **Both connected:** make the calls this skill names with op-mcp's tools:
   the skill's steps rely on op-mcp's answers. Use OpenProject's own server
-  only for what op-mcp has no tool for, such as labels and custom fields,
-  and say which server you used.
+  only for what op-mcp has no tool for, such as labels, and say which server
+  you used.
 - **Only OpenProject's own server:** the two hard rules, the core model, the
   order of calls and the change-set and report formats still apply. Map each
   call to its tools by their descriptions, and expect these differences:

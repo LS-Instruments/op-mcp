@@ -328,7 +328,10 @@ Scheduling mode: automatic (its dates follow
             <p>
               Turn a brief into phases, tasks, milestones and dependencies,
               with the fixed dates pinned, and see the whole change set before
-              anything is created.
+              anything is created.{{#with list_custom_fields}}
+              Fill in your own fields too: see which custom fields a type of
+              work has in a project, which are required and which values they
+              accept.{{/with}}
             </p>
           </article>
           <article class="card">
@@ -346,7 +349,10 @@ Scheduling mode: automatic (its dates follow
               and the link to open each. Claude reads what is in them through
               that storage's own connector, if you have one.{{/with}}{{#with list_notifications}}
               Catch up: see what is new for you (who mentioned you, what was
-              assigned to you) and mark notifications as read.{{/with}}
+              assigned to you) and mark notifications as read.{{/with}}{{#with run_query}}
+              Claude also lists the views your team saved in OpenProject and
+              runs the one you name, with its filters, order, groups and
+              sums.{{/with}}
             </p>
           </article>
           <article class="card">
@@ -402,6 +408,7 @@ Scheduling mode: automatic (its dates follow
             <strong>Wider coverage:</strong> creating, copying, changing,
             archiving and deleting projects; deleting work packages;
             {{#with update_work_package_comment}}editing comments;{{/with}}
+            {{#with run_query}}saved views, {{/with}}
             {{#with add_work_package_watcher}}watchers, {{/with}}
             {{#with list_notifications}}your notifications, {{/with}}
             memberships, versions, news, attachments, wiki pages, a project's
@@ -429,9 +436,9 @@ Scheduling mode: automatic (its dates follow
               <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
             </thead>
             <tbody>
-              <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
+              <tr><td>Labels, custom-field discovery{{#with list_custom_fields}} across all projects,{{/with}} or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}memberships, news, attachments, file storages{{#with list_work_package_file_links}} and linked files{{/with}}, budgets, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with run_query}}saved views, {{/with}}{{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}memberships, news, attachments, file storages{{#with list_work_package_file_links}} and linked files{{/with}}, budgets, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
               <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
               <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>

@@ -1,0 +1,68 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/13/lock",
+       "method": "post",
+       "title": "Set lock on mcp-user-43ab9bf1"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2213%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      },
+      "showUser": {
+       "href": "/users/13",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/13",
+       "method": "patch",
+       "title": "Update mcp-user-43ab9bf1"
+      }
+     },
+     "_type": "User",
+     "admin": false,
+     "avatar": "http://gravatar.com/avatar/b362f7dfcb295d9092deadaabb819cd8?default=404&secure=false",
+     "createdAt": "2026-12-31T04:08:04.712Z",
+     "email": "mcp-user-43ab9bf1@example.test",
+     "firstName": "MCP",
+     "id": 13,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Test User",
+     "login": "mcp-user-43ab9bf1",
+     "name": "MCP Test User",
+     "status": "active",
+     "updatedAt": "2026-12-31T04:08:04.712Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/principals?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22User%22%2C%22Group%22%2C%22PlaceholderUser%22%5D%7D%7D%2C%7B%22membership%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/principals?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22User%22%2C%22Group%22%2C%22PlaceholderUser%22%5D%7D%7D%2C%7B%22membership%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=50",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/principals?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22User%22%2C%22Group%22%2C%22PlaceholderUser%22%5D%7D%7D%2C%7B%22membership%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=50"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 50,
+  "total": 1
+ },
+ "coreVersion": "18.0.3",
+ "status": 200
+}

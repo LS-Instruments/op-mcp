@@ -48,6 +48,7 @@ where the server offers it; older versions get the one it replaces.
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form`, `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. To preview a move, it reads the proposed project's `available_assignees` (under `/workspaces` on 17+), since the form links the current project's. |
 | `list_categories` | all (15+) | `/api/v3/spec.json`, `/api/v3/workspaces/{id}/categories` (17+; before: `/api/v3/projects/{id}/categories`) |  |
+| `list_custom_fields` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/work_packages/schemas/{id}`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`), `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form, as `get_work_package_allowed_values` does (`/api/v3/principals` for a user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On 18 the fields follow the form variant the project uses for the type. The allowed values need the permission to create work packages in the project. |
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
 | `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
@@ -56,6 +57,13 @@ where the server offers it; older versions get the one it replaces.
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). When a move hides custom fields, or a type change removes them, it reads the schema the work package had (`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for their names. A required custom field left empty is refused (422) only on 15, on any update, a move or a type change included: 15 checks every custom field, 16–18 only the values the call sets. |
 | `update_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/activities/{id}`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}` |  |
+
+## Saved queries
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_queries` | all (15+) | `/api/v3/queries`, `/api/v3/views` |  |
+| `run_query` | all (15+) | `/api/v3/queries/{id}` | For a query in an order set by hand, OpenProject answers with its first work packages (250 by default, its setting `forced_single_page_size`), whatever page is asked for; op-mcp pages those, and says when there are more. |
 
 ## Work package hierarchy
 

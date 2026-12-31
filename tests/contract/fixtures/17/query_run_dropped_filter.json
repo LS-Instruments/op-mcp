@@ -1,0 +1,1601 @@
+{
+ "body": {
+  "_embedded": {
+   "columns": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/id",
+       "title": "ID"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "id",
+     "name": "ID"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/subject",
+       "title": "Subject"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "subject",
+     "name": "Subject"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/type",
+       "title": "Type"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "type",
+     "name": "Type"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/status",
+       "title": "Status"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "status",
+     "name": "Status"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/assignee",
+       "title": "Assignee"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "assignee",
+     "name": "Assignee"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/priority",
+       "title": "Priority"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "priority",
+     "name": "Priority"
+    }
+   ],
+   "highlightedAttributes": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/status",
+       "title": "Status"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "status",
+     "name": "Status"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/priority",
+       "title": "Priority"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "priority",
+     "name": "Priority"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/queries/columns/dueDate",
+       "title": "Finish date"
+      }
+     },
+     "_type": "QueryColumn::Property",
+     "id": "dueDate",
+     "name": "Finish date"
+    }
+   ],
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/25/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/25/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/25/work_packages",
+      "method": "post"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/25/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/25",
+      "title": "contract-queries-67661f7e"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/25/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/25/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/25",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/25/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/25/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-31T04:09:41.463Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 25,
+    "identifier": "contract-queries-67661f7e",
+    "name": "contract-queries-67661f7e",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-31T04:10:19.193Z"
+   },
+   "results": {
+    "_embedded": {
+     "elements": [
+      {
+       "_links": {
+        "activities": {
+         "href": "/api/v3/work_packages/73/activities"
+        },
+        "addAttachment": {
+         "href": "/api/v3/work_packages/73/attachments",
+         "method": "post"
+        },
+        "addChild": {
+         "href": "/api/v3/workspaces/contract-queries-67661f7e/work_packages",
+         "method": "post",
+         "title": "Add child of Contract queried 3"
+        },
+        "addComment": {
+         "href": "/api/v3/work_packages/73/activities",
+         "method": "post",
+         "title": "Add comment"
+        },
+        "addFileLink": {
+         "href": "/api/v3/work_packages/73/file_links",
+         "method": "post"
+        },
+        "addRelation": {
+         "href": "/api/v3/work_packages/73/relations",
+         "method": "post",
+         "title": "Add relation"
+        },
+        "addWatcher": {
+         "href": "/api/v3/work_packages/73/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/{user_id}"
+          }
+         },
+         "templated": true
+        },
+        "ancestors": [],
+        "assignee": {
+         "href": null
+        },
+        "atom": {
+         "href": "/work_packages/73.atom",
+         "title": "Atom feed",
+         "type": "application/rss+xml"
+        },
+        "attachments": {
+         "href": "/api/v3/work_packages/73/attachments"
+        },
+        "author": {
+         "href": "/api/v3/users/4",
+         "title": "OpenProject Admin"
+        },
+        "availableRelationCandidates": {
+         "href": "/api/v3/work_packages/73/available_relation_candidates",
+         "title": "Potential work packages to relate to"
+        },
+        "availableWatchers": {
+         "href": "/api/v3/work_packages/73/available_watchers"
+        },
+        "backlogBucket": {
+         "href": null
+        },
+        "budget": {
+         "href": null
+        },
+        "category": {
+         "href": null
+        },
+        "changeParent": {
+         "href": "/api/v3/work_packages/73",
+         "method": "patch",
+         "title": "Change parent of Contract queried 3"
+        },
+        "copy": {
+         "href": "/work_packages/73/copy",
+         "title": "Copy work package 'Contract queried 3'",
+         "type": "text/html"
+        },
+        "costsByType": {
+         "href": "/api/v3/work_packages/73/summarized_costs_by_type"
+        },
+        "customActions": [],
+        "customFields": {
+         "href": "/projects/contract-queries-67661f7e/settings/custom_fields",
+         "title": "Custom fields",
+         "type": "text/html"
+        },
+        "delete": {
+         "href": "/api/v3/work_packages/73",
+         "method": "delete"
+        },
+        "fileLinks": {
+         "href": "/api/v3/work_packages/73/file_links"
+        },
+        "generate_pdf": {
+         "href": "/work_packages/73/generate_pdf_dialog",
+         "title": "Generate PDF",
+         "type": "text/vnd.turbo-stream.html"
+        },
+        "github_pull_requests": {
+         "href": "/api/v3/work_packages/73/github_pull_requests",
+         "title": "GitHub pull requests"
+        },
+        "gitlab_issues": {
+         "href": "/api/v3/work_packages/73/gitlab_issues",
+         "title": "Gitlab Issues"
+        },
+        "gitlab_merge_requests": {
+         "href": "/api/v3/work_packages/73/gitlab_merge_requests",
+         "title": "Gitlab merge requests"
+        },
+        "logCosts": {
+         "href": "/work_packages/73/cost_entries/new",
+         "title": "Log costs on Contract queried 3",
+         "type": "text/html"
+        },
+        "logTime": {
+         "href": "/api/v3/time_entries",
+         "title": "Log time on work package 'Contract queried 3'"
+        },
+        "meetings": {
+         "href": "/work_packages/73/tabs/meetings",
+         "title": "meetings"
+        },
+        "move": {
+         "href": "/work_packages/73/move/new",
+         "title": "Move work package 'Contract queried 3'",
+         "type": "text/html"
+        },
+        "observedInVersions": [],
+        "parent": {
+         "href": null
+        },
+        "pdf": {
+         "href": "/work_packages/73.pdf",
+         "title": "Export as PDF",
+         "type": "application/pdf"
+        },
+        "previewMarkup": {
+         "href": "/api/v3/render/markdown?context=/api/v3/work_packages/73",
+         "method": "post"
+        },
+        "priority": {
+         "href": "/api/v3/priorities/8",
+         "title": "Normal"
+        },
+        "project": {
+         "href": "/api/v3/projects/25",
+         "title": "contract-queries-67661f7e"
+        },
+        "projectPhaseDefinition": {
+         "href": null
+        },
+        "relations": {
+         "href": "/api/v3/work_packages/73/relations"
+        },
+        "removeWatcher": {
+         "href": "/api/v3/work_packages/73/watchers/{user_id}",
+         "method": "delete",
+         "templated": true
+        },
+        "responsible": {
+         "href": null
+        },
+        "schema": {
+         "href": "/api/v3/work_packages/schemas/25-1"
+        },
+        "self": {
+         "href": "/api/v3/work_packages/73",
+         "title": "Contract queried 3"
+        },
+        "showCosts": {
+         "href": "/projects/25/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=73",
+         "title": "Show cost entries",
+         "type": "text/html"
+        },
+        "sprint": {
+         "href": null
+        },
+        "status": {
+         "href": "/api/v3/statuses/1",
+         "title": "New"
+        },
+        "targetVersions": [],
+        "timeEntries": {
+         "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2273%22%5D%7D%7D%5D",
+         "title": "Time entries"
+        },
+        "type": {
+         "href": "/api/v3/types/1",
+         "title": "Task"
+        },
+        "update": {
+         "href": "/api/v3/work_packages/73/form",
+         "method": "post"
+        },
+        "updateImmediately": {
+         "href": "/api/v3/work_packages/73",
+         "method": "patch"
+        },
+        "watch": {
+         "href": "/api/v3/work_packages/73/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/13"
+          }
+         }
+        },
+        "watchers": {
+         "href": "/api/v3/work_packages/73/watchers"
+        }
+       },
+       "_type": "WorkPackage",
+       "createdAt": "2026-12-31T04:10:18.711Z",
+       "customField1": null,
+       "derivedDueDate": null,
+       "derivedEstimatedTime": null,
+       "derivedPercentageDone": null,
+       "derivedRemainingTime": null,
+       "derivedStartDate": null,
+       "description": {
+        "format": "markdown",
+        "html": "",
+        "raw": ""
+       },
+       "displayId": "73",
+       "dueDate": "2027-01-13",
+       "duration": null,
+       "estimatedTime": "PT3H30M",
+       "hasProjectAttributes": false,
+       "id": 73,
+       "ignoreNonWorkingDays": false,
+       "laborCosts": "0.00 €",
+       "lockVersion": 0,
+       "materialCosts": "0.00 €",
+       "overallCosts": "0.00 €",
+       "percentageDone": 0,
+       "position": 3,
+       "remainingTime": "PT3H30M",
+       "scheduleManually": true,
+       "spentTime": "PT0S",
+       "startDate": null,
+       "storyPoints": null,
+       "subject": "Contract queried 3",
+       "updatedAt": "2026-12-31T04:10:18.711Z"
+      },
+      {
+       "_links": {
+        "activities": {
+         "href": "/api/v3/work_packages/72/activities"
+        },
+        "addAttachment": {
+         "href": "/api/v3/work_packages/72/attachments",
+         "method": "post"
+        },
+        "addChild": {
+         "href": "/api/v3/workspaces/contract-queries-67661f7e/work_packages",
+         "method": "post",
+         "title": "Add child of Contract queried 2"
+        },
+        "addComment": {
+         "href": "/api/v3/work_packages/72/activities",
+         "method": "post",
+         "title": "Add comment"
+        },
+        "addFileLink": {
+         "href": "/api/v3/work_packages/72/file_links",
+         "method": "post"
+        },
+        "addRelation": {
+         "href": "/api/v3/work_packages/72/relations",
+         "method": "post",
+         "title": "Add relation"
+        },
+        "addWatcher": {
+         "href": "/api/v3/work_packages/72/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/{user_id}"
+          }
+         },
+         "templated": true
+        },
+        "ancestors": [],
+        "assignee": {
+         "href": "/api/v3/users/13",
+         "title": "MCP Test User"
+        },
+        "atom": {
+         "href": "/work_packages/72.atom",
+         "title": "Atom feed",
+         "type": "application/rss+xml"
+        },
+        "attachments": {
+         "href": "/api/v3/work_packages/72/attachments"
+        },
+        "author": {
+         "href": "/api/v3/users/4",
+         "title": "OpenProject Admin"
+        },
+        "availableRelationCandidates": {
+         "href": "/api/v3/work_packages/72/available_relation_candidates",
+         "title": "Potential work packages to relate to"
+        },
+        "availableWatchers": {
+         "href": "/api/v3/work_packages/72/available_watchers"
+        },
+        "backlogBucket": {
+         "href": null
+        },
+        "budget": {
+         "href": null
+        },
+        "category": {
+         "href": null
+        },
+        "changeParent": {
+         "href": "/api/v3/work_packages/72",
+         "method": "patch",
+         "title": "Change parent of Contract queried 2"
+        },
+        "copy": {
+         "href": "/work_packages/72/copy",
+         "title": "Copy work package 'Contract queried 2'",
+         "type": "text/html"
+        },
+        "costsByType": {
+         "href": "/api/v3/work_packages/72/summarized_costs_by_type"
+        },
+        "customActions": [],
+        "customFields": {
+         "href": "/projects/contract-queries-67661f7e/settings/custom_fields",
+         "title": "Custom fields",
+         "type": "text/html"
+        },
+        "delete": {
+         "href": "/api/v3/work_packages/72",
+         "method": "delete"
+        },
+        "fileLinks": {
+         "href": "/api/v3/work_packages/72/file_links"
+        },
+        "generate_pdf": {
+         "href": "/work_packages/72/generate_pdf_dialog",
+         "title": "Generate PDF",
+         "type": "text/vnd.turbo-stream.html"
+        },
+        "github_pull_requests": {
+         "href": "/api/v3/work_packages/72/github_pull_requests",
+         "title": "GitHub pull requests"
+        },
+        "gitlab_issues": {
+         "href": "/api/v3/work_packages/72/gitlab_issues",
+         "title": "Gitlab Issues"
+        },
+        "gitlab_merge_requests": {
+         "href": "/api/v3/work_packages/72/gitlab_merge_requests",
+         "title": "Gitlab merge requests"
+        },
+        "logCosts": {
+         "href": "/work_packages/72/cost_entries/new",
+         "title": "Log costs on Contract queried 2",
+         "type": "text/html"
+        },
+        "logTime": {
+         "href": "/api/v3/time_entries",
+         "title": "Log time on work package 'Contract queried 2'"
+        },
+        "meetings": {
+         "href": "/work_packages/72/tabs/meetings",
+         "title": "meetings"
+        },
+        "move": {
+         "href": "/work_packages/72/move/new",
+         "title": "Move work package 'Contract queried 2'",
+         "type": "text/html"
+        },
+        "observedInVersions": [],
+        "parent": {
+         "href": null
+        },
+        "pdf": {
+         "href": "/work_packages/72.pdf",
+         "title": "Export as PDF",
+         "type": "application/pdf"
+        },
+        "previewMarkup": {
+         "href": "/api/v3/render/markdown?context=/api/v3/work_packages/72",
+         "method": "post"
+        },
+        "priority": {
+         "href": "/api/v3/priorities/8",
+         "title": "Normal"
+        },
+        "project": {
+         "href": "/api/v3/projects/25",
+         "title": "contract-queries-67661f7e"
+        },
+        "projectPhaseDefinition": {
+         "href": null
+        },
+        "relations": {
+         "href": "/api/v3/work_packages/72/relations"
+        },
+        "removeWatcher": {
+         "href": "/api/v3/work_packages/72/watchers/{user_id}",
+         "method": "delete",
+         "templated": true
+        },
+        "responsible": {
+         "href": null
+        },
+        "schema": {
+         "href": "/api/v3/work_packages/schemas/25-1"
+        },
+        "self": {
+         "href": "/api/v3/work_packages/72",
+         "title": "Contract queried 2"
+        },
+        "showCosts": {
+         "href": "/projects/25/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=72",
+         "title": "Show cost entries",
+         "type": "text/html"
+        },
+        "sprint": {
+         "href": null
+        },
+        "status": {
+         "href": "/api/v3/statuses/1",
+         "title": "New"
+        },
+        "targetVersions": [],
+        "timeEntries": {
+         "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2272%22%5D%7D%7D%5D",
+         "title": "Time entries"
+        },
+        "type": {
+         "href": "/api/v3/types/1",
+         "title": "Task"
+        },
+        "update": {
+         "href": "/api/v3/work_packages/72/form",
+         "method": "post"
+        },
+        "updateImmediately": {
+         "href": "/api/v3/work_packages/72",
+         "method": "patch"
+        },
+        "watch": {
+         "href": "/api/v3/work_packages/72/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/13"
+          }
+         }
+        },
+        "watchers": {
+         "href": "/api/v3/work_packages/72/watchers"
+        }
+       },
+       "_type": "WorkPackage",
+       "createdAt": "2026-12-31T04:10:18.579Z",
+       "customField1": null,
+       "derivedDueDate": null,
+       "derivedEstimatedTime": null,
+       "derivedPercentageDone": null,
+       "derivedRemainingTime": null,
+       "derivedStartDate": null,
+       "description": {
+        "format": "markdown",
+        "html": "",
+        "raw": ""
+       },
+       "displayId": "72",
+       "dueDate": "2027-01-12",
+       "duration": null,
+       "estimatedTime": "PT2H30M",
+       "hasProjectAttributes": false,
+       "id": 72,
+       "ignoreNonWorkingDays": false,
+       "laborCosts": "0.00 €",
+       "lockVersion": 0,
+       "materialCosts": "0.00 €",
+       "overallCosts": "0.00 €",
+       "percentageDone": 0,
+       "position": 2,
+       "remainingTime": "PT2H30M",
+       "scheduleManually": true,
+       "spentTime": "PT0S",
+       "startDate": null,
+       "storyPoints": null,
+       "subject": "Contract queried 2",
+       "updatedAt": "2026-12-31T04:10:18.579Z"
+      },
+      {
+       "_links": {
+        "activities": {
+         "href": "/api/v3/work_packages/71/activities"
+        },
+        "addAttachment": {
+         "href": "/api/v3/work_packages/71/attachments",
+         "method": "post"
+        },
+        "addChild": {
+         "href": "/api/v3/workspaces/contract-queries-67661f7e/work_packages",
+         "method": "post",
+         "title": "Add child of Contract queried 1"
+        },
+        "addComment": {
+         "href": "/api/v3/work_packages/71/activities",
+         "method": "post",
+         "title": "Add comment"
+        },
+        "addFileLink": {
+         "href": "/api/v3/work_packages/71/file_links",
+         "method": "post"
+        },
+        "addRelation": {
+         "href": "/api/v3/work_packages/71/relations",
+         "method": "post",
+         "title": "Add relation"
+        },
+        "addWatcher": {
+         "href": "/api/v3/work_packages/71/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/{user_id}"
+          }
+         },
+         "templated": true
+        },
+        "ancestors": [],
+        "assignee": {
+         "href": "/api/v3/users/13",
+         "title": "MCP Test User"
+        },
+        "atom": {
+         "href": "/work_packages/71.atom",
+         "title": "Atom feed",
+         "type": "application/rss+xml"
+        },
+        "attachments": {
+         "href": "/api/v3/work_packages/71/attachments"
+        },
+        "author": {
+         "href": "/api/v3/users/4",
+         "title": "OpenProject Admin"
+        },
+        "availableRelationCandidates": {
+         "href": "/api/v3/work_packages/71/available_relation_candidates",
+         "title": "Potential work packages to relate to"
+        },
+        "availableWatchers": {
+         "href": "/api/v3/work_packages/71/available_watchers"
+        },
+        "backlogBucket": {
+         "href": null
+        },
+        "budget": {
+         "href": null
+        },
+        "category": {
+         "href": null
+        },
+        "changeParent": {
+         "href": "/api/v3/work_packages/71",
+         "method": "patch",
+         "title": "Change parent of Contract queried 1"
+        },
+        "copy": {
+         "href": "/work_packages/71/copy",
+         "title": "Copy work package 'Contract queried 1'",
+         "type": "text/html"
+        },
+        "costsByType": {
+         "href": "/api/v3/work_packages/71/summarized_costs_by_type"
+        },
+        "customActions": [],
+        "customFields": {
+         "href": "/projects/contract-queries-67661f7e/settings/custom_fields",
+         "title": "Custom fields",
+         "type": "text/html"
+        },
+        "delete": {
+         "href": "/api/v3/work_packages/71",
+         "method": "delete"
+        },
+        "fileLinks": {
+         "href": "/api/v3/work_packages/71/file_links"
+        },
+        "generate_pdf": {
+         "href": "/work_packages/71/generate_pdf_dialog",
+         "title": "Generate PDF",
+         "type": "text/vnd.turbo-stream.html"
+        },
+        "github_pull_requests": {
+         "href": "/api/v3/work_packages/71/github_pull_requests",
+         "title": "GitHub pull requests"
+        },
+        "gitlab_issues": {
+         "href": "/api/v3/work_packages/71/gitlab_issues",
+         "title": "Gitlab Issues"
+        },
+        "gitlab_merge_requests": {
+         "href": "/api/v3/work_packages/71/gitlab_merge_requests",
+         "title": "Gitlab merge requests"
+        },
+        "logCosts": {
+         "href": "/work_packages/71/cost_entries/new",
+         "title": "Log costs on Contract queried 1",
+         "type": "text/html"
+        },
+        "logTime": {
+         "href": "/api/v3/time_entries",
+         "title": "Log time on work package 'Contract queried 1'"
+        },
+        "meetings": {
+         "href": "/work_packages/71/tabs/meetings",
+         "title": "meetings"
+        },
+        "move": {
+         "href": "/work_packages/71/move/new",
+         "title": "Move work package 'Contract queried 1'",
+         "type": "text/html"
+        },
+        "observedInVersions": [],
+        "parent": {
+         "href": null
+        },
+        "pdf": {
+         "href": "/work_packages/71.pdf",
+         "title": "Export as PDF",
+         "type": "application/pdf"
+        },
+        "previewMarkup": {
+         "href": "/api/v3/render/markdown?context=/api/v3/work_packages/71",
+         "method": "post"
+        },
+        "priority": {
+         "href": "/api/v3/priorities/8",
+         "title": "Normal"
+        },
+        "project": {
+         "href": "/api/v3/projects/25",
+         "title": "contract-queries-67661f7e"
+        },
+        "projectPhaseDefinition": {
+         "href": null
+        },
+        "relations": {
+         "href": "/api/v3/work_packages/71/relations"
+        },
+        "removeWatcher": {
+         "href": "/api/v3/work_packages/71/watchers/{user_id}",
+         "method": "delete",
+         "templated": true
+        },
+        "responsible": {
+         "href": null
+        },
+        "schema": {
+         "href": "/api/v3/work_packages/schemas/25-1"
+        },
+        "self": {
+         "href": "/api/v3/work_packages/71",
+         "title": "Contract queried 1"
+        },
+        "showCosts": {
+         "href": "/projects/25/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=71",
+         "title": "Show cost entries",
+         "type": "text/html"
+        },
+        "sprint": {
+         "href": null
+        },
+        "status": {
+         "href": "/api/v3/statuses/1",
+         "title": "New"
+        },
+        "targetVersions": [],
+        "timeEntries": {
+         "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2271%22%5D%7D%7D%5D",
+         "title": "Time entries"
+        },
+        "type": {
+         "href": "/api/v3/types/1",
+         "title": "Task"
+        },
+        "update": {
+         "href": "/api/v3/work_packages/71/form",
+         "method": "post"
+        },
+        "updateImmediately": {
+         "href": "/api/v3/work_packages/71",
+         "method": "patch"
+        },
+        "watch": {
+         "href": "/api/v3/work_packages/71/watchers",
+         "method": "post",
+         "payload": {
+          "user": {
+           "href": "/api/v3/users/13"
+          }
+         }
+        },
+        "watchers": {
+         "href": "/api/v3/work_packages/71/watchers"
+        }
+       },
+       "_type": "WorkPackage",
+       "createdAt": "2026-12-31T04:10:18.478Z",
+       "customField1": null,
+       "derivedDueDate": null,
+       "derivedEstimatedTime": null,
+       "derivedPercentageDone": null,
+       "derivedRemainingTime": null,
+       "derivedStartDate": null,
+       "description": {
+        "format": "markdown",
+        "html": "",
+        "raw": ""
+       },
+       "displayId": "71",
+       "dueDate": "2027-01-11",
+       "duration": null,
+       "estimatedTime": "PT1H30M",
+       "hasProjectAttributes": false,
+       "id": 71,
+       "ignoreNonWorkingDays": false,
+       "laborCosts": "0.00 €",
+       "lockVersion": 0,
+       "materialCosts": "0.00 €",
+       "overallCosts": "0.00 €",
+       "percentageDone": 0,
+       "position": 1,
+       "remainingTime": "PT1H30M",
+       "scheduleManually": true,
+       "spentTime": "PT0S",
+       "startDate": null,
+       "storyPoints": null,
+       "subject": "Contract queried 1",
+       "updatedAt": "2026-12-31T04:10:18.478Z"
+      }
+     ],
+     "schemas": {
+      "_embedded": {
+       "elements": [
+        {
+         "_attributeGroups": [
+          {
+           "_type": "WorkPackageFormAttributeGroup",
+           "attributes": [
+            "assignee",
+            "responsible"
+           ],
+           "name": "People"
+          },
+          {
+           "_type": "WorkPackageFormAttributeGroup",
+           "attributes": [
+            "estimatedTime",
+            "remainingTime",
+            "percentageDone",
+            "spentTime",
+            "storyPoints"
+           ],
+           "name": "Estimates and progress"
+          },
+          {
+           "_type": "WorkPackageFormAttributeGroup",
+           "attributes": [
+            "priority",
+            "sprint",
+            "backlogBucket",
+            "targetVersions",
+            "category",
+            "projectPhase",
+            "date"
+           ],
+           "name": "Details"
+          },
+          {
+           "_type": "WorkPackageFormAttributeGroup",
+           "attributes": [
+            "position",
+            "customField1"
+           ],
+           "name": "Other"
+          },
+          {
+           "_type": "WorkPackageFormAttributeGroup",
+           "attributes": [
+            "costsByType",
+            "laborCosts",
+            "materialCosts",
+            "overallCosts"
+           ],
+           "name": "Costs"
+          }
+         ],
+         "_dependencies": [],
+         "_links": {
+          "attachments": {
+           "href": null
+          },
+          "self": {
+           "href": "/api/v3/work_packages/schemas/25-1"
+          }
+         },
+         "_type": "Schema",
+         "assignee": {
+          "_links": {},
+          "attributeGroup": "People",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Assignee",
+          "required": false,
+          "type": "User",
+          "writable": true
+         },
+         "author": {
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Author",
+          "options": {},
+          "required": true,
+          "type": "User",
+          "writable": false
+         },
+         "backlogBucket": {
+          "_links": {},
+          "attributeGroup": "Details",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Backlog bucket",
+          "required": false,
+          "type": "BacklogBucket",
+          "writable": true
+         },
+         "category": {
+          "_links": {},
+          "attributeGroup": "Details",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Category",
+          "required": false,
+          "type": "Category",
+          "writable": true
+         },
+         "costsByType": {
+          "attributeGroup": "Costs",
+          "hasDefault": false,
+          "name": "Spent units",
+          "options": {},
+          "required": false,
+          "type": "Collection",
+          "writable": false
+         },
+         "createdAt": {
+          "hasDefault": false,
+          "name": "Created on",
+          "options": {},
+          "required": true,
+          "type": "DateTime",
+          "writable": false
+         },
+         "customField1": {
+          "attributeGroup": "Other",
+          "hasDefault": false,
+          "name": "Contract text e7b1c4",
+          "options": {
+           "rtl": null
+          },
+          "required": false,
+          "type": "String",
+          "writable": true
+         },
+         "derivedDueDate": {
+          "hasDefault": false,
+          "name": "Derived finish date",
+          "options": {},
+          "required": false,
+          "type": "Date",
+          "writable": false
+         },
+         "derivedEstimatedTime": {
+          "hasDefault": false,
+          "name": "Total work",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": false
+         },
+         "derivedPercentageDone": {
+          "hasDefault": false,
+          "name": "Total % complete",
+          "options": {},
+          "required": false,
+          "type": "Integer",
+          "writable": false
+         },
+         "derivedRemainingTime": {
+          "hasDefault": false,
+          "name": "Total remaining work",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": false
+         },
+         "derivedStartDate": {
+          "hasDefault": false,
+          "name": "Derived start date",
+          "options": {},
+          "required": false,
+          "type": "Date",
+          "writable": false
+         },
+         "description": {
+          "hasDefault": false,
+          "name": "Description",
+          "options": {},
+          "required": false,
+          "type": "Formattable",
+          "writable": true
+         },
+         "dueDate": {
+          "hasDefault": false,
+          "name": "Finish date",
+          "options": {},
+          "required": false,
+          "type": "Date",
+          "writable": true
+         },
+         "duration": {
+          "hasDefault": false,
+          "name": "Duration",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": true
+         },
+         "estimatedTime": {
+          "attributeGroup": "Estimates and progress",
+          "hasDefault": false,
+          "name": "Work",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": true
+         },
+         "id": {
+          "hasDefault": false,
+          "name": "ID",
+          "options": {},
+          "required": true,
+          "type": "Integer",
+          "writable": false
+         },
+         "ignoreNonWorkingDays": {
+          "hasDefault": false,
+          "name": "Ignore non working days",
+          "options": {},
+          "required": false,
+          "type": "Boolean",
+          "writable": true
+         },
+         "laborCosts": {
+          "attributeGroup": "Costs",
+          "hasDefault": false,
+          "name": "Labor costs",
+          "options": {},
+          "required": false,
+          "type": "String",
+          "writable": false
+         },
+         "lockVersion": {
+          "hasDefault": false,
+          "name": "Lock version",
+          "options": {},
+          "required": true,
+          "type": "Integer",
+          "writable": false
+         },
+         "materialCosts": {
+          "attributeGroup": "Costs",
+          "hasDefault": false,
+          "name": "Unit costs",
+          "options": {},
+          "required": false,
+          "type": "String",
+          "writable": false
+         },
+         "observedInVersions": {
+          "_links": {},
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Observed in versions",
+          "required": false,
+          "type": "[]Version",
+          "writable": true
+         },
+         "overallCosts": {
+          "attributeGroup": "Costs",
+          "hasDefault": false,
+          "name": "Overall costs",
+          "options": {},
+          "required": false,
+          "type": "String",
+          "writable": false
+         },
+         "parent": {
+          "_links": {},
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Parent",
+          "required": false,
+          "type": "WorkPackage",
+          "writable": true
+         },
+         "percentageDone": {
+          "attributeGroup": "Estimates and progress",
+          "hasDefault": false,
+          "name": "% Complete",
+          "options": {},
+          "required": false,
+          "type": "Integer",
+          "writable": true
+         },
+         "position": {
+          "attributeGroup": "Other",
+          "hasDefault": false,
+          "name": "Position",
+          "options": {},
+          "required": false,
+          "type": "Integer",
+          "writable": false
+         },
+         "priority": {
+          "_links": {},
+          "attributeGroup": "Details",
+          "hasDefault": true,
+          "location": "_links",
+          "name": "Priority",
+          "required": true,
+          "type": "Priority",
+          "writable": true
+         },
+         "project": {
+          "_links": {},
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Project",
+          "required": true,
+          "type": "Project",
+          "writable": true
+         },
+         "remainingTime": {
+          "attributeGroup": "Estimates and progress",
+          "hasDefault": false,
+          "name": "Remaining work",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": true
+         },
+         "responsible": {
+          "_links": {},
+          "attributeGroup": "People",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Accountable",
+          "required": false,
+          "type": "User",
+          "writable": true
+         },
+         "scheduleManually": {
+          "hasDefault": true,
+          "name": "Manual scheduling",
+          "options": {},
+          "required": false,
+          "type": "Boolean",
+          "writable": true
+         },
+         "spentTime": {
+          "attributeGroup": "Estimates and progress",
+          "hasDefault": false,
+          "name": "Spent time",
+          "options": {},
+          "required": false,
+          "type": "Duration",
+          "writable": false
+         },
+         "sprint": {
+          "_links": {},
+          "attributeGroup": "Details",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Sprint",
+          "required": false,
+          "type": "Sprint",
+          "writable": true
+         },
+         "startDate": {
+          "hasDefault": false,
+          "name": "Start date",
+          "options": {},
+          "required": false,
+          "type": "Date",
+          "writable": true
+         },
+         "status": {
+          "_links": {},
+          "hasDefault": true,
+          "location": "_links",
+          "name": "Status",
+          "required": true,
+          "type": "Status",
+          "writable": true
+         },
+         "storyPoints": {
+          "attributeGroup": "Estimates and progress",
+          "hasDefault": false,
+          "name": "Story Points",
+          "options": {},
+          "required": false,
+          "type": "Integer",
+          "writable": true
+         },
+         "subject": {
+          "hasDefault": false,
+          "maxLength": 255,
+          "minLength": 1,
+          "name": "Subject",
+          "options": {},
+          "required": true,
+          "type": "String",
+          "writable": true
+         },
+         "targetVersions": {
+          "_links": {},
+          "attributeGroup": "Details",
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Target versions",
+          "options": {
+           "multiple": true
+          },
+          "required": false,
+          "type": "[]Version",
+          "writable": true
+         },
+         "type": {
+          "_links": {},
+          "hasDefault": false,
+          "location": "_links",
+          "name": "Type",
+          "required": true,
+          "type": "Type",
+          "writable": true
+         },
+         "updatedAt": {
+          "hasDefault": false,
+          "name": "Updated on",
+          "options": {},
+          "required": true,
+          "type": "DateTime",
+          "writable": false
+         }
+        }
+       ]
+      },
+      "_links": {
+       "self": {
+        "href": "/api/v3/work_packages/schemas?filters=%5B%7Bid%3A+%7Boperator%3A+%22%3D%22%2C+values%3A+%5B%2225-1%22%5D%7D%7D%5D"
+       }
+      },
+      "_type": "Collection",
+      "count": 1,
+      "total": 1
+     }
+    },
+    "_links": {
+     "changeSize": {
+      "href": "/api/v3/workspaces/25/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=%7Bsize%7D&showHierarchies=false&showSums=false",
+      "templated": true
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediate": {
+      "href": "/api/v3/work_packages",
+      "method": "post"
+     },
+     "customFields": {
+      "href": "/projects/contract-queries-67661f7e/settings/custom_fields",
+      "title": "Custom fields",
+      "type": "text/html"
+     },
+     "editWorkPackage": {
+      "href": "/api/v3/work_packages/{work_package_id}/form",
+      "method": "post",
+      "templated": true
+     },
+     "jumpTo": {
+      "href": "/api/v3/workspaces/25/work_packages?filters=%5B%5D&includeSubprojects=true&offset=%7Boffset%7D&pageSize=20&showHierarchies=false&showSums=false",
+      "templated": true
+     },
+     "representations": [
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.pdf?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&pdf_export_type=table",
+       "identifier": "pdf",
+       "title": "PDF Table",
+       "type": "application/pdf"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.pdf?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&pdf_export_type=report&show_images=true",
+       "identifier": "pdf-with-descriptions",
+       "title": "PDF Report with images",
+       "type": "application/pdf"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.pdf?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&pdf_export_type=report",
+       "identifier": "pdf-descr",
+       "title": "PDF Report",
+       "type": "application/pdf"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.xls?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false",
+       "identifier": "xls",
+       "title": "XLS",
+       "type": "application/vnd.ms-excel"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.xls?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&show_descriptions=true",
+       "identifier": "xls-with-descriptions",
+       "title": "XLS with descriptions",
+       "type": "application/vnd.ms-excel"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.xls?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&show_relations=true",
+       "identifier": "xls-with-relations",
+       "title": "XLS with relations",
+       "type": "application/vnd.ms-excel"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.csv?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false",
+       "identifier": "csv",
+       "title": "CSV",
+       "type": "text/csv"
+      },
+      {
+       "href": "/projects/contract-queries-67661f7e/work_packages.atom?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false",
+       "identifier": "atom",
+       "title": "Atom",
+       "type": "application/atom+xml"
+      }
+     ],
+     "schemas": {
+      "href": "/api/v3/work_packages/schemas?filters=%5B%7Bid%3A+%7Boperator%3A+%22%3D%22%2C+values%3A+%5B%2225-1%22%5D%7D%7D%5D"
+     },
+     "self": {
+      "href": "/api/v3/workspaces/25/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false"
+     }
+    },
+    "_type": "WorkPackageCollection",
+    "count": 3,
+    "offset": 1,
+    "pageSize": 20,
+    "total": 3
+   },
+   "sortBy": [],
+   "user": {
+    "_links": {
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2213%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/13",
+      "title": "MCP Test User"
+     },
+     "showUser": {
+      "href": "/users/13",
+      "type": "text/html"
+     }
+    },
+    "_type": "User",
+    "avatar": "http://gravatar.com/avatar/1045a98a0b2ce30d48281cab978bf826?default=404&secure=false",
+    "createdAt": "2026-12-31T04:09:41.510Z",
+    "email": "mcp-user-26326604@example.test",
+    "firstName": "MCP",
+    "id": 13,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Test User",
+    "login": "mcp-user-26326604",
+    "name": "MCP Test User",
+    "status": "active",
+    "updatedAt": "2026-12-31T04:09:41.510Z"
+   }
+  },
+  "_links": {
+   "columns": [
+    {
+     "href": "/api/v3/queries/columns/id",
+     "title": "ID"
+    },
+    {
+     "href": "/api/v3/queries/columns/subject",
+     "title": "Subject"
+    },
+    {
+     "href": "/api/v3/queries/columns/type",
+     "title": "Type"
+    },
+    {
+     "href": "/api/v3/queries/columns/status",
+     "title": "Status"
+    },
+    {
+     "href": "/api/v3/queries/columns/assignee",
+     "title": "Assignee"
+    },
+    {
+     "href": "/api/v3/queries/columns/priority",
+     "title": "Priority"
+    }
+   ],
+   "delete": {
+    "href": "/api/v3/queries/34",
+    "method": "delete"
+   },
+   "groupBy": {
+    "href": null,
+    "title": null
+   },
+   "highlightedAttributes": [
+    {
+     "href": "/api/v3/queries/columns/status",
+     "title": "Status"
+    },
+    {
+     "href": "/api/v3/queries/columns/priority",
+     "title": "Priority"
+    },
+    {
+     "href": "/api/v3/queries/columns/dueDate",
+     "title": "Finish date"
+    }
+   ],
+   "project": {
+    "href": "/api/v3/projects/25",
+    "title": "contract-queries-67661f7e"
+   },
+   "results": {
+    "href": "/api/v3/workspaces/25/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/contract-queries-67661f7e/queries/schema"
+   },
+   "self": {
+    "href": "/api/v3/queries/34?offset=1&pageSize=20",
+    "title": "Contract deleted version"
+   },
+   "sortBy": [],
+   "star": {
+    "href": "/api/v3/queries/34/star",
+    "method": "patch"
+   },
+   "update": {
+    "href": "/api/v3/queries/34/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/queries/34",
+    "method": "patch"
+   },
+   "updateOrderedWorkPackages": {
+    "href": "/api/v3/queries/34/order",
+    "method": "put"
+   },
+   "user": {
+    "href": "/api/v3/users/13",
+    "title": "MCP Test User"
+   }
+  },
+  "_type": "Query",
+  "createdAt": "2026-12-31T04:10:19.609Z",
+  "filters": [],
+  "hidden": false,
+  "highlightingMode": "inline",
+  "id": 34,
+  "includeSubprojects": true,
+  "name": "Contract deleted version",
+  "public": true,
+  "showHierarchies": false,
+  "starred": false,
+  "sums": false,
+  "timelineLabels": {},
+  "timelineVisible": false,
+  "timelineZoomLevel": "auto",
+  "timestamps": [
+   "PT0S"
+  ],
+  "updatedAt": "2026-12-31T04:10:19.609Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

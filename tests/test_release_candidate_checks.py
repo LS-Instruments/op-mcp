@@ -778,7 +778,7 @@ def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
     seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
     (folder / "client-check.json").write_text(json.dumps(seeded))
     older = f"{PLAN}#issuecomment-77"
-    body = checks.guide.marker(RC) + "\nthe older guide"
+    body = checks.guide.marker(RC) + f"\nthe older guide\n{checks.guide.NOT_WRITTEN}"
     box.comments = [{"url": older, "body": body, "viewerDidAuthor": True}]
     box.patched = (status, "", "HTTP 403" if status else "")
     assert _run(box, "--only", "client-check", "--post") == 0
@@ -788,6 +788,30 @@ def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
     assert f"{PLAN}#issuecomment-1" in written and "the older guide" in written
     (line,) = [x for x in _report(box).splitlines() if "marked as replaced |" in x]
     assert ("⚠️" if status else "✅") in line and older in line
+
+
+def test_a_guide_without_part_4_replaces_none_that_has_it(box, capsys):
+    """#694: run in a second clone, `--only client-check --post` replaced the
+    guide by one whose Part 4 said that it wasn't written."""
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
+    (folder / "client-check.json").write_text(json.dumps(seeded))
+    body = checks.guide.marker(RC) + "\n### 4.1 A check of what changed"
+    box.comments = [
+        {"url": f"{PLAN}#issuecomment-77", "body": body, "viewerDidAuthor": True}
+    ]
+    assert _run(box, "--only", "client-check", "--post") == 1
+    assert "has its Part 4" in _report(box)
+    assert not [c for c in box.log if c[:4] == ["gh", "api", "-X", "PATCH"]]
+    assert not [c for c in _writes(box) if "guide" in Path(c[-1]).name]
+    # The local copy, with this clone's numbers, is there to follow.
+    assert "http://127.0.0.1:8080" in (folder / "guide.md").read_text()
+    # With Part 4 written here too, it is posted.
+    stub = folder / checks.guide.STUB
+    stub.write_text(stub.read_text().replace(checks.guide.NOT_WRITTEN, ""))
+    assert _run(box, "--only", "client-check", "--post") == 0
 
 
 @pytest.mark.parametrize(

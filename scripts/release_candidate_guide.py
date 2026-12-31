@@ -495,6 +495,26 @@ def retire(
     return said
 
 
+def keep_part_4(run: Run, issue: str, version: str, bodies: list[str]) -> None:
+    """Refuses to replace a posted guide that has its Part 4 by one that
+    hasn't: another clone has only the stub in its folder (#694)."""
+    if not any(NOT_WRITTEN in body for body in bodies):
+        return
+    _require_plan(issue)
+    current = [
+        str(comment.get("body", ""))
+        for comment in _comments(run, issue)
+        if str(comment.get("body", "")).startswith(marker(version))
+    ]
+    if current and not any(NOT_WRITTEN in body for body in current):
+        raise GuideError(
+            "Nothing posted: the guide on the test plan has its Part 4 (what "
+            f"changed), and this checkout's {STUB} isn't written. Copy it to "
+            f".release/{version}/ from where it was written, or leave out "
+            "--post: guide.md there is your copy."
+        )
+
+
 def post(run: Run, issue: str, bodies: list[str], folder: Path) -> list[str]:
     """Posts each body as a comment on the issue; their URLs. Each body is
     written to folder/guide-N.md first, for gh to read."""

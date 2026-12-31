@@ -2341,6 +2341,7 @@ def _post_values(s: Session, seeded: dict[str, object], checks: list[Check]) -> 
             s.version,
             guide.heading(variant) + ", with the test OpenProject's numbers",
         )
+        guide.keep_part_4(run, url, s.version, bodies)
         posted = guide.post(run, url, bodies, s.folder)
         checks.append(Check("Posted on the test plan", PASS, posted[0]))
         for line in guide.retire(run, url, s.version, posted, s.folder):

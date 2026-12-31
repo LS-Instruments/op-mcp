@@ -2275,6 +2275,7 @@ def guide_command(
                     variant=chosen,
                 )
             bodies = guide.comments(text, rc.version, guide.heading(chosen))
+            guide.keep_part_4(run, url, rc.version, bodies)
             urls = guide.post(run, url, bodies, rc.folder)
             for posted in urls:
                 print(f"Posted: {posted}")

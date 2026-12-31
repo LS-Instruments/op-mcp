@@ -73,6 +73,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "the views your team saved in OpenProject",
+        "the views your team saved in OpenProject",
+        frozenset({"list_queries", "run_query"}),
+    ),
+    (
         "see what is new for you",
         "see what is new for you",
         frozenset({"list_notifications", "mark_notifications_read"}),

@@ -135,6 +135,20 @@ date unless `sort_by` says otherwise. `sort_by` also takes `due_date`,
 `updated_at` and `priority`; a leading `-` reverses the order (`-priority` =
 highest priority first).
 
+### Saved views
+
+```text
+Which views are saved in project 3?
+Run the view "Overdue by person" and tell me who has the most
+```
+
+Tools: `list_queries` (`project_id: 3`), `run_query`.
+
+**Expected:** the list gives each view's project, owner, kind and filters, and
+says whether it is public or private; two views of the same name can be told
+apart. The run shows the same work packages, in the same order, as the view
+does in OpenProject. Someone else's private view is not listed.
+
 ### Reading and changing one work package
 
 ```text

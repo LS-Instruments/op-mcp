@@ -1,0 +1,116 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-queries-67661f7e"
+      },
+      "query": {
+       "href": "/api/v3/queries/32",
+       "title": "Contract same name"
+      },
+      "self": {
+       "href": "/api/v3/views/12"
+      }
+     },
+     "_type": "Views::WorkPackagesTable",
+     "createdAt": "2026-12-31T04:10:19.052Z",
+     "id": 12,
+     "name": "Contract same name",
+     "public": true,
+     "starred": false,
+     "updatedAt": "2026-12-31T04:10:19.052Z"
+    },
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-queries-67661f7e"
+      },
+      "query": {
+       "href": "/api/v3/queries/31",
+       "title": "Contract same name"
+      },
+      "self": {
+       "href": "/api/v3/views/11"
+      }
+     },
+     "_type": "Views::WorkPackagesTable",
+     "createdAt": "2026-12-31T04:10:18.987Z",
+     "id": 11,
+     "name": "Contract same name",
+     "public": false,
+     "starred": false,
+     "updatedAt": "2026-12-31T04:10:18.987Z"
+    },
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-queries-67661f7e"
+      },
+      "query": {
+       "href": "/api/v3/queries/30",
+       "title": "Contract by hand"
+      },
+      "self": {
+       "href": "/api/v3/views/10"
+      }
+     },
+     "_type": "Views::WorkPackagesTable",
+     "createdAt": "2026-12-31T04:10:18.933Z",
+     "id": 10,
+     "name": "Contract by hand",
+     "public": true,
+     "starred": false,
+     "updatedAt": "2026-12-31T04:10:18.933Z"
+    },
+    {
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-queries-67661f7e"
+      },
+      "query": {
+       "href": "/api/v3/queries/29",
+       "title": "Contract grouped"
+      },
+      "self": {
+       "href": "/api/v3/views/9"
+      }
+     },
+     "_type": "Views::Gantt",
+     "createdAt": "2026-12-31T04:10:18.872Z",
+     "id": 9,
+     "name": "Contract grouped",
+     "public": true,
+     "starred": false,
+     "updatedAt": "2026-12-31T04:10:18.872Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/views?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/views?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/views?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 4,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 4
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

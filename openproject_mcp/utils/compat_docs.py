@@ -94,6 +94,8 @@ SERVICE_CALLS = {
     },
     # The activities' users are read by ID for their names (#355).
     "user_queries": {"names": {"get_user"}},
+    # The saved queries' kinds, and what one finds (#54).
+    "query_services": {"view_types": {"list_views"}, "run": {"run_query"}},
 }
 
 _INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
@@ -144,6 +146,12 @@ NOTES = {
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
         "depend on the version: `phases` from 16, `sprints` and "
         "`backlog_buckets` from 17."
+    ),
+    "run_query": (
+        "For a query in an order set by hand, OpenProject answers with its "
+        "first work packages (250 by default, its setting "
+        "`forced_single_page_size`), whatever page is asked for; op-mcp pages "
+        "those, and says when there are more."
     ),
     "list_sprints": "Needs the Backlogs module in the project.",
     "get_sprint": "Needs the Backlogs module in the project.",

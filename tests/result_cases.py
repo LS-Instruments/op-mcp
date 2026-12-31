@@ -109,7 +109,18 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
     "get_all_work_packages": _all_pages,
+    "list_views": _all_pages,
 }
+
+
+def json_copy(value: Any) -> Any:
+    """A copy of a JSON value, as ``copy.deepcopy`` makes it, in half the
+    time: the parity check copies a response for each of its tool runs."""
+    if isinstance(value, dict):
+        return {key: json_copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_copy(item) for item in value]
+    return value
 
 
 class FakeClient:
@@ -132,7 +143,7 @@ class FakeClient:
                 if callable(value):
                     value = value(self._bodies, *args, **kwargs)
                 return copy.deepcopy(value)
-            body = copy.deepcopy(self._bodies[name])
+            body = json_copy(self._bodies[name])
             if name in VIEWS:
                 return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body
@@ -1018,6 +1029,28 @@ def _available_watchers(bodies: Bodies) -> dict[str, Any]:
     return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
 
 
+# --- saved queries -----------------------------------------------------------------
+
+
+def _listed_queries(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's project, from the filter in its self href."""
+    href = bodies["list_queries"]["_links"]["self"]["href"]
+    filters = json.loads(parse_qs(urlsplit(href).query)["filters"][0])
+    return {
+        "project_id": int(filters[0]["project_id"]["values"][0]),
+        "offset": 1,
+        "page_size": 2,
+    }
+
+
+def _query_run(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {
+        "query_id": bodies["run_query"]["id"],
+        "offset": offset,
+        "page_size": page_size,
+    }
+
+
 # --- notifications -----------------------------------------------------------------
 
 
@@ -1570,6 +1603,35 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=_no_children,
         fixed={"list_work_package_children": EMPTY_WORK_PACKAGES},
         label="no children",
+    ),
+    # saved queries (#54): a project's, and none; what one finds, grouped with
+    # sums, in manual order (which op-mcp pages itself), someone else's public
+    # one, and one without filters
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection", "list_views": "views_collection"},
+        _listed_queries,
+    ),
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection_empty"},
+        lambda bodies: {"project_id": 7421, "offset": 0, "page_size": 50},
+        label="none",
+    ),
+    *(
+        ResultCase(
+            "run_query",
+            {"run_query": fixture, "get_statuses": "statuses_collection"},
+            _query_run(*page),
+            label=label,
+            values={"_embedded.results._embedded.elements[].percentageDone": _PROGRESS},
+        )
+        for label, fixture, page in (
+            ("grouped", "query_run_grouped", (0, 2)),
+            ("by hand", "query_run_by_hand", (1, 2)),
+            ("public", "query_run_public", (0, 20)),
+            ("no filters", "query_run_dropped_filter", (0, 20)),
+        )
     ),
     # work-package reference lists, activities and allowed values (#277 area
     # 7): every type and one project's (17+: also under /workspaces), the

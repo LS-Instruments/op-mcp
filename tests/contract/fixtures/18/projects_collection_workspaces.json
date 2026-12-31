@@ -6,12 +6,98 @@
      "_links": {
       "ancestors": [
        {
-        "href": "/api/v3/portfolios/9",
-        "title": "contract-portfolio-0ae3c19a"
+        "href": "/api/v3/portfolios/10",
+        "title": "contract-portfolio-998a1bf2"
        },
        {
-        "href": "/api/v3/programs/10",
-        "title": "contract-program-0ae3c19a"
+        "href": "/api/v3/programs/11",
+        "title": "contract-program-998a1bf2"
+       }
+      ],
+      "categories": {
+       "href": "/api/v3/workspaces/12/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/workspaces/12/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/workspaces/12/work_packages",
+       "method": "post"
+      },
+      "delete": {
+       "href": "/api/v3/projects/12",
+       "method": "delete"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/12/favorite",
+       "method": "post"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2212%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": "/api/v3/programs/11",
+       "title": "contract-program-998a1bf2"
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2212%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/12",
+       "title": "contract-in-program-998a1bf2"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/12/types"
+      },
+      "update": {
+       "href": "/api/v3/projects/12/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/projects/12",
+       "method": "patch"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/12/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/12/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-31T01:10:51.280Z",
+     "description": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "favorited": false,
+     "id": 12,
+     "identifier": "contract-in-program-998a1bf2",
+     "name": "contract-in-program-998a1bf2",
+     "public": false,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-31T01:10:51.297Z"
+    },
+    {
+     "_links": {
+      "ancestors": [
+       {
+        "href": "/api/v3/portfolios/10",
+        "title": "contract-portfolio-998a1bf2"
        }
       ],
       "categories": {
@@ -37,8 +123,8 @@
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2211%22%5D%7D%7D%5D"
       },
       "parent": {
-       "href": "/api/v3/programs/10",
-       "title": "contract-program-0ae3c19a"
+       "href": "/api/v3/portfolios/10",
+       "title": "contract-portfolio-998a1bf2"
       },
       "projectStorages": {
        "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2211%22%5D%7D%7D%5D"
@@ -47,8 +133,8 @@
        "href": "/api/v3/workspaces/schema"
       },
       "self": {
-       "href": "/api/v3/projects/11",
-       "title": "contract-in-program-0ae3c19a"
+       "href": "/api/v3/programs/11",
+       "title": "contract-program-998a1bf2"
       },
       "status": {
        "href": null
@@ -72,9 +158,9 @@
        "href": "/api/v3/workspaces/11/work_packages"
       }
      },
-     "_type": "Project",
+     "_type": "Program",
      "active": true,
-     "createdAt": "2026-12-11T19:53:18.058Z",
+     "createdAt": "2026-12-31T01:10:26.044Z",
      "description": {
       "format": "markdown",
       "html": "",
@@ -82,24 +168,19 @@
      },
      "favorited": false,
      "id": 11,
-     "identifier": "contract-in-program-0ae3c19a",
-     "name": "contract-in-program-0ae3c19a",
+     "identifier": "contract-program-998a1bf2",
+     "name": "contract-program-998a1bf2",
      "public": false,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-11T19:53:18.076Z"
+     "updatedAt": "2026-12-31T01:10:51.297Z"
     },
     {
      "_links": {
-      "ancestors": [
-       {
-        "href": "/api/v3/portfolios/9",
-        "title": "contract-portfolio-0ae3c19a"
-       }
-      ],
+      "ancestors": [],
       "categories": {
        "href": "/api/v3/workspaces/10/categories"
       },
@@ -123,8 +204,7 @@
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2210%22%5D%7D%7D%5D"
       },
       "parent": {
-       "href": "/api/v3/portfolios/9",
-       "title": "contract-portfolio-0ae3c19a"
+       "href": null
       },
       "projectStorages": {
        "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2210%22%5D%7D%7D%5D"
@@ -133,8 +213,8 @@
        "href": "/api/v3/workspaces/schema"
       },
       "self": {
-       "href": "/api/v3/programs/10",
-       "title": "contract-program-0ae3c19a"
+       "href": "/api/v3/portfolios/10",
+       "title": "contract-portfolio-998a1bf2"
       },
       "status": {
        "href": null
@@ -158,9 +238,9 @@
        "href": "/api/v3/workspaces/10/work_packages"
       }
      },
-     "_type": "Program",
+     "_type": "Portfolio",
      "active": true,
-     "createdAt": "2026-12-11T19:52:48.356Z",
+     "createdAt": "2026-12-31T01:10:00.636Z",
      "description": {
       "format": "markdown",
       "html": "",
@@ -168,123 +248,43 @@
      },
      "favorited": false,
      "id": 10,
-     "identifier": "contract-program-0ae3c19a",
-     "name": "contract-program-0ae3c19a",
+     "identifier": "contract-portfolio-998a1bf2",
+     "name": "contract-portfolio-998a1bf2",
      "public": false,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-11T19:53:18.076Z"
-    },
-    {
-     "_links": {
-      "ancestors": [],
-      "categories": {
-       "href": "/api/v3/workspaces/9/categories"
-      },
-      "createWorkPackage": {
-       "href": "/api/v3/workspaces/9/work_packages/form",
-       "method": "post"
-      },
-      "createWorkPackageImmediately": {
-       "href": "/api/v3/workspaces/9/work_packages",
-       "method": "post"
-      },
-      "delete": {
-       "href": "/api/v3/projects/9",
-       "method": "delete"
-      },
-      "favor": {
-       "href": "/api/v3/workspaces/9/favorite",
-       "method": "post"
-      },
-      "memberships": {
-       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%229%22%5D%7D%7D%5D"
-      },
-      "parent": {
-       "href": null
-      },
-      "projectStorages": {
-       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%229%22%5D%7D%7D%5D"
-      },
-      "schema": {
-       "href": "/api/v3/workspaces/schema"
-      },
-      "self": {
-       "href": "/api/v3/portfolios/9",
-       "title": "contract-portfolio-0ae3c19a"
-      },
-      "status": {
-       "href": null
-      },
-      "storages": [],
-      "types": {
-       "href": "/api/v3/workspaces/9/types"
-      },
-      "update": {
-       "href": "/api/v3/projects/9/form",
-       "method": "post"
-      },
-      "updateImmediately": {
-       "href": "/api/v3/projects/9",
-       "method": "patch"
-      },
-      "versions": {
-       "href": "/api/v3/workspaces/9/versions"
-      },
-      "workPackages": {
-       "href": "/api/v3/workspaces/9/work_packages"
-      }
-     },
-     "_type": "Portfolio",
-     "active": true,
-     "createdAt": "2026-12-11T19:52:18.693Z",
-     "description": {
-      "format": "markdown",
-      "html": "",
-      "raw": ""
-     },
-     "favorited": false,
-     "id": 9,
-     "identifier": "contract-portfolio-0ae3c19a",
-     "name": "contract-portfolio-0ae3c19a",
-     "public": false,
-     "statusExplanation": {
-      "format": "markdown",
-      "html": "",
-      "raw": ""
-     },
-     "updatedAt": "2026-12-11T19:53:18.076Z"
+     "updatedAt": "2026-12-31T01:10:51.297Z"
     }
    ]
   },
   "_links": {
    "changeSize": {
-    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%220ae3c19a%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%22998a1bf2%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
     "templated": true
    },
    "jumpTo": {
-    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%220ae3c19a%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=5",
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%22998a1bf2%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=5",
     "templated": true
    },
    "representations": [
     {
-     "href": "/projects.csv?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%220ae3c19a%22%5D%7D%7D%5D&offset=1&pageSize=5",
+     "href": "/projects.csv?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%22998a1bf2%22%5D%7D%7D%5D&offset=1&pageSize=5",
      "identifier": "csv",
      "title": "CSV",
      "type": "text/csv"
     },
     {
-     "href": "/projects.xls?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%220ae3c19a%22%5D%7D%7D%5D&offset=1&pageSize=5",
+     "href": "/projects.xls?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%22998a1bf2%22%5D%7D%7D%5D&offset=1&pageSize=5",
      "identifier": "xls",
      "title": "XLS",
      "type": "application/vnd.ms-excel"
     }
    ],
    "self": {
-    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%220ae3c19a%22%5D%7D%7D%5D&offset=1&pageSize=5"
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22nameAndIdentifier%22%3A%7B%22operator%22%3A%22~%22%2C%22values%22%3A%5B%22998a1bf2%22%5D%7D%7D%5D&offset=1&pageSize=5"
    }
   },
   "_type": "Collection",
@@ -293,6 +293,6 @@
   "pageSize": 5,
   "total": 3
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

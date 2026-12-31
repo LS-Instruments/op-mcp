@@ -12,7 +12,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-budgets-0760c8e5/work_packages",
+       "href": "/api/v3/workspaces/contract-budgets-fe1b97e0/work_packages",
        "method": "post",
        "title": "Add child of Contract prototype"
       },
@@ -156,7 +156,7 @@
       },
       "project": {
        "href": "/api/v3/projects/18",
-       "title": "contract-budgets-0760c8e5"
+       "title": "contract-budgets-fe1b97e0"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -217,7 +217,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-28T17:15:16.439Z",
+     "createdAt": "2026-12-31T01:12:34.107Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -246,7 +246,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract prototype",
-     "updatedAt": "2026-12-28T17:15:16.439Z"
+     "updatedAt": "2026-12-31T01:12:34.107Z"
     }
    ],
    "schemas": {
@@ -720,49 +720,49 @@
    },
    "representations": [
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
      "identifier": "pdf",
      "title": "PDF Table",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
      "identifier": "pdf-with-descriptions",
      "title": "PDF Report with images",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
      "identifier": "pdf-descr",
      "title": "PDF Report",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "xls",
      "title": "XLS",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
      "identifier": "xls-with-descriptions",
      "title": "XLS with descriptions",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
      "identifier": "xls-with-relations",
      "title": "XLS with relations",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.csv?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.csv?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "csv",
      "title": "CSV",
      "type": "text/csv"
     },
     {
-     "href": "/projects/contract-budgets-0760c8e5/work_packages.atom?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-budgets-fe1b97e0/work_packages.atom?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%2A%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22budget%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=1&showHierarchies=true&showSums=true&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "atom",
      "title": "Atom",
      "type": "application/atom+xml"
@@ -792,6 +792,6 @@
    "storyPoints": null
   }
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

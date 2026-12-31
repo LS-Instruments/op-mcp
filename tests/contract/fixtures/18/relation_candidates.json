@@ -12,7 +12,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-2f60e7ab/work_packages",
+       "href": "/api/v3/workspaces/contract-fdb53a1a/work_packages",
        "method": "post",
        "title": "Add child of Contract relation candidate"
       },
@@ -147,7 +147,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-2f60e7ab"
+       "title": "contract-fdb53a1a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -208,7 +208,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-13T01:06:12.097Z",
+     "createdAt": "2026-12-31T01:09:59.058Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -235,7 +235,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract relation candidate",
-     "updatedAt": "2026-12-13T01:06:12.097Z"
+     "updatedAt": "2026-12-31T01:09:59.058Z"
     }
    ],
    "schemas": {
@@ -729,6 +729,6 @@
   "pageSize": 20,
   "total": 1
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

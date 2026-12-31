@@ -37,7 +37,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-6d0bb163"
+      "title": "contract-fdb53a1a"
      },
      "status": {
       "href": null
@@ -63,7 +63,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-11T19:50:32.465Z",
+    "createdAt": "2026-12-31T01:08:34.740Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -71,21 +71,21 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-6d0bb163",
-    "name": "contract-6d0bb163",
+    "identifier": "contract-fdb53a1a",
+    "name": "contract-fdb53a1a",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-11T19:50:32.742Z"
+    "updatedAt": "2026-12-31T01:08:34.917Z"
    }
   },
   "_links": {
    "definingWorkspace": {
     "href": "/api/v3/projects/3",
-    "title": "contract-6d0bb163"
+    "title": "contract-fdb53a1a"
    },
    "self": {
     "href": "/api/v3/sprints/2",
@@ -98,14 +98,14 @@
   },
   "_type": "Sprint",
   "completedAt": null,
-  "createdAt": "2026-12-11T19:52:15.437Z",
+  "createdAt": "2026-12-31T01:09:57.827Z",
   "finishDate": "2026-02-13",
   "id": 2,
   "name": "Contract sprint",
   "startDate": "2026-02-02",
   "startedAt": null,
-  "updatedAt": "2026-12-11T19:52:15.437Z"
+  "updatedAt": "2026-12-31T01:09:57.827Z"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

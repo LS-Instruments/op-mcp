@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-11T19:49:23.641Z",
+    "createdAt": "2026-12-31T01:07:37.445Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -39,7 +39,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-11T19:49:23.641Z"
+    "updatedAt": "2026-12-31T01:07:37.445Z"
    },
    "container": {
     "_links": {
@@ -51,7 +51,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-6d0bb163/work_packages",
+      "href": "/api/v3/workspaces/contract-fdb53a1a/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -117,7 +117,7 @@
       "title": "Change parent of Contract fixture (edited)"
      },
      "configureForm": {
-      "href": "/types/1/form_configuration/edit",
+      "href": "/projects/contract-fdb53a1a/settings/work_packages/types/1/variants/8/form_configuration/edit",
       "title": "Configure form",
       "type": "text/html"
      },
@@ -125,6 +125,9 @@
       "href": "/work_packages/38/copy",
       "title": "Copy work package 'Contract fixture (edited)'",
       "type": "text/html"
+     },
+     "costsByType": {
+      "href": "/api/v3/work_packages/38/summarized_costs_by_type"
      },
      "customActions": [],
      "delete": {
@@ -149,6 +152,11 @@
       "title": "GitHub pull requests"
      },
      "labels": [],
+     "logCosts": {
+      "href": "/work_packages/38/cost_entries/new",
+      "title": "Log costs on Contract fixture (edited)",
+      "type": "text/html"
+     },
      "logTime": {
       "href": "/api/v3/time_entries",
       "title": "Log time on work package 'Contract fixture (edited)'"
@@ -186,7 +194,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-6d0bb163"
+      "title": "contract-fdb53a1a"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -247,7 +255,8 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-11T19:50:33.507Z",
+    "createdAt": "2026-12-31T01:08:35.568Z",
+    "customField1": null,
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -267,6 +276,8 @@
     "ignoreNonWorkingDays": false,
     "laborCosts": "0.00 €",
     "lockVersion": 2,
+    "materialCosts": "0.00 €",
+    "overallCosts": "0.00 €",
     "percentageDone": 0,
     "position": 1,
     "scheduleManually": true,
@@ -274,7 +285,7 @@
     "startDate": null,
     "storyPoints": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-11T19:53:49.324Z"
+    "updatedAt": "2026-12-31T01:13:24.069Z"
    }
   },
   "_links": {
@@ -287,23 +298,23 @@
     "title": "Contract fixture (edited)"
    },
    "delete": {
-    "href": "/api/v3/attachments/4",
+    "href": "/api/v3/attachments/5",
     "method": "delete"
    },
    "downloadLocation": {
-    "href": "/api/v3/attachments/4/content"
+    "href": "/api/v3/attachments/5/content"
    },
    "self": {
-    "href": "/api/v3/attachments/4",
+    "href": "/api/v3/attachments/5",
     "title": "contract-notes.md"
    },
    "staticDownloadLocation": {
-    "href": "/api/v3/attachments/4/content"
+    "href": "/api/v3/attachments/5/content"
    }
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-11T19:53:49.316Z",
+  "createdAt": "2026-12-31T01:13:24.063Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract attachment description</p>",
@@ -315,9 +326,9 @@
   },
   "fileName": "contract-notes.md",
   "fileSize": 17,
-  "id": 4,
+  "id": 5,
   "status": "uploaded"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 201
 }

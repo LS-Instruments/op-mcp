@@ -4,8 +4,8 @@
    "payload": {
     "_links": {
      "parent": {
-      "href": "/api/v3/projects/5",
-      "title": "contract-copy-parent-3f2f9712"
+      "href": "/api/v3/projects/14",
+      "title": "contract-copy-parent-d87205b5"
      },
      "status": {
       "href": null
@@ -38,8 +38,8 @@
      "html": "",
      "raw": ""
     },
-    "identifier": "contract-copy-8b3796b0",
-    "name": "contract-copy-8b3796b0",
+    "identifier": "contract-copy-71619e93",
+    "name": "contract-copy-71619e93",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
@@ -133,8 +133,8 @@
     "copyMembers": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
-      "raw": "No objects of this type"
+      "html": "<p class=\"op-uc-p\">2 objects of this type</p>",
+      "raw": "2 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -189,8 +189,8 @@
     "copySprints": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
-      "raw": "No objects of this type"
+      "html": "<p class=\"op-uc-p\">2 objects of this type</p>",
+      "raw": "2 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -231,8 +231,8 @@
     "copyVersions": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">1 object of this type</p>",
-      "raw": "1 object of this type"
+      "html": "<p class=\"op-uc-p\">3 objects of this type</p>",
+      "raw": "3 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -301,8 +301,8 @@
     "copyWorkPackages": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">1 object of this type</p>",
-      "raw": "1 object of this type"
+      "html": "<p class=\"op-uc-p\">13 objects of this type</p>",
+      "raw": "13 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -527,6 +527,6 @@
   },
   "_type": "Form"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

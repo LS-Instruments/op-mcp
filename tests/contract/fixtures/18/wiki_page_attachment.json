@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-12T17:29:31.839Z",
+    "createdAt": "2026-12-31T01:07:37.445Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -39,7 +39,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-12T17:29:31.839Z"
+    "updatedAt": "2026-12-31T01:07:37.445Z"
    },
    "container": {
     "_links": {
@@ -52,7 +52,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-d0929252"
+      "title": "contract-fdb53a1a"
      },
      "self": {
       "href": "/api/v3/wiki_pages/4"
@@ -89,7 +89,7 @@
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-12T17:30:45.585Z",
+  "createdAt": "2026-12-31T01:11:45.882Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract attachment description</p>",
@@ -104,6 +104,6 @@
   "id": 3,
   "status": "uploaded"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

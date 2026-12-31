@@ -7,7 +7,7 @@
       "ancestors": [
        {
         "href": "/api/v3/projects/20",
-        "title": "contract-archive-642be0ed"
+        "title": "contract-archive-bd4b0420"
        }
       ],
       "categories": {
@@ -23,7 +23,7 @@
       },
       "parent": {
        "href": "/api/v3/projects/20",
-       "title": "contract-archive-642be0ed"
+       "title": "contract-archive-bd4b0420"
       },
       "projectStorages": {
        "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2221%22%5D%7D%7D%5D"
@@ -41,7 +41,7 @@
      },
      "_type": "Project",
      "active": false,
-     "createdAt": "2026-12-28T17:15:38.772Z",
+     "createdAt": "2026-12-31T01:12:58.305Z",
      "description": {
       "format": "markdown",
       "html": "",
@@ -57,7 +57,7 @@
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-28T17:15:39.037Z"
+     "updatedAt": "2026-12-31T01:12:58.622Z"
     }
    ]
   },
@@ -94,6 +94,6 @@
   "pageSize": 100,
   "total": 1
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

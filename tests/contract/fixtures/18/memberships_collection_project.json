@@ -6,11 +6,11 @@
      "_links": {
       "principal": {
        "href": "/api/v3/groups/7",
-       "title": "Contract group 55426e5d"
+       "title": "Contract group e204f718"
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-6d0bb163"
+       "title": "contract-fdb53a1a"
       },
       "roles": [
        {
@@ -23,7 +23,7 @@
       },
       "self": {
        "href": "/api/v3/memberships/5",
-       "title": "Contract group 55426e5d"
+       "title": "Contract group e204f718"
       },
       "update": {
        "href": "/api/v3/memberships/5/form",
@@ -35,9 +35,9 @@
       }
      },
      "_type": "Membership",
-     "createdAt": "2026-12-11T19:51:37.020Z",
+     "createdAt": "2026-12-31T01:09:27.696Z",
      "id": 5,
-     "updatedAt": "2026-12-11T19:51:37.021Z"
+     "updatedAt": "2026-12-31T01:09:27.698Z"
     },
     {
      "_links": {
@@ -47,7 +47,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-6d0bb163"
+       "title": "contract-fdb53a1a"
       },
       "roles": [
        {
@@ -76,9 +76,9 @@
       }
      },
      "_type": "Membership",
-     "createdAt": "2026-12-11T19:51:36.851Z",
+     "createdAt": "2026-12-31T01:09:27.568Z",
      "id": 4,
-     "updatedAt": "2026-12-11T19:51:36.956Z"
+     "updatedAt": "2026-12-31T01:09:27.644Z"
     },
     {
      "_links": {
@@ -88,7 +88,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-6d0bb163"
+       "title": "contract-fdb53a1a"
       },
       "roles": [
        {
@@ -113,9 +113,9 @@
       }
      },
      "_type": "Membership",
-     "createdAt": "2026-12-11T19:51:36.189Z",
+     "createdAt": "2026-12-31T01:09:27.083Z",
      "id": 3,
-     "updatedAt": "2026-12-11T19:51:36.193Z"
+     "updatedAt": "2026-12-31T01:09:27.086Z"
     }
    ]
   },
@@ -138,6 +138,6 @@
   "pageSize": 100,
   "total": 3
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

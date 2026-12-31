@@ -2,17 +2,17 @@
  "body": {
   "_links": {
    "self": {
-    "href": "/api/v3/job_statuses/eb9ee16d-348c-4328-9aa2-f31929e02284"
+    "href": "/api/v3/job_statuses/f3977874-8ff7-4158-a7f1-b596a420b0f1"
    }
   },
   "_type": "JobStatus",
-  "jobId": "eb9ee16d-348c-4328-9aa2-f31929e02284",
+  "jobId": "f3977874-8ff7-4158-a7f1-b596a420b0f1",
   "message": null,
   "payload": {
    "title": "Copy project"
   },
   "status": "in_process"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

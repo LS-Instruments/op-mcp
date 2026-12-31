@@ -3,7 +3,7 @@
   "_links": {
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-d0929252"
+    "title": "contract-fdb53a1a"
    },
    "self": {
     "href": "/api/v3/categories/3",
@@ -14,6 +14,6 @@
   "id": 3,
   "name": "Contract assembly"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

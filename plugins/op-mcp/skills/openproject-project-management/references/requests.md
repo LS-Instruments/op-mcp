@@ -64,6 +64,17 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `list_users`, `list_roles`, `create_membership` (optional
   `notification_message`). The user must already exist.
 
+- "Keep `<person>` in the loop on #`<id>`" / "Who watches it?" / "Take
+  `<person>` off it."
+  `list_work_package_watchers`, `list_available_watchers` (who can be added,
+  with their IDs), then `add_work_package_watcher` or
+  `remove_work_package_watcher`. OpenProject emails a person whom someone
+  else adds or removes, unless they switched that off: say so in the change
+  set, one row per person and work package. Someone who is neither a watcher
+  nor a candidate usually can't see the work package: adding them to the
+  project (`create_membership`) is a change of its own to propose, not a fix
+  to make on the way.
+
 ## Dependencies and scheduling
 
 - "Build a dependency chain for the login feature:

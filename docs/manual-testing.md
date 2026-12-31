@@ -178,12 +178,16 @@ List the children of #456
 Remove the parent of #457
 #456 must finish before #458 starts, with 2 days of lag
 List the relations of #456
+Who watches #456, and who else could?
+Add user 9 as a watcher of #456, then remove them again
 ```
 
 Tools: `update_work_package` (`parent_id: 456` to set the parent;
 `clear: ["parent"]` to remove it), `list_work_package_children`,
 `create_work_package_relation` (type `precedes`, `lag`),
-`list_work_package_relations`.
+`list_work_package_relations`, `list_work_package_watchers`,
+`list_available_watchers`, `add_work_package_watcher`,
+`remove_work_package_watcher`.
 
 **Expected:** when a relation or a date change moves other work packages
 (automatic scheduling), the answer lists the ones OpenProject moved. The

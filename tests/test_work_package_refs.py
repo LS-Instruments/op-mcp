@@ -27,6 +27,7 @@ from openproject_mcp.tools import (
     hierarchy,
     relations,
     time_entries,
+    watchers,
     work_packages,
 )
 from openproject_mcp.utils import compat_docs
@@ -90,6 +91,10 @@ PARAMETERS = [
         "work_package_id",
         {"type": "relates"},
     ),
+    (watchers, "list_work_package_watchers", "work_package_id", {}),
+    (watchers, "list_available_watchers", "work_package_id", {}),
+    (watchers, "add_work_package_watcher", "work_package_id", {"user_id": 9}),
+    (watchers, "remove_work_package_watcher", "work_package_id", {"user_id": 9}),
     (
         time_entries,
         "create_time_entry",
@@ -144,7 +149,9 @@ class FakeClient:
             return _work_package(ref)
         if name in ("create_work_package", "update_work_package"):
             return _work_package(RESOLVED)
-        if name == "delete_work_package":
+        if name == "add_work_package_watcher":
+            return {"id": 9, "name": "Ada"}
+        if name in ("delete_work_package", "remove_work_package_watcher"):
             return True
         if name == "get_time_entry_activities":
             return [{"id": 1, "name": "Development", "default": True}]

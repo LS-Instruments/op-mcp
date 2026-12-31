@@ -988,6 +988,26 @@ def _relation_candidates(*, query: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- watchers ----------------------------------------------------------------------
+
+
+def _watched(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's work package, from its self href
+    (/api/v3/work_packages/<id>/watchers)."""
+    href = bodies["list_work_package_watchers"]["_links"]["self"]["href"]
+    return {"work_package_id": id_of_href(href.removesuffix("/watchers"))}
+
+
+def _available_watchers(bodies: Bodies) -> dict[str, Any]:
+    """The recorded call's page, from the collection's self href, which names
+    the users OpenProject filtered, not the work package."""
+    href = bodies["list_available_watchers"]["_links"]["self"]["href"]
+    query = parse_qs(urlsplit(href).query)
+    page_size = int(query["pageSize"][0])
+    offset = (int(query["offset"][0]) - 1) * page_size
+    return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
+
+
 # --- projects ---------------------------------------------------------------------
 
 
@@ -1968,6 +1988,46 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"list_work_package_relations": "relations_collection"},
         _listed_relations,
         values={"_embedded.elements[].type": RELATION_TYPES},
+    ),
+    # watchers: a work package with one, and with none; the candidates; the
+    # answer is the user when they are added (201) and when they watched it
+    # already (200)
+    *(
+        ResultCase(
+            "list_work_package_watchers",
+            {"list_work_package_watchers": fixture},
+            _watched,
+            label=label,
+        )
+        for label, fixture in (
+            ("watched", "watchers_collection"),
+            ("nobody", "watchers_collection_empty"),
+        )
+    ),
+    ResultCase(
+        "list_available_watchers",
+        {"list_available_watchers": "available_watchers_collection"},
+        _available_watchers,
+    ),
+    *(
+        ResultCase(
+            "add_work_package_watcher",
+            {"add_work_package_watcher": fixture},
+            lambda bodies: {
+                "work_package_id": 7411,
+                "user_id": bodies["add_work_package_watcher"]["id"],
+            },
+            label=label,
+        )
+        for label, fixture in (
+            ("added", "watcher_added"),
+            ("already watching", "watcher_added_again"),
+        )
+    ),
+    ResultCase(
+        "remove_work_package_watcher",
+        arguments=lambda bodies: {"work_package_id": 7411, "user_id": 7412},
+        fixed={"remove_work_package_watcher": True},
     ),
     *(
         ResultCase(

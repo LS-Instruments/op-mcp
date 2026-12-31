@@ -14,6 +14,10 @@ and tools. No OpenProject is needed: the settings are placeholders, and
 listing tools makes no API call. Only the public fastmcp client API is used,
 so the script works with any op-mcp release.
 
+It also sends accents, an emoji and Japanese through a tool and back, and
+reads the server's log (stderr): both must be UTF-8, whatever the system's
+encoding is. On Windows it is another one (#616, #634).
+
 With ``--test-connection`` (scripts/release_candidate_checks.py, #566) the
 server gets this process's OPENPROJECT_URL and OPENPROJECT_API_KEY instead,
 and the script also calls ``test_connection``, which must answer without an
@@ -26,6 +30,7 @@ import argparse
 import asyncio
 import contextlib
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -40,6 +45,9 @@ from fastmcp.client.transports import StdioTransport
 # A read-only tool every release has had; its presence shows the tool modules loaded.
 EXPECTED_TOOL = "test_connection"
 TIMEOUT_SECONDS = 120
+# A file no computer has: upload_attachment answers that it isn't there, with
+# its name, before it asks OpenProject for anything.
+NO_FILE = "Gr\u00fc\u00dfe \u2705 \u65e5\u672c.txt"
 # How long to keep trying to remove the scratch directory (see scratch_directory).
 CLEANUP_ATTEMPTS = 10
 CLEANUP_DELAY_SECONDS = 0.5
@@ -124,6 +132,39 @@ def openproject_settings(test_connection: bool) -> dict[str, str]:
     return {name: os.environ[name] for name in names}
 
 
+async def check_encoding(client: Client) -> None:
+    """Text that isn't ASCII reaches a tool and comes back unchanged."""
+    result = await client.call_tool(
+        "upload_attachment",
+        {"work_package_id": 1, "file_path": NO_FILE},
+        raise_on_error=False,
+    )
+    answer = "".join(getattr(part, "text", "") for part in result.content)
+    if NO_FILE not in answer:
+        raise SystemExit(
+            f"text that isn't ASCII came back changed: sent {ascii(NO_FILE)}, "
+            f"got {ascii(answer)}"
+        )
+    print("encoding of a tool's text: ok")
+
+
+def check_log(log: bytes) -> None:
+    """The server's log is UTF-8, with no character written as an escape."""
+    print("--- the server's log")
+    print(log.decode("utf-8", "replace").encode("ascii", "backslashreplace").decode())
+    print("---")
+    if not log.strip():
+        raise SystemExit("the server's log is empty")
+    try:
+        text = log.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise SystemExit(f"the server's log isn't UTF-8: {error}") from None
+    escaped = re.search(r"\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})", text)
+    if escaped:
+        raise SystemExit(f"the server's log shows {escaped[0]} for a character")
+    print("encoding of the log: ok")
+
+
 async def handshake(
     expect_version: str | None,
     server: list[str] | None = None,
@@ -133,24 +174,34 @@ async def handshake(
     print(f"starting: {' '.join([command, *args])}")
     env = openproject_settings(test_connection)
     # An empty working directory, so no .env is picked up by accident.
-    with scratch_directory() as cwd:
-        transport = StdioTransport(command=command, args=args, env=env, cwd=cwd)
-        async with Client(transport, timeout=TIMEOUT_SECONDS) as client:
-            info = server_info(client)
-            print(f"server: {info.name} {info.version}")
-            if info.name != "op-mcp":
-                raise SystemExit(f"unexpected server name {info.name!r}")
-            if expect_version and info.version != expect_version:
-                raise SystemExit(
-                    f"server reports version {info.version!r}, "
-                    f"expected {expect_version!r}"
-                )
-            tools = [tool.name for tool in await client.list_tools()]
-            if test_connection:
-                result = await client.call_tool(EXPECTED_TOOL, {})
-                if getattr(result, "is_error", False):
-                    raise SystemExit(f"{EXPECTED_TOOL} failed: {result}")
-                print(f"{EXPECTED_TOOL}: ok")
+    with scratch_directory() as cwd, scratch_directory() as log_directory:
+        log = Path(log_directory) / "server.log"
+        transport = StdioTransport(
+            command=command, args=args, env=env, cwd=cwd, log_file=log
+        )
+        try:
+            async with Client(transport, timeout=TIMEOUT_SECONDS) as client:
+                info = server_info(client)
+                print(f"server: {info.name} {info.version}")
+                if info.name != "op-mcp":
+                    raise SystemExit(f"unexpected server name {info.name!r}")
+                if expect_version and info.version != expect_version:
+                    raise SystemExit(
+                        f"server reports version {info.version!r}, "
+                        f"expected {expect_version!r}"
+                    )
+                tools = [tool.name for tool in await client.list_tools()]
+                await check_encoding(client)
+                if test_connection:
+                    result = await client.call_tool(EXPECTED_TOOL, {})
+                    if getattr(result, "is_error", False):
+                        raise SystemExit(f"{EXPECTED_TOOL} failed: {result}")
+                    print(f"{EXPECTED_TOOL}: ok")
+        except BaseException:
+            if log.exists():  # says why the server didn't start
+                sys.stderr.write(ascii(log.read_text("utf-8", "replace")) + "\n")
+            raise
+        check_log(log.read_bytes())
     print(f"tools/list: {len(tools)} tools")
     if EXPECTED_TOOL not in tools:
         raise SystemExit(f"{EXPECTED_TOOL!r} is missing from tools/list")

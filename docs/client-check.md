@@ -90,6 +90,12 @@ questions: they are in [The extension's checks from ADR
 - **For the links prompt, a work package with a linked file.** The release
   candidate's command makes one, with a made-up storage; by hand, it takes a
   file storage in OpenProject. Without one, write "not run: no linked file".
+- **A meeting** in the project (OpenProject 17.4 or later, with the Meetings
+  module on), *Weekly status*, a one-time meeting that sends no invitations,
+  with three topics on its agenda in this order: *Pump test* (notes: The
+  pump ran for 48 hours without a fault.), *Supplier choice* (Two offers are
+  in.) and *Next steps* (Order the spare seals this week. The code word for
+  this check is OTTER.). Its ID is the number in its page's address.
 - **The IDs:** the tools take numbers, and the web UI shows the project's
   identifier, not its number. Open
   `<address>/api/v3/projects/client-check-2-1-0rc1` in the browser you are
@@ -345,7 +351,8 @@ kind of answer the check covers, and the full guide's step for it:
 | The paging question | 2 | 3.2 Run C, prompt 2a: the paging question |
 | A detail | 3 | 3.6 Run C, prompt 3: a detail |
 | A write | 4 | 3.7 Run C, prompt 4: a write |
-| Links | 5 | 3.11 Run C, prompt 5: links |
+| A list in pages inside a detail | 5 | 3.11 Run C, prompt 5: a list in pages inside a detail |
+| Links | 6 | 3.12 Run C, prompt 6: links |
 
 `tests/test_release_candidate_guide.py` checks that this table and the
 guide's prompts agree. In the Claude Code comparison (above), the calls go
@@ -387,7 +394,7 @@ detail) needs no prompt: the news prompts stand for it.
    `scripts/release_candidate_checks.py`), and its value to `values` in
    `scripts/release_candidate_guide.py`.
 4. Head the step `3.N Run C, prompt <number>: <kind>`, with the next
-   prompt number, for example `3.12 Run C, prompt 6: an image`, and start it
+   prompt number, for example `3.13 Run C, prompt 7: an image`, and start it
    with "Start a new chat."
 5. Put it in `full.md`'s Part 3 after Run C's last prompt step (the
    links), before the wrong-token steps, and renumber the

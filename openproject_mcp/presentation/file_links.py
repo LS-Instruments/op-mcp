@@ -63,6 +63,9 @@ def _(result: FileLinkList) -> str:
     if not result.items:
         if footer:  # a page past the end of the list
             return f"✅ No {FILES} for {work_package} on this page.\n" + cut + end
-        return f"No files of a file storage are linked to {work_package}." + end
+        return (
+            f"No files in the storages of its project are linked to {work_package}."
+            + end
+        )
     text = f"✅ **Files linked to {work_package}:**\n\n"
     return text + cut + "".join(_file(item) for item in result.items) + end

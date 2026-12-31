@@ -99,7 +99,7 @@ async def test_linked_files(linked, openproject_instance, call_tool):
                 assert (item["storage_url"] is not None) == has_address, (key, text)
 
         data, text = await listed("none")
-        assert data["items"] == [] and "No files of a file storage" in text
+        assert data["items"] == [] and "No files in the storages" in text
 
     user = await asyncio.to_thread(openproject_instance.create_user_with_token)
     ruby = f"""

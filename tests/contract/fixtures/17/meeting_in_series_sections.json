@@ -1,0 +1,37 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "meeting": {
+       "href": "/api/v3/meetings/10",
+       "title": "Contract series"
+      },
+      "self": {
+       "href": "/api/v3/meeting_sections/18",
+       "title": "Series backlog"
+      }
+     },
+     "_type": "MeetingSection",
+     "backlog": true,
+     "createdAt": "2026-12-31T04:54:50.473Z",
+     "id": 18,
+     "position": 1,
+     "title": "Series backlog",
+     "updatedAt": "2026-12-31T04:54:50.473Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/meetings/11/sections"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "total": 1
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

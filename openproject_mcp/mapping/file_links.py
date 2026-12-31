@@ -53,30 +53,53 @@ def _file_link(
     )
 
 
-def _doubt(storage_id: int, storage: Storage | None) -> Notice:
-    """Why the state of a storage's files is unknown, and what to do."""
-    named = f"storage #{storage_id}"
-    state = _urn_end((storage or {}).get("_links") or {}, "authorizationState")
-    if state in ("NotConnected", "FailedAuthorization"):
+def _sign_in_needed(named: str, state: str, links: Mapping[str, Any]) -> Notice:
+    """How the API key's user gets a sign-in to a storage that OpenProject can
+    use. It offers one of its own (``authorize``) unless the storage takes the
+    organisation's login; its Files tab then says to log out and in again."""
+    if not links.get("authorize"):
+        why = f"{named} didn't accept the login of the API key's user"
+        fix = (
+            "OpenProject offers no sign-in of its own to it, usually because the "
+            "storage uses the organisation's login: that user logs out of "
+            "OpenProject and in again through that login, then list the files "
+            "again. If it lasts, an administrator checks the storage in "
+            "OpenProject's administration."
+        )
+        why = why[0].upper() + why[1:]
+    else:
         why = (
             f"The API key's user isn't signed in to {named}"
             if state == "NotConnected"
             else f"The sign-in of the API key's user to {named} is no longer valid"
         )
-        return Notice(
-            code="storage_sign_in_needed",
-            field="access",
-            message=f"{why}, so OpenProject can't say whether they may open its "
-            f"files. {_LAST_KNOWN} To fix it, that user signs in to the storage "
-            f"{_FILES_TAB}; then list the files again.",
+        fix = (
+            f"To fix it, that user signs in to the storage {_FILES_TAB}; then "
+            "list the files again."
         )
+    return Notice(
+        code="storage_sign_in_needed",
+        field="access",
+        message=f"{why}, so OpenProject can't say whether they may open its "
+        f"files. {_LAST_KNOWN} {fix}",
+    )
+
+
+def _doubt(storage_id: int, storage: Storage | None) -> Notice:
+    """Why the state of a storage's files is unknown, and what to do."""
+    named = f"storage #{storage_id}"
+    links = (storage or {}).get("_links") or {}
+    state = _urn_end(links, "authorizationState")
+    if state in ("NotConnected", "FailedAuthorization"):
+        return _sign_in_needed(named, state, links)
     if state == "Connected":
         return Notice(
             code="storage_answer_failed",
             field="access",
             message=f"The API key's user is signed in to {named}, but OpenProject "
             f"got an error for its files. {_LAST_KNOWN} List them again in a "
-            "moment.",
+            "moment; if it lasts, an administrator checks the storage in "
+            "OpenProject's administration.",
         )
     why = (
         f"OpenProject got no usable answer from {named}"
@@ -88,14 +111,14 @@ def _doubt(storage_id: int, storage: Storage | None) -> Notice:
         field="access",
         message=f"{why}: it may be down or slow, set up wrongly, or the sign-in of "
         f"the API key's user has expired. {_LAST_KNOWN} Try again later; if it "
-        f"lasts, that user signs in to the storage again {_FILES_TAB}, or an "
-        "administrator checks the storage in OpenProject's administration.",
+        "lasts, an administrator checks the storage in OpenProject's "
+        "administration.",
     )
 
 
-def _no_address(missing: int) -> Notice:
+def _no_address(failed: int) -> Notice:
     """Addresses that OpenProject may give on another try."""
-    those = "1 file's address" if missing == 1 else f"The addresses of {missing} files"
+    those = "1 file's address" if failed == 1 else f"The addresses of {failed} files"
     return Notice(
         code="storage_address_not_read",
         field="storage_url",
@@ -114,7 +137,8 @@ def file_link_list(
     work_package_id: int,
     openproject_url: str,
     storages: Mapping[int, Storage | None],
-    addresses: Mapping[int, str | None],
+    addresses: Mapping[int, str],
+    failed: int,
 ) -> FileLinkList:
     """The page of linked files from ``offset`` on, of the ``read`` ones that
     OpenProject sent and the ``total`` it counts: those it didn't send can't
@@ -122,8 +146,8 @@ def file_link_list(
 
     ``storages`` holds the storages of the files whose state is unknown
     (None: it couldn't be read), ``addresses`` the files' own addresses, by
-    file link ID (None: asked for, but not read); ``openproject_url`` is
-    OpenProject's own address."""
+    file link ID, and ``failed`` how many more couldn't be read;
+    ``openproject_url`` is OpenProject's own address."""
     end = offset + len(links)
     page = Page(
         offset=offset,
@@ -134,9 +158,8 @@ def file_link_list(
         truncated=read < total,
     )
     notices = [_doubt(storage_id, storage) for storage_id, storage in storages.items()]
-    missing = sum(address is None for address in addresses.values())
-    if missing:
-        notices.append(_no_address(missing))
+    if failed:
+        notices.append(_no_address(failed))
     return FileLinkList(
         work_package_id=work_package_id,
         items=[

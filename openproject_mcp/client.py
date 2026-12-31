@@ -22,6 +22,7 @@ from openproject_mcp.api.errors import (
     ValidationError,
 )
 from openproject_mcp.api.file_links import FileLinksGateway
+from openproject_mcp.api.meetings import MeetingsGateway
 from openproject_mcp.api.memberships import MembershipsGateway
 from openproject_mcp.api.news import NewsGateway
 from openproject_mcp.api.notifications import NotificationsGateway
@@ -76,6 +77,7 @@ class OpenProjectClient(
     SprintsGateway,
     WatchersGateway,
     FileLinksGateway,
+    MeetingsGateway,
     QueriesGateway,
     NotificationsGateway,
     ReferenceDataGateway,

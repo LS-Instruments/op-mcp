@@ -1,0 +1,61 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "addAttachment": {
+       "href": "/api/v3/meetings/4/attachments",
+       "method": "post"
+      },
+      "attachments": {
+       "href": "/api/v3/meetings/4/attachments"
+      },
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-meetings-f707e4d7"
+      },
+      "self": {
+       "href": "/api/v3/meetings/4",
+       "title": "Contract weekly"
+      }
+     },
+     "_type": "Meeting",
+     "createdAt": "2026-12-31T04:51:17.562Z",
+     "duration": 1.5,
+     "endTime": "2027-01-02T05:30:00.000Z",
+     "id": 4,
+     "location": "Room 4, first floor",
+     "lockVersion": 0,
+     "startTime": "2027-01-02T04:00:00.000Z",
+     "title": "Contract weekly",
+     "updatedAt": "2026-12-31T04:51:17.789Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%2C%7B%22time%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22future%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22startTime%22%2C%22asc%22%5D%2C%5B%22id%22%2C%22asc%22%5D%5D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%2C%7B%22time%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22future%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=20&sortBy=%5B%5B%22startTime%22%2C%22asc%22%5D%2C%5B%22id%22%2C%22asc%22%5D%5D",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%2C%7B%22time%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22future%22%5D%7D%7D%5D&offset=1&pageSize=20&sortBy=%5B%5B%22startTime%22%2C%22asc%22%5D%2C%5B%22id%22%2C%22asc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 20,
+  "total": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

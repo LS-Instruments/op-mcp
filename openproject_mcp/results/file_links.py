@@ -61,7 +61,10 @@ class FileLinkList(ResultModel):
         description="The work package they are linked to (a project-based ID "
         "given resolved to its numeric ID)."
     )
-    items: list[FileLink] = Field(description="The linked files.")
+    items: list[FileLink] = Field(
+        description="The linked files, in the storages set up for the work "
+        "package's project."
+    )
     page: Page = Field(description="Where these files sit in the whole list.")
     notices: list[Notice] = Field(
         description="What to know about this answer, such as a storage the "

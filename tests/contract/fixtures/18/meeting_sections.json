@@ -1,0 +1,75 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "self": {
+       "href": "/api/v3/meeting_sections/16",
+       "title": "Contract status"
+      }
+     },
+     "_type": "MeetingSection",
+     "backlog": false,
+     "createdAt": "2026-12-31T04:53:07.988Z",
+     "id": 16,
+     "position": 1,
+     "title": "Contract status",
+     "updatedAt": "2026-12-31T04:53:07.988Z"
+    },
+    {
+     "_links": {
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "self": {
+       "href": "/api/v3/meeting_sections/17",
+       "title": "Contract any other business"
+      }
+     },
+     "_type": "MeetingSection",
+     "backlog": false,
+     "createdAt": "2026-12-31T04:53:08.015Z",
+     "id": 17,
+     "position": 2,
+     "title": "Contract any other business",
+     "updatedAt": "2026-12-31T04:53:08.015Z"
+    },
+    {
+     "_links": {
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "self": {
+       "href": "/api/v3/meeting_sections/14",
+       "title": "Agenda backlog"
+      }
+     },
+     "_type": "MeetingSection",
+     "backlog": true,
+     "createdAt": "2026-12-31T04:53:07.254Z",
+     "id": 14,
+     "position": 1,
+     "title": "Agenda backlog",
+     "updatedAt": "2026-12-31T04:53:07.254Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/meetings/8/sections"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "total": 3
+ },
+ "coreVersion": "18.0.3",
+ "status": 200
+}

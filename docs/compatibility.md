@@ -15,7 +15,9 @@ version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
 An endpoint marked "(17+; before: ...)" is requested from that version on,
-where the server offers it; older versions get the one it replaces.
+where the server offers it; older versions get the one it replaces. One
+marked "(17.4+)" is requested only from that version on: on an older one the
+tool works without it, and its answer says what is missing.
 
 ## Connection and permissions
 
@@ -152,6 +154,13 @@ where the server offers it; older versions get the one it replaces.
 | `get_news` | all (15+) | `/api/v3/news/{id}` |  |
 | `list_news` | all (15+) | `/api/v3/news` |  |
 | `update_news` | all (15+) | `/api/v3/news/{id}` |  |
+
+## Meetings
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. 17.4 and 17.5 don't give a series' backlog with its meetings. |
+| `list_meetings` | all (15+) | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}` | A meeting's state and series need OpenProject 17.4+; older versions list the rest. The time filter differs (up to 17.5 vs. 17.6+); openproject_mcp/compat.py picks the right one. |
 
 ## Attachments
 

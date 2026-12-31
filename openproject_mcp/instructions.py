@@ -16,9 +16,9 @@ from openproject_mcp.tool_errors import CATEGORIES
 _CATEGORY_LIST = ", ".join(CATEGORIES[:-1]) + " or " + CATEGORIES[-1]
 
 INSTRUCTIONS = f"""\
-op-mcp works on one OpenProject instance through its API. These are \
-OpenProject's behaviours that span several calls; each tool's description \
-covers its own call.
+op-mcp works on one OpenProject instance through its API. These \
+OpenProject behaviours span several calls; each tool's description covers \
+its own.
 
 IDs
 - The tools take numeric IDs. Look them up by name first: \
@@ -76,7 +76,8 @@ list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
 list_relation_candidates, list_available_watchers, \
 list_work_package_file_links, list_notifications, list_queries, run_query, \
-list_sprints and list_news return one page: pass offset for the next. \
+list_sprints, list_news and list_meetings return one page, and get_meeting \
+one of its agenda: pass offset for the next. \
 list_sprint_work_packages and list_backlog_work_packages return only the \
 first page (up to 100). \
 list_projects returns every project at once, saying if a safety limit cut \
@@ -86,8 +87,8 @@ Answers
 - Write tools report what OpenProject did unasked: fields it set itself, \
 other work packages whose dates or scheduling mode it changed, and for a \
 delete, what went with it and what was kept. Read these parts before \
-reporting the result.
-- A failed call returns an error whose first line starts with a category: \
-{_CATEGORY_LIST}. For Access denied, check_permissions shows which user \
-the API key belongs to and whether it is an admin.
+reporting.
+- A failed call's error starts with a category: \
+{_CATEGORY_LIST}. For Access denied, check_permissions shows the API key's \
+user and whether it is an admin.
 """

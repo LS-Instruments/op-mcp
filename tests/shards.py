@@ -56,6 +56,7 @@ SECONDS = {
     "tests/test_integration_percentage_done.py": 9,
     "tests/test_integration_workspaces.py": 9,
     "tests/test_integration_categories.py": 8,
+    "tests/test_integration_meetings.py": 8,
     "tests/test_integration_project_storages.py": 7,
     "tests/test_integration_wiki_pages.py": 7,
     "tests/test_integration_news.py": 5,

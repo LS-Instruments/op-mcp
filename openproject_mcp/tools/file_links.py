@@ -61,7 +61,9 @@ async def list_work_package_file_links(
 
     It doesn't read a file's content: pass the file's address in the storage
     to that storage's own connector. Files uploaded to OpenProject itself are
-    attachments: see list_attachments.
+    attachments: see list_attachments. Only files in the storages set up for
+    the work package's project are listed: links to another storage, for
+    example from before a move to this project, are left out.
 
     OpenProject asks each storage about the files, as the API key's user, so a
     slow storage makes this slow. While that user isn't signed in to a
@@ -88,7 +90,7 @@ async def list_work_package_file_links(
     window = file_link_queries.window(listed, offset, page_size)
     links = window.links
     storages = await file_link_queries.storages_in_doubt(client, links)
-    addresses = await file_link_queries.addresses(client, links, storages)
+    addresses, failed = await file_link_queries.addresses(client, links, storages)
     return file_links_mapping.file_link_list(
         links,
         offset,
@@ -98,4 +100,5 @@ async def list_work_package_file_links(
         openproject_url=client.base_url,
         storages=storages,
         addresses=addresses,
+        failed=failed,
     )

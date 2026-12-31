@@ -107,9 +107,10 @@ async def storages_in_doubt(
 
 async def addresses(
     client: Any, links: Sequence[FileLink], storages: Mapping[int, Storage | None]
-) -> dict[int, str | None]:
-    """The files' own addresses in their storages, by file link ID; None for
-    one asked for that didn't come, by an error or in time.
+) -> tuple[dict[int, str], int]:
+    """The files' own addresses in their storages, by file link ID, and
+    how many more couldn't be read, by an error or in time. One for which
+    OpenProject gave no usable web address is neither: asking again won't help.
 
     Asked only where OpenProject can know it: for a file the user may open,
     and for one whose state is unknown when it is on a Nextcloud, whose
@@ -125,7 +126,8 @@ async def addresses(
 
     ids = [link["id"] for link in links if known(link)]
     found = await _each(ids, client.get_file_link_address, "the address of file link")
-    return {link: found.get(link) for link in ids}
+    given = {link: address for link, address in found.items() if address}
+    return given, len(ids) - len(found)
 
 
 async def why_no_list(client: Any, work_package_id: int) -> str:

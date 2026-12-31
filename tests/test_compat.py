@@ -136,3 +136,65 @@ async def test_activity_argument_errors_are_worded_one_way():
         )
     assert str(missing.value).startswith(lead + "OpenProject lists ")
     assert str(bad_id.value).startswith(lead + "pass a work package ID")
+
+
+# --- meetings (#661) ----------------------------------------------------------
+
+
+class _MeetingServer:
+    """Answers GET /meetings like 17.6+ (``operators``: the time filter is an
+    operator of its own) or like an older version (a value of "=")."""
+
+    def __init__(self, operators, fail_with=None):
+        self.operators, self.fail_with = operators, fail_with
+        self.asked = []
+
+    async def get_meetings(self, filters, sort_by, offset, page_size):
+        given = [f["time"] for f in json.loads(filters or "[]") if "time" in f]
+        self.asked.append([(f["operator"], f["values"]) for f in given])
+        if self.fail_with:
+            raise self.fail_with
+        if given and (given[0]["operator"] == "=") is self.operators:
+            raise OpenProjectAPIError(
+                400,
+                "API Error 400: Time Operator is not set to one of the allowed values.",
+            )
+        return {"total": 0, "_embedded": {"elements": []}}
+
+
+async def test_the_meeting_time_filter_falls_back_once_then_remembers():
+    server = _MeetingServer(operators=False)
+    for timing in ("upcoming", "past", "all"):
+        await compat.get_meetings(server, timing, [], "[]", 1, 20)
+    assert server.asked == [
+        [("upcoming", [])],  # rejected
+        [("=", ["future"])],  # accepted, remembered
+        [("=", ["past"])],
+        [],  # every meeting: no time filter
+    ]
+
+
+async def test_the_meeting_time_filter_of_17_6():
+    server = _MeetingServer(operators=True)
+    await compat.get_meetings(server, "past", [], "[]", 1, 20)
+    assert server.asked == [[("past", [])]]
+
+
+@pytest.mark.parametrize("status, asked", [(400, 2), (403, 1), (500, 1)])
+async def test_only_a_refused_meeting_filter_is_tried_again(status, asked):
+    server = _MeetingServer(True, OpenProjectAPIError(status, "No."))
+    with pytest.raises(OpenProjectAPIError, match="No."):
+        await compat.get_meetings(server, "past", [], "[]", 1, 20)
+    assert len(server.asked) == asked
+
+
+@pytest.mark.parametrize(
+    "root, name",
+    [({"coreVersion": "17.5.1"}, "OpenProject 17.5.1"), ({}, "this OpenProject")],
+)
+async def test_a_notice_names_the_server(root, name):
+    class Server:
+        async def test_connection(self):
+            return root
+
+    assert name in await compat.server_name(Server())

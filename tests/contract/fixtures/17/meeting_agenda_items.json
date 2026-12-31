@@ -1,0 +1,405 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_embedded": {
+      "outcomes": [
+       {
+        "_links": {
+         "agendaItem": {
+          "href": "/api/v3/meeting_agenda_items/37",
+          "title": "Contract budget"
+         },
+         "author": {
+          "href": "/api/v3/users/4",
+          "title": "OpenProject Admin"
+         },
+         "self": {
+          "href": "/api/v3/meeting_outcomes/1",
+          "title": "1"
+         }
+        },
+        "_type": "MeetingOutcome",
+        "createdAt": "2026-12-31T04:54:49.831Z",
+        "id": 1,
+        "kind": "decision",
+        "notes": {
+         "format": "markdown",
+         "html": "<p class=\"op-uc-p\">Contract decision:<br>\nbuy two</p>",
+         "raw": "Contract decision:\nbuy two"
+        },
+        "updatedAt": "2026-12-31T04:54:49.831Z"
+       },
+       {
+        "_links": {
+         "agendaItem": {
+          "href": "/api/v3/meeting_agenda_items/37",
+          "title": "Contract budget"
+         },
+         "author": {
+          "href": "/api/v3/users/4",
+          "title": "OpenProject Admin"
+         },
+         "self": {
+          "href": "/api/v3/meeting_outcomes/2",
+          "title": "2"
+         },
+         "workPackage": {
+          "href": "/api/v3/work_packages/71",
+          "title": "Contract pump test"
+         }
+        },
+        "_type": "MeetingOutcome",
+        "createdAt": "2026-12-31T04:54:49.910Z",
+        "id": 2,
+        "kind": "work_package",
+        "notes": {
+         "format": "markdown",
+         "html": "",
+         "raw": ""
+        },
+        "updatedAt": "2026-12-31T04:54:49.910Z"
+       },
+       {
+        "_links": {
+         "agendaItem": {
+          "href": "/api/v3/meeting_agenda_items/37",
+          "title": "Contract budget"
+         },
+         "author": {
+          "href": "/api/v3/users/4",
+          "title": "OpenProject Admin"
+         },
+         "self": {
+          "href": "/api/v3/meeting_outcomes/3",
+          "title": "3"
+         },
+         "workPackage": {
+          "href": "/api/v3/work_packages/72",
+          "title": "Contract hidden work"
+         }
+        },
+        "_type": "MeetingOutcome",
+        "createdAt": "2026-12-31T04:54:50.095Z",
+        "id": 3,
+        "kind": "work_package",
+        "notes": {
+         "format": "markdown",
+         "html": "",
+         "raw": ""
+        },
+        "updatedAt": "2026-12-31T04:54:50.095Z"
+       }
+      ],
+      "section": {
+       "_links": {
+        "meeting": {
+         "href": "/api/v3/meetings/8",
+         "title": "Contract weekly"
+        },
+        "self": {
+         "href": "/api/v3/meeting_sections/16",
+         "title": "Contract status"
+        }
+       },
+       "_type": "MeetingSection",
+       "backlog": false,
+       "createdAt": "2026-12-31T04:54:49.368Z",
+       "id": 16,
+       "position": 1,
+       "title": "Contract status",
+       "updatedAt": "2026-12-31T04:54:49.368Z"
+      }
+     },
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "outcomes": [
+       {
+        "href": "/api/v3/meeting_outcomes/1",
+        "title": "1"
+       },
+       {
+        "href": "/api/v3/meeting_outcomes/2",
+        "title": "2"
+       },
+       {
+        "href": "/api/v3/meeting_outcomes/3",
+        "title": "3"
+       }
+      ],
+      "presenter": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "section": {
+       "href": "/api/v3/meeting_sections/16",
+       "title": "Contract status"
+      },
+      "self": {
+       "href": "/api/v3/meeting_agenda_items/37",
+       "title": "Contract budget"
+      }
+     },
+     "_type": "MeetingAgendaItem",
+     "createdAt": "2026-12-31T04:54:49.444Z",
+     "durationInMinutes": 15,
+     "id": 37,
+     "itemType": "simple",
+     "lockVersion": 3,
+     "notes": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">Contract <strong>notes</strong>:</p>\n<ul class=\"op-uc-list\">\n<li class=\"op-uc-list--item\">labour</li>\n<li class=\"op-uc-list--item\">parts</li>\n</ul>",
+      "raw": "Contract **notes**:\n\n- labour\n- parts"
+     },
+     "position": 1,
+     "title": "Contract budget",
+     "updatedAt": "2026-12-31T04:54:50.096Z"
+    },
+    {
+     "_embedded": {
+      "outcomes": [],
+      "section": {
+       "_links": {
+        "meeting": {
+         "href": "/api/v3/meetings/8",
+         "title": "Contract weekly"
+        },
+        "self": {
+         "href": "/api/v3/meeting_sections/16",
+         "title": "Contract status"
+        }
+       },
+       "_type": "MeetingSection",
+       "backlog": false,
+       "createdAt": "2026-12-31T04:54:49.368Z",
+       "id": 16,
+       "position": 1,
+       "title": "Contract status",
+       "updatedAt": "2026-12-31T04:54:49.368Z"
+      }
+     },
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "outcomes": [],
+      "section": {
+       "href": "/api/v3/meeting_sections/16",
+       "title": "Contract status"
+      },
+      "self": {
+       "href": "/api/v3/meeting_agenda_items/38"
+      },
+      "workPackage": {
+       "href": "/api/v3/work_packages/71",
+       "title": "Contract pump test"
+      }
+     },
+     "_type": "MeetingAgendaItem",
+     "createdAt": "2026-12-31T04:54:49.501Z",
+     "id": 38,
+     "itemType": "work_package",
+     "lockVersion": 0,
+     "notes": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "position": 2,
+     "updatedAt": "2026-12-31T04:54:49.501Z"
+    },
+    {
+     "_embedded": {
+      "outcomes": [],
+      "section": {
+       "_links": {
+        "meeting": {
+         "href": "/api/v3/meetings/8",
+         "title": "Contract weekly"
+        },
+        "self": {
+         "href": "/api/v3/meeting_sections/16",
+         "title": "Contract status"
+        }
+       },
+       "_type": "MeetingSection",
+       "backlog": false,
+       "createdAt": "2026-12-31T04:54:49.368Z",
+       "id": 16,
+       "position": 1,
+       "title": "Contract status",
+       "updatedAt": "2026-12-31T04:54:49.368Z"
+      }
+     },
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "outcomes": [],
+      "section": {
+       "href": "/api/v3/meeting_sections/16",
+       "title": "Contract status"
+      },
+      "self": {
+       "href": "/api/v3/meeting_agenda_items/39"
+      },
+      "workPackage": {
+       "href": "/api/v3/work_packages/72",
+       "title": "Contract hidden work"
+      }
+     },
+     "_type": "MeetingAgendaItem",
+     "createdAt": "2026-12-31T04:54:49.590Z",
+     "id": 39,
+     "itemType": "work_package",
+     "lockVersion": 0,
+     "notes": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "position": 3,
+     "updatedAt": "2026-12-31T04:54:49.590Z"
+    },
+    {
+     "_embedded": {
+      "outcomes": [],
+      "section": {
+       "_links": {
+        "meeting": {
+         "href": "/api/v3/meetings/8",
+         "title": "Contract weekly"
+        },
+        "self": {
+         "href": "/api/v3/meeting_sections/16",
+         "title": "Contract status"
+        }
+       },
+       "_type": "MeetingSection",
+       "backlog": false,
+       "createdAt": "2026-12-31T04:54:49.368Z",
+       "id": 16,
+       "position": 1,
+       "title": "Contract status",
+       "updatedAt": "2026-12-31T04:54:49.368Z"
+      }
+     },
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "outcomes": [],
+      "section": {
+       "href": "/api/v3/meeting_sections/16",
+       "title": "Contract status"
+      },
+      "self": {
+       "href": "/api/v3/meeting_agenda_items/40"
+      }
+     },
+     "_type": "MeetingAgendaItem",
+     "createdAt": "2026-12-31T04:54:49.670Z",
+     "id": 40,
+     "itemType": "work_package",
+     "lockVersion": 0,
+     "notes": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "position": 4,
+     "updatedAt": "2026-12-31T04:54:49.670Z"
+    },
+    {
+     "_embedded": {
+      "outcomes": [],
+      "section": {
+       "_links": {
+        "meeting": {
+         "href": "/api/v3/meetings/8",
+         "title": "Contract weekly"
+        },
+        "self": {
+         "href": "/api/v3/meeting_sections/14",
+         "title": "Agenda backlog"
+        }
+       },
+       "_type": "MeetingSection",
+       "backlog": true,
+       "createdAt": "2026-12-31T04:54:46.457Z",
+       "id": 14,
+       "position": 1,
+       "title": "Agenda backlog",
+       "updatedAt": "2026-12-31T04:54:46.457Z"
+      }
+     },
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "outcomes": [],
+      "section": {
+       "href": "/api/v3/meeting_sections/14",
+       "title": "Agenda backlog"
+      },
+      "self": {
+       "href": "/api/v3/meeting_agenda_items/41",
+       "title": "Contract later topic"
+      }
+     },
+     "_type": "MeetingAgendaItem",
+     "createdAt": "2026-12-31T04:54:50.188Z",
+     "id": 41,
+     "itemType": "simple",
+     "lockVersion": 0,
+     "notes": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "position": 1,
+     "title": "Contract later topic",
+     "updatedAt": "2026-12-31T04:54:50.188Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/meetings/8/agenda_items"
+   }
+  },
+  "_type": "Collection",
+  "count": 5,
+  "total": 5
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

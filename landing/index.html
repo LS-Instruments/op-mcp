@@ -352,7 +352,10 @@ Scheduling mode: automatic (its dates follow
               assigned to you) and mark notifications as read.{{/with}}{{#with run_query}}
               Claude also lists the views your team saved in OpenProject and
               runs the one you name, with its filters, order, groups and
-              sums.{{/with}}
+              sums.{{/with}}{{#with get_meeting}}
+              Prepare and follow up meetings: see which meetings are coming up,
+              what is on the agenda, and what was decided (OpenProject 17.4 or
+              later for the agenda, 17.6 for the decisions).{{/with}}
             </p>
           </article>
           <article class="card">
@@ -410,7 +413,7 @@ Scheduling mode: automatic (its dates follow
             {{#with update_work_package_comment}}editing comments;{{/with}}
             {{#with run_query}}saved views, {{/with}}
             {{#with add_work_package_watcher}}watchers, {{/with}}
-            {{#with list_notifications}}your notifications, {{/with}}
+            {{#with list_notifications}}your notifications, {{/with}}{{#with get_meeting}}meetings, {{/with}}
             memberships, versions, news, attachments, wiki pages, a project's
             file storages{{#with list_work_package_file_links}} and the files linked to a work package{{/with}},
             what was spent on its budgets, sprints and backlog;
@@ -438,7 +441,7 @@ Scheduling mode: automatic (its dates follow
             <tbody>
               <tr><td>Labels, custom-field discovery{{#with list_custom_fields}} across all projects,{{/with}} or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with run_query}}saved views, {{/with}}{{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}memberships, news, attachments, file storages{{#with list_work_package_file_links}} and linked files{{/with}}, budgets, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with run_query}}saved views, {{/with}}{{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}{{#with get_meeting}}meetings, {{/with}}memberships, news, attachments, file storages{{#with list_work_package_file_links}} and linked files{{/with}}, budgets, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
               <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
               <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>

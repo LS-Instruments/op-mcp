@@ -39,6 +39,7 @@ DOCS_ORDER = (
     "memberships",
     "versions",
     "news",
+    "meetings",
     "attachments",
     "file_links",
     "sprints",

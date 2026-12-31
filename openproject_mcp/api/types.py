@@ -489,6 +489,77 @@ class WikiPage(TypedDict, total=False):
     _links: Links
 
 
+class MeetingEmbedded(TypedDict, total=False):
+    attachments: Collection[Attachment]
+
+
+class Meeting(TypedDict, total=False):
+    """A meeting (``GET /meetings/{id}``). ``duration`` is a number of hours
+    before OpenProject 17.4 and an ISO 8601 duration from then on. ``state``,
+    ``template`` and the participants, recurringMeeting, agendaItems and
+    sections links came with 17.4 too. A list embeds nothing."""
+
+    _type: str
+    id: int
+    title: str
+    location: str | None
+    lockVersion: int
+    startTime: str | None
+    endTime: str | None
+    duration: str | float | None
+    state: str
+    template: bool
+    notify: bool
+    createdAt: str
+    updatedAt: str
+    _embedded: MeetingEmbedded
+    _links: Links
+
+
+class MeetingSection(TypedDict, total=False):
+    """A section of a meeting's agenda (17.4+). ``title`` is "" for an
+    untitled one; ``backlog`` is sent from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    position: int
+    backlog: bool
+    _links: Links
+
+
+class MeetingOutcome(TypedDict, total=False):
+    """An outcome of an agenda item (17.6+). ``kind`` is information, decision
+    or work_package; ``notes.raw`` is "" when it has none."""
+
+    _type: str
+    id: int
+    kind: str
+    notes: Formattable
+    _links: Links
+
+
+class MeetingAgendaItemEmbedded(TypedDict, total=False):
+    outcomes: list[MeetingOutcome]
+
+
+class MeetingAgendaItem(TypedDict, total=False):
+    """An item of a meeting's agenda (17.4+). ``title`` is left out for an
+    item that is a work package, ``durationInMinutes`` when it isn't set. The
+    outcomes are linked and embedded from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    notes: Formattable
+    position: int
+    durationInMinutes: int | None
+    itemType: str
+    lockVersion: int
+    _embedded: MeetingAgendaItemEmbedded
+    _links: Links
+
+
 class AttachmentContent(TypedDict):
     """A downloaded attachment (``AttachmentsGateway.download_attachment``):
     its bytes, and the file name and content type of its metadata."""

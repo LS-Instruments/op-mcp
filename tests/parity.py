@@ -68,7 +68,8 @@ too, but only a value ``list_value`` quotes (``quoted_in_a_list``): any
 other must print unquoted, as before; the ellipsis check allows the closing
 quote between a value and "...". A list may also keep a value's lines, each
 after a mark (``presentation.common.marked_lines``, #59), which both sample
-checks take off first (``unmarked``).
+checks take off first (``unmarked``), also in a detail that has a list inside
+(``LISTED_PARTS``: get_meeting's agenda, #661).
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list and the notices of an empty list
@@ -116,6 +117,7 @@ from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
 from openproject_mcp.results.attachments import WikiPage
+from openproject_mcp.results.meetings import Meeting
 from openproject_mcp.results.projects import ProjectCopy
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
@@ -279,7 +281,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # sharing took the version from, one per line (#58). get_wiki_page lists the
 # files on the page as list_attachments does (#539). update_work_package
 # lists the custom fields a move hid or a type change removed, one per line,
-# each name as a list prints it (#568).
+# each name as a list prints it (#568). get_meeting lists a meeting's
+# participants, files and agenda (#661).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -296,6 +299,9 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (AllowedField, "allowed_values"),
         (UpdatedVersion, "unlinked_work_packages"),
         (WikiPage, "attachments"),
+        (Meeting, "agenda"),
+        (Meeting, "participants"),
+        (Meeting, "attachments"),
         (ProjectCopy, "parts"),
         (ProjectCopy, "errors"),
     }
@@ -772,7 +778,7 @@ def sample_findings(
         if not scopes:
             continue
         rendered = render(sample)
-        joined = layout(unmarked(rendered) if is_list(type(sample)) else rendered)
+        joined = layout(unmarked(rendered))
         quoted = {layout(value) for value in quoted_values(rendered)}
         for path, value in leaves(sample.model_dump(mode="json")):
             listed = listed_at(sample, path)
@@ -1000,14 +1006,15 @@ def ellipsis_findings(
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        text = render(sample)
-        if is_list(type(sample)):
-            text = unmarked(text)
+        rendered = render(sample)
+        lists = unmarked(rendered)
         for path, value in _strings(sample):
+            text = rendered
             listed = listed_at(sample, path)
             if len(layout(value) if listed else value) < 4:
                 continue
             if listed:
+                text = lists
                 whole = r"\s+".join(map(re.escape, value.split())) + '"?'
             else:
                 whole = re.escape(value)

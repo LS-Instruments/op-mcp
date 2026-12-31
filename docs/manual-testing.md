@@ -274,7 +274,7 @@ Tools: `list_sprints` (status `in_planning`, `active` or `completed`),
 
 The server has no tools to create sprints or move work into a sprint.
 
-## 8. Attachments and news
+## 8. Attachments, news and meetings
 
 ```text
 List the attachments of #456
@@ -285,6 +285,8 @@ Attach /path/to/round-report.md to wiki page 12
 Which SharePoint, OneDrive or Nextcloud files are linked to #456, and may I open them?
 List the news of project 3
 Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
+Which meetings are coming up in project 3?
+What is on the agenda of the next one, and what was decided in the last one?
 ```
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
@@ -293,7 +295,14 @@ file path), `upload_attachment` (`file_path`, and `work_package_id` or
 `list_news`, `create_news` (`title`, `summary` and `description` are all
 required). A wiki page's ID is in the
 link of the *Watch* item of the page's ⋯ menu (`/wiki_pages/<id>/watch`);
-the uploaded Markdown file reads `text/plain`.
+the uploaded Markdown file reads `text/plain`. For the meetings:
+`list_meetings` (`project_id`; `timing`: `upcoming`, `past` or `all`) and
+`get_meeting` (`meeting_id`; `offset` for a long agenda).
+
+**Expected:** a meeting's agenda comes in its sections, with the notes and
+outcomes of each item on their own lines. On OpenProject older than 17.4 the
+answer says that it doesn't give the agenda, on 17.4 and 17.5 that it doesn't
+give the outcomes: never that there are none.
 
 **Expected** for the linked files (they need a file storage in OpenProject):
 each file with its storage and its address there. Before you have signed in to

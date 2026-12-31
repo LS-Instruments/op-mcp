@@ -50,6 +50,16 @@ RECORDED_EVIDENCE = {
     "/attachments/{}/content": ("attachment_content", "matchesUpload", True),
     # A project copy's background job (#61, #571).
     "/job_statuses/{}": ("job_status_ended", "_type", "JobStatus"),
+    # The specs of 15 and 16 leave the list of meetings out (#661).
+    "/meetings": ("meetings_collection", "_type", "Collection"),
+}
+
+# Endpoints requested only where the server links them, for a part of the
+# answer: endpoint -> the first version that has it. A tool works on an older
+# server too, and says there what that version doesn't give.
+LINKED_ONLY = {
+    f"/meetings/{{}}/{part}": compat.MEETING_AGENDAS
+    for part in ("agenda_items", "sections")
 }
 
 # Endpoints a client method requests instead of another where the server
@@ -77,6 +87,8 @@ COMPAT_CALLS = {
     "require": {"test_connection", "get_api_spec"},
     "explain_unavailable": {"test_connection"},
     "require_internal_comments": {"test_connection", "get_api_spec"},
+    "get_meetings": {"get_meetings"},
+    "server_name": {"test_connection"},
 }
 
 # What Area.tool(requires=...) calls before and after the tool's body
@@ -106,6 +118,8 @@ SERVICE_CALLS = {
 }
 
 _INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
+_MEETING_AGENDAS = ".".join(map(str, compat.MEETING_AGENDAS))
+_MEETING_OUTCOMES = ".".join(map(str, compat.MEETING_OUTCOMES))
 
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
@@ -167,6 +181,17 @@ NOTES = {
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
         "depend on the version: `phases` from 16, `sprints` and "
         "`backlog_buckets` from 17."
+    ),
+    "list_meetings": (
+        f"A meeting's state and series need OpenProject {_MEETING_AGENDAS}+; "
+        "older versions list the rest. The time filter differs (up to 17.5 "
+        "vs. 17.6+); openproject_mcp/compat.py picks the right one."
+    ),
+    "get_meeting": (
+        "The agenda, state, participants and series need OpenProject "
+        f"{_MEETING_AGENDAS}+, the outcomes {_MEETING_OUTCOMES}+. An older "
+        "version gives the rest, and the answer says which parts are missing. "
+        "17.4 and 17.5 don't give a series' backlog with its meetings."
     ),
     "run_query": (
         "For a query in an order set by hand, OpenProject answers with its "
@@ -540,8 +565,11 @@ def offered(endpoint: str, paths: Iterable[str], major: int | None = None) -> bo
 
 def available(endpoint: str, paths: Iterable[str], major: int | None = None) -> bool:
     """Whether a tool requesting ``endpoint`` works on such a server: it is
-    offered, or its older alternative is (ALTERNATIVES)."""
+    offered, or its older alternative is (ALTERNATIVES), or the server is older
+    than an endpoint the tool does without there (LINKED_ONLY)."""
     paths = set(paths)
+    if major is not None and major < LINKED_ONLY.get(endpoint, (0, 0))[0]:
+        return True
     return offered(endpoint, paths, major) or (
         endpoint in ALTERNATIVES and offered(ALTERNATIVES[endpoint], paths, major)
     )
@@ -614,6 +642,8 @@ def _api_paths(endpoints: list[str], specs: dict[int, tuple[str, set[str]]]) -> 
                 m for m, (_, paths) in specs.items() if offered(endpoint, paths, m)
             )
             text += f" ({first}+; before: {_api_path(ALTERNATIVES[endpoint])})"
+        if endpoint in LINKED_ONLY:
+            text += f" ({'.'.join(map(str, LINKED_ONLY[endpoint]))}+)"
         shown.append(text)
     return ", ".join(shown) or "none"
 
@@ -651,7 +681,9 @@ def render() -> str:
         '"all" means every supported version. On an older server, a version-gated',
         "tool says it isn't available there instead of failing with a raw error.",
         'An endpoint marked "(17+; before: ...)" is requested from that version on,',
-        "where the server offers it; older versions get the one it replaces.",
+        "where the server offers it; older versions get the one it replaces. One",
+        'marked "(17.4+)" is requested only from that version on: on an older one the',
+        "tool works without it, and its answer says what is missing.",
         "",
     ]
     by_module: dict[str, list[ToolVersion]] = {}

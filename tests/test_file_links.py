@@ -56,13 +56,16 @@ def _link(link_id, status="ViewAllowed", storage=3, **data):
     }
 
 
-def _storage(state, kind="Nextcloud"):
-    return {
-        "_links": {
-            "type": {"href": f"{URN}storages:{kind}"},
-            "authorizationState": {"href": f"{URN}storages:authorization:{state}"},
-        }
+def _storage(state, kind="Nextcloud", sso=False):
+    """``authorize`` is there while a sign-in is missing, unless the storage
+    takes the organisation's login (15-18, storage_representer.rb)."""
+    links = {
+        "type": {"href": f"{URN}storages:{kind}"},
+        "authorizationState": {"href": f"{URN}storages:authorization:{state}"},
     }
+    if state in ("NotConnected", "FailedAuthorization") and not sso:
+        links["authorize"] = {"href": "https://files.example.test/authorize"}
+    return {"_links": links}
 
 
 class _Files:
@@ -219,7 +222,9 @@ async def test_every_file_is_read_whatever_openproject_does_with_pages(monkeypat
 async def test_no_files(tool_text):
     client = _Files([])
     text = await tool_text(TOOL, client, work_package_id=5)
-    assert text == "No files of a file storage are linked to work package #5."
+    assert text == (
+        "No files in the storages of its project are linked to work package #5."
+    )
     assert client.asked("get") == [5]
 
 
@@ -282,6 +287,27 @@ async def test_the_sign_in_notice_says_where(call_tool):
     assert "Files tab of a work package in OpenProject" in message
 
 
+@pytest.mark.parametrize("state", ["NotConnected", "FailedAuthorization"])
+async def test_a_storage_of_the_organisations_login_has_no_sign_in(call_tool, state):
+    """OpenProject offers no button on the Files tab there: it says to log out."""
+    client = _Files([_link(7, "Error")], {3: _storage(state, sso=True)})
+    result = await call_tool(TOOL, {"work_package_id": 5}, client)
+    (notice,) = result.structured_content["notices"]
+    assert notice["code"] == "storage_sign_in_needed"
+    assert "logs out of OpenProject and in again" in notice["message"]
+    assert "Files tab" not in notice["message"]
+
+
+@pytest.mark.parametrize("state", ["Connected", "Error"])
+async def test_a_failure_that_lasts_goes_to_an_administrator(call_tool, state):
+    """No sign-in to send anyone to: the Files tab offers none in these states."""
+    client = _Files([_link(7, "Error")], {3: _storage(state)})
+    result = await call_tool(TOOL, {"work_package_id": 5}, client)
+    message = result.structured_content["notices"][0]["message"]
+    assert "if it lasts, an administrator checks the storage" in message
+    assert "Files tab" not in message
+
+
 @pytest.mark.parametrize(
     "status, kind, asked",
     [
@@ -303,8 +329,8 @@ async def test_which_addresses_are_asked_for(call_tool, status, kind, asked):
 
 
 async def test_an_address_that_fails_costs_only_itself(call_tool):
-    failing = {7: OpenProjectAPIError(500, "missing_token"), 8: None}
-    client = _Files([_link(7), _link(8), _link(9)], addresses=failing)
+    error = OpenProjectAPIError(500, "missing_token")
+    client = _Files([_link(7), _link(8), _link(9)], addresses={7: error, 8: error})
     result = await call_tool(TOOL, {"work_package_id": 5}, client)
     items = result.structured_content["items"]
     assert [item["storage_url"] for item in items] == [None, None, WEB.format(9)]
@@ -313,6 +339,14 @@ async def test_an_address_that_fails_costs_only_itself(call_tool):
     assert notice["message"].startswith("The addresses of 2 files in the storage")
     assert notice["message"] in result.content[0].text
     assert result.content[0].text.count("Address in the storage: not known\n") == 2
+
+
+async def test_an_address_openproject_doesnt_give_is_no_failure(call_tool):
+    """A redirect to no web address: asking again gives the same."""
+    client = _Files([_link(7)], addresses={7: None})
+    result = await call_tool(TOOL, {"work_package_id": 5}, client)
+    assert result.structured_content["items"][0]["storage_url"] is None
+    assert result.structured_content["notices"] == []
 
 
 async def test_slow_addresses_are_left_out(call_tool, monkeypatch):

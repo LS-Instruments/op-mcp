@@ -7,6 +7,7 @@ stay inside it. Over stdio they are unrestricted unless that is set.
 
 import errno
 import os
+from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -379,7 +380,8 @@ async def test_a_file_where_a_directory_should_be_says_how_to_fix_it(
             "upload_attachment", client, work_package_id=1, file_path="afile/x"
         )
     assert str(caught.value) == (
-        "Invalid input: Failed to upload attachment: 'afile/x': a part of the "
+        "Invalid input: Failed to upload attachment: "
+        f"{str(Path('afile/x'))!r}: a part of the "
         "path before the file name is a file, not a directory; pass a path in "
         "an existing directory"
     )
@@ -705,7 +707,7 @@ async def test_download_under_a_file(client, tool_text, network, files_dir):
         save_path="afile/x.txt",
     )
     assert error == (
-        f"Invalid input: {DOWNLOAD}: 'afile/x.txt': a part of the path before "
+        f"Invalid input: {DOWNLOAD}: {str(Path('afile/x.txt'))!r}: a part of the path before "
         "the file name is a file, not a directory; pass a path in an existing "
         "directory"
     )
@@ -798,7 +800,7 @@ def _logged_levels(caplog):
             "download_attachment",
             {"attachment_id": 1, "save_path": "loop/x.txt"},
             DOWNLOAD,
-            "loop/x.txt",
+            str(Path("loop/x.txt")),  # as the system writes it
         ),
     ],
     ids=["upload", "download"],
@@ -867,3 +869,142 @@ async def test_an_unknown_files_directory_reads_like_the_tools_other_errors(
         f"Internal error: {DOWNLOAD}: the server's OP_MCP_FILES_DIR is unknown, "
         "so no files can be read or written"
     )
+
+
+# --- Windows' own error codes (#714) ----------------------------------------
+# Windows reports a wrong path with other codes than macOS and Linux. These
+# run everywhere, with the errors as Windows raises them; the tests above meet
+# the real ones when the suite runs on Windows.
+
+
+def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
+    error = kind(code, "what Windows says")
+    error.winerror = winerror  # type: ignore[attr-defined]
+    return error
+
+
+@pytest.mark.parametrize(
+    ("path", "error", "access", "why"),
+    [
+        (
+            "x" * 256,
+            _windows_error(OSError, errno.EINVAL, 123),
+            "write",
+            "the path or a name in it is too long; pass a shorter path or file name",
+        ),
+        (
+            "x",
+            _windows_error(OSError, errno.ENOENT, 206),
+            "write",
+            "the path or a name in it is too long; pass a shorter path or file name",
+        ),
+        (
+            "a?b",
+            _windows_error(OSError, errno.EINVAL, 123),
+            "read",
+            "Windows can't store this name; pass one without control "
+            'characters or any of < > : " | ? *',
+        ),
+        (
+            "report?.pdf",
+            _windows_error(OSError, errno.EINVAL, 123),
+            "write",
+            "Windows can't store this name; pass a save_path that ends with "
+            "another file name, without control characters or any of "
+            '< > : " | ? *',
+        ),
+        (
+            "a?b/x.txt",
+            OSError(errno.EINVAL, "Invalid argument"),  # tempfile: no winerror
+            "write",
+            "Windows can't store this name; pass one without control "
+            'characters or any of < > : " | ? *',
+        ),
+        (
+            "afile/x",
+            _windows_error(FileNotFoundError, errno.ENOENT, 3),
+            "read",
+            "a part of the path before the file name is a file, not a "
+            "directory; pass a path in an existing directory",
+        ),
+        (
+            "adir",
+            _windows_error(PermissionError, errno.EACCES, 5),
+            "write",
+            "the path is a directory; pass the path of a file",
+        ),
+    ],
+    ids=[
+        "name-too-long",
+        "path-too-long",
+        "invalid-name",
+        "invalid-attachment-name",
+        "invalid-folder-name",
+        "below-a-file",
+        "directory",
+    ],
+)
+def test_a_wrong_path_reads_the_same_on_windows(
+    tmp_path, monkeypatch, path, error, access, why
+):
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    (tmp_path / "afile").write_bytes(b"x")
+    (tmp_path / "adir").mkdir()
+    failure = local_files._os_failure(error, tmp_path / path, access)
+    assert isinstance(failure, InvalidArgument)
+    assert str(failure) == f"{str(tmp_path / path)!r}: {why}"
+
+
+def test_a_link_loop_on_windows_says_how_to_fix_the_call(tmp_path, monkeypatch):
+    """Opening a file below the loop reads only "Invalid argument"; asking for
+    the link itself says what is wrong."""
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    stat_of = Path.stat
+
+    def stat(self, **kwargs):
+        if "loop" in self.parts:
+            raise _windows_error(OSError, errno.EINVAL, 1921)
+        return stat_of(self, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    error = OSError(errno.EINVAL, "Invalid argument")
+    failure = local_files._os_failure(error, tmp_path / "loop" / "x.txt", "write")
+    assert isinstance(failure, local_files.PathLoop)
+
+
+@pytest.mark.parametrize(
+    ("error", "access", "kind"),
+    [
+        (_windows_error(FileNotFoundError, errno.ENOENT, 2), "read", "MissingPath"),
+        (_windows_error(PermissionError, errno.EACCES, 5), "write", "RefusedPath"),
+        (_windows_error(OSError, errno.EIO, 1117), "write", "FileSystemFault"),
+    ],
+    ids=["missing", "no-permission", "disk-error"],
+)
+def test_windows_other_errors_keep_their_category(
+    tmp_path, monkeypatch, error, access, kind
+):
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    failure = local_files._os_failure(error, tmp_path / "x", access)
+    assert type(failure) is getattr(local_files, kind)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows' own errors")
+@pytest.mark.parametrize(
+    ("save_path", "attachment"),
+    [("a?b/x.txt", "x.txt"), ("a|b.txt", "x.txt"), (".", "Shot 12:30.png")],
+    ids=["folder", "file", "attachment-with-a-time"],
+)
+def test_a_name_windows_cant_store_on_windows(tmp_path, save_path, attachment):
+    with pytest.raises(InvalidArgument, match="Windows can't store this name"):
+        path = local_files.target(str(tmp_path / save_path), attachment)
+        local_files.write_new(path, b"x")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_lone_surrogate_is_refused_on_windows_too(tmp_path, monkeypatch):
+    """Windows' file name encoding lets it through."""
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    monkeypatch.setattr(local_files.os, "fsencode", lambda name: b"")
+    with pytest.raises(InvalidArgument, match="pass the path as valid Unicode"):
+        local_files.resolve(str(tmp_path / "a\ud800b"))

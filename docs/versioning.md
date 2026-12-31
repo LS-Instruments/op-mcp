@@ -144,6 +144,14 @@ debug level as the caller's fault (#472); 3.0 moves it to "Invalid input"
 reported every Python `ValueError` that way); 2.0.0 reports them as
 "Internal error", a documented breaking change (#275).
 
+One exception to the rule on categories, decided by the maintainers
+on 2026-12-31 (#714): until 2.2.0, op-mcp on Windows gave some wrong paths to
+those two tools another category than on macOS and Linux, because Windows
+reports them with other error codes. A name that is too long or that Windows
+can't store, a file where a folder should be, a folder in place of the file
+and a path that isn't valid Unicode are "Invalid input" there too from 2.3.0
+on, without waiting for 3.0.
+
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on
 `main` can still change, because nothing is released from it before 2.0.0

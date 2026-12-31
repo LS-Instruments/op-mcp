@@ -116,7 +116,8 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
             "without it"
         )
     try:
-        os.fsencode(user_path)
+        # Windows' own encoding lets a lone surrogate through (#714).
+        user_path.encode("utf-8") if _WINDOWS else os.fsencode(user_path)
     except UnicodeEncodeError as exc:
         # A lone surrogate: Path.resolve() would raise the same ValueError
         # (#275).
@@ -165,6 +166,61 @@ _PATH_MISTAKES = {
 }
 
 
+_WINDOWS = os.name == "nt"
+
+# The longest name of a file or folder on NTFS, in UTF-16 units.
+_WINDOWS_NAME_MAX = 255
+_ERROR_INVALID_NAME = 123
+_ERROR_FILENAME_EXCED_RANGE = 206
+_ERROR_CANT_RESOLVE_FILENAME = 1921
+_WINDOWS_CANT_STORE = frozenset('<>:"|?*') | {chr(code) for code in range(32)}
+
+
+def _storable(name: str) -> bool:
+    """Whether Windows can give a file or folder this name."""
+    return _WINDOWS_CANT_STORE.isdisjoint(name)
+
+
+def _windows_errno(exc: OSError, path: Path) -> int | None:
+    """The POSIX code for what Windows reports as something else (#714), or
+    None where its own says enough. Windows says "not found" below a file,
+    "access denied" for a folder, and "invalid name" for one too long."""
+    winerror = getattr(exc, "winerror", None)
+    if winerror == _ERROR_FILENAME_EXCED_RANGE or any(
+        len(part.encode("utf-16-le", "surrogatepass")) // 2 > _WINDOWS_NAME_MAX
+        for part in path.parts
+    ):
+        return errno.ENAMETOOLONG
+    if winerror == _ERROR_CANT_RESOLVE_FILENAME or _has_link_loop(path):
+        return errno.ELOOP
+    # Python's tempfile opens through the C runtime, whose errors have no
+    # winerror: there only the name tells.
+    names = path.parts[1:] if path.anchor else path.parts
+    if winerror == _ERROR_INVALID_NAME or (
+        exc.errno in (errno.EINVAL, errno.ENOENT) and not all(map(_storable, names))
+    ):
+        return errno.EINVAL
+    if isinstance(exc, FileNotFoundError) and any(p.is_file() for p in path.parents):
+        return errno.ENOTDIR
+    if isinstance(exc, PermissionError) and path.is_dir():
+        return errno.EISDIR
+    return None
+
+
+def _has_link_loop(path: Path) -> bool:
+    """Whether Windows can't follow ``path`` or a folder above it: opening a
+    file there reads only "Invalid argument"."""
+    for place in (path, *path.parents):
+        try:
+            place.stat()
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == _ERROR_CANT_RESOLVE_FILENAME:
+                return True
+        else:
+            return False
+    return False
+
+
 # What the server may not do to a path, and how to fix the call, by what the
 # tool does with it.
 _NO_PERMISSION = {
@@ -186,16 +242,28 @@ def _os_failure(
     like its other errors (#440, #460)."""
     if name is None:
         name = shown(path)
-    if isinstance(exc, FileNotFoundError):
+    code = _windows_errno(exc, path) if _WINDOWS else None
+    if code == errno.EINVAL:  # a name Windows can't store
+        how = (  # the name may be the attachment's own, in the caller's folder
+            "pass a save_path that ends with another file name,"
+            if access == "write" and all(map(_storable, path.parent.parts[1:]))
+            else "pass one"
+        )
+        return InvalidArgument(
+            f"{name!r}: Windows can't store this name; {how} without control "
+            'characters or any of < > : " | ? *'
+        )
+    if code is None and isinstance(exc, FileNotFoundError):
         if access == "write":  # the directory to write in isn't there
             return MissingPath(
                 f"no directory at {shown(path.parent)!r}; pass a path in an "
                 "existing directory"
             )
         return MissingPath(f"no file at {name!r}; check the path")
-    if isinstance(exc, PermissionError):
+    if code is None and isinstance(exc, PermissionError):
         return RefusedPath(f"{name!r}: {_NO_PERMISSION[access]}")
-    code = exc.errno
+    if code is None:
+        code = exc.errno
     if isinstance(exc, IsADirectoryError):
         code = errno.EISDIR
     elif isinstance(exc, NotADirectoryError):

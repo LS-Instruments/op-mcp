@@ -724,7 +724,7 @@ CI runs each OpenProject major's integration tests as three parallel jobs,
 each with its own container (#584): `--shard K/N` keeps the test files of
 part K of N (`tests/shards.py`). The files are dealt by the time each took
 on OpenProject 18 in CI, longest first, so the parts take about as long;
-a new file counts a few seconds per test until it is measured. When the
+a new file needs an estimate there, a few seconds per test. When the
 parts drift apart, refresh `SECONDS` in `tests/shards.py` from a run's log.
 `tests/test_shards.py` checks that the parts together run every live test
 once. To run one part as CI does:

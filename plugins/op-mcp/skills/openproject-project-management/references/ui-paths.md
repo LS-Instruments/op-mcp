@@ -179,7 +179,7 @@ tool ships, its row goes.
   dots) → **Edit outcome** or **Remove outcome**. An outcome that is a work
   package can only be removed.
 - **Read back**: `get_meeting(meeting_id)` shows the outcomes of each item.
-- **Issue**: #661.
+- **Issue**: #733.
 
 ### Creating or changing a meeting series
 
@@ -192,7 +192,7 @@ tool ships, its row goes.
 - **Read back**: `list_meetings(project_id)` lists the dates OpenProject has
   opened, with their series. One date is changed with `update_meeting` and
   cancelled with `delete_meeting`.
-- **Issue**: #661.
+- **Issue**: #733.
 
 ## What the connector already does
 

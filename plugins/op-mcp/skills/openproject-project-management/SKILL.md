@@ -20,8 +20,8 @@ sets of work-package tools, or no `test_connection` and
 [references/which-server.md](references/which-server.md) before the first
 call.
 
-The server's own instructions, which every MCP client receives, describe what
-OpenProject does by itself: how it stores relations, when it reschedules work
+The server's own instructions, which every MCP client receives, open with
+what op-mcp can do, then describe what OpenProject does by itself: how it stores relations, when it reschedules work
 packages, which dates a new work package inherits, what a delete takes with
 it, and the defaults of the list tools. This skill is the method built on
 those facts. Each tool's description gives the details of that call.

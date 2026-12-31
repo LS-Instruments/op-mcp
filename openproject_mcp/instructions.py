@@ -20,9 +20,9 @@ from openproject_mcp.tool_errors import CATEGORIES
 _CATEGORY_LIST = ", ".join(CATEGORIES[:-1]) + " or " + CATEGORIES[-1]
 
 INSTRUCTIONS = f"""\
-op-mcp works on one OpenProject instance: projects, their members and roles; \
-work packages (tasks, bugs, milestones) with hierarchy, relations, custom \
-fields, comments, watchers, attachments and linked files; saved queries \
+op-mcp works on one OpenProject instance: projects; users, members and \
+roles; work packages (tasks, bugs, milestones) with hierarchy, relations, custom \
+fields, comments, watchers, attachments and linked files; wiki pages; saved queries \
 (views); versions, sprints and backlogs; time tracking and budgets; meetings \
 with agendas and outcomes; news and notifications. For a question about any \
 of these, look for its tool here.
@@ -60,6 +60,7 @@ schedule_manually=false is passed (the answer says so; get_work_package \
 shows the mode).
 
 Dates and hierarchy
+- A child created without dates gets its parent's current dates.
 - A parent scheduled automatically takes its dates from its children.
 - A work package whose parent the API key can't see comes without a \
 parent: work-package lists show no Parent line, no_parent_only keeps it, \
@@ -74,8 +75,7 @@ their parent. Nothing deleted through these tools can be restored.
 
 Lists
 - list_work_packages, search_work_packages and list_backlog_work_packages \
-show only open work packages unless active_only=false. \
-list_sprint_work_packages shows open and closed work by default. \
+show only open work packages by default. \
 list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
 list_relation_candidates, list_available_watchers, \

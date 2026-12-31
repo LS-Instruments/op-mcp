@@ -75,7 +75,7 @@ AREA_WORDS = {
     "relations": "relations",
     "sprints": "sprints and backlogs",
     "time_entries": "time tracking",
-    "users": "roles",
+    "users": "users",
     "versions": "versions",
     "watchers": "watchers",
     "work_packages": "work packages",

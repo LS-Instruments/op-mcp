@@ -32,7 +32,9 @@ Tool names, parameters, output schemas and how failures are reported follow sema
 The server sends these instructions to every MCP client when it connects, so the model knows OpenProject's behaviour across tools. Like the descriptions, they are not part of the semantic-versioning contract.
 
 ```text
-op-mcp works on one OpenProject instance through its API. These OpenProject behaviours span several calls; each tool's description covers its own.
+op-mcp works on one OpenProject instance: projects; users, members and roles; work packages (tasks, bugs, milestones) with hierarchy, relations, custom fields, comments, watchers, attachments and linked files; wiki pages; saved queries (views); versions, sprints and backlogs; time tracking and budgets; meetings with agendas and outcomes; news and notifications. For a question about any of these, look for its tool here.
+
+These OpenProject behaviours span several calls; each tool's description covers its own.
 
 IDs
 - The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_categories(project_id), list_custom_fields(project_id, type_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
@@ -48,14 +50,13 @@ Relations and scheduling
 Dates and hierarchy
 - A child created without dates gets its parent's current dates.
 - A parent scheduled automatically takes its dates from its children.
-- A milestone has a single date. In create_work_package give it as start_date or due_date; in update_work_package pass start_date and due_date as the same day.
 - A work package whose parent the API key can't see comes without a parent: work-package lists show no Parent line, no_parent_only keeps it, and get_work_package reads its parent as "none (top-level, or one you can't see)".
 
 Deleting
 - delete_work_package also deletes the work package's descendants, their relations and the time logged on them. From OpenProject 17.7 on, descendants in projects where the API key may not delete work packages are kept, without their parent. Nothing deleted through these tools can be restored.
 
 Lists
-- list_work_packages, search_work_packages and list_backlog_work_packages show only open work packages unless active_only=false. In list_work_packages, status_ids replaces active_only, and overdue_only lists open work only, whatever active_only says. list_sprint_work_packages shows open and closed work by default. list_projects hides archived projects unless active_only=false.
+- list_work_packages, search_work_packages and list_backlog_work_packages show only open work packages by default. list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, list_relation_candidates, list_available_watchers, list_work_package_file_links, list_notifications, list_queries, run_query, list_sprints, list_news and list_meetings return one page, and get_meeting one of its agenda: pass offset for the next. list_sprint_work_packages and list_backlog_work_packages return only the first page (up to 100). list_projects returns every project at once, saying if a safety limit cut the list. Other list tools take no offset.
 
 Answers

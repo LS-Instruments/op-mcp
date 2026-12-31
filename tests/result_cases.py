@@ -669,7 +669,8 @@ def _custom_fields_of(bodies: Bodies) -> dict[str, Any]:
 # The types of the recorded project (custom_fields_types: Task, Milestone,
 # Summary task), the only ones the tool accepts. The first of them is the one
 # the calls ask for, so its ID can't change alone; the user field's values,
-# whose IDs have the same path, can.
+# whose IDs have the same path, can. The call for a type without custom fields
+# asks for the second: the other IDs can change to it.
 _CUSTOM_FIELD_TYPES = {"argument type_id": (1, 2, 3)}
 _CUSTOM_FIELD_IDS = {**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (1,)}
 
@@ -1777,7 +1778,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         },
         _custom_fields_of,
         label="no custom fields",
-        values=_CUSTOM_FIELD_TYPES,
+        values={**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (2,)},
     ),
     ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
     ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),

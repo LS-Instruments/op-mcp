@@ -52,6 +52,7 @@ from typing import IO, Any
 
 from . import cases, checks, history, plan, sandbox, snapshot
 from .opapi import Api
+from .text_only import without_json
 
 OUT = Path("op-eval")
 _WRITE_PREFIXES = ("create_", "update_", "delete_", "add_", "upload_")
@@ -86,22 +87,6 @@ def check_types(api: Api, project_id: int, case: str) -> None:
             f"{case} names (tests/agent_evals/history.py); its types: "
             f"{', '.join(available) or 'none'}"
         )
-
-
-def without_json(message: dict[str, Any]) -> dict[str, Any]:
-    """An answer of the server without its structured part, or, for a list of
-    tools, without the schemas that promise one: a client may refuse a tool's
-    answer that lacks what its schema promises. Anything else is unchanged."""
-    result = message.get("result")
-    if not isinstance(result, dict):
-        return message
-    slim = {k: v for k, v in result.items() if k != "structuredContent"}
-    if isinstance(result.get("tools"), list):
-        slim["tools"] = [
-            {k: v for k, v in tool.items() if k != "outputSchema"}
-            for tool in result["tools"]
-        ]
-    return {**message, "result": slim}
 
 
 class Relay:

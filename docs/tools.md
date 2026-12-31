@@ -2935,12 +2935,13 @@ them, read the meeting with get_meeting first.
 
 Where notifications are on, OpenProject would e-mail a cancellation, so the
 call is refused until notify says what the user wants. Needs the "Delete
-meetings" permission.
+meetings" permission; notify=false on such a meeting also "Edit meetings",
+since op-mcp switches its notifications off first.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `meeting_id` | integer | yes |  | > 0 | Meeting ID (see list_meetings) |
-| `notify` | boolean | no | `None` |  | Only for a meeting with notifications on: true lets OpenProject e-mail the participants that it is cancelled, false e-mails nobody |
+| `notify` | boolean | no | `None` |  | Only for a meeting with notifications on: true lets OpenProject e-mail the participants that it is cancelled, false e-mails nobody (not for a date of a series, whose notifications belong to the series) |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -3246,8 +3247,8 @@ alone, not the series. Needs the "Edit meetings" permission.
 ### `update_meeting_agenda_item`
 
 Change an item of a meeting's agenda, or move it to another section.
-Omitted parameters stay unchanged; at least one is needed. Nobody is
-e-mailed.
+Omitted parameters stay unchanged; to empty one, name it in clear. At least
+one is needed. Nobody is e-mailed.
 
 OpenProject keeps no copy of replaced notes: the answer gives them, so that
 they can be put back. Needs the "Manage agendas" permission.
@@ -3261,6 +3262,7 @@ they can be put back. Needs the "Manage agendas" permission.
 | `duration_hours` | number | no | `None` | > 0, ≤ 24 | Time planned for it, in hours: 0.25 is 15 minutes |
 | `presenter_id` | integer | no | `None` | > 0 | Who presents it (user ID): someone who may see the project's meetings |
 | `section_id` | integer | no | `None` | > 0 | Move it to the end of this section (see get_meeting), or to the backlog to keep it for later |
+| `clear` | array of string | no | `None` | each one of `duration`, `presenter` | Fields to empty: duration, presenter. (A parameter left out or null is left unchanged; it never clears.) |
 
 **Output** (`structuredContent`; every field is always present):
 

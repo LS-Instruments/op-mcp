@@ -19310,7 +19310,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Cancel a meeting for good. It can't be undone, or read again.\n\nA single meeting is deleted with its agenda, notes, outcomes and files. A\ndate of a series is cancelled alone: the series and its backlog stay. The\nanswer names what went with it, but not the notes: if the user may want\nthem, read the meeting with get_meeting first.\n\nWhere notifications are on, OpenProject would e-mail a cancellation, so the\ncall is refused until notify says what the user wants. Needs the \"Delete\nmeetings\" permission.",
+    "description": "Cancel a meeting for good. It can't be undone, or read again.\n\nA single meeting is deleted with its agenda, notes, outcomes and files. A\ndate of a series is cancelled alone: the series and its backlog stay. The\nanswer names what went with it, but not the notes: if the user may want\nthem, read the meeting with get_meeting first.\n\nWhere notifications are on, OpenProject would e-mail a cancellation, so the\ncall is refused until notify says what the user wants. Needs the \"Delete\nmeetings\" permission; notify=false on such a meeting also \"Edit meetings\",\nsince op-mcp switches its notifications off first.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -19331,7 +19331,7 @@
             }
           ],
           "default": null,
-          "description": "Only for a meeting with notifications on: true lets OpenProject e-mail the participants that it is cancelled, false e-mails nobody"
+          "description": "Only for a meeting with notifications on: true lets OpenProject e-mail the participants that it is cancelled, false e-mails nobody (not for a date of a series, whose notifications belong to the series)"
         }
       },
       "required": [
@@ -20327,7 +20327,7 @@
       }
     },
     "annotations": null,
-    "description": "Change an item of a meeting's agenda, or move it to another section.\nOmitted parameters stay unchanged; at least one is needed. Nobody is\ne-mailed.\n\nOpenProject keeps no copy of replaced notes: the answer gives them, so that\nthey can be put back. Needs the \"Manage agendas\" permission.",
+    "description": "Change an item of a meeting's agenda, or move it to another section.\nOmitted parameters stay unchanged; to empty one, name it in clear. At least\none is needed. Nobody is e-mailed.\n\nOpenProject keeps no copy of replaced notes: the answer gives them, so that\nthey can be put back. Needs the \"Manage agendas\" permission.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -20337,6 +20337,25 @@
           "description": "The agenda item's ID (see get_meeting)",
           "exclusiveMinimum": 0,
           "type": "integer"
+        },
+        "clear": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "duration",
+                  "presenter"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fields to empty: duration, presenter. (A parameter left out or null is left unchanged; it never clears.)"
         },
         "duration_hours": {
           "anyOf": [

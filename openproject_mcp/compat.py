@@ -634,15 +634,16 @@ def require_meeting_writes(meeting: Meeting) -> None:
 # 17.5 only add to it, a second time those already on it
 # (meetings/set_attributes_service.rb in v17.4.0, v17.5.0, v17.7.0, v17.9.12
 # and v18.0.2).
-async def replaces_participants(client: Any, meeting_id: int) -> bool:
-    """Whether the server replaces a meeting's participants with those sent.
-    The meeting's sections tell (``says_backlog``); for a meeting without any,
-    the version, if known."""
-    sections = (await client.get_meeting_sections(meeting_id))["_embedded"]["elements"]
-    if sections:
-        return any(says_backlog(section) for section in sections)
+async def replaces_participants(client: Any) -> bool | None:
+    """Whether the server replaces a meeting's participants with those sent,
+    rather than adding them. The endpoint 17.6 added tells, which every API key
+    can read; without the API's description, the version, if known. None when
+    neither tells: guessing would drop people, or add them twice."""
+    offered = await has_endpoint(client, FEATURES["meeting_outcomes"][2])
+    if offered is not None:
+        return offered
     _, version = await _known_version(client)
-    return version is None or version[:2] >= MEETING_OUTCOMES
+    return None if version is None else version[:2] >= MEETING_OUTCOMES
 
 
 # Before 17.8 OpenProject e-mails the participants of a meeting changed through

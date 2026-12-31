@@ -242,7 +242,7 @@ def meeting(
                 "meeting that takes place.",
             )
         )
-    agenda = participants = None
+    agenda = people = None
     if items is None or sections is None:
         notices.append(
             Notice(
@@ -257,7 +257,7 @@ def meeting(
             )
         )
     else:
-        participants = [ref_of_link(link) for link in links.get("participants") or []]
+        people = participants(meeting)
         elements = items["_embedded"]["elements"]
         agenda = _agenda(elements, sections["_embedded"]["elements"], offset, page_size)
         if any(not compat.sends_outcomes(item) for item in elements):
@@ -285,7 +285,7 @@ def meeting(
     fields: dict[str, Any] = {
         **_summary_fields(meeting),
         "author": ref_of_link(links.get("author")),
-        "participants": participants,
+        "participants": people,
         "attachments": [attachment(file) for file in files],
         "agenda": agenda,
         "created_at": timestamp_of(meeting.get("createdAt")),
@@ -301,11 +301,37 @@ def meeting(
 def participants(meeting: MeetingResource) -> list[Ref]:
     """A meeting's participants; one the API key can't see has no ID."""
     links = (meeting.get("_links") or {}).get("participants") or []
-    return [ref for link in links if (ref := ref_of_link(link)) is not None]
+    return [ref_of_link(link) or Ref(id=None, name=None) for link in links]
 
 
-def created_meeting(meeting: MeetingResource) -> CreatedMeeting:
-    return CreatedMeeting(**_written_fields(meeting), notices=[])
+def has_participants(meeting: MeetingResource, asked: Sequence[int]) -> bool:
+    """Whether these are the meeting's participants, each once."""
+    now = [person.id for person in participants(meeting)]
+    return len(now) == len(set(now)) and set(now) == set(asked)
+
+
+def _participants_differ(
+    meeting: MeetingResource, asked: Sequence[int] | None
+) -> list[Notice]:
+    if asked is None or has_participants(meeting, asked):
+        return []
+    return [
+        Notice(
+            code=PARTICIPANTS_DIFFER,
+            field="participants",
+            message="These aren't exactly the participants asked for: compare "
+            "the list with the one you gave.",
+        )
+    ]
+
+
+def created_meeting(
+    meeting: MeetingResource, asked: Sequence[int] | None
+) -> CreatedMeeting:
+    """``asked``: the IDs of the participants the call gave, if any."""
+    return CreatedMeeting(
+        **_written_fields(meeting), notices=_participants_differ(meeting, asked)
+    )
 
 
 def updated_meeting(
@@ -348,15 +374,7 @@ def updated_meeting(
                     "from the meeting's page in OpenProject's web interface.",
                 )
             )
-    if asked is not None and None not in ids and ids != set(asked):
-        notices.append(
-            Notice(
-                code=PARTICIPANTS_DIFFER,
-                field="participants",
-                message="These aren't exactly the participants asked for: compare "
-                "the list with the one you gave.",
-            )
-        )
+    notices += _participants_differ(meeting, asked)
     return UpdatedMeeting(
         **{**_written_fields(meeting), "notify": notify},
         removed_participants=[

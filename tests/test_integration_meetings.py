@@ -199,6 +199,13 @@ puts 'JSON=' + {{admin: admin.id}}.to_json
         )
         assert moved["previous_notes"] == "Old"
         assert moved["section"]["id"] == section["id"]
+        bare = await call(
+            "update_meeting_agenda_item",
+            **here,
+            agenda_item_id=second["id"],
+            clear=["duration", "presenter"],
+        )
+        assert bare["presenter"] is None and bare["duration_hours"] is None
 
         decision = {**on_first, "kind": "decision", "notes": "Buy two"}
         text = await refused("add_meeting_outcome", **decision)

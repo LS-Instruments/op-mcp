@@ -257,8 +257,8 @@ review), see [reporting.md](reporting.md).
   the user wants it published: `update_meeting(state="open")`.
 - "Invite them." Only when the user asks for it: `notify=true` e-mails every
   participant, at once, and each later change of time, place or participants
-  too. Say who gets the e-mail, then switch it on in the call that opens the
-  meeting: `update_meeting(state="open", notify=true)`. The answer says
+  too. Say by name who gets the e-mail, **wait for the user's yes**, then
+  switch it on in the call that opens the meeting: `update_meeting(state="open", notify=true)`. The answer says
   whether to count on invitations; they can also be sent from the meeting's
   page.
 - "Add Ann to the meeting", "Move it to Friday."

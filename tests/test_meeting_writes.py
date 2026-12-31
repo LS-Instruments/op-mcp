@@ -279,6 +279,90 @@ async def test_a_version_that_only_adds_participants_gets_the_new_ones(tool_text
     assert "**Participants** (2)" in text
 
 
+def _offering(*paths):
+    """What the API's description says, which every key can read, on a server
+    that hides its version from the key; the meeting has no section."""
+    base = ("/api/v3/meetings/{id}/agenda_items", *paths)
+    return {
+        "get_api_spec": {"paths": dict.fromkeys(base, {})},
+        "test_connection": {},
+        "get_meeting_sections": collection([]),
+    }
+
+
+async def test_a_hidden_version_that_only_adds_participants(tool_text, error):
+    """17.4 and 17.5 would store Bo and Cy twice."""
+    both = _stored(links={"participants": [BO, CY]})
+    server = _Server(both, **_offering())
+    text = await error("update_meeting", server, meeting_id=7, participant_ids=[6])
+    assert text.startswith("Unavailable: ") and server.writes == []
+    await tool_text("update_meeting", server, meeting_id=7, participant_ids=[5, 6, 7])
+    ((_, payload),) = server.sent("update_meeting")
+    assert payload == {"_links": {"participants": [{"href": "/api/v3/users/7"}]}}
+
+
+async def test_a_hidden_version_that_replaces_participants(tool_text):
+    both = _stored(links={"participants": [BO, CY]})
+    server = _Server(both, **_offering("/api/v3/meeting_outcomes"))
+    await tool_text("update_meeting", server, meeting_id=7, participant_ids=[6, 7])
+    ((_, payload),) = server.sent("update_meeting")
+    hrefs = [link["href"] for link in payload["_links"]["participants"]]
+    assert hrefs == ["/api/v3/users/6", "/api/v3/users/7"]
+
+
+async def test_a_server_that_tells_nothing_gets_no_new_participants(error):
+    server = _Server(test_connection={})
+    text = await error("update_meeting", server, meeting_id=7, participant_ids=[6])
+    assert text.startswith("Unavailable: ") and "Nothing was changed" in text
+    assert server.writes == []
+
+
+@pytest.mark.parametrize("href", [None, "urn:openproject-org:api:v3:undisclosed"])
+async def test_a_participant_the_key_cannot_see_is_not_dropped(error, href):
+    server = _Server(_stored(links={"participants": [BO, {"href": href}]}))
+    text = await error("update_meeting", server, meeting_id=7, participant_ids=[5, 6])
+    assert "hidden" in text and "Nothing was changed" in text
+    assert server.writes == []
+
+
+async def test_a_participant_stored_twice_is_seen(call_tool):
+    twice = _stored(links={"participants": [BO, BO, CY]})
+    server = _Server(get_meeting=[_stored(), twice], update_meeting=twice)
+    arguments = {"meeting_id": 7, "participant_ids": [5, 6]}
+    result = await call_tool("update_meeting", arguments, server)
+    codes = [notice["code"] for notice in result.structured_content["notices"]]
+    assert codes == ["participants_differ"]
+
+
+async def test_a_new_meeting_without_someone_asked_for_says_so(call_tool):
+    server = _Server(create_meeting=_stored(state="draft"))
+    result = await call_tool(
+        "create_meeting", {**NEW, "participant_ids": [5, 6]}, server
+    )
+    (notice,) = result.structured_content["notices"]
+    assert notice["code"] == "participants_differ"
+    assert notice["message"] in result.content[0].text
+
+
+async def test_a_refused_create_names_both_causes(error):
+    server = _Server(create_meeting=OpenProjectAPIError(403, "Not authorized."))
+    text = await error("create_meeting", server, **NEW)
+    assert text.startswith("Access denied: ")
+    assert "Meetings module" in text and '"Create meetings" permission' in text
+    server = _Server(create_meeting=OpenProjectAPIError(401, "Unauthenticated."))
+    assert "Meetings module" not in await error("create_meeting", server, **NEW)
+
+
+@pytest.mark.parametrize("answer", [{}, {"id": 7}], ids=["empty", "unreadable"])
+async def test_the_earlier_participants_are_never_lost(error, answer):
+    server = _Server(update_meeting=answer)
+    if answer:
+        server.answers["get_meeting"] = [_stored(), LOST]
+    text = await error("update_meeting", server, meeting_id=7, participant_ids=[6])
+    assert text.startswith("Internal error: ")
+    assert '{"participant_ids": [5]}' in text and "before retrying" in text
+
+
 async def test_without_a_section_the_version_tells(tool_text, error):
     server = _older()
     server.answers["get_meeting_sections"] = collection([])
@@ -375,8 +459,13 @@ async def test_a_date_goes_by_its_series_notifications(error, tool_text, on):
     assert "belongs to a meeting series" in text and server.writes == []
     assert server.sent("get_meeting_series") == [(8,)]
     if on:
-        text = await error("update_meeting", server, meeting_id=7, title="x")
-        assert "Nothing was changed" in text
+        for tool, change in (
+            ("update_meeting", {"title": "x"}),
+            ("delete_meeting", {}),
+        ):
+            text = await error(tool, server, meeting_id=7, **change)
+            assert "Nothing was changed" in text and "notify=true" in text
+            assert "for the whole series" in text and "notify=false" not in text
         text = await error("delete_meeting", server, meeting_id=7, notify=False)
         assert "belongs to a meeting series" in text and server.writes == []
         given = {"notify": True}
@@ -445,7 +534,7 @@ async def test_a_delete_names_what_went_with_the_meeting(call_tool):
 async def test_cancelling_with_notifications_on_asks_first(error, tool_text):
     server = _Server(_stored() | {"notify": True})
     text = await error("delete_meeting", server, meeting_id=7)
-    assert "Nothing was deleted" in text and server.writes == []
+    assert "Nothing was changed" in text and server.writes == []
     text = await tool_text("delete_meeting", server, meeting_id=7, notify=True)
     assert "OpenProject e-mails a cancellation" in text
     assert server.writes == ["delete_meeting"]
@@ -466,7 +555,12 @@ async def test_nothing_is_deleted_while_people_would_be_mailed(error):
     on = _stored() | {"notify": True}
     server = _Server(on, update_meeting=on)
     text = await error("delete_meeting", server, meeting_id=7, notify=False)
-    assert "stayed on" in text and server.writes == ["update_meeting"]
+    assert text.startswith("OpenProject error: ") and "Nothing was deleted" in text
+    assert server.writes == ["update_meeting"]
+    server = _Server(on, update_meeting={})
+    text = await error("delete_meeting", server, meeting_id=7, notify=False)
+    assert text.startswith("Internal error: OpenProject may have turned the")
+    assert server.writes == ["update_meeting"]
 
 
 async def test_a_refused_delete_says_the_notifications_are_off_now(error):
@@ -477,6 +571,7 @@ async def test_a_refused_delete_says_the_notifications_are_off_now(error):
     server = _Server(on, delete_meeting=LOST)
     text = await error("delete_meeting", server, meeting_id=7, notify=False)
     assert "may have deleted meeting #7 after turning its notifications off" in text
+    assert "Topic 11" in text
     text = await error("delete_meeting", _Server(delete_meeting=MISSING), meeting_id=7)
     assert text.startswith("Not found: ") and "notifications" not in text
 
@@ -599,6 +694,20 @@ async def test_an_item_that_is_a_work_package_keeps_its_title(error):
     assert "update_work_package" in text and server.writes == []
     text = await error("update_meeting_agenda_item", server, **given)
     assert text.startswith("Invalid input: ")
+
+
+async def test_a_presenter_and_a_duration_are_cleared_by_name(error, tool_text):
+    server = _Server(update_meeting_agenda_item=_placed())
+    given = {"meeting_id": 7, "agenda_item_id": 11, "clear": ["duration", "presenter"]}
+    await tool_text("update_meeting_agenda_item", server, **given)
+    ((_, payload, _),) = server.sent("update_meeting_agenda_item")
+    assert payload == {
+        "durationInMinutes": None,
+        "_links": {"presenter": {"href": None}},
+    }
+    for both in ({"duration_hours": 1}, {"presenter_id": 5}):
+        text = await error("update_meeting_agenda_item", server, **given, **both)
+        assert "both set and in clear" in text
 
 
 async def test_a_deleted_item_is_given_whole(call_tool):

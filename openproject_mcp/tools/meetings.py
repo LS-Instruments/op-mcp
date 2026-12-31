@@ -19,6 +19,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.errors import (
+    AuthError,
     Conflict,
     NotFound,
     OpenProjectAPIError,
@@ -62,7 +63,9 @@ from openproject_mcp.services import meetings as meeting_queries
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.services.meetings import State, Timing
 from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
     after_write,
+    failure,
     require_created,
     require_updated,
     tool_error,
@@ -279,16 +282,24 @@ def _require_not_closed(meeting: MeetingResource) -> None:
         )
 
 
+def _taken(lost: Any) -> str:
+    text = json.dumps(lost, ensure_ascii=False)
+    return f"What it took away, which OpenProject doesn't keep: {text}"
+
+
+def _with_taken(check: str, lost: Any) -> str:
+    """``check`` for a write whose answer can't be read, with what it took
+    away before it."""
+    return f"{_taken(lost)}. {check}" if lost else check
+
+
 @contextlib.contextmanager
 def _sending(doing: str, done: str, check: str, lost: Any = None) -> Iterator[None]:
     """Around the request of a write: what to do when OpenProject refuses it
     because someone else changed the same thing, and when its answer is lost,
     so that nobody takes the write for not done. ``done`` is what OpenProject
     may have done, ``check`` how to see it, ``lost`` what it took away."""
-    kept = ""
-    if lost:
-        text = json.dumps(lost, ensure_ascii=False)
-        kept = f" What it took away, which OpenProject doesn't keep: {text}"
+    kept = f" {_taken(lost)}" if lost else ""
     try:
         yield
     except Conflict as e:
@@ -365,10 +376,21 @@ async def create_meeting(
     done = f"created a meeting in project #{project_id}"
     look = f'Look for it with list_meetings (project_id={project_id}, timing="all")'
     with _sending("create meeting", done, look):
-        meeting = await client.create_meeting(payload)
+        try:
+            meeting = await client.create_meeting(payload)
+        except AuthError as e:
+            if e.status != 403:
+                raise
+            raise tool_error(
+                e,
+                f"Failed to create meeting: {e}\n\nEither the Meetings module is "
+                f"off in project #{project_id}, or the API key's user lacks the "
+                '"Create meetings" permission there; OpenProject doesn\'t say '
+                "which. Nothing was created.",
+            ) from e
     meeting_id = require_created(meeting, done, look)
     with _reading(f"created meeting #{meeting_id}", "Check it with get_meeting"):
-        return meetings_mapping.created_meeting(meeting)
+        return meetings_mapping.created_meeting(meeting, participant_ids)
 
 
 # What OpenProject e-mails the participants about.
@@ -399,6 +421,24 @@ def _refuse_for_series(meeting: MeetingResource, now: bool) -> InvalidArgument:
     )
 
 
+def _ask_about_mail(meeting: MeetingResource, about: str) -> InvalidArgument:
+    """Notifications are on, and the call doesn't say whether to e-mail."""
+    if _series_id(meeting) is not None:
+        return InvalidArgument(
+            f"meeting #{meeting['id']} belongs to a meeting series that has "
+            f"notifications on, so OpenProject would e-mail its participants "
+            f"{about}. Nothing was changed. Ask the user: pass notify=true to let "
+            "it. To e-mail nobody, they first have to switch the notifications "
+            "off for the whole series, on its page in the web interface."
+        )
+    return InvalidArgument(
+        f"meeting #{meeting['id']} has notifications on, so OpenProject would "
+        f"e-mail its participants {about}. Nothing was changed. Ask the user, "
+        "then pass notify=true to let it, or notify=false to turn this "
+        "meeting's notifications off and e-mail nobody."
+    )
+
+
 def _notifications(
     meeting: MeetingResource,
     now: bool,
@@ -413,12 +453,7 @@ def _notifications(
         raise _refuse_for_series(meeting, now)
     opened = meeting.get("state") == "draft" and state in ("open", "in_progress")
     if now and notify is None and (opened or changed & _MAILED):
-        raise InvalidArgument(
-            f"meeting #{meeting['id']} has notifications on, so OpenProject would "
-            "e-mail its participants about this change. Nothing was changed. Ask "
-            "the user, then pass notify=true to let it, or notify=false to turn "
-            "this meeting's notifications off and e-mail nobody."
-        )
+        raise _ask_about_mail(meeting, "about this change")
     turned_on = bool(notify) and not now
     return opened or turned_on or "participants" in changed
 
@@ -428,9 +463,24 @@ async def _participants_to_send(
 ) -> Sequence[int]:
     """The participants to send for the list to become ``wanted``: all of
     them, or, on a version that only adds to the list, the new ones."""
-    if await compat.replaces_participants(client, meeting["id"]):
-        return wanted
     now = [person.id for person in meetings_mapping.participants(meeting)]
+    if None in now:
+        raise InvalidArgument(
+            f"OpenProject doesn't show the API key everyone who takes part in "
+            f"meeting #{meeting['id']}, and a new list would take whoever is "
+            "hidden off it. Nothing was changed. The user can change the "
+            "participants on the meeting's page in the web interface."
+        )
+    replaces = await compat.replaces_participants(client)
+    if replaces is None:
+        raise compat.FeatureUnavailable(
+            "This server doesn't tell the API key its version or what its API "
+            "offers, so op-mcp can't tell whether it would replace the "
+            "participants or add to them. Nothing was changed. The user can "
+            "change them on the meeting's page in the web interface."
+        )
+    if replaces:
+        return wanted
     if any(person not in wanted for person in now):
         raise compat.FeatureUnavailable(
             f"{await compat.server_name(client)} can only add participants through "
@@ -532,12 +582,13 @@ async def update_meeting(
     lost = {"participant_ids": had} if participant_ids else None
     with _sending(doing, done, check, lost):
         meeting = await client.update_meeting(before, payload)
+    check = _with_taken(check, lost)
     require_updated(meeting, done, check)
     with _reading(done, check):
-        if participant_ids:
-            stored = [person.id for person in meetings_mapping.participants(meeting)]
-            if set(stored) != set(participant_ids):
-                meeting = await client.get_meeting(meeting_id)
+        if participant_ids and not meetings_mapping.has_participants(
+            meeting, participant_ids
+        ):
+            meeting = await client.get_meeting(meeting_id)
         on = now if _series_id(before) is not None else meeting["notify"]
         server, invitations = "", None
         if invited and on:
@@ -566,7 +617,8 @@ async def delete_meeting(
         Field(
             description="Only for a meeting with notifications on: true lets "
             "OpenProject e-mail the participants that it is cancelled, false "
-            "e-mails nobody"
+            "e-mails nobody (not for a date of a series, whose notifications "
+            "belong to the series)"
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
@@ -580,7 +632,8 @@ async def delete_meeting(
 
     Where notifications are on, OpenProject would e-mail a cancellation, so the
     call is refused until notify says what the user wants. Needs the "Delete
-    meetings" permission.
+    meetings" permission; notify=false on such a meeting also "Edit meetings",
+    since op-mcp switches its notifications off first.
     """
     doing = f"delete meeting #{meeting_id}"
     meeting = await _meeting_to_change(client, meeting_id, doing)
@@ -592,12 +645,7 @@ async def delete_meeting(
         )
     notified = await _notifies(client, meeting)
     if notified and notify is None:
-        raise InvalidArgument(
-            f"meeting #{meeting_id} has notifications on, so OpenProject would "
-            "e-mail its participants that it is cancelled. Nothing was deleted. "
-            "Ask the user, then pass notify=true to let it, or notify=false to "
-            "e-mail nobody."
-        )
+        raise _ask_about_mail(meeting, "that it is cancelled")
     if notify and not notified:
         raise InvalidArgument(
             f"meeting #{meeting_id} has notifications off, so OpenProject sends no "
@@ -618,17 +666,18 @@ async def delete_meeting(
     turned_off = ""
     if notified and not notify:
         _require_not_closed(meeting)
-        with _sending(
-            doing,
-            f"turned the notifications of meeting #{meeting_id} off, and deleted "
-            "nothing",
-            f"Check it with get_meeting (meeting_id={meeting_id})",
-        ):
+        done = f"turned the notifications of meeting #{meeting_id} off, and deleted nothing"
+        look = f"Check it with get_meeting (meeting_id={meeting_id})"
+        with _sending(doing, done, look):
             answer = await client.update_meeting(meeting, {"notify": False})
+        require_updated(answer, done, look)
         if answer.get("notify") is not False:
-            raise InvalidArgument(
-                f"the notifications of meeting #{meeting_id} stayed on, so "
-                "OpenProject would e-mail a cancellation. Nothing was deleted."
+            raise failure(
+                OPENPROJECT_ERROR,
+                f"Failed to {doing}: OpenProject left the meeting's notifications "
+                "on although op-mcp switched them off, so it would e-mail a "
+                "cancellation. Nothing was deleted. Ask the user whether to pass "
+                "notify=true.",
             )
         turned_off = " after turning its notifications off"
     try:
@@ -637,6 +686,10 @@ async def delete_meeting(
             f"deleted meeting #{meeting_id}{turned_off}",
             f"Check with get_meeting (meeting_id={meeting_id}), which doesn't find "
             "it once it is deleted,",
+            {
+                "title": deleted.title,
+                "agenda_items": [item.name for item in deleted.agenda_items],
+            },
         ):
             await client.delete_meeting(meeting_id)
     except OpenProjectAPIError as e:
@@ -859,11 +912,18 @@ async def update_meeting_agenda_item(
             "or to the backlog to keep it for later",
         ),
     ] = None,
+    clear: Annotated[
+        list[Literal["duration", "presenter"]] | None,
+        Field(
+            description="Fields to empty: duration, presenter. (A parameter left "
+            "out or null is left unchanged; it never clears.)"
+        ),
+    ] = None,
     client: OpenProjectClient = CLIENT,
 ) -> UpdatedMeetingAgendaItem:
     """Change an item of a meeting's agenda, or move it to another section.
-    Omitted parameters stay unchanged; at least one is needed. Nobody is
-    e-mailed.
+    Omitted parameters stay unchanged; to empty one, name it in clear. At least
+    one is needed. Nobody is e-mailed.
 
     OpenProject keeps no copy of replaced notes: the answer gives them, so that
     they can be put back. Needs the "Manage agendas" permission.
@@ -879,9 +939,21 @@ async def update_meeting_agenda_item(
         payload["durationInMinutes"] = meeting_queries.minutes(duration_hours)
     if presenter_id is not None:
         links["presenter"] = meeting_queries.user(presenter_id)
+    for field, given in (("duration", duration_hours), ("presenter", presenter_id)):
+        if field not in (clear or []):
+            continue
+        if given is not None:
+            raise InvalidArgument(
+                f"'{field}' is both set and in clear: pass a new value or clear "
+                "it, not both"
+            )
+        if field == "duration":
+            payload["durationInMinutes"] = None
+        else:
+            links["presenter"] = {"href": None}
     if not payload and not links and section_id is None:
         raise nothing_to_update(
-            "title", "notes", "duration_hours", "presenter_id", "section_id"
+            "title", "notes", "duration_hours", "presenter_id", "section_id", "clear"
         )
     _require_not_closed(await _meeting_to_change(client, meeting_id, doing))
     before = await _agenda_item(client, meeting_id, agenda_item_id, doing)

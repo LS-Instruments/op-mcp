@@ -151,10 +151,11 @@ API token**, each with a short description; the token is masked (dots).
 ### 2.8 The logs: start-up and address
 
 1. In Explorer, open `%LOCALAPPDATA%\Claude\Logs`: the commands of this
-   guide look there. If it holds no `mcp-server-op-mcp.log`, click **Open
-   Logs Folder** (Desktop → Settings → **Developer**, in versions that have
-   that page), and put the folder it opens in the commands.
-2. Run:
+   guide look there.
+2. If it holds no `mcp-server-op-mcp.log`, click **Open Logs Folder**
+   (Desktop → Settings → **Developer**, in versions that have that page), and
+   put the folder it opens in the commands.
+3. Run:
 
    ```powershell
    Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\mcp-server-op-mcp.log" -Pattern "is read as", "error" | Select-Object -Last 5 | ForEach-Object Line

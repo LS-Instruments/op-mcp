@@ -46,6 +46,7 @@ jobs:
         ^uv\.lock$
         ^\.python-version$
         ^tests/conftest\.py$
+        ^scripts/dependency_floors\.py$
         ^\.github/workflows/(newest-dependencies|changes)\.yml$
 
   test:
@@ -150,27 +151,31 @@ jobs:
           enable-cache: false
 
       # --resolution lowest-direct: each direct runtime dependency at its
-      # floor, theirs at the newest that fits. The test tools come on top,
-      # held to those versions by the constraint file. Wheels only: a floor
-      # that needs building from source isn't one users can install.
+      # floor, theirs at the newest that fits. The floors are exact
+      # constraints too: without them, mcp followed the newest mcp-types
+      # (#679). The test tools come on top, held to those versions by the
+      # constraint file. Wheels only: a floor that needs building from source
+      # isn't one users can install.
       - name: Install the lowest dependencies
         run: |
           python=$(tr -d '[:space:]' < .python-version)
           floors="$RUNNER_TEMP/floors.txt"
-          uv pip compile --python "$python" --resolution lowest-direct pyproject.toml -o "$floors"
           uv venv --python "$python" "$RUNNER_TEMP/lowest"
+          "$RUNNER_TEMP/lowest/bin/python" scripts/dependency_floors.py constraints > "$RUNNER_TEMP/exact.txt"
+          uv pip compile --python "$python" --resolution lowest-direct -c "$RUNNER_TEMP/exact.txt" pyproject.toml -o "$floors"
           uv pip install --python "$RUNNER_TEMP/lowest" --only-binary :all: \
             -c "$floors" -r "$floors" -e ".[dev]"
+          # Fails when a direct dependency isn't at its floor.
           {
             echo "### Unit tests on the lowest dependencies (Python $python)"
             echo
-            echo "| Package | Version |"
-            echo "|---|---|"
-            uv pip list --python "$RUNNER_TEMP/lowest" --format freeze \
-              | grep -iE '^(aiohttp|fastmcp|mcp|multidict|pydantic|pydantic-settings|python-dotenv|starlette)==' \
-              | sed -E 's/^([^=]+)==(.*)$/| \1 | \2 |/'
-            echo
+            echo "| Package | Floor | Installed |"
+            echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
+          uv pip list --python "$RUNNER_TEMP/lowest" --format freeze \
+            | "$RUNNER_TEMP/lowest/bin/python" scripts/dependency_floors.py check \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the unit tests
         run: |

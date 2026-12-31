@@ -64,6 +64,32 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `list_users`, `list_roles`, `create_membership` (optional
   `notification_message`). The user must already exist.
 
+- "Keep `<person>` in the loop on #`<id>`" / "Who watches it?" / "Take
+  `<person>` off it."
+  `list_work_package_watchers`, `list_available_watchers` (who can be added,
+  with their IDs; read every page before saying someone isn't there), then
+  `add_work_package_watcher` or `remove_work_package_watcher`. OpenProject
+  emails a person whom someone else adds or removes, unless they switched that
+  off: say so in the change set, one row per person and work package. For
+  someone who is neither a watcher nor a candidate, look in
+  `list_memberships(project_id)`. Not a member: propose adding them to the
+  project (`create_membership`) as a change of its own, not a fix to make on
+  the way. A member already: a second membership won't help; their account may
+  be locked, or their role may not show them work packages, so tell the user.
+- "Correct my comment on #`<id>`" / "Fix the typo in `<person>`'s comment."
+  `list_work_package_activities` (the comment's ID, author and text), then
+  `update_work_package_comment`. OpenProject keeps no copy of the old text,
+  so the edit goes in a change set of its own, with the author and the whole
+  text before → after, and waits for the user's yes, for another person's
+  comment even under a pre-approval: it goes on showing that person as its
+  author. Say that OpenProject notifies people as for a new comment (watchers,
+  assignee, accountable, anyone mentioned, by their settings), but not the
+  comment's author. Report the old text the answer or the error gives. A
+  comment can't be deleted, on the web either: offer a new text instead, or a
+  new comment (`add_work_package_comment`) when the old one should stay on
+  record. For an internal comment that is `internal=true`: without it, the
+  new comment is public.
+
 ## Dependencies and scheduling
 
 - "Build a dependency chain for the login feature:

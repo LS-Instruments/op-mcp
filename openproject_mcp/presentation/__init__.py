@@ -25,6 +25,7 @@ from openproject_mcp.presentation import sprints as sprints
 from openproject_mcp.presentation import time_entries as time_entries
 from openproject_mcp.presentation import users as users
 from openproject_mcp.presentation import versions as versions
+from openproject_mcp.presentation import watchers as watchers
 from openproject_mcp.presentation import work_packages as work_packages
 from openproject_mcp.presentation.base import has_renderer, render
 from openproject_mcp.presentation.common import (

@@ -821,6 +821,16 @@ async def test_add_comment_payload(client, http, internal):
     assert kwargs["json"] == expected
 
 
+async def test_update_comment_payload(client, http):
+    """The text as a plain string, unlike a new comment's (#59)."""
+    url = f"{API}/activities/9"
+    http.get(url, payload={"id": 9})
+    assert await client.get_activity(9) == {"id": 9}
+    http.patch(url, payload={"id": 9})
+    await client.update_work_package_comment(9, "**hi**")
+    assert _calls(http)[-1][2]["json"] == {"comment": "**hi**"}
+
+
 async def test_create_project_payload(client, http):
     http.post(f"{API}/projects", payload={"id": 1}, status=201)
     await client.create_project(
@@ -923,6 +933,39 @@ async def test_relation_candidates_without_query_or_page(client, http):
     assert _query(url) == {"type": "relates"}
 
 
+async def test_watchers_are_a_normalized_collection(client, http):
+    """GET /work_packages/{id}/watchers (#53) has no paging."""
+    http.get(f"{API}/work_packages/7/watchers", payload={"total": 0, "count": 0})
+    result = await client.list_work_package_watchers(7)
+    assert result["_embedded"] == {"elements": []}
+
+
+@pytest.mark.parametrize(
+    "arguments, query",
+    [
+        ({"offset": 2, "page_size": 20}, {"offset": "2", "pageSize": "20"}),
+        ({}, {}),
+    ],
+)
+async def test_available_watchers_send_the_page(client, http, arguments, query):
+    path = "/work_packages/7/available_watchers"
+    http.get(re.compile(rf"{re.escape(API + path)}.*"), payload={"total": 0})
+    result = await client.list_available_watchers(7, **arguments)
+    assert result["_embedded"] == {"elements": []}
+    ((_, url, _),) = _calls(http)
+    assert urlsplit(url).path == f"/api/v3{path}"
+    assert _query(url) == query
+
+
+async def test_a_watcher_is_sent_as_a_user_link(client, http):
+    """The payload of the work package's addWatcher link (#53)."""
+    url = f"{API}/work_packages/7/watchers"
+    http.post(url, status=201, payload={"id": 9, "name": "Ada"})
+    assert (await client.add_work_package_watcher(7, 9))["id"] == 9
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"] == {"user": {"href": "/api/v3/users/9"}}
+
+
 @pytest.mark.parametrize(
     "call,path",
     [
@@ -933,6 +976,10 @@ async def test_relation_candidates_without_query_or_page(client, http):
         (lambda c: c.delete_work_package_relation(1), "/relations/1"),
         (lambda c: c.delete_news(1), "/news/1"),
         (lambda c: c.delete_attachment(1), "/attachments/1"),
+        (
+            lambda c: c.remove_work_package_watcher(1, 9),
+            "/work_packages/1/watchers/9",
+        ),
     ],
 )
 async def test_deletes_return_true(client, http, call, path):

@@ -1,0 +1,44 @@
+{
+ "body": {
+  "_links": {
+   "lock": {
+    "href": "/api/v3/users/9/lock",
+    "method": "post",
+    "title": "Set lock on mcp-user-38f5d7e8"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%229%22%5D%7D%7D%5D",
+    "title": "Memberships"
+   },
+   "self": {
+    "href": "/api/v3/users/9",
+    "title": "MCP Test User"
+   },
+   "showUser": {
+    "href": "/users/9",
+    "type": "text/html"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/users/9",
+    "method": "patch",
+    "title": "Update mcp-user-38f5d7e8"
+   }
+  },
+  "_type": "User",
+  "admin": false,
+  "avatar": "http://gravatar.com/avatar/04ab7172e22495933fdc8c3866b268b3?default=404&secure=false",
+  "createdAt": "2026-12-31T02:43:00.729Z",
+  "email": "mcp-user-38f5d7e8@example.test",
+  "firstName": "MCP",
+  "id": 9,
+  "identityUrl": null,
+  "language": "en",
+  "lastName": "Test User",
+  "login": "mcp-user-38f5d7e8",
+  "name": "MCP Test User",
+  "status": "active",
+  "updatedAt": "2026-12-31T02:43:00.729Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 201
+}

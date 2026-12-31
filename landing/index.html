@@ -336,7 +336,11 @@ Scheduling mode: automatic (its dates follow
             <p>
               Weekly status, stand-ups, sprint reviews and one-page summaries,
               built from the work packages and logged time, with what was
-              spent on each budget, and posted as project news if you ask.
+              spent on each budget, and posted as project news if you ask.{{#with add_work_package_watcher}}
+              Keep people in the loop: see who watches a work package, and add
+              or remove watchers, so OpenProject notifies them.{{/with}}{{#with update_work_package_comment}}
+              Correct a comment already posted: Claude shows you the old text
+              next to the new one.{{/with}}
             </p>
           </article>
           <article class="card">
@@ -391,6 +395,8 @@ Scheduling mode: automatic (its dates follow
           <li>
             <strong>Wider coverage:</strong> creating, copying, changing,
             archiving and deleting projects; deleting work packages;
+            {{#with update_work_package_comment}}editing comments;{{/with}}
+            {{#with add_work_package_watcher}}watchers, {{/with}}
             memberships, versions, news, attachments, wiki pages, a project's
             file storages, what was spent on its budgets, sprints and backlog;
             richer work-package filters.
@@ -417,7 +423,7 @@ Scheduling mode: automatic (its dates follow
             <tbody>
               <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; creating versions; memberships, news, attachments, file storages, budgets, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with add_work_package_watcher}}watchers, {{/with}}memberships, news, attachments, file storages, budgets, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
               <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
               <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>
@@ -532,6 +538,14 @@ Scheduling mode: automatic (its dates follow
                 Click <strong>Configure</strong> and enter your OpenProject's
                 address, such as <code>https://openproject.example.com</code>,
                 and the API key.
+              </p>
+              <p>
+                <strong>Treat the key like a password.</strong> Claude Desktop
+                hides it here, but shows it in plain text in its settings,
+                under <strong>Local MCP servers</strong>, in <strong>the
+                connector</strong>'s <strong>Advanced options</strong>. Don't
+                share that page or a picture of it. If someone saw the key,
+                delete it in OpenProject and create a new one.
               </p>
             <ul class="shots" aria-label="Screenshot: configure the connector">
               <li>

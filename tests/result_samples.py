@@ -104,6 +104,13 @@ from openproject_mcp.results.versions import (
     Version,
     VersionList,
 )
+from openproject_mcp.results.watchers import (
+    AddedWatcher,
+    AvailableWatcherList,
+    RemovedWatcher,
+    Watcher,
+    WatcherList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
@@ -119,6 +126,7 @@ from openproject_mcp.results.work_packages import (
     ProjectRef,
     RemovedRelation,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
@@ -631,6 +639,11 @@ BARE_CANDIDATE = RelationCandidate(
     status=Ref(id=8951, name="Done (ID: 3)"),
     project=Ref(id=8952, name="`quoted` project"),
 )
+
+
+# watchers (#53): one whose name could read as list syntax.
+WATCHER = Watcher(id=8961, name="Mara Lindqvist")
+SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
 
 
 def _work_package_page(count: int, total: int, **fields: object) -> Page:
@@ -1656,6 +1669,29 @@ BARE_COMMENT = WorkPackageComment(
     notices=[],
 )
 
+# A comment edited (#59): both texts over several lines, with changes recorded
+# in the same activity; and one of a user the API key can't see.
+EDITED_COMMENT = UpdatedWorkPackageComment(
+    id=8190,
+    kind="comment",
+    user=Ref(id=8191, name="Ada Lovelace"),
+    created_at=datetime(2026, 12, 3, 11, 15, 0, 750000, tzinfo=UTC),
+    comment="Coating **redone**.\n\n- twice",
+    internal=True,
+    details=["Status changed from Coated to Checked"],
+    work_package_id=8192,
+    previous_comment="Coating done.\n\n- once",
+)
+EDITED_HIDDEN_USER_COMMENT = UpdatedWorkPackageComment(
+    **{
+        **EDITED_COMMENT.model_dump(),
+        "id": 8193,
+        "user": Ref(id=None, name=None),
+        "internal": False,
+        "details": [],
+    },
+)
+
 
 # relations (#277 area 9). The numbers a tool's sample carries are
 # distinctive (3 digits or more), so the parity check finds them by value:
@@ -2473,6 +2509,8 @@ SAMPLES: list[ResultModel] = [
     PUBLIC_COMMENT,
     HIDDEN_USER_COMMENT,
     BARE_COMMENT,
+    EDITED_COMMENT,
+    EDITED_HIDDEN_USER_COMMENT,
     WRITE_MOVED,
     WRITE_RESCHEDULED,
     WRITE_RESCHEDULED_CUT,
@@ -2856,6 +2894,36 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
+    # watchers (#53): the whole list with a notice, and an empty one; a page of
+    # candidates with more after it, none, and a page past the end; the two
+    # confirmations
+    WATCHER,
+    WatcherList(
+        work_package_id=8963,
+        items=[WATCHER, SPACED_WATCHER],
+        page=page_of_list([WATCHER, SPACED_WATCHER]),
+        notices=[
+            Notice(code="sample", field="items", message="A sample watcher notice.")
+        ],
+    ),
+    WatcherList(work_package_id=8964, items=[], page=page_of_list([]), notices=[]),
+    AvailableWatcherList(
+        work_package_id=8965,
+        items=[WATCHER, SPACED_WATCHER],
+        page=_work_package_page(2, 8966, offset=20, next_offset=22),
+        notices=[],
+    ),
+    AvailableWatcherList(
+        work_package_id=8967, items=[], page=page_of_list([]), notices=[]
+    ),
+    AvailableWatcherList(
+        work_package_id=8968,
+        items=[],
+        page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
+    RemovedWatcher(work_package_id=8972, user_id=8973),
 ]
 
 

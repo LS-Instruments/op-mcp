@@ -7,6 +7,9 @@
   other write, and note it.
 - Check in the tool-call panel that each call goes to **op-mcp** (in runs G
   and H: **openproject**). A call to another server voids the run.
+- **Count the calls in that panel** too. Desktop's log for op-mcp may not
+  list them. When Claude guides you, it counts them in OpenProject's request
+  log.
 - What a step changed is checked **in OpenProject**, never from the tested
   Claude's own report. **When Claude guides you,** the Claude that guides
   checks it through OpenProject's API: skip the steps that open

@@ -36,6 +36,7 @@ from openproject_mcp.api.transport import (
 )
 from openproject_mcp.api.users import UsersGateway
 from openproject_mcp.api.versions import VersionsGateway
+from openproject_mcp.api.watchers import WatchersGateway
 from openproject_mcp.api.work_packages import WorkPackagesGateway
 
 __all__ = [
@@ -70,6 +71,7 @@ class OpenProjectClient(
     AttachmentsGateway,
     BudgetsGateway,
     SprintsGateway,
+    WatchersGateway,
     ReferenceDataGateway,
 ):
     """Client for the OpenProject API v3 with optional proxy support"""

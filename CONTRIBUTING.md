@@ -570,7 +570,9 @@ instructions and the skill point at neither form alone: no JSON field path
   the value exactly (maintainers' decision of 2026-12-06 on #419). A list
   joins the lines of every value OpenProject lets hold a line break, such
   as a name, title, subject, description, comment or change text
-  (`one_line`, #423). A list value may be JSON-quoted: a list prints a
+  (`one_line`, #423), except a work package's comment, which
+  `list_work_package_activities` prints line by line, each after a mark
+  (`marked_lines`, #59), and the check reads back. A list value may be JSON-quoted: a list prints a
   name, subject or title next to an ID or other fields through
   `list_value`, which quotes one that holds `**`, a backtick or `(ID:`, so
   it can't read as another entry, and the check reads a quoted value back

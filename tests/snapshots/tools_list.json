@@ -5936,6 +5936,153 @@
         "tags": []
       }
     },
+    "annotations": null,
+    "description": "Replace the text of a comment on a work package.\n\nOpenProject keeps no copy of the old text: only this answer gives it, so\nthat it can be put back. The comment keeps its author and date, also when\nsomeone else edits it. OpenProject notifies people as for a new comment:\nthose the text mentions, the watchers, the assignee, the accountable and\nothers, as their settings say, but not the comment's author.\n\nThe API key's user can edit their own comments; another person's only\nwith the permission to moderate comments, which administrators have.\nOnly comments are edited, not entries that only record changes. On\nOpenProject 15-17, an entry whose changes were undone reads as a comment,\nwith OpenProject's own note as its text: don't edit that one. Comments\ncan't be deleted: OpenProject has no delete, and emptying one is refused.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_id": {
+          "description": "The comment's activity ID (see list_work_package_activities)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "comment": {
+          "description": "The whole new text (markdown): it replaces the old one. An empty text is refused",
+          "type": "string"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package the comment is on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "activity_id",
+        "comment"
+      ],
+      "type": "object"
+    },
+    "name": "update_work_package_comment",
+    "outputSchema": {
+      "description": "The comment update_work_package_comment edited, as OpenProject stored\nit, with the text it replaced (#59).",
+      "properties": {
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its comment, as raw Markdown; null when it has none. When the changes were made and then undone (no details), OpenProject puts its own italic note here, in the API key's language ('_The changes were retracted._' in English): the user didn't write it."
+        },
+        "created_at": {
+          "description": "When the activity was made, which an edit doesn't change.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "details": {
+          "description": "The changes recorded in the same activity, each as OpenProject words it ('Status changed from New to In progress'); [] for none. The edit didn't make them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Activity ID.",
+          "type": "integer"
+        },
+        "internal": {
+          "description": "true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "What it is: comment for one with a comment (it may also have changes), or for changes that were made and then undone (see comment); changes for changes alone. New kinds may be added.",
+          "type": "string"
+        },
+        "previous_comment": {
+          "description": "The comment's text before the edit, as raw Markdown, read just before it. OpenProject keeps no copy of it.",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who wrote the comment, which an edit by someone else doesn't change. Its name is null when the API key can't see the user or op-mcp couldn't look the name up (a failed lookup); the whole reference is null when OpenProject names no user."
+        },
+        "work_package_id": {
+          "description": "The work package commented on (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "user",
+        "created_at",
+        "comment",
+        "internal",
+        "details",
+        "work_package_id",
+        "previous_comment"
+      ],
+      "type": "object"
+    },
+    "title": "Update Work Package Comment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
     "annotations": {
       "destructiveHint": null,
       "idempotentHint": null,
@@ -11662,6 +11809,511 @@
       "type": "object"
     },
     "title": "Delete Work Package Relation"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the watchers of a work package: the users OpenProject notifies\nabout its changes, each with their ID. All of them at once.\n\nUsers whose account is locked are left out. The API key's user needs the\npermission to view watchers in the project; reading the work package\nisn't enough.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_work_package_watchers",
+    "outputSchema": {
+      "description": "The users watching a work package.",
+      "properties": {
+        "items": {
+          "description": "The watchers.",
+          "items": {
+            "description": "A user who watches a work package, or who could.",
+            "properties": {
+              "id": {
+                "description": "User ID: what add_work_package_watcher and remove_work_package_watcher take as user_id.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "The user's name, as OpenProject shows it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these watchers sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "work_package_id": {
+          "description": "The work package they watch (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List Work Package Watchers"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the users who could be added as watchers of a work package, a page\nat a time: the user_id values add_work_package_watcher takes.\n\nThey are the users who can see the work package and don't watch it yet.\nOpenProject leaves out administrators who aren't members of a private\nproject, although they can be added. The API key's user needs the\npermission to add watchers in the project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first candidate to show; each answer gives the offset of the next page when there is one",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of candidates to show (1-100)",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to find watchers for: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_available_watchers",
+    "outputSchema": {
+      "description": "The users OpenProject proposes as new watchers of a work package.",
+      "properties": {
+        "items": {
+          "description": "The candidates.",
+          "items": {
+            "description": "A user who watches a work package, or who could.",
+            "properties": {
+              "id": {
+                "description": "User ID: what add_work_package_watcher and remove_work_package_watcher take as user_id.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "The user's name, as OpenProject shows it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these candidates sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "work_package_id": {
+          "description": "The work package they could watch (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List Available Watchers"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Add a user as a watcher of a work package, so that OpenProject notifies\nthem about its changes.\n\nOpenProject also emails someone else you add, unless they switched\nnotifications for watched items off. Adding a user who watches it already\nchanges nothing and succeeds.\n\nThe user must be able to see the work package, and their account must not\nbe locked: list_available_watchers lists who can be added. Adding anyone but the API key's own user needs\nthe permission to add watchers in the project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to add (see list_available_watchers, or list_users to find one by name); a group can't watch",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to watch: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "name": "add_work_package_watcher",
+    "outputSchema": {
+      "description": "The user add_work_package_watcher made a watcher, or who was one\nalready: OpenProject's answer is the same.",
+      "properties": {
+        "user": {
+          "description": "The user who watches it now.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "work_package_id": {
+          "description": "The work package the user watches (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "user"
+      ],
+      "type": "object"
+    },
+    "title": "Add Work Package Watcher"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Remove a watcher from a work package: OpenProject no longer notifies\nthem because they watch it. The user and the work package are kept, and\nadd_work_package_watcher adds them again.\n\nOpenProject also emails someone else you remove, unless they switched\nnotifications for watched items off. Removing a user who doesn't watch it\nchanges nothing and succeeds. Removing anyone but the API key's own user\nneeds the permission to delete watchers in the project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to remove (see list_work_package_watchers)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to stop watching: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "name": "remove_work_package_watcher",
+    "outputSchema": {
+      "description": "The user remove_work_package_watcher removed, or who wasn't a watcher:\nOpenProject's answer is the same.",
+      "properties": {
+        "user_id": {
+          "description": "ID of the user who doesn't watch it any more.",
+          "type": "integer"
+        },
+        "work_package_id": {
+          "description": "The work package the user doesn't watch any more (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "title": "Remove Work Package Watcher"
   },
   {
     "_meta": {

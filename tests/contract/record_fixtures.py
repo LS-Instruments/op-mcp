@@ -275,6 +275,8 @@ def record(image: str) -> Path:
         areas.run("projects", record_projects, instance, save, pid, member)
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
+        areas.run("watchers", record_watchers, instance, save)
+        areas.run("comment edits", record_comment_edits, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2067,6 +2069,182 @@ def record_archiving(instance, save) -> None:
     )
     assert status == 200, planned
     save("error_422_project_archive_version_in_use", *active(False, owner["id"]))
+
+
+def record_watchers(instance, save) -> None:
+    """A work package's watchers (#53), as the watcher tools receive them: the
+    candidates, a page at a time; adding one, also a second time; the list,
+    with a watcher and with none; removing one, also one who isn't watching.
+    And the refusals: a user who can't see the work package and one who
+    doesn't exist, a work package that doesn't exist, and a member whose role
+    may not see the watchers."""
+    project = instance.create_scratch_project(prefix="contract-watchers")
+    pid = project["id"]
+    watcher, reader, outsider = (instance.create_user_with_token() for _ in range(3))
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, watcher, pid, member)
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract reader {secrets.token_hex(3)}', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, reader, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract watched",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    path = f"/work_packages/{work['id']}"
+
+    def add(user_id: int, work_package: str = path):
+        # The payload add_work_package_watcher's client method sends.
+        return instance.call(
+            "POST",
+            f"{work_package}/watchers",
+            {"user": {"href": f"/api/v3/users/{user_id}"}},
+        )
+
+    def remove(user_id: int, work_package: str = path):
+        return instance.call("DELETE", f"{work_package}/watchers/{user_id}")
+
+    # Whoever creates a work package may watch it: start from none.
+    for user in instance.request("GET", f"{path}/watchers")["_embedded"]["elements"]:
+        remove(user["id"])
+    save("watchers_collection_empty", *instance.call("GET", f"{path}/watchers"))
+    save(
+        "available_watchers_collection",
+        *instance.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+    status, added = add(watcher["id"])
+    save("watcher_added", status, added)
+    assert status == 201, added
+    save("watcher_added_again", *add(watcher["id"]))
+    save("watchers_collection", *instance.call("GET", f"{path}/watchers"))
+
+    missing = 99_999_999
+    save("error_watcher_outsider", *add(outsider["id"]))
+    save("error_watcher_unknown_user", *add(missing))
+    save(
+        "error_watcher_unknown_work_package",
+        *add(watcher["id"], f"/work_packages/{missing}"),
+    )
+    as_reader = as_user(instance, reader)
+    save("error_403_watchers", *as_reader.call("GET", f"{path}/watchers"))
+    save(
+        "error_403_available_watchers",
+        *as_reader.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+
+    save("watcher_removed", *remove(watcher["id"]))
+    save("watcher_removed_again", *remove(watcher["id"]))
+    save("error_watcher_removed_unknown_user", *remove(missing))
+
+    # An outsider again, for a member's key, which can't see them; and a
+    # locked account.
+    adder = instance.create_user_with_token()
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract adder {secrets.token_hex(3)}', permissions: %i[view_work_packages add_work_package_watchers])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, adder, pid, made["role"])
+    save(
+        "error_watcher_outsider_as_member",
+        *as_user(instance, adder).call(
+            "POST",
+            f"{path}/watchers",
+            {"user": {"href": f"/api/v3/users/{outsider['id']}"}},
+        ),
+    )
+    status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
+    assert status == 200, locked
+    save("error_watcher_locked", *add(watcher["id"]))
+
+
+def record_comment_edits(instance, save) -> None:
+    """Editing a comment (#59), as update_work_package_comment receives it:
+    the activity it reads first, a comment and one that only records changes;
+    an author's edit of their own comment and an administrator's of another
+    person's. And what OpenProject refuses, or does that the tool prevents: a
+    member's edit of another person's comment, a text on an activity that
+    only records changes, an empty text, and activities that don't exist or
+    aren't a work package's."""
+    project = instance.create_scratch_project(prefix="contract-comments")
+    pid = project["id"]
+    author, other = (instance.create_user_with_token() for _ in range(2))
+    # OpenProject 15 calls the permission edit_own_work_package_notes.
+    made = rails_json(
+        instance,
+        f"""
+known = OpenProject::AccessControl.permissions.map(&:name)
+wanted = %i[view_work_packages add_work_package_comments add_work_package_notes
+            edit_own_work_package_comments edit_own_work_package_notes]
+role = ProjectRole.create!(name: 'Contract author {secrets.token_hex(3)}', permissions: wanted & known)
+journal = Journal.where(journable_type: 'Project', journable_id: {int(pid)}).last
+puts 'JSON=' + {{role: role.id, project_activity: journal.id}}.to_json
+""",
+    )
+    membership(instance, author, pid, made["role"])
+    membership(instance, other, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract commented",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    activities = f"/work_packages/{work['id']}/activities"
+    as_author, as_other = as_user(instance, author), as_user(instance, other)
+
+    def edit(who, activity_id: int, text: str):
+        # The payload update_work_package_comment's client method sends.
+        return who.call("PATCH", f"/activities/{activity_id}", {"comment": text})
+
+    comment = as_author.request(
+        "POST", activities, {"comment": {"raw": "Contract *first* text"}}
+    )["id"]
+    save("activity_comment", *as_author.call("GET", f"/activities/{comment}"))
+    save(
+        "error_403_comment_update",
+        *edit(as_other, comment, "Contract text of another member"),
+    )
+    status, updated = edit(as_author, comment, "Contract **second** text\n\n- one")
+    save("activity_comment_updated", status, updated)
+    assert status == 200, updated
+    status, updated = edit(instance, comment, "Contract text of an administrator")
+    save("activity_comment_updated_by_admin", status, updated)
+    assert status == 200, updated
+    save("activity_comment_emptied", *edit(as_author, comment, ""))
+
+    created = instance.request("GET", activities)["_embedded"]["elements"][0]["id"]
+    save("activity_changes", *instance.call("GET", f"/activities/{created}"))
+    save(
+        "error_403_changes_update",
+        *edit(as_author, created, "Contract text on another's changes"),
+    )
+    save(
+        "activity_changes_updated",
+        *edit(instance, created, "Contract text on one's own changes"),
+    )
+    save("error_404_activity", *instance.call("GET", "/activities/99999999"))
+    save(
+        "error_500_project_activity",
+        *instance.call("GET", f"/activities/{made['project_activity']}"),
+    )
 
 
 if __name__ == "__main__":

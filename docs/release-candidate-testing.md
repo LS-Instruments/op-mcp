@@ -339,8 +339,9 @@ When it is unclear whether a step really called OpenProject (a step run in
 the wrong conversation, say), Claude checks the test OpenProject's request
 log, one line per API call (`method=… path=/api/v3/… status=…`):
 `docker logs --since 10m op-mcp-client-check 2>&1 | grep "path=/api/v3"`.
-On Windows it is also the only record of Cowork's calls: they leave no line
-in Desktop's op-mcp log.
+It is also how Claude counts a step's calls: Desktop's op-mcp log may hold no
+`tools/call` line (20.3155.2 on Windows writes none, #696), and Cowork's calls
+leave none on Windows.
 
 ### The guide's standard
 

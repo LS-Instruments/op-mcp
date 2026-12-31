@@ -2066,6 +2066,24 @@ def client_check(s: Session) -> Outcome:
                 f"`docker rm -f {CLIENT_CHECK}` if nothing uses it."
             )
         )
+    # Before the container: Docker leaves one behind when the port is taken.
+    # In WSL 2, a service of Windows can hold the port unseen from Linux, so
+    # ask Windows too (#696); elsewhere there is no powershell.exe.
+    status, listening, _ = s.run(
+        [
+            *("powershell.exe", "-NoProfile", "-Command"),
+            "@(Get-NetTCPConnection -State Listen -LocalPort 8080 "
+            "-ErrorAction SilentlyContinue).Count",
+        ],
+        timeout=60,
+    )
+    on_windows = status == 0 and listening.strip() not in ("", "0")
+    if on_windows or not s.box.refused(s.address, 8080):
+        raise Stop(
+            f"Something else already uses port 8080 at {s.address}, which the "
+            "client check's OpenProject needs: stop it, or give another address "
+            "of this computer with --address."
+        )
     image = s.image or _default_image(s)
     url = f"http://{s.address}:8080"
     password = secrets.token_urlsafe(18) + "aA1!"

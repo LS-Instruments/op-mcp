@@ -27,6 +27,7 @@ from openproject_mcp.tools import (
     hierarchy,
     relations,
     time_entries,
+    watchers,
     work_packages,
 )
 from openproject_mcp.utils import compat_docs
@@ -62,6 +63,12 @@ PARAMETERS = [
     (work_packages, "delete_work_package", "work_package_id", {}),
     (work_packages, "get_work_package_allowed_values", "work_package_id", {}),
     (work_packages, "add_work_package_comment", "work_package_id", {"comment": "c"}),
+    (
+        work_packages,
+        "update_work_package_comment",
+        "work_package_id",
+        {"activity_id": 5, "comment": "c"},
+    ),
     (work_packages, "list_work_package_activities", "work_package_id", {}),
     (
         work_packages,
@@ -90,6 +97,10 @@ PARAMETERS = [
         "work_package_id",
         {"type": "relates"},
     ),
+    (watchers, "list_work_package_watchers", "work_package_id", {}),
+    (watchers, "list_available_watchers", "work_package_id", {}),
+    (watchers, "add_work_package_watcher", "work_package_id", {"user_id": 9}),
+    (watchers, "remove_work_package_watcher", "work_package_id", {"user_id": 9}),
     (
         time_entries,
         "create_time_entry",
@@ -101,6 +112,9 @@ PARAMETERS = [
     (attachments, "list_attachments", "work_package_id", {}),
     (attachments, "upload_attachment", "work_package_id", {"file_path": "FILE"}),
 ]
+# The tool that sends no work package: it compares the numeric ID with the
+# comment's own work package, and fails when they differ (#59).
+COMPARED = "update_work_package_comment"
 IDS = [f"{tool}.{param}" for _, tool, param, _ in PARAMETERS]
 
 EMPTY = {"_embedded": {"elements": []}, "total": 0, "count": 0}
@@ -114,11 +128,12 @@ class FakeClient:
     """Answers every call with something plausible and records it. GET
     /work_packages/PROJ-42 is work package 1234."""
 
-    def __init__(self, version="17.9.8", spec=None, missing=None):
+    def __init__(self, version="17.9.8", spec=None, missing=None, commented=None):
         self.calls = []
         self.version = version
         self.spec = SPEC_17 if spec is None else spec
         self.missing = missing  # an exception for the semantic GET
+        self.commented = commented or RESOLVED  # the work package of the comment
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -144,12 +159,17 @@ class FakeClient:
             return _work_package(ref)
         if name in ("create_work_package", "update_work_package"):
             return _work_package(RESOLVED)
-        if name == "delete_work_package":
+        if name == "add_work_package_watcher":
+            return {"id": 9, "name": "Ada"}
+        if name in ("delete_work_package", "remove_work_package_watcher"):
             return True
         if name == "get_time_entry_activities":
             return [{"id": 1, "name": "Development", "default": True}]
         if name == "add_work_package_comment":
             return hal.comment_answer({"id": 5, "comment": {"raw": "c"}})
+        if name in ("get_activity", "update_work_package_comment"):
+            on = {"workPackage": {"href": f"/api/v3/work_packages/{self.commented}"}}
+            return hal.comment_answer({"id": 5, "comment": {"raw": "c"}, "_links": on})
         if name == "create_time_entry":
             return hal.time_entry(9, embedded=True)
         if name == "create_work_package_relation":
@@ -349,7 +369,8 @@ async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
     assert len(gets) == 1, fake.calls  # one GET resolves it
     downstream = repr(fake.downstream())
     assert SEMANTIC not in downstream
-    if tool != "get_work_package":  # its one request is the resolving GET
+    # get_work_package's one request is the resolving GET.
+    if tool not in ("get_work_package", COMPARED):
         assert str(RESOLVED) in downstream
 
 
@@ -358,14 +379,14 @@ async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
 async def test_a_numeric_id_costs_no_extra_request(
     tool_text, tmp_path, module, tool, parameter, others, value
 ):
-    fake = FakeClient()
+    fake = FakeClient(commented=77)
     arguments = {**_arguments(others, tmp_path), parameter: value}
     await tool_text(tool, fake, **arguments)
     names = [c[0] for c in fake.calls]
     # Nor the version and spec checks a project-based ID needs (the spec may
     # still be read for the project scope).
     assert "test_connection" not in names
-    assert "77" in repr(fake.calls)
+    assert tool == COMPARED or "77" in repr(fake.calls)
     assert not any(
         c[0] == "get_work_package" and isinstance(c[1][0], str)
         for c in fake.calls

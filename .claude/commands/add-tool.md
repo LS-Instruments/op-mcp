@@ -132,7 +132,9 @@ per pull request.
      value that OpenProject lets hold a line break (a name, title, subject,
      description, comment or change text) through `one_line`
      (`presentation/common.py`), so its next line can't
-     read as another entry (#423); check the field on every supported
+     read as another entry (#423); one of several lines that a tool takes
+     back whole, such as a work package's comment, keeps its line breaks
+     through `marked_lines` instead (#59); check the field on every supported
      major, as for the endpoint. A name, subject or title a list prints next
      to an ID or other fields goes through `list_value` instead, which also
      JSON-quotes one that holds `**`, a backtick or `(ID:` (#463). A list renderer prints
@@ -179,8 +181,8 @@ per pull request.
      annotation from `openproject_mcp/params.py` for its name prefix
      (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,
      `search_*` take `READ_ONLY`; `create_*`, `add_*`, `upload_*`, `copy_*`
-     take `ADDITIVE`; `delete_*` takes `DESTRUCTIVE`; `update_*` and `download_*`
-     take none (`annotations=None`; the argument is required). Its return
+     take `ADDITIVE`; `delete_*` and `remove_*` take `DESTRUCTIVE`; `update_*`
+     and `download_*` take none (`annotations=None`; the argument is required). Its return
      annotation is the result model: the helper refuses a model without a
      renderer, publishes the whole docstring, the title and the output schema
      fastmcp infers from the model, and its wrapper renders the result and

@@ -221,7 +221,7 @@ def _expected_hints(name: str) -> dict:
         "check_permissions",
     ):
         return {"readOnlyHint": True}
-    if name.startswith(("delete_", "archive_")):
+    if name.startswith(("delete_", "archive_", "remove_")):
         return {"readOnlyHint": False, "destructiveHint": True}
     if name.startswith(("create_", "add_", "upload_", "copy_", "unarchive_")):
         return {"readOnlyHint": False, "destructiveHint": False}

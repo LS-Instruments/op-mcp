@@ -303,6 +303,68 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 
 `tests/test_release_candidate_guide.py` checks what a machine can of this.
 
+## With one Windows computer only
+
+Without a Mac, the test OpenProject and the scripts run in **WSL 2** (Linux
+inside Windows) with Docker, and Claude Desktop runs in Windows beside them
+(#694). First done for 2.2.0rc1. Set it up once:
+
+1. **WSL.** In PowerShell as administrator, then restart Windows, open
+   *Ubuntu* and choose a Linux user name and password:
+
+   ```powershell
+   wsl --install -d Ubuntu
+   ```
+
+2. **Docker Desktop.** In PowerShell as administrator, with
+   [Chocolatey](https://chocolatey.org/install), then sign out of Windows and
+   in again:
+
+   ```powershell
+   wsl --update
+   wsl --set-default Ubuntu
+   choco install docker-desktop -y
+   ```
+
+   Docker Desktop needs a paid subscription in larger companies: check
+   Docker's terms. The free alternative is Docker Engine inside Ubuntu
+   ([Docker's instructions](https://docs.docker.com/engine/install/ubuntu/));
+   then skip step 3's first sentence.
+3. **Connect them.** In Docker Desktop, *Settings → Resources → WSL
+   integration*, switch on Ubuntu, then *Apply & restart*. If `docker` says
+   "permission denied" in Ubuntu, run this there, then
+   `wsl --terminate Ubuntu` in PowerShell, and open Ubuntu again:
+
+   ```bash
+   sudo groupadd -f docker
+   sudo usermod -aG docker $USER
+   ```
+
+4. **uv, in Ubuntu.** Run this, then close Ubuntu and open it again:
+
+   ```bash
+   sudo apt update && sudo apt install -y git curl
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+   This is not Windows' own uv: the guide says when Windows needs one.
+5. **Check, in Ubuntu:** `docker run --rm hello-world` works, `uv --version`
+   prints a version, and `free -h` shows at least 3 GB available. In
+   PowerShell, `wsl -l -v` shows Ubuntu with version 2.
+
+For each candidate, in Ubuntu, in a clone of op-mcp at the candidate's tag:
+
+```bash
+git fetch --tags && git checkout vX.Y.ZrcN
+uv run --no-project scripts/release_candidate.py test X.Y.ZrcN --only client-check
+```
+
+OpenProject is then at `http://127.0.0.1:8080`, in Windows too. The guide
+with your numbers is `.release/X.Y.ZrcN/guide.md` in that clone; skip its
+steps 1.1 and 1.3 and the parts for the Mac. With `--post` it also goes on the test plan;
+that needs `gh`, logged in, and is refused when the plan's guide has its
+Part 4 and this clone's `what-changed.md` isn't written.
+
 ## Sign-off
 
 - Every box is ticked, or struck through with its reason.

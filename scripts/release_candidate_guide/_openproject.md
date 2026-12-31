@@ -5,6 +5,12 @@ the Windows computer, with made-up data: two private projects, three news
 entries, three users and a work package. You then create your own API
 token in it, on Windows.
 
+**Only a Windows computer, no Mac?** Set it up as
+[With one Windows computer only](https://github.com/LS-Instruments/op-mcp/blob/main/docs/release-candidate-testing.md#with-one-windows-computer-only)
+says, start the test OpenProject with the command there, and go on with step
+1.4: the address is `127.0.0.1`. Where a step says to run something on the
+Mac for the test OpenProject, run it in Ubuntu.
+
 ### 1.1 Choose an address both computers reach
 
 1. On the Mac, open **Terminal** and run:

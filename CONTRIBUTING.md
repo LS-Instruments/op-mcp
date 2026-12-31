@@ -866,9 +866,10 @@ checked; this section is how to work with it.
   (`ci/conformance/`); the Lighthouse that checks the landing page
   (`ci/lighthouse/`); and the ruff pre-commit hook. The npm packages are in
   `ci/`, not in `.github/`, where GitHub refused Dependabot's npm pull
-  requests (#658). In a fork, as this repository is on GitHub, version
-  updates run only once a maintainer has switched them on: Insights →
-  Dependency graph → Dependabot → Enable (web page only; done on 2026-12-28).
+  requests (#658). GitHub took this repository out of its fork network on
+  2026-12-31 (#705), so version updates run from `.github/dependabot.yml`
+  alone; in a fork, a maintainer first has to switch them on (Insights →
+  Dependency graph → Dependabot → Enable, web page only).
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates

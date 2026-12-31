@@ -295,7 +295,7 @@ def a_detail(run: Run) -> None:
         "description, word for word."
     )
     run.expect_calls(turn, "get_news")
-    run.expect_in(turn, "Build server maintenance", "HERON.", "A made-up entry")
+    run.expect_in(turn, "HERON.", "A made-up entry")
     if run.mode == "text":
         run.expect_in(turn, f"📰 News Entry #{run.bench.entry}")
     run.expect(

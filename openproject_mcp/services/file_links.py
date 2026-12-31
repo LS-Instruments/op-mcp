@@ -22,10 +22,10 @@ AT_ONCE = 5  # requests at the same time
 EXTRAS_SECONDS = 10.0  # for all the storages, then for all the addresses
 
 # The ends of OpenProject's URNs (15-18): a file's state, a storage's kind.
-VIEW_ALLOWED = "ViewAllowed"
-VIEW_NOT_ALLOWED = "ViewNotAllowed"
-NOT_FOUND = "NotFound"
-_KNOWN_STATES = (VIEW_ALLOWED, VIEW_NOT_ALLOWED, NOT_FOUND)
+_VIEW_ALLOWED = "ViewAllowed"
+_VIEW_NOT_ALLOWED = "ViewNotAllowed"
+_FILE_NOT_FOUND = "NotFound"
+_KNOWN_STATES = (_VIEW_ALLOWED, _VIEW_NOT_ALLOWED, _FILE_NOT_FOUND)
 _NEXTCLOUD = "Nextcloud"
 
 
@@ -98,7 +98,7 @@ async def addresses(
     def known(link: FileLink) -> bool:
         state = _urn_end(link.get("_links"), "status")
         if state in _KNOWN_STATES:
-            return state == VIEW_ALLOWED
+            return state == _VIEW_ALLOWED
         storage = storages.get(_storage_id(link) or 0) or {}
         return _urn_end(storage.get("_links"), "type") == _NEXTCLOUD
 

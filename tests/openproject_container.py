@@ -989,6 +989,10 @@ def start(
             f"OPENPROJECT_SEED__ADMIN__USER__PASSWORD={secrets.token_urlsafe(16)}",
             "-e",
             "OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false",
+            # OpenProject refuses to call a private address (SSRF protection):
+            # let it reach the made-up storage inside it (tests/fake_storage.py).
+            "-e",
+            "OPENPROJECT_SSRF__PROTECTION__IP__ALLOWLIST=127.0.0.1",
             image,
         )
     if not port:

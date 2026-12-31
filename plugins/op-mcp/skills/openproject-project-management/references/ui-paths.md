@@ -185,5 +185,7 @@ and run them.
   it: [versions.md](versions.md).
 - Add or remove a watcher: `add_work_package_watcher`,
   `remove_work_package_watcher` (see [requests.md](requests.md)).
+- Edit a comment: `update_work_package_comment` (see
+  [requests.md](requests.md)).
 - File work under an existing category: `category_id`.
 - Attach a file to a wiki page: `upload_attachment` with `wiki_page_id`.

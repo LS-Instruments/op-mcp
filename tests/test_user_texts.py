@@ -73,6 +73,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "correct a comment already posted",
+        "correct a comment already posted",
+        frozenset({"update_work_package_comment"}),
+    ),
+    (
         "deleting work packages",
         "deleting work packages",
         frozenset({"delete_work_package"}),

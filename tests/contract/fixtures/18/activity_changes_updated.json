@@ -1,0 +1,355 @@
+{
+ "body": {
+  "_embedded": {
+   "attachments": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/activities/127/attachments"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
+   },
+   "emojiReactions": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/activities/127/emoji_reactions"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
+   },
+   "workPackage": {
+    "_links": {
+     "activities": {
+      "href": "/api/v3/work_packages/71/activities"
+     },
+     "addAttachment": {
+      "href": "/api/v3/work_packages/71/attachments",
+      "method": "post"
+     },
+     "addChild": {
+      "href": "/api/v3/workspaces/contract-comments-14ba71e6/work_packages",
+      "method": "post",
+      "title": "Add child of Contract commented"
+     },
+     "addComment": {
+      "href": "/api/v3/work_packages/71/activities",
+      "method": "post",
+      "title": "Add comment"
+     },
+     "addFileLink": {
+      "href": "/api/v3/work_packages/71/file_links",
+      "method": "post"
+     },
+     "addRelation": {
+      "href": "/api/v3/work_packages/71/relations",
+      "method": "post",
+      "title": "Add relation"
+     },
+     "addWatcher": {
+      "href": "/api/v3/work_packages/71/watchers",
+      "method": "post",
+      "payload": {
+       "user": {
+        "href": "/api/v3/users/{user_id}"
+       }
+      },
+      "templated": true
+     },
+     "ancestors": [],
+     "assignee": {
+      "href": null
+     },
+     "atom": {
+      "href": "/work_packages/71.atom",
+      "title": "Atom feed",
+      "type": "application/rss+xml"
+     },
+     "attachments": {
+      "href": "/api/v3/work_packages/71/attachments"
+     },
+     "author": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "availableRelationCandidates": {
+      "href": "/api/v3/work_packages/71/available_relation_candidates",
+      "title": "Potential work packages to relate to"
+     },
+     "availableWatchers": {
+      "href": "/api/v3/work_packages/71/available_watchers"
+     },
+     "backlogBucket": {
+      "href": null
+     },
+     "budget": {
+      "href": null
+     },
+     "category": {
+      "href": null
+     },
+     "changeParent": {
+      "href": "/api/v3/work_packages/71",
+      "method": "patch",
+      "title": "Change parent of Contract commented"
+     },
+     "configureForm": {
+      "href": "/types/1/form_configuration/edit",
+      "title": "Configure form",
+      "type": "text/html"
+     },
+     "copy": {
+      "href": "/work_packages/71/copy",
+      "title": "Copy work package 'Contract commented'",
+      "type": "text/html"
+     },
+     "customActions": [],
+     "delete": {
+      "href": "/api/v3/work_packages/71",
+      "method": "delete"
+     },
+     "exportPdf": {
+      "href": "/api/v3/work_packages/71/pdf",
+      "title": "Export as PDF",
+      "type": "application/pdf"
+     },
+     "fileLinks": {
+      "href": "/api/v3/work_packages/71/file_links"
+     },
+     "generate_pdf": {
+      "href": "/work_packages/71/generate_pdf_dialog",
+      "title": "Generate PDF",
+      "type": "text/vnd.turbo-stream.html"
+     },
+     "github_pull_requests": {
+      "href": "/api/v3/work_packages/71/github_pull_requests",
+      "title": "GitHub pull requests"
+     },
+     "labels": [],
+     "logCosts": {
+      "href": "/work_packages/71/cost_entries/new",
+      "title": "Log costs on Contract commented",
+      "type": "text/html"
+     },
+     "logTime": {
+      "href": "/api/v3/time_entries",
+      "title": "Log time on work package 'Contract commented'"
+     },
+     "markdown": {
+      "href": "/work_packages/71.md",
+      "title": "Markdown version",
+      "type": "text/markdown"
+     },
+     "meetings": {
+      "href": "/work_packages/71/tabs/meetings",
+      "title": "meetings"
+     },
+     "move": {
+      "href": "/work_packages/71/move/new",
+      "title": "Move work package 'Contract commented'",
+      "type": "text/html"
+     },
+     "observedInVersions": [],
+     "parent": {
+      "href": null
+     },
+     "pdf": {
+      "href": "/work_packages/71.pdf",
+      "title": "Export as PDF",
+      "type": "application/pdf"
+     },
+     "previewMarkup": {
+      "href": "/api/v3/render/markdown?context=/api/v3/work_packages/71",
+      "method": "post"
+     },
+     "priority": {
+      "href": "/api/v3/priorities/8",
+      "title": "Normal"
+     },
+     "project": {
+      "href": "/api/v3/projects/25",
+      "title": "contract-comments-14ba71e6"
+     },
+     "projectPhaseDefinition": {
+      "href": null
+     },
+     "relations": {
+      "href": "/api/v3/work_packages/71/relations"
+     },
+     "removeWatcher": {
+      "href": "/api/v3/work_packages/71/watchers/{user_id}",
+      "method": "delete",
+      "templated": true
+     },
+     "responsible": {
+      "href": null
+     },
+     "schema": {
+      "href": "/api/v3/work_packages/schemas/25-1"
+     },
+     "self": {
+      "href": "/api/v3/work_packages/71",
+      "title": "Contract commented"
+     },
+     "showCosts": {
+      "href": "/projects/25/reporting/cost_reports?filters=work_package_id+%3D+%2271%22",
+      "title": "Show cost entries",
+      "type": "text/html"
+     },
+     "sprint": {
+      "href": null
+     },
+     "status": {
+      "href": "/api/v3/statuses/1",
+      "title": "New"
+     },
+     "targetVersions": [],
+     "timeEntries": {
+      "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2271%22%5D%7D%7D%5D",
+      "title": "Time entries"
+     },
+     "type": {
+      "href": "/api/v3/types/1",
+      "title": "Task"
+     },
+     "unwatch": {
+      "href": "/api/v3/work_packages/71/watchers/4",
+      "method": "delete"
+     },
+     "update": {
+      "href": "/api/v3/work_packages/71/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/work_packages/71",
+      "method": "patch"
+     },
+     "watchers": {
+      "href": "/api/v3/work_packages/71/watchers"
+     }
+    },
+    "_type": "WorkPackage",
+    "createdAt": "2026-12-31T03:24:44.762Z",
+    "derivedDueDate": null,
+    "derivedEstimatedTime": null,
+    "derivedPercentageDone": null,
+    "derivedRemainingTime": null,
+    "derivedStartDate": null,
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "displayId": "71",
+    "dueDate": null,
+    "duration": null,
+    "estimatedTime": null,
+    "hasProjectAttributes": false,
+    "id": 71,
+    "ignoreNonWorkingDays": false,
+    "laborCosts": "0.00 €",
+    "lockVersion": 0,
+    "materialCosts": "0.00 €",
+    "overallCosts": "0.00 €",
+    "percentageDone": null,
+    "position": 1,
+    "scheduleManually": true,
+    "spentTime": "PT0S",
+    "startDate": null,
+    "storyPoints": null,
+    "subject": "Contract commented",
+    "updatedAt": "2026-12-31T03:24:44.895Z"
+   }
+  },
+  "_links": {
+   "addAttachment": {
+    "href": "/api/v3/activities/127/attachments",
+    "method": "post"
+   },
+   "attachments": {
+    "href": "/api/v3/activities/127/attachments"
+   },
+   "emojiReactions": {
+    "href": "/api/v3/activities/127/emoji_reactions"
+   },
+   "self": {
+    "href": "/api/v3/activities/127"
+   },
+   "update": {
+    "href": "/api/v3/activities/127",
+    "method": "patch"
+   },
+   "user": {
+    "href": "/api/v3/users/4"
+   },
+   "workPackage": {
+    "href": "/api/v3/work_packages/71",
+    "title": "Contract commented"
+   }
+  },
+  "_type": "Activity::Comment",
+  "comment": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract text on one's own changes</p>",
+   "raw": "Contract text on one's own changes"
+  },
+  "createdAt": "2026-12-31T03:24:44.762Z",
+  "details": [
+   {
+    "format": "custom",
+    "html": "<strong>Type</strong> set to <i>Task</i>",
+    "raw": "Type set to Task"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Project</strong> set to <i>contract-comments-14ba71e6</i>",
+    "raw": "Project set to contract-comments-14ba71e6"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Subject</strong> set to <i>Contract commented</i>",
+    "raw": "Subject set to Contract commented"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Status</strong> set to <i>New</i>",
+    "raw": "Status set to New"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Priority</strong> set to <i>Normal</i>",
+    "raw": "Priority set to Normal"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Author</strong> set to <i>OpenProject Admin</i>",
+    "raw": "Author set to OpenProject Admin"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Scheduling mode</strong> set to Manual",
+    "raw": "Scheduling mode set to Manual"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Working days</strong> set to <i>working days only</i>",
+    "raw": "Working days set to working days only"
+   }
+  ],
+  "id": 127,
+  "internal": false,
+  "updatedAt": "2026-12-31T03:24:45.463Z",
+  "version": 1
+ },
+ "coreVersion": "18.0.3",
+ "status": 200
+}

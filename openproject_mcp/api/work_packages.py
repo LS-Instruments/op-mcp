@@ -408,6 +408,27 @@ class WorkPackagesGateway(Transport):
 
         return cast(Collection[Activity], normalize_collection(result))
 
+    async def get_activity(self, activity_id: int) -> Activity:
+        """One entry of a work package's activity history: GET
+        /activities/{id} (15-18). 404 also for one the API key can't see, and
+        500 for the activity of anything but a work package, such as a
+        project's (recorded on 15-18)."""
+        return cast(Activity, await self._request("GET", f"/activities/{activity_id}"))
+
+    async def update_work_package_comment(
+        self, activity_id: int, comment: str
+    ) -> Activity:
+        """Replace an activity's comment: PATCH /activities/{id} (15-18),
+        with the text as a plain string, not the object a new comment takes.
+        OpenProject answers with the activity. It has no lock version, and
+        OpenProject keeps no copy of the text before."""
+        return cast(
+            Activity,
+            await self._request(
+                "PATCH", f"/activities/{activity_id}", {"comment": comment}
+            ),
+        )
+
     async def set_work_package_parent(
         self, work_package_id: int, parent_id: int
     ) -> WorkPackage:

@@ -821,6 +821,16 @@ async def test_add_comment_payload(client, http, internal):
     assert kwargs["json"] == expected
 
 
+async def test_update_comment_payload(client, http):
+    """The text as a plain string, unlike a new comment's (#59)."""
+    url = f"{API}/activities/9"
+    http.get(url, payload={"id": 9})
+    assert await client.get_activity(9) == {"id": 9}
+    http.patch(url, payload={"id": 9})
+    await client.update_work_package_comment(9, "**hi**")
+    assert _calls(http)[-1][2]["json"] == {"comment": "**hi**"}
+
+
 async def test_create_project_payload(client, http):
     http.post(f"{API}/projects", payload={"id": 1}, status=201)
     await client.create_project(

@@ -187,6 +187,8 @@ Remove the parent of #457
 List the relations of #456
 Who watches #456, and who else could?
 Add user 9 as a watcher of #456, then remove them again
+What's new for me? Who mentioned me?
+Mark the first one as read, then as unread again
 ```
 
 Tools: `update_work_package` (`parent_id: 456` to set the parent;
@@ -194,7 +196,9 @@ Tools: `update_work_package` (`parent_id: 456` to set the parent;
 `create_work_package_relation` (type `precedes`, `lag`),
 `list_work_package_relations`, `list_work_package_watchers`,
 `list_available_watchers`, `add_work_package_watcher`,
-`remove_work_package_watcher`.
+`remove_work_package_watcher`, `list_notifications`,
+`mark_notifications_read` (`notification_ids`; `mark_all` only when you ask
+for all of them).
 
 **Expected:** when a relation or a date change moves other work packages
 (automatic scheduling), the answer lists the ones OpenProject moved. The

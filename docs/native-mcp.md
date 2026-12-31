@@ -97,7 +97,7 @@ What it does well:
 |---|---|
 | Labels, a search over all custom fields, or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
-| Creating, changing, archiving or deleting projects; deleting work packages; editing comments; creating versions; watchers, memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
+| Creating, changing, archiving or deleting projects; deleting work packages; editing comments; creating versions; watchers, your notifications, memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
@@ -106,14 +106,15 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 72 tools. Besides what both servers do: projects
+- **Wider coverage.** 74 tools. Besides what both servers do: projects
   (create, copy, update, archive, delete), deleting work packages, editing
   comments, listing children and filtering by parent, the work packages a
-  relation can link to, watchers (list, add, remove), memberships and roles,
-  versions (create, read, update, delete), categories, news, attachments, wiki
-  pages (read), a project's file storages (read), what was spent on its
-  budgets (read), sprints and backlog (read, OpenProject 17.3+), priorities
-  and time-entry activities.
+  relation can link to, watchers (list, add, remove), your notifications
+  (list, mark as read or unread), memberships and roles, versions (create,
+  read, update, delete), categories, news, attachments, wiki pages (read), a
+  project's file storages (read), what was spent on its budgets (read),
+  sprints and backlog (read, OpenProject 17.3+), priorities and time-entry
+  activities.
   Its work-package list filters by due, overdue, created and updated dates,
   priority, parent, % complete and open or closed, and sorts. See
   [tools.md](tools.md).
@@ -187,6 +188,7 @@ op-mcp tools with no counterpart: `test_connection`; `create_project`,
 `delete_work_package`, `update_work_package_comment`,
 `list_work_package_children`, `list_priorities`, `list_categories`;
 `get_work_package_relation`, `list_relation_candidates`; the four watcher tools;
+`list_notifications`, `mark_notifications_read`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership
 tools; `create_version`, `update_version`, `delete_version`; the five news
 tools; the five attachment tools and `get_wiki_page`; the four sprint and

@@ -102,7 +102,7 @@ The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/).
 
 <!-- x-release-please-start-version -->
 ```bash
-uvx --python 3.14 op-mcp==2.2.0 --version
+uvx --python 3.14 op-mcp==2.3.0rc1 --version
 ```
 <!-- x-release-please-end -->
 
@@ -206,7 +206,7 @@ op-mcp --help
 
 <!-- x-release-please-start-version -->
 
-Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==2.2.0 --transport http`. From a clone, prefix them with `uv run`.
+Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==2.3.0rc1 --transport http`. From a clone, prefix them with `uv run`.
 
 <!-- x-release-please-end -->
 
@@ -257,7 +257,7 @@ Both run the server from PyPI with pinned Python and op-mcp versions (see [Run i
 claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --python 3.14 op-mcp==2.2.0
+  -- uvx --python 3.14 op-mcp==2.3.0rc1
 ```
 <!-- x-release-please-end -->
 
@@ -273,7 +273,7 @@ To use a server running with `--transport http` instead, add it by URL with one 
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
-      "args": ["--python", "3.14", "op-mcp==2.2.0"],
+      "args": ["--python", "3.14", "op-mcp==2.3.0rc1"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"

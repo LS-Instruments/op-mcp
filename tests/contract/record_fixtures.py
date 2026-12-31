@@ -275,6 +275,7 @@ def record(image: str) -> Path:
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
+        areas.run("custom fields", record_custom_fields, instance, save, scope)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2167,6 +2168,97 @@ puts 'JSON=' + {{role: role.id}}.to_json
     status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
     assert status == 200, locked
     save("error_watcher_locked", *add(watcher["id"]))
+
+
+# The custom fields record_custom_fields makes: name -> format. Hierarchy and
+# weighted item list fields need OpenProject's Enterprise plan.
+CUSTOM_FIELD_FORMATS = {
+    "Contract serial": "string",
+    "Contract remarks": "text",
+    "Contract quantity": "int",
+    "Contract weight": "float",
+    "Contract delivery": "date",
+    "Contract approved": "bool",
+    "Contract datasheet": "link",
+    "Contract finish": "list",
+    "Contract options": "list",
+    "Contract reviewer": "user",
+    "Contract release": "version",
+}
+
+
+def record_custom_fields(instance, save, scope: str) -> None:
+    """What list_custom_fields reads (#56): the project's types; the schema of
+    a type with a custom field of each format, and of one without any; the
+    form for a new work package, which gives the allowed values, and the
+    collection it links for a user field. And the refusals: a member who may
+    not create work packages, a type and a project that don't exist. The
+    schema of a type the project doesn't use is no refusal, which is why the
+    tool reads the project's types."""
+    project = instance.create_scratch_project(prefix="contract-fields")
+    pid, type_id = project["id"], instance.type_id(project["id"])
+    seeded = rails_json(
+        instance,
+        RUBY_ENABLE_CUSTOM_FIELD
+        + f"""
+project = Project.find({pid})
+type = Type.find({type_id})
+Version.create!(project: project, name: 'Contract version')
+JSON.parse({json.dumps(json.dumps(CUSTOM_FIELD_FORMATS))}).each do |name, format|
+  cf = WorkPackageCustomField.new(name: name, field_format: format, is_for_all: false)
+  cf.is_required = true if format == 'int'
+  cf.multi_value = true if name == 'Contract options'
+  %w[Anodised Painted Raw].each {{ |value| cf.custom_options.build(value: value) }} if format == 'list'
+  cf.save!
+  enable_custom_field(project, cf, type)
+end
+role = ProjectRole.create!(name: 'Contract viewer', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    reader = instance.create_user_with_token()
+    membership(instance, reader, pid, seeded["role"])
+
+    status, types = instance.call("GET", f"/{scope}/{pid}/types")
+    save("custom_fields_types", status, types)
+    used = {t["id"] for t in types["_embedded"]["elements"]}
+    every = instance.request("GET", "/types")["_embedded"]["elements"]
+
+    def schema(name: str, caller, type_: int) -> Any:
+        return save(name, *caller.call("GET", f"/work_packages/schemas/{pid}-{type_}"))
+
+    def form(name: str, caller) -> Any:
+        body = {"_links": {"type": {"href": f"/api/v3/types/{type_id}"}}}
+        return save(
+            name, *caller.call("POST", f"/{scope}/{pid}/work_packages/form", body)
+        )
+
+    schema("custom_fields_schema", instance, type_id)
+    schema("custom_fields_schema_none", instance, min(used - {type_id}))
+    schema(
+        "custom_fields_schema_type_not_in_project",
+        instance,
+        min(t["id"] for t in every if t["id"] not in used),
+    )
+    schema("error_404_custom_fields_unknown_type", instance, 99_999_999)
+    save(
+        "error_404_custom_fields_unknown_project",
+        *instance.call("GET", f"/{scope}/99999999/types"),
+    )
+    fields = form("custom_fields_form", instance)["_embedded"]["schema"]
+    href = next(
+        field["_links"]["allowedValues"]["href"]
+        for field in fields.values()
+        if isinstance(field, dict) and field.get("name") == "Contract reviewer"
+    )
+    path = href.split("/api/v3", 1)[1]
+    save(
+        "custom_fields_users",
+        *instance.call("GET", f"{path}&pageSize={ALLOWED_VALUES_LIMIT}"),
+    )
+    as_reader = as_user(instance, reader)
+    schema("custom_fields_schema_as_viewer", as_reader, type_id)
+    form("error_403_custom_fields_form", as_reader)
 
 
 if __name__ == "__main__":

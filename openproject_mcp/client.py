@@ -21,6 +21,7 @@ from openproject_mcp.api.errors import (
     UnreadableAnswer,
     ValidationError,
 )
+from openproject_mcp.api.meetings import MeetingsGateway
 from openproject_mcp.api.memberships import MembershipsGateway
 from openproject_mcp.api.news import NewsGateway
 from openproject_mcp.api.projects import ProjectsGateway
@@ -72,6 +73,7 @@ class OpenProjectClient(
     BudgetsGateway,
     SprintsGateway,
     WatchersGateway,
+    MeetingsGateway,
     ReferenceDataGateway,
 ):
     """Client for the OpenProject API v3 with optional proxy support"""

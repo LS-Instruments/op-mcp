@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 import openproject_container as oc  # noqa: E402
 
 from openproject_mcp import compat  # noqa: E402
+from openproject_mcp.services import meetings as meeting_queries  # noqa: E402
 from openproject_mcp.services import news as news_queries  # noqa: E402
 from openproject_mcp.services import projects as project_queries  # noqa: E402
 from openproject_mcp.services import relations as relation_queries  # noqa: E402
@@ -275,6 +276,7 @@ def record(image: str) -> Path:
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
+        areas.run("meetings", record_meetings, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2167,6 +2169,229 @@ puts 'JSON=' + {{role: role.id}}.to_json
     status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
     assert status == 200, locked
     save("error_watcher_locked", *add(watcher["id"]))
+
+
+def record_meetings(instance, save) -> None:
+    """Meetings (#661), as list_meetings and get_meeting receive them: a past
+    and an upcoming one, with a place, participants and a file; from 17.4 on
+    an agenda (two sections and the backlog; items with notes, a duration and
+    a presenter, for a work package, for a deleted one and for one the reader
+    can't see), its outcomes and a meeting of a series; and the refusals: a
+    cancelled meeting, no permission, the module off, and the time filter in
+    the other versions' form.
+
+    The meetings are made in the container (15 and 16 can't create one through
+    the API); notifications stay off, so nothing is sent."""
+    project = instance.create_scratch_project(prefix="contract-meetings")
+    hidden_project = instance.create_scratch_project(prefix="contract-hidden")
+    pid = project["id"]
+    reader, outsider = (instance.create_user_with_token() for _ in range(2))
+    tag = secrets.token_hex(3)
+    made = rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)}); admin = User.find_by(login: 'admin'); User.current = admin
+reader = User.find({int(reader["id"])}); outsider = User.find({int(outsider["id"])})
+project.enabled_module_names = (project.enabled_module_names + ['meetings']).uniq
+project.save!
+{{reader => %i[view_meetings view_work_packages], outsider => %i[view_work_packages]}}.each do |user, permissions|
+  role = ProjectRole.create!(name: "Contract meetings {tag} #{{user.id}}", permissions: permissions)
+  Member.create!(project: project, principal: user, roles: [role])
+end
+hour = Time.current.beginning_of_hour
+ids = {{past: ['Contract kick-off', hour - 2.days, :closed], weekly: ['Contract weekly', hour + 2.days, :in_progress],
+       cancelled: ['Contract cancelled', hour + 3.days, :cancelled]}}.to_h do |key, (title, start, state)|
+  meeting = Meeting.new(project: project, author: admin, title: title, start_time: start, duration: 1.5, state: state,
+                        location: 'Room 4, first floor')
+  meeting.notify = false if meeting.respond_to?(:notify=)
+  [admin, reader].each {{ |user| meeting.participants.build(user: user, invited: true) }}
+  meeting.save!(validate: false)
+  [key, meeting.id]
+end
+puts 'JSON=' + ids.to_json
+""",
+    )
+    weekly = f"/meetings/{made['weekly']}"
+    status, attachment = upload_attachment(
+        instance,
+        made["weekly"],
+        "contract-minutes.txt",
+        ATTACHMENT_TEXT,
+        description=ATTACHMENT_DESCRIPTION,
+        container="meetings",
+    )
+    assert status == 201, attachment
+
+    def listed(api, timing: str, project_id: int, variant: str | None = None):
+        filters: list[dict[str, Any]] = list(meeting_queries.list_filters(project_id))
+        if variant:
+            filters.append(compat._meeting_time_filter(variant, timing))
+        return api.call(
+            "GET",
+            f"/meetings?filters={quote(json.dumps(filters))}"
+            f"&sortBy={quote(meeting_queries.order(timing))}&offset=1&pageSize=20",
+        )
+
+    as_reader, as_outsider = as_user(instance, reader), as_user(instance, outsider)
+    if major(instance) >= 17:
+        record_meeting_agenda(instance, save, as_reader, pid, hidden_project, weekly)
+        record_meeting_series(instance, save, pid)
+
+    save("meeting", *instance.call("GET", weekly))
+    save("meetings_collection", *listed(instance, "all", pid))
+    # The form of the time filter this version takes, and what it answers to
+    # the other one.
+    for timing in ("upcoming", "past"):
+        answers = [listed(instance, timing, pid, v) for v in ("operator", "value")]
+        accepted = [answer for answer in answers if answer[0] == 200]
+        refused = [answer for answer in answers if answer[0] != 200]
+        assert len(accepted) == 1, answers
+        save(f"meetings_collection_{timing}", *accepted[0])
+        save(f"error_meetings_time_filter_{timing}", *refused[0])
+    save("meetings_collection_unknown_project", *listed(instance, "all", 99_999_999))
+    save("meetings_collection_no_permission", *listed(as_outsider, "all", pid))
+
+    save("error_404_meeting", *instance.call("GET", "/meetings/99999999"))
+    save("error_404_meeting_no_permission", *as_outsider.call("GET", weekly))
+    # 15 and 16 still give a cancelled meeting, 17.4 and later don't.
+    save("meeting_cancelled", *instance.call("GET", f"/meetings/{made['cancelled']}"))
+    rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)})
+project.enabled_module_names = project.enabled_module_names - ['meetings']
+project.save!
+puts 'JSON={{}}'
+""",
+    )
+    save("error_404_meeting_module_off", *instance.call("GET", weekly))
+    save("meetings_collection_module_off", *listed(instance, "all", pid))
+
+
+def record_meeting_agenda(
+    instance, save, as_reader, pid: int, hidden_project: dict, weekly: str
+) -> None:
+    """The agenda of a meeting in progress (17.4+), empty and filled, for an
+    administrator and for a reader who can't see one of its work packages."""
+    save("meeting_agenda_items_empty", *instance.call("GET", f"{weekly}/agenda_items"))
+    save("meeting_sections_empty", *instance.call("GET", f"{weekly}/sections"))
+    meeting = {"meeting": {"href": f"/api/v3{weekly}"}}
+
+    def made(path: str, body: dict[str, Any], **links: str) -> dict[str, Any]:
+        body["_links"] = {name: {"href": href} for name, href in links.items()}
+        if path != "/meeting_outcomes" and path != "/work_packages":
+            body["_links"] |= meeting
+        status, answer = instance.call("POST", path, body)
+        assert status == 201, answer
+        return answer
+
+    def work_package(subject: str, project_id: int) -> str:
+        work = made(
+            "/work_packages",
+            {"subject": subject},
+            project=f"/api/v3/projects/{project_id}",
+            type=f"/api/v3/types/{instance.type_id(project_id)}",
+        )
+        return f"/api/v3/work_packages/{work['id']}"
+
+    shown = work_package("Contract pump test", pid)
+    hidden = work_package("Contract hidden work", hidden_project["id"])
+    doomed = work_package("Contract deleted work", pid)
+    sections = [
+        f"/api/v3/meeting_sections/{made('/meeting_sections', {'title': title})['id']}"
+        for title in ("Contract status", "Contract any other business")
+    ]
+    admin = instance.request("GET", "/users/me")["id"]
+    budget = made(
+        "/meeting_agenda_items",
+        {
+            "title": "Contract budget",
+            "notes": {"raw": "Contract **notes**:\n\n- labour\n- parts"},
+            "durationInMinutes": 15,
+        },
+        section=sections[0],
+        presenter=f"/api/v3/users/{admin}",
+    )
+    for href in (shown, hidden, doomed):
+        made(
+            "/meeting_agenda_items",
+            {"itemType": "work_package"},
+            section=sections[0],
+            workPackage=href,
+        )
+    instance.call("DELETE", api_path(doomed))
+    item = f"/api/v3/meeting_agenda_items/{budget['id']}"
+    decision = {"kind": "decision", "notes": {"raw": "Contract decision:\nbuy two"}}
+    made("/meeting_outcomes", decision, agendaItem=item)
+    for href in (shown, hidden):
+        made(
+            "/meeting_outcomes",
+            {"kind": "work_package"},
+            agendaItem=item,
+            workPackage=href,
+        )
+    backlog = next(
+        section
+        for section in instance.request("GET", f"{weekly}/sections")["_embedded"][
+            "elements"
+        ]
+        if section.get("backlog")
+    )
+    made(
+        "/meeting_agenda_items",
+        {"title": "Contract later topic"},
+        section=f"/api/v3/meeting_sections/{backlog['id']}",
+    )
+    save("meeting_agenda_items", *instance.call("GET", f"{weekly}/agenda_items"))
+    save("meeting_sections", *instance.call("GET", f"{weekly}/sections"))
+    save(
+        "meeting_agenda_items_as_reader",
+        *as_reader.call("GET", f"{weekly}/agenda_items"),
+    )
+
+
+def record_meeting_series(instance, save, pid: int) -> None:
+    """A series' template and its first meeting (17.4+), as get_meeting reads
+    them, with the series' own backlog."""
+    status, series = instance.call(
+        "POST",
+        "/recurring_meetings",
+        {
+            "title": "Contract series",
+            "startTime": f"{date.today() + timedelta(days=7)}T09:00:00Z",
+            "duration": 0.5,
+            "frequency": "weekly",
+            "interval": 1,
+            "endAfter": "iterations",
+            "iterations": 3,
+            "notify": False,
+            "_links": {"project": {"href": f"/api/v3/projects/{pid}"}},
+        },
+    )
+    assert status == 201, series
+    path = f"/recurring_meetings/{series['id']}"
+    template = api_path(series["_links"]["template"]["href"])
+    save("meeting_series_template", *instance.call("GET", template))
+    print(
+        "  template completed:", instance.call("POST", f"{path}/template_completed")[0]
+    )
+    occurrences = instance.request("GET", f"{path}/occurrences/upcoming")["_embedded"][
+        "elements"
+    ]
+    if not (occurrences[0]["_links"].get("meeting") or {}).get("href"):
+        opened = api_path(occurrences[0]["_links"]["self"]["href"]) + "/init"
+        status, answer = instance.call("POST", opened)
+        assert status in (200, 201), answer
+        occurrences = instance.request("GET", f"{path}/occurrences/upcoming")[
+            "_embedded"
+        ]["elements"]
+    meeting = api_path(occurrences[0]["_links"]["meeting"]["href"])
+    save("meeting_in_series", *instance.call("GET", meeting))
+    save(
+        "meeting_in_series_agenda_items",
+        *instance.call("GET", f"{meeting}/agenda_items"),
+    )
+    save("meeting_in_series_sections", *instance.call("GET", f"{meeting}/sections"))
 
 
 if __name__ == "__main__":

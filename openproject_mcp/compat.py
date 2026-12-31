@@ -19,6 +19,10 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
   and deprecate the ``/projects/{id}/...`` ones (#270); 15-16 have only the
   latter (project_scope).
 
+- Meetings (#661): 15+ list and read them, 17.4+ with their state,
+  participants, series and agenda, 17.6+ with the outcomes; the time filter
+  changed its form in 17.6 (get_meetings, sends_agenda, sends_outcomes).
+
 Work package IDs like "PROJ-42" (#283) and internal comments (#349) are
 features of an argument, not of an endpoint: ``require_semantic_ids`` and
 ``explain_semantic_id_rejection``, ``require_internal_comments``.
@@ -30,7 +34,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from openproject_mcp.api.types import Collection, ProjectScope, TimeEntry
+from openproject_mcp.api.types import (
+    Collection,
+    Meeting,
+    MeetingAgendaItem,
+    ProjectScope,
+    TimeEntry,
+)
 from openproject_mcp.client import (
     FeatureUnavailable as FeatureUnavailable,
 )  # re-exported
@@ -556,3 +566,87 @@ async def get_time_entries_for_work_packages(
         return result
     # variants is never empty, so every way here passed through the except
     raise first_error or RuntimeError("no time entry filter variant was tried")
+
+
+# Meetings (#661). OpenProject 17.4 added the agenda to the API, together with
+# a meeting's state, participants and series, and 17.6 the outcomes and the
+# backlog (meeting_representer.rb and meeting_agenda_item_representer.rb in
+# v15.5.1, v16.6.10, v17.3.0, v17.4.0, v17.5.0, v17.6.0, v17.9.12 and v18.0.2).
+MEETING_AGENDAS = (17, 4)
+MEETING_OUTCOMES = (17, 6)
+
+
+def sends_agenda(meeting: Meeting) -> bool:
+    """Whether the server gives this meeting's agenda, state, participants and
+    series (17.4+): the meeting links its agenda, for every API key that can
+    read it, whether or not there is anything on it."""
+    return "agendaItems" in (meeting.get("_links") or {})
+
+
+def sends_outcomes(item: MeetingAgendaItem) -> bool:
+    """Whether the server gives this agenda item's outcomes (17.6+): the item
+    has the list of them, empty when nothing was recorded."""
+    return "outcomes" in (item.get("_links") or {})
+
+
+async def server_name(client: Any) -> str:
+    """The server for a sentence about what it doesn't offer: "OpenProject
+    16.6.10", or "this OpenProject" when its version is hidden from the API
+    key or can't be read."""
+    version, _ = await _known_version(client)
+    return f"OpenProject {version}" if version else "this OpenProject"
+
+
+def _meeting_time_filter(variant: str, timing: str) -> dict[str, Any]:
+    if variant == "operator":  # OpenProject 17.6+
+        return {"time": {"operator": timing, "values": []}}
+    value = "future" if timing == "upcoming" else "past"  # 15 to 17.5
+    return {"time": {"operator": "=", "values": [value]}}
+
+
+async def get_meetings(
+    client: Any,
+    timing: str,
+    other_filters: list[dict[str, Any]],
+    sort_by: str,
+    offset: int,
+    page_size: int,
+) -> Collection[Meeting]:
+    """One page of the ``timing`` meetings ("upcoming", "past" or "all"), with
+    whichever form of the time filter the server supports; which one is
+    remembered per client.
+
+    "upcoming" are the meetings that haven't ended, "past" those that have
+    started, on every version (time_filter.rb): a meeting going on now is
+    both.
+
+    Raises:
+        OpenProjectAPIError: the first error if no form is accepted, or any
+            non-validation error immediately.
+    """
+    if timing == "all":
+        filters = json.dumps(other_filters) if other_filters else None
+        everything: Collection[Meeting] = await client.get_meetings(
+            filters, sort_by, offset, page_size
+        )
+        return everything
+    cache = _cache(client)
+    variants = sorted(
+        ("operator", "value"), key=lambda v: v != cache.get("meeting_time_filter")
+    )
+    first_error: Exception | None = None
+    for variant in variants:
+        filters = json.dumps([*other_filters, _meeting_time_filter(variant, timing)])
+        try:
+            result: Collection[Meeting] = await client.get_meetings(
+                filters, sort_by, offset, page_size
+            )
+        except Exception as exc:
+            if not _is_rejected_query(exc):
+                raise
+            first_error = first_error or exc
+            continue
+        cache["meeting_time_filter"] = variant
+        return result
+    # variants is never empty, so every way here passed through the except
+    raise first_error or RuntimeError("no meeting time filter form was tried")

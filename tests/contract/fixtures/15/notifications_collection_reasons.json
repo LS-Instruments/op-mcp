@@ -1,0 +1,441 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/17/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/17"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.956Z",
+     "id": 17,
+     "readIAN": false,
+     "reason": "reminder",
+     "updatedAt": "2026-12-31T03:46:20.956Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/16/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/16"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.928Z",
+     "id": 16,
+     "readIAN": false,
+     "reason": "shared",
+     "updatedAt": "2026-12-31T03:46:20.928Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/13/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/13"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.905Z",
+     "id": 13,
+     "readIAN": false,
+     "reason": "responsible",
+     "updatedAt": "2026-12-31T03:46:20.905Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/12/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/12"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.900Z",
+     "id": 12,
+     "readIAN": false,
+     "reason": "scheduled",
+     "updatedAt": "2026-12-31T03:46:20.900Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/11/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/11"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.896Z",
+     "id": 11,
+     "readIAN": false,
+     "reason": "prioritized",
+     "updatedAt": "2026-12-31T03:46:20.896Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/10/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/10"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.891Z",
+     "id": 10,
+     "readIAN": false,
+     "reason": "processed",
+     "updatedAt": "2026-12-31T03:46:20.891Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/9/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/9"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.886Z",
+     "id": 9,
+     "readIAN": false,
+     "reason": "created",
+     "updatedAt": "2026-12-31T03:46:20.886Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/8/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/8"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.883Z",
+     "id": 8,
+     "readIAN": false,
+     "reason": "commented",
+     "updatedAt": "2026-12-31T03:46:20.883Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/7/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/7"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.880Z",
+     "id": 7,
+     "readIAN": false,
+     "reason": "subscribed",
+     "updatedAt": "2026-12-31T03:46:20.880Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/6/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/6"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.870Z",
+     "id": 6,
+     "readIAN": false,
+     "reason": "watched",
+     "updatedAt": "2026-12-31T03:46:20.870Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/5/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/5"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.859Z",
+     "id": 5,
+     "readIAN": false,
+     "reason": "assigned",
+     "updatedAt": "2026-12-31T03:46:20.859Z"
+    },
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/106"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-350c8117"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/4/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/65",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/4"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:46:20.852Z",
+     "id": 4,
+     "readIAN": false,
+     "reason": "mentioned",
+     "updatedAt": "2026-12-31T03:46:20.852Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22reason%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22mentioned%22%2C%22assigned%22%2C%22responsible%22%2C%22watched%22%2C%22subscribed%22%2C%22commented%22%2C%22created%22%2C%22processed%22%2C%22prioritized%22%2C%22scheduled%22%2C%22shared%22%2C%22reminder%22%5D%7D%7D%2C%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22reason%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22mentioned%22%2C%22assigned%22%2C%22responsible%22%2C%22watched%22%2C%22subscribed%22%2C%22commented%22%2C%22created%22%2C%22processed%22%2C%22prioritized%22%2C%22scheduled%22%2C%22shared%22%2C%22reminder%22%5D%7D%7D%2C%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=20&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22reason%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22mentioned%22%2C%22assigned%22%2C%22responsible%22%2C%22watched%22%2C%22subscribed%22%2C%22commented%22%2C%22created%22%2C%22processed%22%2C%22prioritized%22%2C%22scheduled%22%2C%22shared%22%2C%22reminder%22%5D%7D%7D%2C%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%5D&offset=1&pageSize=20&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 12,
+  "offset": 1,
+  "pageSize": 20,
+  "total": 12
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

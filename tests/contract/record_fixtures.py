@@ -2374,19 +2374,14 @@ def record_meeting_series(instance, save, pid: int) -> None:
     path = f"/recurring_meetings/{series['id']}"
     template = api_path(series["_links"]["template"]["href"])
     save("meeting_series_template", *instance.call("GET", template))
-    print(
-        "  template completed:", instance.call("POST", f"{path}/template_completed")[0]
+    # This opens the series' first date: it becomes a meeting.
+    status, answer = instance.call(
+        "POST", f"{path}/template_completed", {"notify": False}
     )
+    assert status == 200, answer
     occurrences = instance.request("GET", f"{path}/occurrences/upcoming")["_embedded"][
         "elements"
     ]
-    if not (occurrences[0]["_links"].get("meeting") or {}).get("href"):
-        opened = api_path(occurrences[0]["_links"]["self"]["href"]) + "/init"
-        status, answer = instance.call("POST", opened)
-        assert status in (200, 201), answer
-        occurrences = instance.request("GET", f"{path}/occurrences/upcoming")[
-            "_embedded"
-        ]["elements"]
     meeting = api_path(occurrences[0]["_links"]["meeting"]["href"])
     save("meeting_in_series", *instance.call("GET", meeting))
     save(

@@ -274,6 +274,7 @@ def record(image: str) -> Path:
         areas.run("projects", record_projects, instance, save, pid, member)
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
+        areas.run("watchers", record_watchers, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2066,6 +2067,83 @@ def record_archiving(instance, save) -> None:
     )
     assert status == 200, planned
     save("error_422_project_archive_version_in_use", *active(False, owner["id"]))
+
+
+def record_watchers(instance, save) -> None:
+    """A work package's watchers (#53), as the watcher tools receive them: the
+    candidates, a page at a time; adding one, also a second time; the list,
+    with a watcher and with none; removing one, also one who isn't watching.
+    And the refusals: a user who can't see the work package and one who
+    doesn't exist, a work package that doesn't exist, and a member whose role
+    may not see the watchers."""
+    project = instance.create_scratch_project(prefix="contract-watchers")
+    pid = project["id"]
+    watcher, reader, outsider = (instance.create_user_with_token() for _ in range(3))
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, watcher, pid, member)
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract reader {secrets.token_hex(3)}', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, reader, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract watched",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    path = f"/work_packages/{work['id']}"
+
+    def add(user_id: int, work_package: str = path):
+        # The payload add_work_package_watcher's client method sends.
+        return instance.call(
+            "POST",
+            f"{work_package}/watchers",
+            {"user": {"href": f"/api/v3/users/{user_id}"}},
+        )
+
+    def remove(user_id: int, work_package: str = path):
+        return instance.call("DELETE", f"{work_package}/watchers/{user_id}")
+
+    # Whoever creates a work package may watch it: start from none.
+    for user in instance.request("GET", f"{path}/watchers")["_embedded"]["elements"]:
+        remove(user["id"])
+    save("watchers_collection_empty", *instance.call("GET", f"{path}/watchers"))
+    save(
+        "available_watchers_collection",
+        *instance.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+    status, added = add(watcher["id"])
+    save("watcher_added", status, added)
+    assert status == 201, added
+    save("watcher_added_again", *add(watcher["id"]))
+    save("watchers_collection", *instance.call("GET", f"{path}/watchers"))
+
+    missing = 99_999_999
+    save("error_watcher_outsider", *add(outsider["id"]))
+    save("error_watcher_unknown_user", *add(missing))
+    save(
+        "error_watcher_unknown_work_package",
+        *add(watcher["id"], f"/work_packages/{missing}"),
+    )
+    as_reader = as_user(instance, reader)
+    save("error_403_watchers", *as_reader.call("GET", f"{path}/watchers"))
+    save(
+        "error_403_available_watchers",
+        *as_reader.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+
+    save("watcher_removed", *remove(watcher["id"]))
+    save("watcher_removed_again", *remove(watcher["id"]))
+    save("error_watcher_removed_unknown_user", *remove(missing))
 
 
 if __name__ == "__main__":

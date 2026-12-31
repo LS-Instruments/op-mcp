@@ -160,8 +160,8 @@ async def add_work_package_watcher(
     notifications for watched items off. Adding a user who watches it already
     changes nothing and succeeds.
 
-    The user must be able to see the work package: list_available_watchers
-    lists who can be added. Adding anyone but the API key's own user needs
+    The user must be able to see the work package, and their account must not
+    be locked: list_available_watchers lists who can be added. Adding anyone but the API key's own user needs
     the permission to add watchers in the project.
     """
     # OpenProject's answer names only the user; the result names the numeric ID.
@@ -172,7 +172,11 @@ async def add_work_package_watcher(
     except AuthError as e:
         raise _refused(e, doing, ADD) from e
     except NotFound as e:
-        why = await watcher_queries.not_found(client, wp_id, user_id)
+        next_step = (
+            f"list_available_watchers (work_package_id={wp_id}) lists the users "
+            "who can be added; someone missing there may not be in the project."
+        )
+        why = await watcher_queries.not_found(client, wp_id, user_id, next_step)
         raise tool_error(e, f"Failed to {doing}: {why}") from e
     except ValidationError as e:
         # The user can't see the work package, or their account is locked.
@@ -227,7 +231,11 @@ async def remove_work_package_watcher(
     except AuthError as e:
         raise _refused(e, doing, DELETE) from e
     except NotFound as e:
-        why = await watcher_queries.not_found(client, wp_id, user_id)
+        next_step = (
+            f"list_work_package_watchers (work_package_id={wp_id}) lists who "
+            "watches it."
+        )
+        why = await watcher_queries.not_found(client, wp_id, user_id, next_step)
         raise tool_error(e, f"Failed to {doing}: {why}") from e
     if not success:
         raise failure(OPENPROJECT_ERROR, f"Failed to {doing}")

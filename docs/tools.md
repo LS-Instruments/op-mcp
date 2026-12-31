@@ -1534,8 +1534,8 @@ OpenProject also emails someone else you add, unless they switched
 notifications for watched items off. Adding a user who watches it already
 changes nothing and succeeds.
 
-The user must be able to see the work package: list_available_watchers
-lists who can be added. Adding anyone but the API key's own user needs
+The user must be able to see the work package, and their account must not
+be locked: list_available_watchers lists who can be added. Adding anyone but the API key's own user needs
 the permission to add watchers in the project.
 
 | Parameter | Type | Required | Default | Rules | Description |

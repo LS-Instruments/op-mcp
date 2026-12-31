@@ -17,9 +17,10 @@ MISSING = 99_999_999
 
 
 async def test_watchers(openproject_instance, call_tool):
-    """Candidates, add, list and remove, each change twice; and who is
-    refused: someone outside the project, and a member without the watcher
-    permissions, who can still add and remove themself."""
+    """Candidates, add, list and remove, each change twice; a watcher whose
+    account is locked; and who is refused: someone outside the project, and a
+    member without the watcher permissions, who can still add and remove
+    themself."""
     if openproject_instance is None or not openproject_instance.container:
         pytest.skip("needs the container: the API can't create roles")
     project = await asyncio.to_thread(
@@ -92,13 +93,31 @@ puts 'JOINED'
             assert not gone.is_error, gone.content[0].text
         assert reader["id"] not in await ids("list_work_package_watchers")
 
-        # 422 on 15 and 16, 404 on 17 and 18 for a key that can't see them.
+        # The key can't see the outsider: from 17 on, OpenProject doesn't find
+        # them; before, it says that they can't see the work package.
         text = await refused("add_work_package_watcher", user_id=outsider["id"])
-        assert "list_available_watchers" in text or f"user #{outsider['id']}" in text
-        for tool in ("add_work_package_watcher", "remove_work_package_watcher"):
+        candidates = f"list_available_watchers (work_package_id={work['id']})"
+        assert candidates in text, text
+        if int(openproject_instance.core_version.split(".")[0]) >= 17:
+            assert text.startswith("Not found: "), text
+            assert f"user #{outsider['id']} doesn't exist, or this API key" in text
+        else:
+            assert text.startswith("Invalid input: "), text
+            assert "not allowed to view" in text
+
+        for tool, next_step in (
+            ("add_work_package_watcher", candidates),
+            (
+                "remove_work_package_watcher",
+                f"list_work_package_watchers (work_package_id={work['id']})",
+            ),
+        ):
             text = await refused(tool, user_id=MISSING)
-            assert text.startswith("Not found: ") and f"user #{MISSING}" in text
+            assert text.startswith("Not found: "), text
+            assert f"user #{MISSING} doesn't exist, or this API key" in text
+            assert next_step in text, text
             text = await refused(tool, user_id=reader["id"], work_package_id=MISSING)
+            assert text.startswith("Not found: "), text
             assert f"work package #{MISSING} doesn't exist" in text
 
         for tool, permission in (
@@ -115,3 +134,17 @@ puts 'JOINED'
             assert text.startswith("Access denied: ") and permission in text
             own = await call(tool, reading, user_id=reader["id"])
             assert not own.is_error, own.content[0].text
+
+        # A locked account keeps watching but isn't listed, and can't be added.
+        added = await call("add_work_package_watcher", user_id=reader["id"])
+        assert not added.is_error, added.content[0].text
+        status, body = await asyncio.to_thread(
+            openproject_instance.call, "POST", f"/users/{reader['id']}/lock"
+        )
+        assert status == 200, body
+        assert reader["id"] not in await ids("list_work_package_watchers")
+        gone = await call("remove_work_package_watcher", user_id=reader["id"])
+        assert not gone.is_error, gone.content[0].text
+        assert reader["id"] not in await ids("list_available_watchers")
+        text = await refused("add_work_package_watcher", user_id=reader["id"])
+        assert text.startswith("Invalid input: ") and "locked" in text, text

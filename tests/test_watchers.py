@@ -25,7 +25,6 @@ BO = {"_type": "User", "id": 11, "name": "Bo\n**Berg**"}
 
 NOT_FOUND = OpenProjectAPIError(404, "The requested resource could not be found.")
 FORBIDDEN = OpenProjectAPIError(403, "Access denied.")
-NOT_ALLOWED = OpenProjectAPIError(422, "User is not allowed to view this resource.")
 SERVER_DOWN = OpenProjectAPIError(503, "Service unavailable.")
 
 
@@ -183,6 +182,13 @@ async def test_an_unreadable_answer_says_the_watcher_was_added(tool_text):
 # --- refusals -----------------------------------------------------------------
 
 
+NEXT_STEP = {
+    ADD[0]: "list_available_watchers (work_package_id=5) lists the users who can "
+    "be added; someone missing there may not be in the project.",
+    REMOVE[0]: "list_work_package_watchers (work_package_id=5) lists who watches it.",
+}
+
+
 @pytest.mark.parametrize("call", [ADD, REMOVE], ids=lambda call: call[0])
 @pytest.mark.parametrize(
     "work_package, why",
@@ -190,7 +196,7 @@ async def test_an_unreadable_answer_says_the_watcher_was_added(tool_text):
         (
             None,
             "user #9 doesn't exist, or this API key can't see them (work package "
-            "#5 is there). list_users finds a user's ID.",
+            "#5 is there). {next_step}",
         ),
         (NOT_FOUND, "work package #5 doesn't exist, or this API key can't see it."),
         (
@@ -204,14 +210,20 @@ async def test_an_unreadable_answer_says_the_watcher_was_added(tool_text):
 async def test_a_404_says_which_is_missing(tool_text, call, work_package, why):
     client = _Watchers(NOT_FOUND, work_package)
     text = await _error(tool_text, client, call)
+    why = why.format(next_step=NEXT_STEP[call[0]])
     assert text == f"Not found: Failed to {DOING[call[0]]}: {why}"
     assert client.calls[-1] == ("get", 5)
 
 
-async def test_a_user_who_cannot_see_the_work_package(tool_text):
-    assert await _error(tool_text, _Watchers(NOT_ALLOWED), ADD) == (
-        f"Invalid input: Failed to {DOING[ADD[0]]}: User is not allowed to view "
-        "this resource.\n\nlist_available_watchers (work_package_id=5) lists the "
+@pytest.mark.parametrize(
+    "why", ["User is not allowed to view this resource.", "User is locked."]
+)
+async def test_a_user_who_cannot_watch(tool_text, why):
+    """OpenProject's reason, then who can: 422 for a user who can't see the
+    work package and for a locked account."""
+    client = _Watchers(OpenProjectAPIError(422, why))
+    assert await _error(tool_text, client, ADD) == (
+        f"Invalid input: Failed to {DOING[ADD[0]]}: {why}\n\nlist_available_watchers (work_package_id=5) lists the "
         "users who can be added."
     )
 

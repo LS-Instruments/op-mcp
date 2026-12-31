@@ -104,7 +104,7 @@ breaking change). Read the sections that apply to the change.
      `tests/test_tool_contract.py`.
    - The annotation matches the name prefix, as `_expected_hints` in
      `tests/test_tool_contract.py` checks: `get_*`, `list_*`, `search_*`,
-     `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
+     `run_*`, `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
      `add_*`, `upload_*`, `copy_*` and `unarchive_*` take `ADDITIVE`;
      `archive_*`, `delete_*` and `remove_*` take `DESTRUCTIVE`; `update_*`
      and `download_*` take none.

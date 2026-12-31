@@ -28,6 +28,7 @@ DOCS_ORDER = (
     "connection",
     "projects",
     "work_packages",
+    "queries",
     "hierarchy",
     "relations",
     "watchers",

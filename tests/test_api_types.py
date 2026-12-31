@@ -114,6 +114,10 @@ CASES = [
     ("watchers_collection", t.Collection[t.User]),
     ("available_watchers_collection", t.Collection[t.User]),
     ("watcher_added", t.User),
+    ("queries_collection", t.Collection[t.Query]),
+    ("views_collection", t.Collection[t.View]),
+    ("query_run_grouped", t.Query),
+    ("query_run_by_hand", t.Query),
 ]
 
 

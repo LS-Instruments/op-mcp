@@ -207,10 +207,15 @@ class QueryGroup(TypedDict, total=False):
     _links: Links
 
 
-class QueryResults(Collection[WorkPackage], total=False):
+class QueryResults(TypedDict, total=False):
     """The work packages a saved query finds: one page of them, but the
     groups and the sums of all."""
 
+    total: int
+    count: int
+    pageSize: int
+    offset: int
+    _embedded: CollectionEmbedded[WorkPackage]
     groups: list[QueryGroup]
     totalSums: WorkSums
 

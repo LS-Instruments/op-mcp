@@ -216,7 +216,7 @@ async def test_every_parameter_has_a_description():
 
 
 def _expected_hints(name: str) -> dict:
-    if name.startswith(("get_", "list_", "search_")) or name in (
+    if name.startswith(("get_", "list_", "search_", "run_")) or name in (
         "test_connection",
         "check_permissions",
     ):

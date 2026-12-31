@@ -178,7 +178,7 @@ per pull request.
    - **The tool:** register it with `@AREA.tool(annotations=...)`, with the
      annotation from `openproject_mcp/params.py` for its name prefix
      (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,
-     `search_*` take `READ_ONLY`; `create_*`, `add_*`, `upload_*`, `copy_*`
+     `search_*`, `run_*` take `READ_ONLY`; `create_*`, `add_*`, `upload_*`, `copy_*`
      take `ADDITIVE`; `delete_*` and `remove_*` take `DESTRUCTIVE`; `update_*`
      and `download_*` take none (`annotations=None`; the argument is required). Its return
      annotation is the result model: the helper refuses a model without a

@@ -12328,7 +12328,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the notifications of the user the API key belongs to, newest\nfirst, a page at a time: what happened to work packages that concerns\nthem, why they were told, and who did it.\n\nThey are the ones in OpenProject's notification center, so with a shared\nAPI key they are that account's, not the person's asking. Listing them\ndoesn't mark them as read. For what was written or changed, look up the\nactivity ID in list_work_package_activities.",
+    "description": "List the notifications of the user the API key belongs to, newest\nfirst, a page at a time: what happened to work packages that concerns\nthem, why they were told, and who did it.\n\nThey are the ones in OpenProject's notification center, so with a shared\nAPI key they are that account's, not the person's asking. Listing them\ndoesn't mark them as read. For what was written or changed, look up the\nactivity ID in list_work_package_activities.\n\nMarking notifications takes them out of the unread (or read) list, and\nthe ones after them move up. So page to the end before marking any, or\nlist again from offset 0 afterwards: going on from the old offset skips\nsome.",
     "execution": null,
     "icons": null,
     "inputSchema": {

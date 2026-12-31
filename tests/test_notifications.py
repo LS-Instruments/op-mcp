@@ -363,9 +363,51 @@ async def test_none_that_changed_is_an_error(tool_text):
     client = _Notifications(_collection([]))
     text = await _error(tool_text, MARK, client, notification_ids=[5])
     assert text.startswith(
-        "Not found: Failed to mark notifications: OpenProject doesn't list "
-        "notification #5 any more"
+        "Not found: Failed to mark notifications: OpenProject accepted the "
+        "change, but doesn't list notification #5 as read now: "
     )
+
+
+async def test_a_server_with_small_pages_is_read_to_the_end(call_tool):
+    """An administrator can lower OpenProject's maximum page size: a page then
+    holds fewer than asked for, and the rest are on the next ones."""
+
+    class _SmallPages(_Notifications):
+        async def get_notifications(
+            self, filters=None, sort_by=None, offset=None, page_size=None
+        ):
+            await super().get_notifications(filters, sort_by, offset, page_size)
+            selected = json.loads(filters)
+            if selected == [UNREAD]:
+                return _collection([])
+            size = min(page_size, 50)
+            named = [int(i) for i in selected[0]["id"]["values"]]
+            page = named[(offset - 1) * size : offset * size]
+            return _collection([_notification(i, read=True) for i in page], len(named))
+
+    client = _SmallPages(_collection([]))
+    ids = list(range(1, 81))
+    result = await call_tool(MARK, {"notification_ids": ids}, client)
+    assert result.structured_content["notification_ids"] == ids
+    assert result.structured_content["notices"] == []
+    assert [read[2] for read in client.reads] == [1, 2, None]
+
+
+@pytest.mark.parametrize(
+    "arguments, names",
+    [
+        ({"project_id": 9}, "project_id"),
+        ({"project_id": 9, "reasons": ["mentioned"]}, "reasons and project_id"),
+    ],
+)
+async def test_none_that_match_says_that_filters_applied(call_tool, arguments, names):
+    result = await call_tool(LIST, arguments, _Notifications(_collection([])))
+    assert result.content[0].text == (
+        "✅ No unread notifications found.\n"
+        f"⚠️ Only notifications matching {names} were looked for; there may be "
+        "others.\n"
+    )
+    assert [n["code"] for n in result.structured_content["notices"]] == ["filtered"]
 
 
 async def test_a_failed_read_back_says_that_they_are_marked(tool_text):

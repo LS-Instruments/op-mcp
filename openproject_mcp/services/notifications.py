@@ -4,7 +4,14 @@ from collections.abc import Sequence
 from typing import Any
 
 from openproject_mcp.arguments import InvalidArgument
-from openproject_mcp.services.filters import Filter, any_of, compact, order_by, where
+from openproject_mcp.services.filters import (
+    Filter,
+    any_of,
+    compact,
+    encode,
+    order_by,
+    where,
+)
 
 NEWEST_FIRST = order_by(("id", "desc"))
 
@@ -28,8 +35,7 @@ REASONS = (
     "reminder",
 )
 
-# What one call marks by ID at most: they go into the request's address, and
-# are read back in one page.
+# What one call marks by ID at most: they go into the request's address.
 MOST_IDS = 100
 
 
@@ -86,6 +92,28 @@ def to_mark(ids: Sequence[int], read: bool) -> list[Filter]:
 def marked(ids: Sequence[int], read: bool) -> list[Filter]:
     """Those of ``ids`` that are in the state asked for, to read them back."""
     return compact(any_of("id", ids), read_filter(read))
+
+
+async def in_state(client: Any, ids: Sequence[int], read: bool) -> set[int]:
+    """Which of ``ids`` are read, or unread, now.
+
+    Page by page up to the total: the server may send fewer per page than it
+    is asked for (its maximum page size is a setting).
+    """
+    found: set[int] = set()
+    filters = encode(marked(ids, read))
+    page = 1
+    while True:
+        result = await client.get_notifications(
+            filters=filters, sort_by=NEWEST_FIRST, offset=page, page_size=MOST_IDS
+        )
+        batch = {n["id"] for n in result["_embedded"]["elements"]}
+        if batch <= found:  # empty, or the server ignored the page number
+            return found
+        found |= batch
+        if len(found) >= result["total"]:
+            return found
+        page += 1
 
 
 def refused_ids(exc: Any, ids: Sequence[int]) -> bool:

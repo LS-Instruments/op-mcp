@@ -1,6 +1,5 @@
 """Notification tools: what's new for the API key's user (#55)."""
 
-import json
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import BeforeValidator, Field
@@ -109,6 +108,11 @@ async def list_notifications(
     API key they are that account's, not the person's asking. Listing them
     doesn't mark them as read. For what was written or changed, look up the
     activity ID in list_work_package_activities.
+
+    Marking notifications takes them out of the unread (or read) list, and
+    the ones after them move up. So page to the end before marking any, or
+    list again from offset 0 afterwards: going on from the old offset skips
+    some.
     """
     check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
     filters = encode(
@@ -134,7 +138,14 @@ async def list_notifications(
         ) from e
     # fetch_window keeps the collection's shape: a window of notifications.
     return notifications_mapping.notification_list(
-        cast(Collection[SentNotification], result), offset, show=show
+        cast(Collection[SentNotification], result),
+        offset,
+        show=show,
+        filtered_by=[
+            name
+            for name, given in (("reasons", reasons), ("project_id", project_id))
+            if given
+        ],
     )
 
 
@@ -177,7 +188,8 @@ async def mark_notifications_read(
         else f"notification{'s' if len(ids) > 1 else ''} "
         + ", ".join(f"#{i}" for i in ids)
     )
-    filters = json.dumps(notification_queries.to_mark(ids, read))
+    # Never empty: the state is always in it.
+    filters = encode(notification_queries.to_mark(ids, read)) or ""
     try:
         if read:
             await client.mark_notifications_read(filters)
@@ -196,16 +208,11 @@ async def mark_notifications_read(
         ) from e
     # OpenProject's answer is empty (204), so read back what it did.
     try:
-        marked = None
-        if ids:
-            marked = await client.get_notifications(
-                filters=encode(notification_queries.marked(ids, read)),
-                page_size=notification_queries.MOST_IDS,
-            )
+        done = await notification_queries.in_state(client, ids, read) if ids else None
         unread = await client.get_notifications(
             filters=encode(notification_queries.list_filters(read=False)), page_size=1
         )
-        result = notifications_mapping.marked_notifications(read, ids, marked, unread)
+        result = notifications_mapping.marked_notifications(read, ids, done, unread)
     except Exception as e:
         raise after_write(
             e, f"marked {which} as {state}", "Check it with list_notifications"
@@ -213,7 +220,9 @@ async def mark_notifications_read(
     if result.notification_ids == []:
         raise NotFound(
             404,
-            f"OpenProject doesn't list {which} any more, for example because the "
-            "API key can't see the work package now.",
+            f"OpenProject accepted the change, but doesn't list {which} as "
+            f"{state} now: the API key may not see the work package any more, or "
+            "something else changed the notification since. Check it with "
+            "list_notifications (show='all') before retrying.",
         )
     return result

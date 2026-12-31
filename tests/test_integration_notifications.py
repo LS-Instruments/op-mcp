@@ -99,6 +99,8 @@ async def test_notifications(openproject_instance, call_tool):
         others = [reason for reason in queries.REASONS if reason != "dateAlert"]
         assert await ids(reasons=others) == [newest, oldest]
         assert await ids(reasons=["mentioned"]) == []
+        # As the description says: a project that doesn't exist has none.
+        assert await ids(project_id=99_999_999) == []
 
         for _ in range(2):  # the second time changes nothing
             marked = await call("mark_notifications_read", notification_ids=[newest])

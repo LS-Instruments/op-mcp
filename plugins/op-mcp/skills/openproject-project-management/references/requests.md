@@ -159,7 +159,11 @@ hard rules in SKILL.md: propose a change set first, verify after.
   those of the API key's user (`check_permissions`): with a shared account's
   key, say that they aren't the person's own. Reading them leaves them unread:
   offer to mark them, don't do it on the way. `mark_notifications_read` with
-  the `notification_ids` you showed is an ordinary change-set row.
+  the `notification_ids` you showed is an ordinary change-set row. Marking takes
+  them out of the unread list and the rest move up, so page to the end first,
+  or list again from offset 0 after; going on from the old offset skips some.
+  For one project's or one reason's, collect the IDs with `list_notifications`
+  (`project_id`, `reasons`) and mark at most 100 per call, never `mark_all`.
   `mark_all=true` only for "all of them", on its own yes: say how many are
   unread, that those you haven't shown go too, in every project, and that it
   can't be undone as a whole, since OpenProject doesn't keep which were unread.

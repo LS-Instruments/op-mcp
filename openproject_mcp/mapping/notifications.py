@@ -2,6 +2,7 @@
 tools' results (#55)."""
 
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 
 from openproject_mcp.api.types import Collection
 from openproject_mcp.api.types import Notification as SentNotification
@@ -22,6 +23,8 @@ from openproject_mcp.results.notifications import (
 
 # The notice about notifications a call named that didn't change.
 NOT_MARKED = "not_marked"
+# The notice about an empty list that filters narrowed.
+FILTERED = "filtered"
 
 # A date alert's date, by the API's name -> as the work package tools name it.
 _DATES = {"startDate": "start_date", "dueDate": "due_date"}
@@ -59,30 +62,46 @@ def notification(sent: SentNotification) -> Notification:
 
 
 def notification_list(
-    result: Collection[SentNotification], offset: int, *, show: str
+    result: Collection[SentNotification],
+    offset: int,
+    *,
+    show: str,
+    filtered_by: Sequence[str] = (),
 ) -> NotificationList:
-    """The page list_notifications read from ``offset`` (``fetch_window``)."""
+    """The page list_notifications read from ``offset`` (``fetch_window``).
+    ``filtered_by`` are the parameters that narrowed the list: when nothing is
+    left, a notice names them, so that "none" doesn't read as none at all."""
+    page = page_of_window(result, offset)
+    notices = []
+    if filtered_by and not page.total:
+        notices.append(
+            Notice(
+                code=FILTERED,
+                field=filtered_by[0] if len(filtered_by) == 1 else None,
+                message=f"Only notifications matching {' and '.join(filtered_by)} "
+                "were looked for; there may be others.",
+            )
+        )
     return NotificationList(
         show=show,
         items=[notification(sent) for sent in _elements(result)],
-        page=page_of_window(result, offset),
-        notices=[],
+        page=page,
+        notices=notices,
     )
 
 
 def marked_notifications(
     read: bool,
     ids: Sequence[int],
-    marked: Collection[SentNotification] | None,
+    found: AbstractSet[int] | None,
     unread: Collection[SentNotification],
 ) -> MarkedNotifications:
-    """What mark_notifications_read did: ``marked`` are those of ``ids`` that
+    """What mark_notifications_read did: ``found`` are those of ``ids`` that
     are in the state asked for now (None when all were marked), ``unread`` any
     page of the user's unread notifications, for its total."""
     done: list[int] | None = None
     notices = []
-    if marked is not None:
-        found = {sent["id"] for sent in _elements(marked)}
+    if found is not None:
         done = [i for i in ids if i in found]
         missing = ", ".join(f"#{i}" for i in ids if i not in found)
         if missing:

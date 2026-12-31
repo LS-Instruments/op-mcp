@@ -1697,6 +1697,11 @@ API key they are that account's, not the person's asking. Listing them
 doesn't mark them as read. For what was written or changed, look up the
 activity ID in list_work_package_activities.
 
+Marking notifications takes them out of the unread (or read) list, and
+the ones after them move up. So page to the end before marking any, or
+list again from offset 0 afterwards: going on from the old offset skips
+some.
+
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `show` | string | no | `'unread'` | one of `unread`, `read`, `all` | Which ones: unread (the default), read, or all of them |

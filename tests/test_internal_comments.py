@@ -54,7 +54,9 @@ SHAPES: dict[str, tuple[list[str], list[str] | None]] = {
 
 
 def _recorded(major: int, name: str) -> dict:
-    return json.loads((CONTRACT / str(major) / f"{name}.json").read_text())
+    return json.loads(
+        (CONTRACT / str(major) / f"{name}.json").read_text(encoding="utf-8")
+    )
 
 
 def _spec(major: int, shape: str) -> dict:

@@ -147,6 +147,12 @@ NOTES = {
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."
     ),
+    "list_notifications": (
+        "Before 17.9, OpenProject filters by the reason `dateAlert` only with "
+        "its Enterprise plan; it knows the reason `reminder` from 15.2 on. "
+        "Before 17.0, OpenProject can write two notifications for one new work "
+        "package: both are listed, and marking one leaves the other."
+    ),
     "copy_project": (
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
         "depend on the version: `phases` from 16, `sprints` and "
@@ -265,7 +271,7 @@ def _gateway_methods() -> dict[str, _Method]:
     """Client method name -> the endpoints it requests and methods it calls."""
     methods: dict[str, _Method] = {}
     for path in sorted(API_DIR.glob("*.py")):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
             for fn in cls.body:
                 if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -396,7 +402,7 @@ def tool_code() -> dict[str, ToolCode]:
     """Tool name -> its body and the same-module helpers it reaches."""
     code: dict[str, ToolCode] = {}
     for module in compat_order_modules():
-        tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text())
+        tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text(encoding="utf-8"))
         functions: dict[str, ast.AST] = {
             fn.name: fn
             for fn in tree.body
@@ -480,7 +486,7 @@ def recorded_specs() -> dict[int, tuple[str, set[str]]]:
         spec_file = directory / "api_spec_paths.json"
         if not spec_file.exists():
             continue
-        recorded = json.loads(spec_file.read_text())
+        recorded = json.loads(spec_file.read_text(encoding="utf-8"))
         paths = {p[len("/api/v3") :] for p in recorded["body"]["paths"]}
         specs[int(directory.name)] = (recorded["coreVersion"], paths)
     return specs
@@ -499,7 +505,7 @@ def _recorded_ok(major: int, evidence: tuple[str, str, object]) -> bool:
     path = FIXTURES / str(major) / f"{fixture}.json"
     if not path.exists():
         return False
-    recorded = json.loads(path.read_text())
+    recorded = json.loads(path.read_text(encoding="utf-8"))
     return bool(recorded["status"] == 200 and recorded["body"].get(key) == value)
 
 
@@ -691,14 +697,14 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     text = render()
     if "--check" in argv:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             print(
                 f"{OUTPUT} is out of date; run: uv run python -m openproject_mcp.utils.compat_docs"
             )
             return 1
         print(f"{OUTPUT} is up to date")
         return 0
-    OUTPUT.write_text(text)
+    OUTPUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {OUTPUT} ({len(tool_versions())} tools)")
     return 0
 

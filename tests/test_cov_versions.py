@@ -1287,7 +1287,7 @@ async def test_a_version_in_use_keeps_openprojects_reason(
     """OpenProject refuses to delete a version work packages use: 422 on
     attribute base, whose message the error passes on (#571, recorded)."""
     recorded = json.loads(
-        (RECORDED / major / "error_422_version_in_use.json").read_text()
+        (RECORDED / major / "error_422_version_in_use.json").read_text(encoding="utf-8")
     )
     assert recorded["status"] == 422
     http.delete(f"{API}/versions/190", status=422, payload=recorded["body"])

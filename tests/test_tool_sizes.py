@@ -11,6 +11,7 @@ import sys
 import pytest
 from fastmcp import FastMCP
 from pydantic import BaseModel
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp.instructions import INSTRUCTIONS
@@ -117,7 +118,8 @@ def test_it_runs_as_a_module(tmp_path):
         text=True,
         timeout=120,
         cwd=tmp_path,
-        env={"PATH": "", "FASTMCP_MCP_CAMELCASE_COMPAT": "false"},
+        env={**SYSTEM_ENV, "PATH": "", "FASTMCP_MCP_CAMELCASE_COMPAT": "false"},
+        encoding="utf-8",
     )
     assert done.returncode == 0, done.stderr
     assert "**Total (" in done.stdout

@@ -28,7 +28,7 @@ step 4). The test has two parts (decided by the maintainers, #566):
   change touches. Part 4 of the guide names them.
 
 The machine part still runs on macOS or Linux
-([#507](https://github.com/LS-Instruments/op-mcp/issues/507)), and so does
+([#634](https://github.com/LS-Instruments/op-mcp/issues/634)), and so does
 the test OpenProject it starts for the person.
 
 **Every candidate, Claude runs the command and posts the guide** (CLAUDE.md).
@@ -72,7 +72,7 @@ uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
 ```
 
 It runs on macOS and Linux only (Windows is
-[#507](https://github.com/LS-Instruments/op-mcp/issues/507)): it stops a step's
+[#634](https://github.com/LS-Instruments/op-mcp/issues/634)): it stops a step's
 whole process group. It needs git, gh (logged in), uv, Docker with about 3 GB free for one
 OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
@@ -194,7 +194,8 @@ it on the test plan. There are two:
 Before the person starts, Claude:
 
 1. **Writes Part 4, the checks of what changed,** from the release notes,
-   in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there).
+   in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there:
+   delete its first line, `<!-- what-changed: not written -->`, too).
    It may use the values the guide uses (`{{project_id}}`, `{{wp_id}}`,
    `{{dana_id}}` and so on: the seeded data below). Same standard as the
    rest of the guide, below. Two lines of the file are declarations (#625),
@@ -303,6 +304,83 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 
 `tests/test_release_candidate_guide.py` checks what a machine can of this.
 
+## With one Windows computer only
+
+Without a Mac, the test OpenProject and the scripts run in **WSL 2** (Linux
+inside Windows) with Docker, and Claude Desktop runs in Windows beside them
+(#694). First done for 2.2.0rc1. Set it up once:
+
+1. **WSL.** In PowerShell as administrator, then restart Windows, open
+   *Ubuntu* and choose a Linux user name and password:
+
+   ```powershell
+   wsl --install -d Ubuntu
+   ```
+
+2. **Docker Desktop.** In PowerShell as administrator, with
+   [Chocolatey](https://chocolatey.org/install), then sign out of Windows and
+   in again:
+
+   ```powershell
+   wsl --update
+   wsl --set-default Ubuntu
+   choco install docker-desktop -y
+   ```
+
+   Docker Desktop needs a paid subscription in larger companies: check
+   Docker's terms. The free alternative is Docker Engine inside Ubuntu
+   ([Docker's instructions](https://docs.docker.com/engine/install/ubuntu/)):
+   leave out the `choco` line and step 3's first sentence, and keep an Ubuntu
+   window open during the whole test, because Windows stops Ubuntu, and
+   OpenProject with it, soon after the last one is closed.
+3. **Connect them.** Start Docker Desktop, accept its terms, and in *Settings
+   → Resources → WSL integration* switch on Ubuntu, then *Apply & restart*. If `docker` says
+   "permission denied" in Ubuntu, run this there, then
+   `wsl --terminate Ubuntu` in PowerShell, and open Ubuntu again:
+
+   ```bash
+   sudo groupadd -f docker
+   sudo usermod -aG docker $USER
+   ```
+
+4. **uv, in Ubuntu.** Run this, then close Ubuntu and open it again:
+
+   ```bash
+   sudo apt update && sudo apt install -y git curl
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+   This is not Windows' own uv: the guide says when Windows needs one.
+5. **The clone, in Ubuntu,** in your Linux home and not under `/mnt/c`, where
+   the files that hold the test's password and token wouldn't be private:
+
+   ```bash
+   git clone https://github.com/LS-Instruments/op-mcp.git ~/op-mcp
+   ```
+
+6. **Check, in Ubuntu:** `docker run --rm hello-world` works, `uv --version`
+   prints a version, and `free -h` shows at least 3 GB available. In
+   PowerShell, `wsl -l -v` shows Ubuntu with version 2.
+
+For each candidate, in Ubuntu:
+
+```bash
+cd ~/op-mcp
+git fetch --tags && git checkout vX.Y.ZrcN
+uv run --no-project scripts/release_candidate.py test X.Y.ZrcN --only client-check
+```
+
+OpenProject is then at `http://127.0.0.1:8080`, in Windows too. After a
+restart of Windows or Docker, `docker start op-mcp-client-check` in Ubuntu
+brings it back.
+
+The guide with your numbers is `.release/X.Y.ZrcN/guide.md` in that clone:
+the start of its Part 1 says which steps to skip. Its Part 4, the checks of
+what changed, isn't written there: do that part from the guide on the test
+plan, with your own numbers from step 1.6. So leave out `--post`: it needs
+`gh`, logged in, and is refused when it would replace a guide that has its
+Part 4 by one that hasn't.
+
 ## Sign-off
 
 - Every box is ticked, or struck through with its reason.
@@ -318,4 +396,4 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 The four supported OpenProject majors are the integration matrix's job, not
 the candidate's test. Driving Claude Desktop by computer use is a later
 spike (#566). The scripts behind the client check also need to run on
-Windows (#507).
+Windows (#634).

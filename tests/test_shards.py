@@ -90,6 +90,7 @@ def _collected(*options: str) -> list[str]:
         text=True,
         check=False,
         timeout=300,
+        encoding="utf-8",
     )
     assert run.returncode == 0, run.stdout + run.stderr
     return [line for line in run.stdout.splitlines() if "::" in line]

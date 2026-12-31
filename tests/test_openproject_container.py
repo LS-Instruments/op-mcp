@@ -9,6 +9,7 @@ import urllib.error
 
 import openproject_container as oc
 import pytest
+from system_env import posix_only
 
 
 @pytest.fixture(autouse=True)
@@ -434,10 +435,11 @@ def test_kept_container_reuses_its_cached_token(monkeypatch, tmp_path):
 def test_cached_token_file_is_private_and_named_after_the_container(
     monkeypatch, tmp_path
 ):
+    posix_only("file modes and owners")
     fake = FakeContainer(monkeypatch, tmp_path)
     _kept_token()
     token_file = fake.cache / f"{NAME}.admin.token"
-    assert token_file.read_text() == f"{CONTAINER_A}\ntoken-1\n"
+    assert token_file.read_text(encoding="utf-8") == f"{CONTAINER_A}\ntoken-1\n"
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
     lock = fake.cache / f"{NAME}.token.lock"
     assert stat.S_IMODE(lock.stat().st_mode) == 0o600
@@ -465,14 +467,14 @@ def test_recreated_container_does_not_reuse_the_old_token(monkeypatch, tmp_path)
         f"{NAME}.token.lock",
     ]
     token_file = fake.cache / f"{NAME}.admin.token"
-    assert token_file.read_text() == f"{CONTAINER_B}\ntoken-2\n"
+    assert token_file.read_text(encoding="utf-8") == f"{CONTAINER_B}\ntoken-2\n"
     assert _kept_token() == "token-2"
     assert fake.checks == ["token-2"]
 
 
 def test_unreadable_cache_entry_is_replaced(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
-    (fake.cache / f"{NAME}.admin.token").write_text("garbage")
+    (fake.cache / f"{NAME}.admin.token").write_text("garbage", encoding="utf-8")
     assert _kept_token() == "token-1"
     assert fake.checks == []
 
@@ -483,12 +485,14 @@ def test_token_cached_for_another_user_is_not_reused(monkeypatch, tmp_path):
     # for this very container: it still authenticates, but isn't the admin's.
     fake.valid.add("system-token")
     old = fake.cache / f"{NAME}.first-admin.token"
-    old.write_text(f"{CONTAINER_A}\nsystem-token\n")
+    old.write_text(f"{CONTAINER_A}\nsystem-token\n", encoding="utf-8")
     assert _kept_token() == "token-1"
     assert fake.checks == []  # the System user's token isn't even tried
     assert fake.logins == ["admin"]  # minted for the user it's filed under
     assert (fake.cache / f"{NAME}.admin.token").exists()
-    assert old.read_text() == f"{CONTAINER_A}\nsystem-token\n"  # left alone
+    assert (
+        old.read_text(encoding="utf-8") == f"{CONTAINER_A}\nsystem-token\n"
+    )  # left alone
     # Another harness user files its token apart from the admin's too.
     monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "mcp-user-1")
     assert _kept_token() == "token-2"
@@ -526,7 +530,7 @@ def test_parallel_sessions_start_one_runner_between_them(monkeypatch, tmp_path):
 def test_waiting_session_reports_progress(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
     holder = os.open(fake.cache / "c.token.lock", os.O_RDWR | os.O_CREAT)
-    oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
+    oc.file_lock.lock(holder)
     messages: list[str] = []
     waiter = threading.Thread(
         target=lambda: oc.kept_api_token("c", "http://x", progress=messages.append)
@@ -642,6 +646,7 @@ def test_kept_container_takes_the_cached_token(monkeypatch):
 
 
 def test_cache_dir_is_private_and_under_the_user_cache(monkeypatch, tmp_path):
+    posix_only("file modes and owners")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     path = oc._cache_dir()
     assert path == tmp_path / "op-mcp-test"
@@ -649,6 +654,7 @@ def test_cache_dir_is_private_and_under_the_user_cache(monkeypatch, tmp_path):
 
 
 def test_cache_dir_that_already_existed_is_made_private(monkeypatch, tmp_path):
+    posix_only("file modes and owners")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     existing = tmp_path / "op-mcp-test"
     existing.mkdir()
@@ -657,6 +663,7 @@ def test_cache_dir_that_already_existed_is_made_private(monkeypatch, tmp_path):
 
 
 def test_cache_dir_must_not_be_a_link(monkeypatch, tmp_path):
+    posix_only("file modes and owners")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir(mode=0o700)
@@ -772,7 +779,7 @@ def test_rails_runners_in_one_container_take_turns(monkeypatch):
 def test_rails_runners_of_other_containers_do_not_wait(monkeypatch, tmp_path):
     runners = FakeRunners(monkeypatch)
     holder = os.open(oc._cache_dir() / "c.runner.lock", os.O_RDWR | os.O_CREAT)
-    oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
+    oc.file_lock.lock(holder)
     try:
         oc.rails_runner("d", "puts 1", progress=pytest.fail)
     finally:
@@ -783,7 +790,7 @@ def test_rails_runners_of_other_containers_do_not_wait(monkeypatch, tmp_path):
 def test_waiting_rails_runner_reports_progress(monkeypatch):
     runners = FakeRunners(monkeypatch)
     holder = os.open(oc._cache_dir() / "c.runner.lock", os.O_RDWR | os.O_CREAT)
-    oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
+    oc.file_lock.lock(holder)
     messages: list[str] = []
     waiter = threading.Thread(
         target=lambda: oc.rails_runner("c", "puts 1", progress=messages.append),
@@ -822,11 +829,11 @@ def test_a_system_token_is_never_cached(monkeypatch):
     runners = FakeRunners(monkeypatch)
     monkeypatch.setattr(oc, "kept_api_token", lambda *a, **k: pytest.fail("cache"))
     cached = oc._cache_dir() / "c.admin.token"
-    cached.write_text(f"{CONTAINER_A}\nadmin-token\n")
+    cached.write_text(f"{CONTAINER_A}\nadmin-token\n", encoding="utf-8")
     assert oc.mint_system_token("c") == ("t", 1)
     assert runners.runs == 1
     assert sorted(path.name for path in oc._cache_dir().iterdir()) == [
         "c.admin.token",
         "c.runner.lock",
     ]
-    assert cached.read_text() == f"{CONTAINER_A}\nadmin-token\n"
+    assert cached.read_text(encoding="utf-8") == f"{CONTAINER_A}\nadmin-token\n"

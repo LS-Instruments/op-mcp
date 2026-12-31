@@ -8,6 +8,7 @@ import time
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 
 import pytest
+from system_env import posix_only
 
 from openproject_mcp import mapping
 from openproject_mcp.presentation import (
@@ -341,6 +342,7 @@ def test_microseconds_are_cut_to_milliseconds_not_rounded():
 def test_a_naive_time_is_read_as_utc_whatever_the_machines_zone(zone, monkeypatch):
     """A string without an offset (OpenProject sends none) gives a naive
     datetime; it is printed as UTC, not shifted by the local zone."""
+    posix_only("time.tzset")
     monkeypatch.setenv("TZ", zone)
     time.tzset()
     try:
@@ -369,6 +371,7 @@ class _NoOffset(tzinfo):
 def test_a_tzinfo_without_an_offset_is_read_as_utc_too(zone, monkeypatch):
     """Naive also means a tzinfo whose utcoffset() is None, which astimezone
     would read as the machine's local time."""
+    posix_only("time.tzset")
     monkeypatch.setenv("TZ", zone)
     time.tzset()
     try:

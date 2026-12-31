@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 from conftest import ERAS
+from system_env import posix_only
 
 ROOT = Path(__file__).resolve().parent.parent
 SUITE_DIR = ROOT / "ci" / "conformance"
@@ -442,6 +443,7 @@ PASSING = {
 def fake_suite(tmp_path: Path, monkeypatch):
     """A fake suite, configured by calling it; the op-mcp processes run()
     starts; the run's step summary. No baseline unless a test writes one."""
+    posix_only("shell scripts as programs")
     suite_dir = tmp_path / "suite"
     suite_dir.mkdir()
     suite = suite_dir / "conformance"

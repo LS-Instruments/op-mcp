@@ -358,16 +358,16 @@ def test_the_bundle_is_rewritten_from_scratch(tmp_path):
         build_bundle.write(
             out, version="2.0.0", constraints=_constraints("2.0.0"), root=root
         )
-        (out / "uv.lock").write_text("old lock")
+        (out / "uv.lock").write_text("old lock", encoding="utf-8")
         (out / ".venv" / "bin").mkdir(parents=True)
-        (out / ".venv" / "bin" / "python").write_text("")
+        (out / ".venv" / "bin" / "python").write_text("", encoding="utf-8")
         build_bundle.write(
             out, version="2.0.0", constraints=_constraints("2.0.0"), root=root
         )
         assert not (out / ".venv").exists() and not (out / "uv.lock").exists()
     stale = root / "build" / "bundle" / "stale"
     stale.mkdir()
-    (stale / "file").write_text("left over")
+    (stale / "file").write_text("left over", encoding="utf-8")
     build_bundle.write(
         root / "build" / "bundle",
         version="2.0.0",
@@ -393,12 +393,12 @@ def test_an_out_whose_emptying_loses_anything_is_refused(tmp_path, where, messag
     """A mistaken --out (the checkout, a directory holding it, the template,
     a directory of someone's files) is refused before anything is deleted."""
     root = _root(tmp_path)
-    (root / "README.md").write_text("readme")
+    (root / "README.md").write_text("readme", encoding="utf-8")
     (root / "notes").mkdir()
-    (root / "notes" / "notes.txt").write_text("mine")
+    (root / "notes" / "notes.txt").write_text("mine", encoding="utf-8")
     (root / "old" / "src").mkdir(parents=True)
-    (root / "old" / "manifest.json").write_text("{}")
-    (root / "old" / "src" / "notes.txt").write_text("mine")
+    (root / "old" / "manifest.json").write_text("{}", encoding="utf-8")
+    (root / "old" / "src" / "notes.txt").write_text("mine", encoding="utf-8")
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     with pytest.raises(build_bundle.BundleError, match=re.escape(message)):
         build_bundle.write(
@@ -413,10 +413,10 @@ def test_an_out_whose_emptying_loses_anything_is_refused(tmp_path, where, messag
 def test_main_refuses_an_out_of_someone_elses_files(tmp_path, capsys):
     out = tmp_path / "mine"
     out.mkdir()
-    (out / "notes.txt").write_text("mine")
+    (out / "notes.txt").write_text("mine", encoding="utf-8")
     assert build_bundle.main(["--out", str(out), "--no-lock"]) == 2
     assert "holds files the build doesn't write" in capsys.readouterr().err
-    assert (out / "notes.txt").read_text() == "mine"
+    assert (out / "notes.txt").read_text(encoding="utf-8") == "mine"
 
 
 def test_the_pins_must_be_for_the_version(tmp_path):
@@ -442,7 +442,7 @@ def test_the_bundles_python_moves_with_python_version(tmp_path):
     shutil.copytree(TEMPLATE, root / "bundle")
     for name in ("LICENSE", "NOTICE"):
         shutil.copyfile(ROOT / name, root / name)
-    (root / ".python-version").write_text("3.15\n")
+    (root / ".python-version").write_text("3.15\n", encoding="utf-8")
     with pytest.raises(build_bundle.BundleError, match="move together"):
         build_bundle.write(
             tmp_path / "b",
@@ -612,7 +612,7 @@ def test_a_dry_runs_lock_may_take_op_mcp_from_the_wheel():
 def test_main_checks_the_lock_it_generates(tmp_path, monkeypatch, capsys):
     """Offline: `uv lock` replaced by a lock that has one package off."""
     release = tmp_path / "release.lock"
-    release.write_text(RELEASE_LOCK.replace("2.0.0", VERSION))
+    release.write_text(RELEASE_LOCK.replace("2.0.0", VERSION), encoding="utf-8")
 
     def fake_lock(out: Path, find_links: Path | None = None) -> None:
         (out / "uv.lock").write_text(
@@ -700,7 +700,7 @@ def _installed_lock() -> str:
 def _environment(tmp_path: Path, python: str, lock: str) -> Path:
     directory = tmp_path / "installed"
     directory.mkdir()
-    (directory / ".python-version").write_text(python + "\n")
+    (directory / ".python-version").write_text(python + "\n", encoding="utf-8")
     (directory / "uv.lock").write_text(lock, encoding="utf-8")
     return directory
 
@@ -752,7 +752,8 @@ def _fake_uv(built: Path, tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
         f'echo "$* VIRTUAL_ENV=${{VIRTUAL_ENV:-unset}}" >> "{log}"\n'
         'case "$*" in *--version) [ "$*" = "${*%--expect-version*}" ] '
         '&& echo "op-mcp ${VERSION:-2.0.0}" '
-        f'&& {{ [ -z "$RELOCK" ] || cp "$RELOCK" "{built}/uv.lock"; }} ;; esac\n'
+        f'&& {{ [ -z "$RELOCK" ] || cp "$RELOCK" "{built}/uv.lock"; }} ;; esac\n',
+        encoding="utf-8",
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
@@ -767,7 +768,7 @@ def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
     fake, log = _fake_uv(built, tmp_path, monkeypatch)
     monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "venv"))
     assert build_bundle.main(["--start", str(built)]) == 0
-    calls = log.read_text().splitlines()
+    calls = log.read_text(encoding="utf-8").splitlines()
     assert len(calls) == 3
     assert calls[0].startswith(
         f"run --directory {built.resolve()} src/op_mcp_bundle.py --version"

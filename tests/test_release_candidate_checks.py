@@ -29,6 +29,10 @@ from pathlib import Path
 
 import pytest
 
+if sys.platform == "win32":
+    # `test` refuses to run there: it stops a step's whole process group.
+    pytest.skip("release_candidate.py test: macOS and Linux", allow_module_level=True)
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -178,7 +182,7 @@ class FakeBox(checks.Box):
         if tool == "uv" and args[1:3] == ["tool", "install"]:
             bin_dir = Path(env["UV_TOOL_BIN_DIR"])
             bin_dir.mkdir(parents=True, exist_ok=True)
-            (bin_dir / "op-mcp").write_text("")
+            (bin_dir / "op-mcp").write_text("", encoding="utf-8")
             return 0, "", ""
         if tool == "uv" and args[1] == "sync":
             return 0, "", ""
@@ -253,7 +257,7 @@ class FakeBox(checks.Box):
                 path = Path(args[4])
                 (path / "docs").mkdir(parents=True)
                 (path / "docs" / "agent-evals.md").write_text(
-                    "| **Mean** | **0.86** | **0.48** |\n"
+                    "| **Mean** | **0.86** | **0.48** |\n", encoding="utf-8"
                 )
             return 0, "", ""
         if args[:2] == ["rev-parse", "--verify"]:
@@ -306,7 +310,9 @@ class FakeBox(checks.Box):
             self.serving = args[-1].rsplit(":", 1)[1]
             return 0, "id\n", ""
         if args[0] == "run" and "--rm" in args:
-            settings = Path(args[args.index("--env-file") + 1]).read_text()
+            settings = Path(args[args.index("--env-file") + 1]).read_text(
+                encoding="utf-8"
+            )
             if "MCP_API_KEYS" not in settings:
                 return 1, "", "Refusing to start without authentication"
             return (
@@ -438,11 +444,14 @@ def box(tmp_path: Path) -> FakeBox:
 def _make_box(top: Path) -> FakeBox:
     (top / "tests").mkdir(parents=True)
     (top / "tests" / "openproject_container.py").write_text(
-        'DEFAULT_IMAGE = "openproject/openproject:18.0.2"\n'
+        'DEFAULT_IMAGE = "openproject/openproject:18.0.2"\n', encoding="utf-8"
     )
     template = top / ".github" / "ISSUE_TEMPLATE" / "release-candidate-test-plan.md"
     template.parent.mkdir(parents=True)
-    template.write_text((ROOT / checks.guide.PLAN_TEMPLATE).read_text())
+    template.write_text(
+        (ROOT / checks.guide.PLAN_TEMPLATE).read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
     return FakeBox(top)
 
 
@@ -451,7 +460,9 @@ def _run(box: FakeBox, *args: str) -> int:
 
 
 def _report(box: FakeBox) -> str:
-    return (box.top / ".release" / RC / "test" / "report.md").read_text()
+    return (box.top / ".release" / RC / "test" / "report.md").read_text(
+        encoding="utf-8"
+    )
 
 
 WRITES = (
@@ -707,7 +718,7 @@ def test_cleanup_removes_the_client_check_and_its_files(box):
     folder = box.top / ".release" / RC
     folder.mkdir(parents=True)
     for name in ("client-check-token", "client-check-password", "client-check.json"):
-        (folder / name).write_text("x")
+        (folder / name).write_text("x", encoding="utf-8")
     assert _run(box, "--only", "client-check-cleanup") == 0
     assert box.containers == {}
     assert not any(
@@ -733,7 +744,9 @@ def test_client_check_stopped_is_not_taken_for_running(box):
     box.stopped.add(checks.CLIENT_CHECK)
     folder = box.top / ".release" / RC
     folder.mkdir(parents=True)
-    (folder / "client-check.json").write_text(json.dumps({"address": "127.0.0.1"}))
+    (folder / "client-check.json").write_text(
+        json.dumps({"address": "127.0.0.1"}), encoding="utf-8"
+    )
     assert _run(box, "--only", "client-check") == 1
     assert "isn't running" in _report(box)
 
@@ -754,15 +767,15 @@ def test_client_check_running_already_posts_the_guide_with_its_numbers(box):
         "eli_id": 6,
         "finn_id": 7,
     }
-    (folder / "client-check.json").write_text(json.dumps(seeded))
+    (folder / "client-check.json").write_text(json.dumps(seeded), encoding="utf-8")
     assert _run(box, "--only", "client-check", "--post") == 0
     (comment,) = _writes(box)
     assert comment[:4] == ["gh", "issue", "comment", PLAN]
-    posted = Path(comment[-1]).read_text()
+    posted = Path(comment[-1]).read_text(encoding="utf-8")
     assert "news of project 3, 2 entries per page" in posted
     # A network address stays a placeholder on GitHub; the local copy has it.
     assert "192.168.1.50" not in posted and "http://<address>:8080" in posted
-    assert "192.168.1.50" in (folder / "guide.md").read_text()
+    assert "192.168.1.50" in (folder / "guide.md").read_text(encoding="utf-8")
     # The short plan: a patch release whose extension and skill are unchanged.
     assert "the short plan" in posted
     assert "192.168.1.50" not in _report(box)
@@ -776,18 +789,50 @@ def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
     folder = box.top / ".release" / RC
     folder.mkdir(parents=True)
     seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
-    (folder / "client-check.json").write_text(json.dumps(seeded))
+    (folder / "client-check.json").write_text(json.dumps(seeded), encoding="utf-8")
     older = f"{PLAN}#issuecomment-77"
-    body = checks.guide.marker(RC) + "\nthe older guide"
+    body = checks.guide.marker(RC) + f"\nthe older guide\n{checks.guide.NOT_WRITTEN}"
     box.comments = [{"url": older, "body": body, "viewerDidAuthor": True}]
     box.patched = (status, "", "HTTP 403" if status else "")
     assert _run(box, "--only", "client-check", "--post") == 0
     (edit,) = [c for c in box.log if c[:4] == ["gh", "api", "-X", "PATCH"]]
     assert "repos/LS-Instruments/op-mcp/issues/comments/77" in edit
-    written = Path(edit[-1].removeprefix("body=@")).read_text()
+    written = Path(edit[-1].removeprefix("body=@")).read_text(encoding="utf-8")
     assert f"{PLAN}#issuecomment-1" in written and "the older guide" in written
     (line,) = [x for x in _report(box).splitlines() if "marked as replaced |" in x]
     assert ("⚠️" if status else "✅") in line and older in line
+
+
+def test_a_guide_without_part_4_replaces_none_that_has_it(box, capsys):
+    """#694: run in a second clone, `--only client-check --post` replaced the
+    guide by one whose Part 4 said that it wasn't written."""
+    box.containers[checks.CLIENT_CHECK] = f"{checks.CLIENT_CHECK_LABEL}={RC}"
+    folder = box.top / ".release" / RC
+    folder.mkdir(parents=True)
+    seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
+    (folder / "client-check.json").write_text(json.dumps(seeded))
+    # Its first guide, by someone else, is still there without a Part 4.
+    marker, stub_line = checks.guide.marker(RC), checks.guide.NOT_WRITTEN
+    box.comments = [
+        {
+            "url": f"{PLAN}#issuecomment-{number}",
+            "body": f"{marker}\n## Part 4: The checks\n{part_4}",
+            "viewerDidAuthor": mine,
+        }
+        for number, part_4, mine in ((76, stub_line, False), (77, "### 4.1 A", True))
+    ]
+    assert _run(box, "--only", "client-check", "--post") == 1
+    report = _report(box)
+    assert "has its Part 4" in report and stub_line in report
+    assert "| url | http://127.0.0.1:8080 |" in report  # and what is up
+    assert not [c for c in box.log if c[:4] == ["gh", "api", "-X", "PATCH"]]
+    assert not [c for c in _writes(box) if "guide" in Path(c[-1]).name]
+    # The local copy, with this clone's numbers, is there to follow.
+    assert "http://127.0.0.1:8080" in (folder / "guide.md").read_text()
+    # With Part 4 written here too, it is posted.
+    stub = folder / checks.guide.STUB
+    stub.write_text(stub.read_text().replace(stub_line, ""))
+    assert _run(box, "--only", "client-check", "--post") == 0
 
 
 @pytest.mark.parametrize(
@@ -876,10 +921,12 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
         assert (folder / name).stat().st_mode & 0o777 == 0o600
     report = _report(seeding)
     assert "client-check-token-secret" not in report
-    assert (folder / "client-check-password").read_text().strip() not in report
-    seeded = json.loads((folder / "client-check.json").read_text())
+    assert (folder / "client-check-password").read_text(
+        encoding="utf-8"
+    ).strip() not in report
+    seeded = json.loads((folder / "client-check.json").read_text(encoding="utf-8"))
     assert "token" not in json.dumps(seeded)
-    guide_text = (folder / "guide.md").read_text()
+    guide_text = (folder / "guide.md").read_text(encoding="utf-8")
     assert f"news of project {seeded['project_id']}, 2 entries" in guide_text
     assert f"| {seeded['entry_id']} |" in guide_text
     # Bound to the address asked for, never every interface.
@@ -930,7 +977,10 @@ def test_a_terminate_signal_stops_like_ctrl_c(tmp_path, number):
     top = tmp_path / "repo"
     code = _SIGNALLED.format(tests=str(ROOT / "tests"), top=str(top))
     process = subprocess.Popen(
-        [sys.executable, "-c", code], stderr=subprocess.PIPE, text=True
+        [sys.executable, "-c", code],
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
     )
     assert process.stderr is not None
     child = None
@@ -941,8 +991,8 @@ def test_a_terminate_signal_stops_like_ctrl_c(tmp_path, number):
     assert child, "the live step never started"
     process.send_signal(number)
     assert process.wait(timeout=60) == 130
-    assert (top / "cleaned").read_text() == "yes"
-    report = (top / ".release" / RC / "test" / "report.md").read_text()
+    assert (top / "cleaned").read_text(encoding="utf-8") == "yes"
+    report = (top / ".release" / RC / "test" / "report.md").read_text(encoding="utf-8")
     assert "install: not finished" in report and "upgrade: not finished" in report
     assert _gone(child), "the live step's child outlived the command"
 
@@ -1085,7 +1135,7 @@ def test_a_private_registry_never_reaches_github(box):
         "eli_id": 6,
         "finn_id": 7,
     }
-    (folder / "client-check.json").write_text(json.dumps(seeded))
+    (folder / "client-check.json").write_text(json.dumps(seeded), encoding="utf-8")
     assert (
         _run(
             box,
@@ -1097,7 +1147,7 @@ def test_a_private_registry_never_reaches_github(box):
         )
         == 0
     )
-    posted = [Path(c[-1]).read_text() for c in _writes(box)]
+    posted = [Path(c[-1]).read_text(encoding="utf-8") for c in _writes(box)]
     assert "registry.corp.internal" not in _report(box)
     assert not any("registry.corp.internal" in p for p in posted)
     assert "openproject:18.0.2" in _report(box)
@@ -1115,7 +1165,7 @@ def test_a_timeout_lets_the_child_clean_up_first(tmp_path, monkeypatch):
     started = time.monotonic()
     status, _, err = checks.Box().run(["sh", "-c", script], live=True, timeout=1)
     assert status == 124, err
-    assert done.read_text().strip() == "cleaned"
+    assert done.read_text(encoding="utf-8").strip() == "cleaned"
     assert time.monotonic() - started < 15
 
 
@@ -1185,7 +1235,13 @@ def _stopped(pid: int) -> bool:
     except ProcessLookupError:
         return True
     with contextlib.suppress(OSError):  # Linux: its state is the third field
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+        return (
+            Path(f"/proc/{pid}/stat")
+            .read_text(encoding="utf-8")
+            .rsplit(")", 1)[1]
+            .split()[0]
+            == "Z"
+        )
     return False
 
 
@@ -1225,7 +1281,7 @@ sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
     for line in process.stderr:
         if "started" in line:
             break
-    child = int((top / "child.pid").read_text())
+    child = int((top / "child.pid").read_text(encoding="utf-8"))
     process.send_signal(signal.SIGTERM)
     time.sleep(1)
     process.send_signal(signal.SIGTERM)
@@ -1256,9 +1312,9 @@ sys.exit(code)
 """
     process, top = _child(tmp_path, body)
     assert process.wait(timeout=60) == 130
-    assert (top / "first").read_text() == "ran"
+    assert (top / "first").read_text(encoding="utf-8") == "ran"
     assert (top / ".release" / RC / "test" / "report.md").is_file()
-    assert (top / "handler").read_text() == str(signal.SIG_DFL)
+    assert (top / "handler").read_text(encoding="utf-8") == str(signal.SIG_DFL)
 
 
 def test_an_ignored_hang_up_stays_ignored():
@@ -1302,9 +1358,9 @@ sys.exit(code)
     os.close(master)
     process.send_signal(signal.SIGHUP)
     assert process.wait(timeout=60) == 130  # not 120, a failed final flush
-    assert (top / "cleaned").read_text() == "yes"
+    assert (top / "cleaned").read_text(encoding="utf-8") == "yes"
     assert (top / ".release" / RC / "test" / "report.md").is_file()
-    assert (top / "exit").read_text() == "130"
+    assert (top / "exit").read_text(encoding="utf-8") == "130"
 
 
 # --- the fourth review's findings (#566, PR #607) -----------------------------
@@ -1409,7 +1465,9 @@ def test_a_second_signal_in_a_runners_finally_is_only_counted(tmp_path, number):
     os.killpg(process.pid, number)
     _, err = process.communicate(timeout=60)
     assert process.returncode == 130, err
-    assert (top / "rm-done").read_text() == "0"  # the removal ran to its end
+    assert (top / "rm-done").read_text(
+        encoding="utf-8"
+    ) == "0"  # the removal ran to its end
     assert (top / ".release" / RC / "test" / "report.md").is_file()
     assert "interrupted: cleaning up (further Ctrl-C is ignored)" in err
 
@@ -1456,7 +1514,7 @@ def test_a_wheel_with_two_entries_of_one_name_fails(box, extra):
 
 
 def test_test_refuses_where_it_cant_stop_a_process_group(box, monkeypatch, capsys):
-    """N2: macOS and Linux only (Windows is #507)."""
+    """N2: macOS and Linux only (Windows is #634)."""
     monkeypatch.delattr(os, "killpg")
     assert _run(box, "--only", "publication") == 2
     assert "macOS and Linux" in capsys.readouterr().err
@@ -1482,7 +1540,7 @@ def test_an_answer_without_a_url_posts_nothing(box, capsys):
 
 def _wait_for(path: Path, text: str = "") -> None:
     for _ in range(400):
-        if path.exists() and text in path.read_text():
+        if path.exists() and text in path.read_text(encoding="utf-8"):
             return
         time.sleep(0.05)
     raise AssertionError(f"{path} never said {text!r}")
@@ -1498,7 +1556,8 @@ def test_a_terminals_ctrl_c_cuts_no_cleanup_command(tmp_path):
     docker = bin_dir / "docker"
     docker.write_text(
         f'#!/bin/sh\necho "start $1" >> {shlex.quote(str(log))}\n'
-        f'sleep 1.5\necho "done $1" >> {shlex.quote(str(log))}\n'
+        f'sleep 1.5\necho "done $1" >> {shlex.quote(str(log))}\n',
+        encoding="utf-8",
     )
     docker.chmod(0o755)
     body = """
@@ -1534,7 +1593,7 @@ sys.exit(t.checks.main([t.RC, "--only", "publication"], Docker()))
     time.sleep(0.3)
     os.killpg(process.pid, signal.SIGINT)  # while the sweep's docker ps runs
     assert process.wait(timeout=60) == 130
-    assert log.read_text().split("\n") == [
+    assert log.read_text(encoding="utf-8").split("\n") == [
         "start rm",
         "done rm",
         "start ps",
@@ -1554,7 +1613,7 @@ def test_a_command_out_of_time_takes_its_whole_group_along(tmp_path):
     )
     assert (status, err) == (124, "timed out after 1s")
     assert time.monotonic() - started < 10
-    assert _gone(int(pidfile.read_text()))
+    assert _gone(int(pidfile.read_text(encoding="utf-8")))
 
 
 def test_a_command_interrupted_takes_its_whole_group_along(tmp_path):
@@ -1574,8 +1633,8 @@ except KeyboardInterrupt:
 """
     process, top = _child(tmp_path, body)
     assert process.wait(timeout=60) == 0
-    assert float((top / "seconds").read_text()) < 10
-    assert _gone(int((top / "pid").read_text()))
+    assert float((top / "seconds").read_text(encoding="utf-8")) < 10
+    assert _gone(int((top / "pid").read_text(encoding="utf-8")))
 
 
 def test_a_signal_in_a_timeouts_grace_cuts_no_teardown(tmp_path):
@@ -1598,7 +1657,8 @@ except KeyboardInterrupt:
         log.write("teardown finished\\n")
     except KeyboardInterrupt:
         log.write("teardown cut short\\n")
-"""
+""",
+        encoding="utf-8",
     )
     body = f"""
 import threading
@@ -1617,7 +1677,7 @@ finally:
 """
     process, _ = _child(tmp_path, body, stderr=subprocess.DEVNULL)
     assert process.wait(timeout=60) == 0
-    assert step_log.read_text().split("\n") == [
+    assert step_log.read_text(encoding="utf-8").split("\n") == [
         "started",
         "teardown started",
         "teardown finished",
@@ -1788,7 +1848,9 @@ def test_a_private_address_in_an_error_never_reaches_github(box):
     _run(box, "--only", "install", "--post")
     posted = [c for c in box.log if c[:3] == ["gh", "issue", "comment"]]
     assert len(posted) == 1
-    body = Path(posted[0][posted[0].index("--body-file") + 1]).read_text()
+    body = Path(posted[0][posted[0].index("--body-file") + 1]).read_text(
+        encoding="utf-8"
+    )
     for private in (
         "10.20.30.40",
         "proxy.corp",
@@ -1882,7 +1944,7 @@ sys.exit(code)
 """
     process, top = _child(tmp_path, body, stderr=subprocess.DEVNULL)
     assert process.wait(timeout=60) == 130
-    assert (top / "posted").read_text() == "0"
+    assert (top / "posted").read_text(encoding="utf-8") == "0"
 
 
 # --- the sixth review's findings (#566, PR #607) ------------------------------
@@ -1978,7 +2040,7 @@ status, _, _ = t.checks.Box().run(
     finally:
         os.close(slave)
         os.close(master)
-    status, seconds = (top / "result").read_text().split()
+    status, seconds = (top / "result").read_text(encoding="utf-8").split()
     assert status != "124"
     assert float(seconds) < 4
 
@@ -1999,7 +2061,8 @@ def teardown(*_):
 signal.signal(signal.SIGINT, teardown)
 print("started", flush=True)
 time.sleep(60)
-"""
+""",
+        encoding="utf-8",
     )
     body = f"""
 import threading
@@ -2016,8 +2079,8 @@ except KeyboardInterrupt:
 """
     process, top = _child(tmp_path, body)
     assert process.wait(timeout=60) == 0
-    assert done.read_text() == "ok"
-    assert float((top / "seconds").read_text()) < 10
+    assert done.read_text(encoding="utf-8") == "ok"
+    assert float((top / "seconds").read_text(encoding="utf-8")) < 10
 
 
 IMAGES = {
@@ -2141,7 +2204,7 @@ status, out, _ = t.checks.Box().run(
 """
     process, top = _child(tmp_path, body, stdin=subprocess.PIPE, text=True)
     process.communicate("typed by the user\n", timeout=60)
-    assert (top / "out").read_text() == "nothing\n"
+    assert (top / "out").read_text(encoding="utf-8") == "nothing\n"
 
 
 def test_a_registry_docker_cant_read_is_neither_taken_nor_shown(box, capsys):
@@ -2203,7 +2266,7 @@ sys.exit(t.checks.main([t.RC, "--only", "publication"], Box()))
     started = time.monotonic()
     assert process.wait(timeout=60) == 130
     assert time.monotonic() - started < 20
-    assert _gone(int((top / "child.pid").read_text()))
+    assert _gone(int((top / "child.pid").read_text(encoding="utf-8")))
 
 
 def test_a_step_killed_at_the_end_of_its_grace_is_reaped(tmp_path):
@@ -2236,4 +2299,4 @@ except ChildProcessError:
 """
     process, top = _child(tmp_path, body, stderr=subprocess.DEVNULL)
     assert process.wait(timeout=60) == 0
-    assert (top / "left").read_text() == "reaped"
+    assert (top / "left").read_text(encoding="utf-8") == "reaped"

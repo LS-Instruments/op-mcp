@@ -35,7 +35,9 @@ MULTILINE = "First line\nsecond  line\n\n- a list item"
 
 
 def _body(major, name):
-    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / major / f"{name}.json").read_text(encoding="utf-8"))[
+        "body"
+    ]
 
 
 def _version_field(major):

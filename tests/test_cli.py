@@ -20,6 +20,7 @@ import fastmcp.utilities.version_check as fastmcp_version_check
 import pytest
 from conftest import assert_era
 from mcp_servers import StdioServer, server_env, session
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp import cli, settings
@@ -311,7 +312,8 @@ def test_http_startup_line_names_fastmcp(runs, clean_env, monkeypatch, capsys):
 
 def test_env_file_in_the_current_directory_is_read(runs, clean_env):
     (clean_env / ".env").write_text(
-        "MCP_API_KEYS=k1:FromFile\nOPENPROJECT_PROXY=http://proxy.example:3128\n"
+        "MCP_API_KEYS=k1:FromFile\nOPENPROJECT_PROXY=http://proxy.example:3128\n",
+        encoding="utf-8",
     )
     cli.main(["--transport", "http"])
     assert "MCP_API_KEYS" not in os.environ  # the file sets op-mcp's settings only
@@ -324,10 +326,11 @@ def test_explicit_env_file_replaces_the_current_directory_one(
 ):
     """Exactly one file is read: --env-file, not --env-file plus ./.env."""
     (clean_env / ".env").write_text(
-        "OPENPROJECT_PROXY=http://stray.example:3128\nLOG_LEVEL=DEBUG\n"
+        "OPENPROJECT_PROXY=http://stray.example:3128\nLOG_LEVEL=DEBUG\n",
+        encoding="utf-8",
     )
     other = tmp_path / "elsewhere.env"
-    other.write_text("MCP_HTTP_PORT=9300\nMCP_API_KEYS=k1:FromFile\n")
+    other.write_text("MCP_HTTP_PORT=9300\nMCP_API_KEYS=k1:FromFile\n", encoding="utf-8")
     monkeypatch.setenv("MCP_HTTP_PORT", "9400")  # a real variable beats the file
     cli.main(["--transport", "http", "--env-file", str(other)])
     assert runs[0]["port"] == 9400
@@ -341,8 +344,10 @@ def test_explicit_env_file_replaces_the_current_directory_one(
 def test_no_settings_file_reaches_the_environment_of_a_fresh_process(tmp_path):
     """Neither --env-file nor the current directory's .env is copied into
     the environment, also not by the server module imported afterwards."""
-    (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\nLOG_LEVEL=verbose\n")
-    (tmp_path / "other.env").write_text("CHOSEN=1\n")
+    (tmp_path / ".env").write_text(
+        "STRAY_FROM_DOT_ENV=1\nLOG_LEVEL=verbose\n", encoding="utf-8"
+    )
+    (tmp_path / "other.env").write_text("CHOSEN=1\n", encoding="utf-8")
     probe = (
         "import json, os, sys\n"
         "from openproject_mcp import cli\n"
@@ -357,6 +362,7 @@ def test_no_settings_file_reaches_the_environment_of_a_fresh_process(tmp_path):
         [sys.executable, "-c", probe],
         cwd=tmp_path,
         env={
+            **SYSTEM_ENV,
             "PATH": os.environ.get("PATH", ""),
             "PYTHONPATH": str(ROOT),
             "OPENPROJECT_URL": "https://op.example",
@@ -365,6 +371,7 @@ def test_no_settings_file_reaches_the_environment_of_a_fresh_process(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert "Traceback" not in result.stderr
@@ -395,6 +402,7 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         "print(json.dumps([t.name for t in asyncio.run(module.mcp.list_tools())]))\n"
     )
     env = {
+        **SYSTEM_ENV,
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(ROOT),
         "LOG_LEVEL": "WARNING",
@@ -406,6 +414,7 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     listed = json.loads(result.stdout.strip().splitlines()[-1])

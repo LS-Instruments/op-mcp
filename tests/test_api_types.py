@@ -20,7 +20,9 @@ MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def _body(major, name):
-    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / major / f"{name}.json").read_text(encoding="utf-8"))[
+        "body"
+    ]
 
 
 def _bind(hint, bound):
@@ -116,6 +118,8 @@ CASES = [
     ("watcher_added", t.User),
     ("file_links_collection", t.Collection[t.FileLink]),
     ("storage_new", t.Storage),
+    ("notifications_collection", t.Collection[t.Notification]),
+    ("notifications_collection_all", t.Collection[t.Notification]),
     ("activity_comment", t.Activity),
     ("activity_comment_updated", t.Activity),
 ]
@@ -144,7 +148,9 @@ def test_recorded_time_entries_fit_the_declared_type(major):
     """The time entries of a work package: 15 accepts its filter under one
     name, 16+ under another; the other is recorded as an error."""
     for name in ("time_entries_by_entity", "time_entries_by_work_package"):
-        recorded = json.loads((FIXTURES / major / f"{name}.json").read_text())
+        recorded = json.loads(
+            (FIXTURES / major / f"{name}.json").read_text(encoding="utf-8")
+        )
         if recorded["status"] == 200:
             hint = t.Collection[t.TimeEntry]
             assert _check(recorded["body"], hint, name) > 5

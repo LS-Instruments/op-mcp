@@ -33,7 +33,7 @@ FIXTURES = Path(__file__).parent / "contract" / "fixtures" / "17"
 
 
 def _recorded(name: str) -> Any:
-    return json.loads((FIXTURES / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))["body"]
 
 
 def _error(identifier: str, message: str) -> dict[str, Any]:

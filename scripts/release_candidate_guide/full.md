@@ -62,7 +62,9 @@ this guide.
 - A **Mac** (Apple Silicon) with Claude Desktop, and Claude Code with a
   clone of op-mcp (Claude starts the test OpenProject there, in Docker: it
   needs about 3 GB of free memory). The two computers must reach each other,
-  on the same network or over a VPN.
+  on the same network or over a VPN. Without a Mac, the test OpenProject can
+  run on the Windows computer: the start of Part 1 says how, and what is
+  then left out (Part 7, step 8.3).
 - A **claude.ai account** that can use Claude Desktop, Cowork and skills.
 - Optional: a Claude **Team or Enterprise organisation** in which you are an
   Owner (only for one optional check, step 3.16).
@@ -1228,7 +1230,7 @@ candidate's client check passed on; the oldest is the extension's floor
 (step 2.13). Record this candidate's only when the client check passed
 whole.
 
-1. If a step of Parts 2, 3, 6 or 7 failed, write "not recorded" and the
+1. If a step of Parts 2, 3, 6 or 7 failed or wasn't run, write "not recorded" and the
    step here, and leave the file as it is.
 2. Otherwise, in Claude Code, send (with the oldest Desktop version your
    runs used (after any update): 2.1, 6.11 and 7.1, without the part in

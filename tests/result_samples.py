@@ -52,6 +52,12 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.notifications import (
+    DateAlert,
+    MarkedNotifications,
+    Notification,
+    NotificationList,
+)
 from openproject_mcp.results.projects import (
     ArchivedProject,
     CopyPart,
@@ -650,29 +656,29 @@ SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
 # files linked to a work package (#707): one with everything, and one that
 # OpenProject never read, in a storage whose name could read as list syntax.
 FILE_LINK = FileLink(
-    id=8981,
+    id=9101,
     name="Bench drawing (rev 4).pdf",
     mime_type="application/pdf",
     last_modified_by="Mara Lindqvist",
     last_modified_at=datetime(2026, 11, 28, 14, 5, 6, 789000, tzinfo=UTC),
-    storage=Ref(id=8982, name="Team drawings"),
+    storage=Ref(id=9102, name="Team drawings"),
     access="allowed",
-    storage_url="https://files.example.test/index.php/f/8983?openfile=1",
-    openproject_url="https://op.example.test/api/v3/file_links/8981/open",
+    storage_url="https://files.example.test/index.php/f/9103?openfile=1",
+    openproject_url="https://op.example.test/api/v3/file_links/9101/open",
 )
 BARE_FILE_LINK = FileLink(
-    id=8984,
+    id=9104,
     name=None,
     mime_type=None,
     last_modified_by=None,
     last_modified_at=None,
-    storage=Ref(id=8985, name="Line one\nline **two** (ID: 3)"),
+    storage=Ref(id=9105, name="Line one\nline **two** (ID: 3)"),
     access="unknown",
     storage_url=None,
-    openproject_url="https://op.example.test/api/v3/file_links/8984/open",
+    openproject_url="https://op.example.test/api/v3/file_links/9104/open",
 )
 FOLDER_LINK = FileLink(
-    id=8986,
+    id=9106,
     name="Site photos",
     mime_type="application/x-op-directory",
     last_modified_by="Line one\nline **three** (ID: 4)",
@@ -680,7 +686,37 @@ FOLDER_LINK = FileLink(
     storage=None,
     access="not_allowed",
     storage_url=None,
-    openproject_url="https://op.example.test/api/v3/file_links/8986/open",
+    openproject_url="https://op.example.test/api/v3/file_links/9106/open",
+)
+
+
+# notifications (#55): a mention with everything set, whose names could read as
+# list syntax, and a date alert, which nobody caused, about a date since removed.
+MENTION = Notification(
+    id=8981,
+    read=False,
+    reason="mentioned",
+    work_package=Ref(id=8982, name="Line one\nline **two** (ID: 3)"),
+    project=Ref(id=8983, name="Optics lab"),
+    actor=Ref(id=8984, name="Mara Lindqvist"),
+    activity_id=8985,
+    date_alert=None,
+    created_at=datetime(2026, 11, 30, 21, 8, 11, 501000, tzinfo=UTC),
+)
+DATE_ALERT = DateAlert(field="due_date", value=date(2027, 3, 5))
+ALERT = Notification(
+    id=8986,
+    read=True,
+    reason="dateAlert",
+    work_package=Ref(id=8987, name="Calibrate the detector"),
+    project=Ref(id=8983, name="Optics lab"),
+    actor=None,
+    activity_id=None,
+    date_alert=DATE_ALERT,
+    created_at=datetime(2026, 12, 1, 5, 0, 0, tzinfo=UTC),
+)
+REMOVED_DATE_ALERT = ALERT.model_copy(
+    update={"id": 8988, "date_alert": DateAlert(field="start_date", value=None)}
 )
 
 
@@ -2964,22 +3000,55 @@ SAMPLES: list[ResultModel] = [
     # page past the end
     FILE_LINK,
     FileLinkList(
-        work_package_id=8987,
+        work_package_id=9107,
         items=[FILE_LINK, BARE_FILE_LINK, FOLDER_LINK],
-        page=_work_package_page(3, 8988, offset=20, next_offset=23),
+        page=_work_package_page(3, 9108, offset=20, next_offset=23),
         notices=[
             Notice(code="sample", field="access", message="A sample file notice.")
         ],
     ),
-    FileLinkList(work_package_id=8989, items=[], page=page_of_list([]), notices=[]),
+    FileLinkList(work_package_id=9109, items=[], page=page_of_list([]), notices=[]),
     FileLinkList(
-        work_package_id=8990,
+        work_package_id=9110,
         items=[],
-        page=_work_package_page(0, 8991, offset=40),
+        page=_work_package_page(0, 9111, offset=40),
         notices=[],
     ),
     AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
     RemovedWatcher(work_package_id=8972, user_id=8973),
+    # notifications (#55): a page with a notice and more after it, none, a page
+    # past the end; some marked, one of them not; all of them
+    MENTION,
+    DATE_ALERT,
+    NotificationList(
+        show="all",
+        items=[MENTION, ALERT, REMOVED_DATE_ALERT],
+        page=_work_package_page(3, 8989, offset=20, next_offset=23),
+        notices=[
+            Notice(
+                code="sample", field="items", message="A sample notification notice."
+            )
+        ],
+    ),
+    NotificationList(show="unread", items=[], page=page_of_list([]), notices=[]),
+    NotificationList(
+        show="read", items=[], page=_work_package_page(0, 8990, offset=40), notices=[]
+    ),
+    MarkedNotifications(
+        read=True,
+        notification_ids=[8991, 8992],
+        unread_count=8993,
+        notices=[
+            Notice(
+                code="not_marked",
+                field="notification_ids",
+                message="Not read now: #8994.",
+            )
+        ],
+    ),
+    MarkedNotifications(
+        read=False, notification_ids=None, unread_count=8995, notices=[]
+    ),
 ]
 
 

@@ -458,14 +458,6 @@ class Box:
     def clock(self) -> float:
         return time.monotonic()
 
-    def answers(self, address: str, port: int) -> bool:
-        """Whether something already takes connections there."""
-        try:
-            with socket.create_connection((address, port), timeout=3):
-                return True
-        except OSError:
-            return False
-
     def free_port(self) -> int:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -2067,9 +2059,19 @@ def client_check(s: Session) -> Outcome:
                 f"`docker rm -f {CLIENT_CHECK}` if nothing uses it."
             )
         )
-    # Before the container: Docker leaves one behind when the port is taken, and
-    # doesn't notice a service on the Windows side of WSL 2 at all (#696).
-    if s.box.answers(s.address, 8080):
+    # Before the container: Docker leaves one behind when the port is taken.
+    # In WSL 2, a service of Windows can hold the port unseen from Linux, so
+    # ask Windows too (#696); elsewhere there is no powershell.exe.
+    status, listening, _ = s.run(
+        [
+            *("powershell.exe", "-NoProfile", "-Command"),
+            "@(Get-NetTCPConnection -State Listen -LocalPort 8080 "
+            "-ErrorAction SilentlyContinue).Count",
+        ],
+        timeout=60,
+    )
+    on_windows = status == 0 and listening.strip() not in ("", "0")
+    if on_windows or not s.box.refused(s.address, 8080):
         raise Stop(
             f"Something else already uses port 8080 at {s.address}, which the "
             "client check's OpenProject needs: stop it, or give another address "

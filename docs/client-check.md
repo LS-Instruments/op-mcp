@@ -125,10 +125,10 @@ otherwise. Some of those folders are shared by every user account (on macOS,
 second account on your computer is uv-free only if they hold no uv: a fresh
 virtual machine is the safe choice. Which uv ran shows in Desktop's logs
 (search the logs folder for `UV Discovery`, ADR 0007, Context): `[UV
-Discovery] System UV not found, downloading bundled version...` means
-Desktop's own, `[UV Discovery] ✓ Found system UV: <path>` yours (on Windows
-without the path: `uv.exe`). Runs E and F count only with the first; record
-the line with the results.
+Discovery] System UV not found`, with `downloading bundled version...` or
+`using bundled version`, means Desktop's own, `[UV Discovery] ✓ Found system
+UV: <path>` yours (on Windows without the path: `uv.exe`). Runs E and F count
+only with the first; record the line with the results.
 
 **The Python** is a separate fact: record its patch release (Desktop's log,
 or what the Python in the extension's `.venv` answers to `--version`: its
@@ -177,7 +177,8 @@ the fallback is tried where it is needed.
 ### Switching and cleaning up
 
 - **Before the first run,** keep a copy of `claude_desktop_config.json`
-  (Settings → Developer → Edit Config shows where it is) and note which
+  (**Edit Config** shows where it is: Settings → Developer, or Local MCP
+  servers in newer versions) and note which
   op-mcp you had installed. Then remove any manual `openproject` entry and
   any other op-mcp extension, and quit and reopen Desktop: the candidate
   must be the only op-mcp Desktop can reach, or the model may call the
@@ -234,17 +235,15 @@ the range before installing (step 2.1) and that the install isn't refused
 
 Desktop's server log no longer shows the messages it exchanges with the
 server, only lines such as `Message from server: id=N result`, so it can't
-show what the server sent or what the model got; the #319 check's log step
-is dropped. Use the log only for start-up, the Python and errors. Open its
-folder with Settings → Developer → Open Logs Folder, as the README does; the
-extension's file is `mcp-server-op-mcp.log`. On macOS the folder is
+show what the server sent or what the model got; the #319 check's log step is
+dropped. Use the log only for start-up, the Python and errors. The extension's
+file is `mcp-server-op-mcp.log`. On macOS the folder is
 `~/Library/Logs/Claude/`, on Windows `%LOCALAPPDATA%\Claude\Logs\` (both
-installs, 2.1.0rc1). A Store install was once reported to keep its files
-under `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`: if
-the folder Desktop opens holds no fresh log, or Edit Config's file doesn't
-seem to be the one Desktop reads, look there. On Windows, Cowork's calls
-leave no line in the extension's log: the test OpenProject's request log
-shows them.
+installs, 2.1.0rc1). A Store install was once reported to keep its files under
+`%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`: if the
+folder Desktop opens holds no fresh log, or Edit Config's file doesn't seem to
+be the one Desktop reads, look there. On Windows, Cowork's calls leave no line
+in the extension's log: the test OpenProject's request log shows them.
 
 Desktop's tool-call panel shows what Desktop displays of a result, which
 needn't be what the model was given: record what it shows, but don't decide

@@ -114,6 +114,8 @@ CASES = [
     ("watchers_collection", t.Collection[t.User]),
     ("available_watchers_collection", t.Collection[t.User]),
     ("watcher_added", t.User),
+    ("notifications_collection", t.Collection[t.Notification]),
+    ("notifications_collection_all", t.Collection[t.Notification]),
 ]
 
 

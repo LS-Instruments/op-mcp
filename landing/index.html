@@ -338,7 +338,9 @@ Scheduling mode: automatic (its dates follow
               built from the work packages and logged time, with what was
               spent on each budget, and posted as project news if you ask.{{#with add_work_package_watcher}}
               Keep people in the loop: see who watches a work package, and add
-              or remove watchers, so OpenProject notifies them.{{/with}}
+              or remove watchers, so OpenProject notifies them.{{/with}}{{#with list_notifications}}
+              Catch up: see what is new for you (who mentioned you, what was
+              assigned to you) and mark notifications as read.{{/with}}
             </p>
           </article>
           <article class="card">
@@ -394,6 +396,7 @@ Scheduling mode: automatic (its dates follow
             <strong>Wider coverage:</strong> creating, copying, changing,
             archiving and deleting projects; deleting work packages;
             {{#with add_work_package_watcher}}watchers, {{/with}}
+            {{#with list_notifications}}your notifications, {{/with}}
             memberships, versions, news, attachments, wiki pages, a project's
             file storages, what was spent on its budgets, sprints and backlog;
             richer work-package filters.
@@ -420,7 +423,7 @@ Scheduling mode: automatic (its dates follow
             <tbody>
               <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; creating versions; {{#with add_work_package_watcher}}watchers, {{/with}}memberships, news, attachments, file storages, budgets, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; creating versions; {{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}memberships, news, attachments, file storages, budgets, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
               <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
               <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>

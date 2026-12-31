@@ -82,6 +82,13 @@ where the server offers it; older versions get the one it replaces.
 | `list_work_package_watchers` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers` |  |
 | `remove_work_package_watcher` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers/{id}` |  |
 
+## Notifications
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_notifications` | all (15+) | `/api/v3/notifications` | Before 17.9, OpenProject filters by the reason `dateAlert` only with its Enterprise plan; it knows the reason `reminder` from 15.2 on. |
+| `mark_notifications_read` | all (15+) | `/api/v3/notifications`, `/api/v3/notifications/read_ian`, `/api/v3/notifications/unread_ian` |  |
+
 ## Time tracking
 
 | Tool | OpenProject | API endpoints | Notes |

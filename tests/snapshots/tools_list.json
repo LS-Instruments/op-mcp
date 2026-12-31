@@ -12168,7 +12168,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Add a user as a watcher of a work package, so that OpenProject notifies\nthem about its changes.\n\nOpenProject also emails someone else you add, unless they switched\nnotifications for watched items off. Adding a user who watches it already\nchanges nothing and succeeds.\n\nThe user must be able to see the work package: list_available_watchers\nlists who can be added. Adding anyone but the API key's own user needs\nthe permission to add watchers in the project.",
+    "description": "Add a user as a watcher of a work package, so that OpenProject notifies\nthem about its changes.\n\nOpenProject also emails someone else you add, unless they switched\nnotifications for watched items off. Adding a user who watches it already\nchanges nothing and succeeds.\n\nThe user must be able to see the work package, and their account must not\nbe locked: list_available_watchers lists who can be added. Adding anyone but the API key's own user needs\nthe permission to add watchers in the project.",
     "execution": null,
     "icons": null,
     "inputSchema": {

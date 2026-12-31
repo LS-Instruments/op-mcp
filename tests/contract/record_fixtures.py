@@ -2146,6 +2146,29 @@ puts 'JSON=' + {{role: role.id}}.to_json
     save("watcher_removed_again", *remove(watcher["id"]))
     save("error_watcher_removed_unknown_user", *remove(missing))
 
+    # An outsider again, for a member's key, which can't see them; and a
+    # locked account.
+    adder = instance.create_user_with_token()
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract adder {secrets.token_hex(3)}', permissions: %i[view_work_packages add_work_package_watchers])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, adder, pid, made["role"])
+    save(
+        "error_watcher_outsider_as_member",
+        *as_user(instance, adder).call(
+            "POST",
+            f"{path}/watchers",
+            {"user": {"href": f"/api/v3/users/{outsider['id']}"}},
+        ),
+    )
+    status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
+    assert status == 200, locked
+    save("error_watcher_locked", *add(watcher["id"]))
+
 
 def record_comment_edits(instance, save) -> None:
     """Editing a comment (#59), as update_work_package_comment receives it:

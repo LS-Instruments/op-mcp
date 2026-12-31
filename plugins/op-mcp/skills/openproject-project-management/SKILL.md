@@ -45,14 +45,14 @@ to find and awkward to undo.
 
 **Destructive actions** (any delete, archiving a project, closing work) go in a change
 set of their own, confirmed on its own. Besides the destructive rows, it holds only
-the edits that repair what they leave behind: description updates, pins, and
-the replacement relation when you change a relation's type or direction. Any
-other create or update, even one from the same request, goes in a separate
-change set. Before asking, name everything that goes with the delete:
-descendants, relations, logged time (see "Delete" below). A request that
-names the item ("delete news #6") is not its confirmation: list what goes,
-even if it is the item alone ("nothing else goes with it"), and wait for a
-separate yes, unless the user waived the confirmation (below).
+the edits that repair what they leave behind: description updates, pins, and the
+replacement relation when you change a relation's type or direction. Any other create
+or update, even from the same request, goes in a separate change set. Before asking,
+name everything that goes with the delete: descendants, relations, logged time (see
+"Delete" below). A request that names the item ("delete news #6") is not its
+confirmation: list what goes, even if it is the item alone ("nothing else goes with
+it"), and wait for a separate yes, unless the user waived the confirmation (below).
+Removing a watcher can be undone: an ordinary row, one per person, beside other edits.
 
 **Pre-approval.** A create or update with every value given (item, fields,
 dates, hours) is a proposal, not the approval: show its change set and wait
@@ -63,9 +63,9 @@ set: still print the change set, and for deletes the full list of what will
 go, as visible text before the first write. A change set that exists only
 in your reasoning has not been shown. The approval covers that batch only;
 anything new, including fixes for side effects found after writing, goes
-back to rule 1. A write that acts for another person (time logged for
-someone else, an assignment) always waits for the user's yes, with the
-person named, even under a pre-approval.
+back to rule 1. A write that acts for another person (time logged for someone
+else, an assignment, adding or removing them as a watcher) always waits for the
+user's yes, with the person named, even under a pre-approval.
 
 **A call that fails inside an approved batch.** If the corrected call does
 exactly what the approved row says (same item, same fields and values), run

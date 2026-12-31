@@ -8,14 +8,16 @@ from openproject_mcp.api.errors import NotFound
 logger = logging.getLogger(__name__)
 
 
-async def not_found(client: Any, work_package_id: int, user_id: int) -> str:
+async def not_found(
+    client: Any, work_package_id: int, user_id: int, next_step: str
+) -> str:
     """Which of the two a 404 to adding or removing a watcher is about.
 
     OpenProject answers 404 for a work package and for a user it doesn't
     find, and only the text, in the instance's language, may differ. From 17
     on, that includes a user the API key can't see, such as someone in none
     of its projects. So read the work package: when it is there, the user is
-    what is missing.
+    what is missing, and ``next_step`` says where to find the right one.
     """
     work_package = f"work package #{work_package_id}"
     try:
@@ -30,5 +32,5 @@ async def not_found(client: Any, work_package_id: int, user_id: int) -> str:
         )
     return (
         f"user #{user_id} doesn't exist, or this API key can't see them "
-        f"({work_package} is there). list_users finds a user's ID."
+        f"({work_package} is there). {next_step}"
     )

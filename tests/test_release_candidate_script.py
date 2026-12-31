@@ -1968,7 +1968,7 @@ def test_a_detached_head_moved_onto_a_branch_is_named_as_the_branch_s(world, cap
 def _example(root: Path, fake: Fake) -> str:
     """main's README.md already names the candidate's version, as an example
     on a line set_version.py doesn't touch (README.md has one for 2.1.0rc1)."""
-    with (root / "README.md").open("a") as readme:
+    with (root / "README.md").open("a", encoding="utf-8", newline="\n") as readme:
         readme.write(f"\nA candidate gets only its own tag, such as `{RC}`.\n")
     _git(root, "commit", "-q", "-am", "docs: an example")
     _git(root, "push", "-q", str(fake.remote), "main")

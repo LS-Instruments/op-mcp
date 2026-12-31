@@ -468,7 +468,7 @@ class Bench:
         else:
             uvx = shutil.which("uvx")
             if not uvx:
-                raise CannotRun("Install uv first: `uvx` isn't on PATH")
+                raise CannotRun("Install uv first (docs: CONTRIBUTING.md)")
             python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
             self.server = [
                 *(uvx, "--isolated", "--no-config", "--python", python),

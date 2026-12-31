@@ -118,6 +118,10 @@ CASES = [
     ("views_collection", t.Collection[t.View]),
     ("query_run_grouped", t.Query),
     ("query_run_by_hand", t.Query),
+    ("notifications_collection", t.Collection[t.Notification]),
+    ("notifications_collection_all", t.Collection[t.Notification]),
+    ("activity_comment", t.Activity),
+    ("activity_comment_updated", t.Activity),
 ]
 
 

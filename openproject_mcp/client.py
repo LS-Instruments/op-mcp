@@ -23,6 +23,7 @@ from openproject_mcp.api.errors import (
 )
 from openproject_mcp.api.memberships import MembershipsGateway
 from openproject_mcp.api.news import NewsGateway
+from openproject_mcp.api.notifications import NotificationsGateway
 from openproject_mcp.api.projects import ProjectsGateway
 from openproject_mcp.api.queries import QueriesGateway
 from openproject_mcp.api.reference import ReferenceDataGateway
@@ -74,6 +75,7 @@ class OpenProjectClient(
     SprintsGateway,
     WatchersGateway,
     QueriesGateway,
+    NotificationsGateway,
     ReferenceDataGateway,
 ):
     """Client for the OpenProject API v3 with optional proxy support"""

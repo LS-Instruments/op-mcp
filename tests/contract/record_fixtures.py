@@ -33,6 +33,7 @@ import openproject_container as oc  # noqa: E402
 
 from openproject_mcp import compat  # noqa: E402
 from openproject_mcp.services import news as news_queries  # noqa: E402
+from openproject_mcp.services import notifications as notification_queries  # noqa: E402
 from openproject_mcp.services import projects as project_queries  # noqa: E402
 from openproject_mcp.services import queries as query_services  # noqa: E402
 from openproject_mcp.services import relations as relation_queries  # noqa: E402
@@ -277,6 +278,8 @@ def record(image: str) -> Path:
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
         areas.run("saved queries", record_queries, instance, save)
+        areas.run("notifications", record_notifications, instance, save)
+        areas.run("comment edits", record_comment_edits, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2290,6 +2293,205 @@ def record_queries(instance, save) -> None:
     assert run(doomed)[1]["_embedded"]["results"]["total"] == 0
     instance.call("DELETE", f"/versions/{version['id']}")
     save("query_run_dropped_filter", *run(doomed))
+
+
+def record_comment_edits(instance, save) -> None:
+    """Editing a comment (#59), as update_work_package_comment receives it:
+    the activity it reads first, a comment and one that only records changes;
+    an author's edit of their own comment and an administrator's of another
+    person's. And what OpenProject refuses, or does that the tool prevents: a
+    member's edit of another person's comment, a text on an activity that
+    only records changes, an empty text, and activities that don't exist or
+    aren't a work package's."""
+    project = instance.create_scratch_project(prefix="contract-comments")
+    pid = project["id"]
+    author, other = (instance.create_user_with_token() for _ in range(2))
+    # OpenProject 15 calls the permission edit_own_work_package_notes.
+    made = rails_json(
+        instance,
+        f"""
+known = OpenProject::AccessControl.permissions.map(&:name)
+wanted = %i[view_work_packages add_work_package_comments add_work_package_notes
+            edit_own_work_package_comments edit_own_work_package_notes]
+role = ProjectRole.create!(name: 'Contract author {secrets.token_hex(3)}', permissions: wanted & known)
+journal = Journal.where(journable_type: 'Project', journable_id: {int(pid)}).last
+puts 'JSON=' + {{role: role.id, project_activity: journal.id}}.to_json
+""",
+    )
+    membership(instance, author, pid, made["role"])
+    membership(instance, other, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract commented",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    activities = f"/work_packages/{work['id']}/activities"
+    as_author, as_other = as_user(instance, author), as_user(instance, other)
+
+    def edit(who, activity_id: int, text: str):
+        # The payload update_work_package_comment's client method sends.
+        return who.call("PATCH", f"/activities/{activity_id}", {"comment": text})
+
+    comment = as_author.request(
+        "POST", activities, {"comment": {"raw": "Contract *first* text"}}
+    )["id"]
+    save("activity_comment", *as_author.call("GET", f"/activities/{comment}"))
+    save(
+        "error_403_comment_update",
+        *edit(as_other, comment, "Contract text of another member"),
+    )
+    status, updated = edit(as_author, comment, "Contract **second** text\n\n- one")
+    save("activity_comment_updated", status, updated)
+    assert status == 200, updated
+    status, updated = edit(instance, comment, "Contract text of an administrator")
+    save("activity_comment_updated_by_admin", status, updated)
+    assert status == 200, updated
+    save("activity_comment_emptied", *edit(as_author, comment, ""))
+
+    created = instance.request("GET", activities)["_embedded"]["elements"][0]["id"]
+    save("activity_changes", *instance.call("GET", f"/activities/{created}"))
+    save(
+        "error_403_changes_update",
+        *edit(as_author, created, "Contract text on another's changes"),
+    )
+    save(
+        "activity_changes_updated",
+        *edit(instance, created, "Contract text on one's own changes"),
+    )
+    save("error_404_activity", *instance.call("GET", "/activities/99999999"))
+    save(
+        "error_500_project_activity",
+        *instance.call("GET", f"/activities/{made['project_activity']}"),
+    )
+
+
+def record_notifications(instance, save) -> None:
+    """A user's notifications (#55), as the notification tools ask for them:
+    one of every reason, made in the container, since most take a setting or
+    a night job; the unread, the read and all of them; marking one, one
+    again, and all of them read, and one unread; and the refusals: a reason
+    OpenProject doesn't know, a notification of someone else, by the filter
+    (400) and alone (404), and dateAlert, which 15-17.8 refuse without the
+    Enterprise plan.
+
+    One notification is for email only (its read state is null): it is never
+    listed, and marking all must not bring it up."""
+    project = instance.create_scratch_project(prefix="contract-notifications")
+    pid = project["id"]
+    user, actor = (instance.create_user_with_token() for _ in range(2))
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, user, pid, member)
+    membership(instance, actor, pid, member)
+
+    def work(subject: str, type_id: int, **fields) -> int:
+        links = {
+            "project": {"href": f"/api/v3/projects/{pid}"},
+            "type": {"href": f"/api/v3/types/{type_id}"},
+        }
+        body = {"subject": subject, "_links": links, **fields}
+        return int(instance.request("POST", "/work_packages", body)["id"])
+
+    dates = {"startDate": "2027-03-01", "dueDate": "2027-03-05"}
+    task = work("Contract notified", instance.type_id(pid), **dates)
+    milestone = work(
+        "Contract milestone", milestone_type_id(instance, pid), date="2027-03-08"
+    )
+    undated = work("Contract undated", instance.type_id(pid))
+    made = rails_json(
+        instance,
+        f"""
+user = User.find({int(user["id"])}); actor = User.find({int(actor["id"])})
+task, milestone, undated = [{task}, {milestone}, {undated}].map {{ |id| WorkPackage.find(id) }}
+note = lambda do |recipient, wp, reason, by: actor, read: false|
+  Notification.create!(recipient: recipient, actor: by, journal: by && wp.journals.last, resource: wp, reason: reason, read_ian: read).id
+end
+ids = Notification::REASONS.keys.map do |reason|
+  by = reason.to_s.match?(/date_alert|reminder/) ? nil : actor
+  [reason, note.call(user, task, reason, by: by)]
+end.to_h
+ids[:milestone] = note.call(user, milestone, :date_alert_start_date, by: nil)
+ids[:undated] = note.call(user, undated, :date_alert_due_date, by: nil)
+ids[:email_only] = note.call(user, task, :watched, read: nil)
+ids[:foreign] = note.call(actor, task, :watched, by: user)
+puts 'JSON=' + ids.to_json
+""",
+    )
+    as_recipient = as_user(instance, user)
+
+    def listed(filters, page_size: int = 20):
+        # The query list_notifications sends.
+        selected = f"filters={quote(encode(filters) or '')}&" if filters else ""
+        return as_recipient.call(
+            "GET",
+            f"/notifications?{selected}sortBy={quote(notification_queries.NEWEST_FIRST)}"
+            f"&offset=1&pageSize={page_size}",
+        )
+
+    def mark(ids, read: bool):
+        # The request mark_notifications_read's client method sends.
+        action = "read_ian" if read else "unread_ian"
+        filters = encode(notification_queries.to_mark(ids, read)) or ""
+        return as_recipient.call(
+            "POST", f"/notifications/{action}?filters={quote(filters)}"
+        )
+
+    unread = notification_queries.list_filters(read=False)
+    status, everything = listed(unread)
+    save("notifications_collection", status, everything)
+    count = len(made) - 2  # not the email-only one, nor the other user's
+    assert everything["total"] == count, everything["total"]
+    save(
+        "notifications_collection_empty",
+        *listed(notification_queries.list_filters(read=True)),
+    )
+    # Every reason the tool offers, dateAlert apart, in one filter.
+    others = [r for r in notification_queries.REASONS if r != "dateAlert"]
+    status, by_reason = listed(
+        notification_queries.list_filters(reasons=others, project_id=pid)
+    )
+    save("notifications_collection_reasons", status, by_reason)
+    assert {n["reason"] for n in by_reason["_embedded"]["elements"]} == set(others)
+    save(
+        "notifications_date_alert_filter",
+        *listed(notification_queries.list_filters(reasons=["dateAlert"])),
+    )
+    save(
+        "error_notifications_unknown_reason",
+        *listed(notification_queries.list_filters(reasons=["overdue"])),
+    )
+
+    one = [made["mentioned"], made["assigned"]]
+    save("notifications_marked_read", *mark(one, True))
+    save("notifications_marked_read_again", *mark(one, True))
+    save(
+        "notifications_marked_collection",
+        *listed(notification_queries.marked(one, True), 100),
+    )
+    save("notifications_unread_count", *listed(unread, 1))
+    save("notifications_collection_all", *listed(notification_queries.list_filters()))
+    save("notifications_marked_unread", *mark(one[:1], False))
+    save(
+        "notifications_unmarked_collection",
+        *listed(notification_queries.marked(one[:1], False), 100),
+    )
+
+    save("error_notifications_foreign_id", *mark([one[0], made["foreign"]], True))
+    save(
+        "error_notification_foreign",
+        *as_recipient.call("POST", f"/notifications/{made['foreign']}/read_ian"),
+    )
+    save("notifications_all_marked_read", *mark([], True))
+    status, left = listed(unread, 1)
+    save("notifications_unread_count_none", status, left)
+    assert left["total"] == 0, left
+    save("notifications_all_marked_unread", *mark([], False))
+    assert listed(notification_queries.list_filters())[1]["total"] == count
 
 
 if __name__ == "__main__":

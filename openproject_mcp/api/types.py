@@ -484,3 +484,33 @@ class Sprint(TypedDict, total=False):
     createdAt: str
     updatedAt: str
     _links: Links
+
+
+class NotificationDetail(TypedDict, total=False):
+    """What a date alert is about (15-18): the work package's date by its API
+    name (startDate, dueDate, or date for a milestone) and its value now."""
+
+    _type: str
+    property: str
+    value: str | None
+    _links: Links
+
+
+class NotificationEmbedded(TypedDict, total=False):
+    details: list[NotificationDetail]
+
+
+class Notification(TypedDict, total=False):
+    """An in-app notification of the API key's user (15-18). Its links are the
+    work package (``resource``), the ``project``, who caused it (``actor``)
+    and the ``activity``; a date alert and a reminder have neither of the last
+    two."""
+
+    _type: str
+    id: int
+    readIAN: bool
+    reason: str
+    createdAt: str
+    updatedAt: str
+    _embedded: NotificationEmbedded
+    _links: Links

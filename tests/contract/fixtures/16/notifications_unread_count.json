@@ -1,0 +1,100 @@
+{
+ "body": {
+  "_embedded": {
+   "detailsSchemas": [
+    {
+     "_dependencies": [],
+     "_links": {
+      "self": {
+       "href": "/api/v3/values/schemas/dueDate"
+      }
+     },
+     "_type": "Schema",
+     "property": {
+      "hasDefault": false,
+      "name": "Property",
+      "options": {},
+      "required": true,
+      "type": "String",
+      "writable": false
+     },
+     "value": {
+      "hasDefault": false,
+      "name": "Finish date",
+      "options": {},
+      "required": true,
+      "type": "Date",
+      "writable": false
+     }
+    }
+   ],
+   "elements": [
+    {
+     "_embedded": {
+      "details": [
+       {
+        "_links": {
+         "schema": {
+          "href": "/api/v3/values/schemas/dueDate"
+         },
+         "self": {
+          "href": "/api/v3/notifications/19/details/0"
+         }
+        },
+        "_type": "Values::Property",
+        "property": "dueDate",
+        "value": null
+       }
+      ]
+     },
+     "_links": {
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-notifications-56d77403"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/19/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/67",
+       "title": "Contract undated"
+      },
+      "self": {
+       "href": "/api/v3/notifications/19"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:45:43.552Z",
+     "id": 19,
+     "readIAN": false,
+     "reason": "dateAlert",
+     "updatedAt": "2026-12-31T03:45:43.552Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=1&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "nextByOffset": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=2&pageSize=1&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D"
+   },
+   "self": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=1&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 1,
+  "total": 14
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

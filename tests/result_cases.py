@@ -1008,6 +1008,41 @@ def _watched(bodies: Bodies) -> dict[str, Any]:
     return {"work_package_id": id_of_href(href.removesuffix("/watchers"))}
 
 
+def _listed_meetings(timing: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The first page of the ``timing`` meetings of the recorded project."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        elements = bodies["get_meetings"]["_embedded"]["elements"]
+        links = elements[0]["_links"] if elements else {"project": {"href": "/7421"}}
+        return {
+            "project_id": id_of_href(links["project"]["href"]),
+            "timing": timing,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
+def _meeting_page(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {
+        "meeting_id": bodies["get_meeting"]["id"],
+        "offset": offset,
+        "page_size": page_size,
+    }
+
+
+_EMPTY: Mapping[str, Any] = {"_embedded": {"elements": []}}
+_MEETING_KINDS = {
+    "_embedded.elements[].itemType": ("simple", "work_package"),
+    "_embedded.elements[]._embedded.outcomes[].kind": (
+        "information",
+        "decision",
+        "work_package",
+    ),
+}
+
+
 def _available_watchers(bodies: Bodies) -> dict[str, Any]:
     """The recorded call's page, from the collection's self href, which names
     the users OpenProject filtered, not the work package."""
@@ -2048,6 +2083,59 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "remove_work_package_watcher",
         arguments=lambda bodies: {"work_package_id": 7411, "user_id": 7412},
         fixed={"remove_work_package_watcher": True},
+    ),
+    # meetings (#661): the project's, by time, and none; a meeting as every
+    # version sends it, with an agenda without sections; and from 17 on its
+    # agenda, whole, one page of it, and as someone reads it who can't see one
+    # of its work packages, and a meeting of a series
+    *(
+        ResultCase(
+            "list_meetings",
+            {"get_meetings": f"meetings_collection{fixture}"},
+            _listed_meetings(timing),
+            fixed={
+                "get_project": {"id": 7421},
+                "test_connection": {"coreVersion": "16.6.10"},
+            },
+            label=label,
+        )
+        for label, fixture, timing in (
+            ("all", "", "all"),
+            ("upcoming", "_upcoming", "upcoming"),
+            ("past", "_past", "past"),
+            ("none", "_no_permission", "upcoming"),
+        )
+    ),
+    ResultCase(
+        "get_meeting",
+        {"get_meeting": "meeting"},
+        _meeting_page(0, 50),
+        fixed={
+            "get_meeting_agenda_items": _EMPTY,
+            "get_meeting_sections": _EMPTY,
+            "test_connection": {"coreVersion": "16.6.10"},
+        },
+        label="without agenda",
+    ),
+    *(
+        ResultCase(
+            "get_meeting",
+            {
+                "get_meeting": meeting,
+                "get_meeting_agenda_items": f"{agenda}agenda_items{reader}",
+                "get_meeting_sections": f"{agenda}sections",
+            },
+            _meeting_page(offset, page_size),
+            fixed={"test_connection": {"coreVersion": "17.5.1"}},
+            label=label,
+            values=_MEETING_KINDS,
+        )
+        for label, meeting, agenda, reader, offset, page_size in (
+            ("agenda", "meeting", "meeting_", "", 0, 50),
+            ("page of the agenda", "meeting", "meeting_", "", 1, 2),
+            ("as a reader", "meeting", "meeting_", "_as_reader", 0, 50),
+            ("series", "meeting_in_series", "meeting_in_series_", "", 0, 50),
+        )
     ),
     *(
         ResultCase(

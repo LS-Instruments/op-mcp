@@ -35,6 +35,15 @@ from openproject_mcp.results.attachments import (
 from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.hierarchy import WorkPackageChildList
+from openproject_mcp.results.meetings import (
+    Agenda,
+    AgendaItem,
+    AgendaSection,
+    Meeting,
+    MeetingList,
+    MeetingOutcome,
+    MeetingSummary,
+)
 from openproject_mcp.results.memberships import (
     CreatedMembership,
     DeletedMembership,
@@ -659,6 +668,141 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
         }
     )
 
+
+# meetings (#661). One with everything: names that could read as list syntax,
+# notes and an outcome of several lines, a work package and a participant the
+# API key can't see, a deleted work package, the backlog, and a page of a long
+# agenda. Then one from a version that gives no agenda, and one from a
+# version that gives no outcomes and doesn't say which section is the backlog.
+MEETING_SUMMARY = MeetingSummary(
+    id=9001,
+    title="Steering **group**\nQ1",
+    starts_at=datetime(2027, 2, 4, 13, 30, 0, tzinfo=UTC),
+    duration_hours=101.25,
+    location="Room 4\nfirst floor",
+    state="in_progress",
+    project=Ref(id=9002, name="Pump redesign"),
+    series=Ref(id=9003, name=None),
+)
+BARE_MEETING_SUMMARY = MeetingSummary(
+    id=9004,
+    title="Kick-off",
+    starts_at=None,
+    duration_hours=None,
+    location=None,
+    state=None,
+    project=Ref(id=None, name=None),
+    series=None,
+)
+MEETING_NOTES = "Compare:\n\n- labour\n- parts\n\n```\n  total = 3\n```"
+MEETING = Meeting(
+    **MEETING_SUMMARY.model_dump(),
+    author=Ref(id=9005, name="Ann Lee"),
+    participants=[
+        Ref(id=9006, name="Sam Doe"),
+        Ref(id=9007, name="Kim\n**Roe**"),
+        Ref(id=None, name=None),
+    ],
+    attachments=[ATTACHMENT],
+    agenda=Agenda(
+        sections=[
+            AgendaSection(
+                id=9010,
+                title="Status `now`",
+                backlog=False,
+                total_items=104,
+                items=[
+                    AgendaItem(
+                        id=9011,
+                        kind="simple",
+                        title="Budget (ID: 5)",
+                        work_package=None,
+                        notes=MEETING_NOTES,
+                        duration_hours=100.25,
+                        presenter=Ref(id=9012, name="Lou Fox"),
+                        outcomes=[
+                            MeetingOutcome(
+                                id=9013,
+                                kind="decision",
+                                notes="Buy two pumps:\none now, one in May",
+                                work_package=None,
+                            ),
+                            MeetingOutcome(
+                                id=9014,
+                                kind="work_package",
+                                notes=None,
+                                work_package=Ref(id=9015, name="Order the pumps"),
+                            ),
+                            MeetingOutcome(
+                                id=9016,
+                                kind="work_package",
+                                notes=None,
+                                work_package=None,
+                            ),
+                        ],
+                    ),
+                    AgendaItem(
+                        id=9017,
+                        kind="work_package",
+                        title=None,
+                        work_package=Ref(id=None, name=None),
+                        notes=None,
+                        duration_hours=None,
+                        presenter=None,
+                        outcomes=[],
+                    ),
+                ],
+            ),
+            AgendaSection(id=9018, title=None, backlog=True, total_items=105, items=[]),
+        ],
+        total_items=209,
+        offset=102,
+        next_offset=134,
+    ),
+    created_at=datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 12, 15, 9, 10, 11, tzinfo=UTC),
+    notices=[Notice(code="sample", field=None, message="A sample meeting notice.")],
+)
+MEETING_WITHOUT_AGENDA = Meeting(
+    **BARE_MEETING_SUMMARY.model_dump(),
+    author=None,
+    participants=None,
+    attachments=[],
+    agenda=None,
+    created_at=datetime(2026, 11, 3, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 4, 9, 10, 11, tzinfo=UTC),
+    notices=[],
+)
+MEETING_WITHOUT_OUTCOMES = MEETING.model_copy(
+    update={
+        "id": 9020,
+        "agenda": Agenda(
+            sections=[
+                AgendaSection(
+                    id=9021,
+                    title="Agenda backlog",
+                    backlog=None,
+                    total_items=101,
+                    items=[
+                        AgendaItem(
+                            id=9022,
+                            kind="simple",
+                            title="Later topic",
+                            work_package=None,
+                            notes=None,
+                            duration_hours=None,
+                            presenter=None,
+                            outcomes=None,
+                        )
+                    ],
+                )
+            ],
+            total_items=101,
+            offset=100,
+            next_offset=None,
+        ),
+    }
+)
 
 # work-package reference lists, activities and allowed values (#277 area 7).
 # Positions are distinctive too: the sample check finds them by value.
@@ -2924,6 +3068,29 @@ SAMPLES: list[ResultModel] = [
     ),
     AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
     RemovedWatcher(work_package_id=8972, user_id=8973),
+    # meetings (#661): a page of upcoming ones with a notice, none, a page past
+    # the end; and the details above
+    MEETING_SUMMARY,
+    MEETING.agenda,
+    MEETING.agenda.sections[0],
+    MEETING.agenda.sections[0].items[0],
+    MEETING.agenda.sections[0].items[0].outcomes[0],
+    MeetingList(
+        timing="upcoming",
+        items=[MEETING_SUMMARY, BARE_MEETING_SUMMARY],
+        page=_work_package_page(2, 9030, offset=20, next_offset=22),
+        notices=[Notice(code="sample", field=None, message="A sample list notice.")],
+    ),
+    MeetingList(timing="past", items=[], page=page_of_list([]), notices=[]),
+    MeetingList(
+        timing="all",
+        items=[],
+        page=_work_package_page(0, 9031, offset=40),
+        notices=[],
+    ),
+    MEETING,
+    MEETING_WITHOUT_AGENDA,
+    MEETING_WITHOUT_OUTCOMES,
 ]
 
 

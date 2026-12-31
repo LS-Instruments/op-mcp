@@ -1,0 +1,195 @@
+"""The Markdown of the meeting results (tools/meetings.py, #661).
+
+A time is printed as OpenProject sends it, in UTC, and says so. A duration is
+in hours, as published, and in minutes, as people plan a meeting. What the
+OpenProject version doesn't give reads "not given by this OpenProject", never
+as empty; the notice says which version does.
+
+The agenda is a list inside the detail: titles and names are printed as a list
+prints them (``list_value``), and notes and outcomes keep their lines, each
+after a mark (``marked_lines``), so a list or a table in them stays one and
+none of their lines can read as an item of the agenda.
+"""
+
+from datetime import datetime
+
+from openproject_mcp.presentation.attachments import attachment_entry
+from openproject_mcp.presentation.base import render
+from openproject_mcp.presentation.common import (
+    list_value,
+    marked_lines,
+    notices_block,
+    one_line,
+    pagination_footer,
+    sent_time,
+    truncation_warning,
+)
+from openproject_mcp.results import Ref
+from openproject_mcp.results.meetings import (
+    Agenda,
+    AgendaItem,
+    AgendaSection,
+    Meeting,
+    MeetingList,
+    MeetingOutcome,
+    MeetingSummary,
+)
+
+NOUN = "meetings"
+SINGULAR = "meeting"
+NOT_GIVEN = "not given by this OpenProject"
+WORK_PACKAGE = "work_package"
+
+
+def _time(value: datetime | None) -> str:
+    return "not set" if value is None else f"{sent_time(value)} (UTC)"
+
+
+def _duration(hours: float | None) -> str:
+    """Hours to every digit, as published, and as minutes: "1.5 h (90 min)"."""
+    return "not set" if hours is None else f"{hours!r} h ({hours * 60:g} min)"
+
+
+def _named(ref: Ref, what: str) -> str:
+    """A person, project or work package by name and ID, as a list prints
+    them."""
+    if ref.id is None and ref.name is None:
+        return f"hidden (a {what} you can't see)"
+    name = list_value(ref.name) if ref.name else f"Unknown {what}"
+    return name if ref.id is None else f"{name} (ID: {ref.id})"
+
+
+def _series(meeting: MeetingSummary) -> str | None:
+    """The series' ID, and its name if there is one; None for a single
+    meeting."""
+    series = meeting.series
+    if series is None:
+        return None
+    name = f" {list_value(series.name)}" if series.name else ""
+    return ("hidden" if series.id is None else f"#{series.id}") + name
+
+
+def _entry(meeting: MeetingSummary) -> str:
+    text = f"- **{list_value(meeting.title)}** (ID: {meeting.id})\n"
+    text += f"  Starts: {_time(meeting.starts_at)}"
+    text += f" | Duration: {_duration(meeting.duration_hours)}"
+    if meeting.state is not None:
+        text += f" | State: {one_line(meeting.state)}"
+    text += f"\n  Project: {_named(meeting.project, 'project')}"
+    if (series := _series(meeting)) is not None:
+        text += f" | Series: {series}"
+    if meeting.location is not None:
+        text += f"\n  Location: {one_line(meeting.location)}"
+    return text + "\n"
+
+
+@render.register
+def _(result: MeetingList) -> str:
+    footer = pagination_footer(result.page, NOUN, singular=SINGULAR)
+    end = footer + notices_block(result.notices)
+    every = "all: past and upcoming" if result.timing == "all" else result.timing
+    if not result.items:
+        where = "on this page" if footer else "found"
+        return f"✅ No meetings {where} ({every}).\n" + end
+    text = f"✅ **Meetings ({every}):**\n\n"
+    text += truncation_warning(result.page, NOUN, singular=SINGULAR)
+    return text + "".join(_entry(meeting) for meeting in result.items) + end
+
+
+def _work_package(kind: str, ref: Ref | None, indent: str) -> str:
+    """The line of the work package an item or an outcome is, or names."""
+    if ref is not None:
+        return f"{indent}Work package: {_named(ref, 'work package')}\n"
+    if kind == WORK_PACKAGE:
+        return f"{indent}Work package: deleted\n"
+    return ""
+
+
+def _outcome(outcome: MeetingOutcome) -> str:
+    text = f"  - Outcome #{outcome.id}: {one_line(outcome.kind)}\n"
+    text += _work_package(outcome.kind, outcome.work_package, "    ")
+    return text + (marked_lines(outcome.notes) if outcome.notes else "")
+
+
+def _item(item: AgendaItem) -> str:
+    title = f": **{list_value(item.title)}**" if item.title else ""
+    text = f"- Item #{item.id}{title}\n"
+    text += f"  Kind: {one_line(item.kind)}"
+    if item.duration_hours is not None:
+        text += f" | Duration: {_duration(item.duration_hours)}"
+    if item.presenter is not None:
+        text += f" | Presenter: {_named(item.presenter, 'user')}"
+    text += "\n" + _work_package(item.kind, item.work_package, "  ")
+    if item.notes:
+        text += "  Notes:\n" + marked_lines(item.notes)
+    if item.outcomes is None:
+        return text + f"  Outcomes: {NOT_GIVEN}\n"
+    if not item.outcomes:
+        return text + "  Outcomes: none\n"
+    return text + "  Outcomes:\n" + "".join(map(_outcome, item.outcomes))
+
+
+def _section(section: AgendaSection) -> str:
+    title = list_value(section.title) if section.title else "(no title)"
+    total, shown = section.total_items, len(section.items)
+    count = f"{total} item{'' if total == 1 else 's'}"
+    if shown < total:
+        count += f", {shown or 'none'} of them on this page"
+    text = f"\n### Section #{section.id}: {title} ({count})\n"
+    if section.backlog:
+        text += "Backlog: topics kept for later, not on this meeting's agenda.\n"
+    elif section.backlog is None:
+        text += f"Whether this is the backlog: {NOT_GIVEN}.\n"
+    return text + "\n" * bool(section.items) + "".join(map(_item, section.items))
+
+
+def _agenda(agenda: Agenda | None) -> str:
+    if agenda is None:
+        return f"**Agenda and outcomes**: {NOT_GIVEN}\n"
+    total = agenda.total_items
+    count = f"{total} item{'' if total == 1 else 's'}"
+    text = f"## Agenda ({count})\n" + "".join(map(_section, agenda.sections))
+    if not agenda.sections:
+        text = "**Agenda**: empty\n"
+    shown = sum(len(section.items) for section in agenda.sections)
+    if agenda.offset == 0 and agenda.next_offset is None:
+        return text  # the whole agenda: its heading and sections say so
+    text += f"\n📄 **Pagination**: {shown} of the agenda's {count}, "
+    text += f"from offset {agenda.offset} on"
+    if not shown:
+        text += ", which is past the end"
+    text += "\n"
+    if agenda.next_offset is not None:
+        text += f"   Use `offset={agenda.next_offset}` to see the next items\n"
+    return text
+
+
+@render.register
+def _(result: Meeting) -> str:
+    people, author = result.participants, result.author
+    location = "not set" if result.location is None else result.location
+    text = f"✅ **Meeting #{result.id}: {result.title}**\n\n"
+    text += f"**Starts**: {_time(result.starts_at)}\n"
+    text += f"**Duration**: {_duration(result.duration_hours)}\n"
+    text += f"**Location**: {location}\n"
+    text += f"**State**: {result.state or NOT_GIVEN}\n"
+    text += f"**Project**: {_named(result.project, 'project')}\n"
+    if result.agenda is None and result.series is None:
+        text += f"**Series**: {NOT_GIVEN}\n"
+    else:
+        text += f"**Series**: {_series(result) or 'none, a single meeting'}\n"
+    text += f"**Author**: {_named(author, 'user') if author else 'Unknown'}\n"
+    text += f"**Created**: {sent_time(result.created_at)}\n"
+    text += f"**Updated**: {sent_time(result.updated_at)}\n"
+    if people:
+        text += f"**Participants** ({len(people)}):\n"
+        text += "".join(f"- {_named(person, 'user')}\n" for person in people)
+    else:
+        text += f"**Participants**: {NOT_GIVEN if people is None else 'none'}\n"
+    if result.attachments:
+        text += f"**Attachments** ({len(result.attachments)}):\n"
+        files = (attachment_entry(file, listed=True) for file in result.attachments)
+        text += "".join(files)
+    else:
+        text += "**Attachments**: none\n\n"
+    return text + _agenda(result.agenda) + notices_block(result.notices)

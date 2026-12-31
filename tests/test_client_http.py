@@ -676,6 +676,27 @@ async def test_news_query_includes_sort(client, http):
     assert _query(url) == {"sortBy": sort, "offset": "1", "pageSize": "5"}
 
 
+async def test_meetings_send_the_filters_and_the_page(client, http):
+    """GET /meetings (#661)."""
+    http.get(re.compile(rf"{API}/meetings.*"), payload={"total": 0})
+    result = await client.get_meetings("[]", sort_by="[[]]", offset=1, page_size=5)
+    assert result["_embedded"]["elements"] == []
+    ((_, url, _),) = _calls(http)
+    expected = {"filters": "[]", "sortBy": "[[]]", "offset": "1", "pageSize": "5"}
+    assert _query(url) == expected
+
+
+async def test_a_meeting_and_its_agenda_are_read(client, http):
+    http.get(f"{API}/meetings/7", payload={"id": 7})
+    assert (await client.get_meeting(7))["id"] == 7
+    for method, path in (
+        (client.get_meeting_agenda_items, "agenda_items"),
+        (client.get_meeting_sections, "sections"),
+    ):
+        http.get(f"{API}/meetings/7/{path}", payload={"total": 0, "count": 0})
+        assert (await method(7))["_embedded"]["elements"] == []
+
+
 # --- request bodies ---------------------------------------------------------------
 
 

@@ -154,6 +154,16 @@ def test_unlisted_endpoints_need_a_recording():
     assert cd.offered("/spec.json", set()) is True
 
 
+def test_an_endpoint_requested_only_where_linked_is_needed_from_its_version_on():
+    """A meeting's agenda (#661): get_meeting works without it before 17.4."""
+    agenda = "/meetings/{}/agenda_items"
+    assert cd.available(agenda, set(), major=16)
+    assert not cd.available(agenda, set(), major=17)
+    assert cd.available(agenda, {"/meetings/{id}/agenda_items"}, major=17)
+    row = next(line for line in cd.render().splitlines() if "| `get_meeting` " in line)
+    assert "| all (15+) |" in row and "agenda_items` (17.4+)" in row
+
+
 # --- version gates stay in the declaration (#549) -----------------------------
 
 # What Area.tool(requires=...) calls for a gated tool (registry.py): it refuses

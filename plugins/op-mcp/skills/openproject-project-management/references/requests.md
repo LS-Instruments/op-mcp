@@ -170,6 +170,26 @@ hard rules in SKILL.md: propose a change set first, verify after.
 For full reports (weekly status, stand-up, executive one-pager, sprint
 review), see [reporting.md](reporting.md).
 
+## Meetings
+
+- "Which meetings are coming up?" / "What is on Thursday's agenda?"
+  `list_meetings` (`project_id` for one project), then `get_meeting`. Times
+  are in UTC: give them in the user's time zone, and pick "Thursday" by it.
+  Only the dates of a series that OpenProject has opened are listed, usually
+  the next one.
+- "What did we decide in the last steering meeting? Create the follow-ups."
+  `list_meetings(timing="past")`, `get_meeting`: an item's outcomes are what
+  was recorded, its notes what was prepared. Quote the outcomes; don't read a
+  decision into the notes. Read every page of a long agenda first. An outcome
+  that names a work package already has its follow-up. Propose the others as a
+  change set (`create_work_package`), with owner and due date only where the
+  meeting says them; ask for the rest.
+- An answer that says this OpenProject doesn't give the agenda (it needs
+  17.4) or the outcomes (17.6): tell the user they are unknown, not that there
+  are none, and ask them to open the meeting in the web interface (project
+  menu > Meetings) and paste what matters. The connector can't create or
+  change a meeting yet.
+
 ## Cleanup
 
 - "Sprint cleanup: open work that is 80 to 99 % done."

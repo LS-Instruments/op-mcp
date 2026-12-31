@@ -129,6 +129,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        frozenset({"list_meetings", "get_meeting"}),
+    ),
+    (
         "sprints and backlog",
         "sprints and backlog",
         frozenset(

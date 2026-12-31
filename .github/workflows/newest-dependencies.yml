@@ -128,7 +128,7 @@ jobs:
         if: ${{ !cancelled() && steps.newest.outcome == 'success' }}
         run: |
           status=0
-          "$RUNNER_TEMP/newest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
+          "$RUNNER_TEMP/newest/bin/python" -m pytest -n auto -q -p no:cacheprovider | tee pytest.log || status=$?
           echo "\`$(tail -1 pytest.log)\`" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
@@ -175,7 +175,7 @@ jobs:
       - name: Run the unit tests
         run: |
           status=0
-          "$RUNNER_TEMP/lowest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
+          "$RUNNER_TEMP/lowest/bin/python" -m pytest -n auto -q -p no:cacheprovider | tee pytest.log || status=$?
           echo "\`$(tail -1 pytest.log)\`" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 

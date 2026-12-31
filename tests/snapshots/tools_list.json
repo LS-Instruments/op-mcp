@@ -18932,7 +18932,6 @@
         "duration_hours": {
           "anyOf": [
             {
-              "description": "How long it lasts, in hours: 0.5 is 30 minutes",
               "exclusiveMinimum": 0,
               "type": "number"
             },
@@ -18940,7 +18939,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "How long it lasts, in hours: 0.5 is 30 minutes"
         },
         "location": {
           "anyOf": [
@@ -18991,7 +18991,6 @@
         "starts_at": {
           "anyOf": [
             {
-              "description": "When it starts, with the user's offset from UTC: 2027-03-04T14:00:00+01:00. A time without an offset is refused",
               "format": "date-time",
               "type": "string"
             },
@@ -18999,7 +18998,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "When it starts, with the user's offset from UTC: 2027-03-04T14:00:00+01:00. A time without an offset is refused"
         },
         "state": {
           "anyOf": [
@@ -19940,7 +19940,6 @@
         "duration_hours": {
           "anyOf": [
             {
-              "description": "Time planned for it, in hours: 0.25 is 15 minutes",
               "exclusiveMinimum": 0,
               "maximum": 24,
               "type": "number"
@@ -19949,7 +19948,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "Time planned for it, in hours: 0.25 is 15 minutes"
         },
         "meeting_id": {
           "description": "Meeting ID (see list_meetings)",
@@ -19959,19 +19959,18 @@
         "notes": {
           "anyOf": [
             {
-              "description": "Notes (Markdown)",
               "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "Notes (Markdown)"
         },
         "presenter_id": {
           "anyOf": [
             {
-              "description": "Who presents it (user ID): someone who may see the project's meetings",
               "exclusiveMinimum": 0,
               "type": "integer"
             },
@@ -19979,7 +19978,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "Who presents it (user ID): someone who may see the project's meetings"
         },
         "section_id": {
           "anyOf": [
@@ -20341,7 +20341,6 @@
         "duration_hours": {
           "anyOf": [
             {
-              "description": "Time planned for it, in hours: 0.25 is 15 minutes",
               "exclusiveMinimum": 0,
               "maximum": 24,
               "type": "number"
@@ -20350,7 +20349,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "Time planned for it, in hours: 0.25 is 15 minutes"
         },
         "meeting_id": {
           "description": "Meeting ID (see list_meetings)",
@@ -20372,7 +20372,6 @@
         "presenter_id": {
           "anyOf": [
             {
-              "description": "Who presents it (user ID): someone who may see the project's meetings",
               "exclusiveMinimum": 0,
               "type": "integer"
             },
@@ -20380,7 +20379,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "Who presents it (user ID): someone who may see the project's meetings"
         },
         "section_id": {
           "anyOf": [

@@ -2791,9 +2791,9 @@ notes. Needs the "Manage agendas" permission.
 | `title` | string | no | `None` | min length 1, max length 255 | The topic. Give this or work_package_id |
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | The work package to discuss, instead of a title: its ID, or a project-based ID such as 'PROJ-42' |
 | `section_id` | integer | no | `None` | > 0 | Section to put it at the end of (see get_meeting). Omit for the agenda's last section. The backlog keeps a topic for later |
-| `notes` | string | no | `None` |  |  |
-| `duration_hours` | number | no | `None` | > 0, ≤ 24 |  |
-| `presenter_id` | integer | no | `None` | > 0 |  |
+| `notes` | string | no | `None` |  | Notes (Markdown) |
+| `duration_hours` | number | no | `None` | > 0, ≤ 24 | Time planned for it, in hours: 0.25 is 15 minutes |
+| `presenter_id` | integer | no | `None` | > 0 | Who presents it (user ID): someone who may see the project's meetings |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -3207,8 +3207,8 @@ alone, not the series. Needs the "Edit meetings" permission.
 |---|---|---|---|---|---|
 | `meeting_id` | integer | yes |  | > 0 | Meeting ID (see list_meetings) |
 | `title` | string | no | `None` | min length 1, max length 255 | New title |
-| `starts_at` | string | no | `None` |  |  |
-| `duration_hours` | number | no | `None` | > 0 |  |
+| `starts_at` | string | no | `None` |  | When it starts, with the user's offset from UTC: 2027-03-04T14:00:00+01:00. A time without an offset is refused |
+| `duration_hours` | number | no | `None` | > 0 | How long it lasts, in hours: 0.5 is 30 minutes |
 | `location` | string | no | `None` |  | New place; an empty text clears it |
 | `participant_ids` | array of integer | no | `None` | at least 1 item(s), each > 0 | Everyone who takes part (user IDs): replaces the whole list, so whoever isn't in it is taken off. To add someone, give the present participants (see get_meeting) too |
 | `state` | string | no | `None` | one of `draft`, `open`, `in_progress`, `closed` | draft; open (published to the participants); in_progress (the only state outcomes can be recorded in); closed (nothing can be changed until it is reopened) |
@@ -3257,8 +3257,8 @@ they can be put back. Needs the "Manage agendas" permission.
 | `agenda_item_id` | integer | yes |  | > 0 | The agenda item's ID (see get_meeting) |
 | `title` | string | no | `None` | min length 1, max length 255 | New topic; not for an item that is a work package |
 | `notes` | string | no | `None` |  | The whole new notes (Markdown): they replace the old ones; an empty text clears them |
-| `duration_hours` | number | no | `None` | > 0, ≤ 24 |  |
-| `presenter_id` | integer | no | `None` | > 0 |  |
+| `duration_hours` | number | no | `None` | > 0, ≤ 24 | Time planned for it, in hours: 0.25 is 15 minutes |
+| `presenter_id` | integer | no | `None` | > 0 | Who presents it (user ID): someone who may see the project's meetings |
 | `section_id` | integer | no | `None` | > 0 | Move it to the end of this section (see get_meeting), or to the backlog to keep it for later |
 
 **Output** (`structuredContent`; every field is always present):

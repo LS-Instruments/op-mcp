@@ -234,24 +234,22 @@ MeetingId = Annotated[int, Field(gt=0, description="Meeting ID (see list_meeting
 AgendaItemId = Annotated[
     int, Field(gt=0, description="The agenda item's ID (see get_meeting)")
 ]
-StartsAt = Annotated[
-    datetime,
-    Field(
-        description="When it starts, with the user's offset from UTC: "
-        "2027-03-04T14:00:00+01:00. A time without an offset is refused"
-    ),
-]
-Hours = Annotated[
-    float,
-    Field(gt=0, description="How long it lasts, in hours: 0.5 is 30 minutes"),
-]
-Notes = Annotated[str, Field(description="Notes (Markdown)")]
-ItemHours = Annotated[
-    float,
+_STARTS_AT = Field(
+    description="When it starts, with the user's offset from UTC: "
+    "2027-03-04T14:00:00+01:00. A time without an offset is refused"
+)
+StartsAt = Annotated[datetime, _STARTS_AT]
+OptionalStartsAt = Annotated[datetime | None, _STARTS_AT]
+_HOURS = Field(gt=0, description="How long it lasts, in hours: 0.5 is 30 minutes")
+Hours = Annotated[float, _HOURS]
+OptionalHours = Annotated[float | None, _HOURS]
+OptionalNotes = Annotated[str | None, Field(description="Notes (Markdown)")]
+OptionalItemHours = Annotated[
+    float | None,
     Field(gt=0, le=24, description="Time planned for it, in hours: 0.25 is 15 minutes"),
 ]
-PresenterId = Annotated[
-    int,
+OptionalPresenterId = Annotated[
+    int | None,
     Field(
         gt=0,
         description="Who presents it (user ID): someone who may see the "
@@ -451,8 +449,8 @@ async def update_meeting(
     title: Annotated[
         str | None, Field(min_length=1, max_length=255, description="New title")
     ] = None,
-    starts_at: StartsAt | None = None,
-    duration_hours: Hours | None = None,
+    starts_at: OptionalStartsAt = None,
+    duration_hours: OptionalHours = None,
     location: Annotated[
         str | None, Field(description="New place; an empty text clears it")
     ] = None,
@@ -784,9 +782,9 @@ async def add_meeting_agenda_item(
             "for the agenda's last section. The backlog keeps a topic for later",
         ),
     ] = None,
-    notes: Notes | None = None,
-    duration_hours: ItemHours | None = None,
-    presenter_id: PresenterId | None = None,
+    notes: OptionalNotes = None,
+    duration_hours: OptionalItemHours = None,
+    presenter_id: OptionalPresenterId = None,
     client: OpenProjectClient = CLIENT,
 ) -> AddedMeetingAgendaItem:
     """Add an item to a meeting's agenda: a topic with a title, or a work
@@ -799,13 +797,15 @@ async def add_meeting_agenda_item(
     if (title is None) == (work_package_id is None):
         raise InvalidArgument("give either title or work_package_id")
     doing = f"add an agenda item to meeting #{meeting_id}"
+    wp_id = None
+    if work_package_id is not None:
+        wp_id = await work_package_refs.resolve(client, work_package_id)
     _require_not_closed(await _meeting_to_change(client, meeting_id, doing))
     links: dict[str, Any] = {"meeting": _link("meetings", meeting_id)}
     payload: dict[str, Any] = {"_links": links}
-    if title is not None:
+    if wp_id is None:
         payload |= {"itemType": "simple", "title": title}
     else:
-        wp_id = await work_package_refs.resolve(client, work_package_id)
         payload["itemType"] = "work_package"
         links["workPackage"] = _link("work_packages", wp_id)
     if section_id is not None:
@@ -849,8 +849,8 @@ async def update_meeting_agenda_item(
             "ones; an empty text clears them"
         ),
     ] = None,
-    duration_hours: ItemHours | None = None,
-    presenter_id: PresenterId | None = None,
+    duration_hours: OptionalItemHours = None,
+    presenter_id: OptionalPresenterId = None,
     section_id: Annotated[
         int | None,
         Field(
@@ -982,6 +982,9 @@ async def add_meeting_outcome(
     if (notes is None) == (work_package_id is None):
         raise InvalidArgument("give either notes or work_package_id")
     doing = f"record an outcome for agenda item #{agenda_item_id}"
+    wp_id = None
+    if work_package_id is not None:
+        wp_id = await work_package_refs.resolve(client, work_package_id)
     meeting = await _meeting_to_change(client, meeting_id, doing)
     if (state := meeting.get("state")) != "in_progress":
         raise InvalidArgument(
@@ -1000,10 +1003,9 @@ async def add_meeting_outcome(
     payload: dict[str, Any] = {
         "_links": {"agendaItem": _link("meeting_agenda_items", agenda_item_id)}
     }
-    if notes is not None:
+    if wp_id is None:
         payload |= {"kind": kind, "notes": {"raw": notes}}
     else:
-        wp_id = await work_package_refs.resolve(client, work_package_id)
         payload["kind"] = "work_package"
         payload["_links"]["workPackage"] = _link("work_packages", wp_id)
     done = f"recorded an outcome for agenda item #{agenda_item_id}"

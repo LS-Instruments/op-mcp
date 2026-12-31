@@ -1,0 +1,17 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": []
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/work_packages/64/watchers"
+   }
+  },
+  "_type": "Collection",
+  "count": 0,
+  "total": 0
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

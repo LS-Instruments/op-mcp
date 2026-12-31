@@ -530,7 +530,7 @@ OpenProject keeps due_date).
 | `version_id` | integer | no | `None` | > 0 | Version to assign it to (ID; see list_versions) |
 | `category_id` | integer | no | `None` | > 0 | Category to file it under, one of the project's (ID; see list_categories). Without assignee_id, OpenProject assigns the new work package to the category's default assignee, if it has one |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+) |
-| `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. list_custom_fields gives a type's fields, their keys and the values they accept. |
+| `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list, user, version and hierarchy item values use {"href": "/api/v3/..."}, several values a list of these. list_custom_fields gives a type's fields, their keys, the values they accept and how to write them. |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -839,14 +839,17 @@ group, "/api/v3/versions/7" for a version,
 several values also takes a list of such links.
 
 At most the first 50 values of a field are listed, with how many there
-are. OpenProject gives them only to someone who may create work packages
-in the project: for anyone else the fields are listed without them, and
-the answer says so. Reading them creates nothing.
+are: pass field and value_contains to find another. OpenProject gives
+them only to someone who may create work packages in the project: for
+anyone else the fields are listed without them, and the answer says so.
+Reading them creates nothing.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | yes |  | > 0 | Project the work packages are in (see list_projects) |
 | `type_id` | integer | yes |  | > 0 | Work package type, one the project uses (see list_types with project_id) |
+| `field` | string | no | `None` |  | Only this field, by its key ('customField3') |
+| `value_contains` | string | no | `None` | min length 1 | Only the allowed values with this text in their name, in any case: finds a value past the first 50 |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -856,6 +859,8 @@ the answer says so. Reading them creates nothing.
 | `type` | object | The work package type. |
 | `type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `field` | string or null | The one field asked for, by its key; null for all of them. |
+| `value_contains` | string or null | The text the listed values hold in their name; null for all values. |
 | `items` | array of object | The custom fields. |
 | `items[].key` | string | What the custom_fields parameter of create_work_package and update_work_package calls it ('customField3'). |
 | `items[].name` | string | Its name, as OpenProject shows it. |
@@ -864,8 +869,8 @@ the answer says so. Reading them creates nothing.
 | `items[].required` | boolean | true when a work package of this type needs a value for it. |
 | `items[].writable` | boolean | false when OpenProject says this API key can't set it, such as a key that may neither create nor edit work packages in the project. |
 | `items[].restricted` | boolean | true when it accepts only certain values (allowed_values); false when it takes any value of its kind, within the length, range or format OpenProject may set for it. |
-| `items[].allowed_values` | array of object or boolean or integer or number or string | The values it accepts, at most the first 50, each with its ID; [] when it isn't restricted, accepts none, or the values couldn't be read. |
-| `items[].allowed_total` | integer or null | How many values it accepts: more than allowed_values holds when the list was cut at 50; 0 when there are none; null when it isn't restricted, or when the values couldn't be read. |
+| `items[].allowed_values` | array of object or boolean or integer or number or string | The values it accepts, or those that match value_contains, at most the first 50, each with its ID (a hierarchy item by its path, 'Detector / Lens'); [] when it isn't restricted, when there are none, or when the values couldn't be read. |
+| `items[].allowed_total` | integer or null | How many values it accepts, or how many match value_contains: more than allowed_values holds when the list was cut at 50; 0 when there are none; null when it isn't restricted, or when the values couldn't be read. |
 | `page` | object | Where these fields sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -873,7 +878,7 @@ the answer says so. Reading them creates nothing.
 | `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
 | `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
 | `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
-| `notices` | array of object | What to know about this answer. Codes: values_unavailable (the values of restricted fields couldn't be read; the message says why), values_cut (fields with more values than the first 50 given). |
+| `notices` | array of object | What to know about this answer. Codes: values_unavailable (the values of restricted fields couldn't be read; the message says why), values_cut (fields with more values than the first 50 given), search_incomplete (fields with more values than value_contains could search). |
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
@@ -1185,7 +1190,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `category`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, category, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject refuses the move (422) when the target project doesn't have the work package's type (pass type_id with one it has), and on OpenProject 15 while a custom field the target requires is empty. It changes the category to the target project's category of the same name, or else empties it, and hides the custom fields the target doesn't use (their values are kept); the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
-| `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. list_custom_fields gives a type's fields, their keys and the values they accept. |
+| `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list, user, version and hierarchy item values use {"href": "/api/v3/..."}, several values a list of these. list_custom_fields gives a type's fields, their keys, the values they accept and how to write them. |
 
 **Output** (`structuredContent`; every field is always present):
 

@@ -221,19 +221,103 @@ async def test_a_long_list_is_cut_and_says_so(call_tool):
     assert notice["code"] == "values_cut"
     assert notice["message"] == (
         "Only the first 50 values are listed for customField2, customField6, "
-        "customField7. OpenProject's web interface shows every value of a list or "
-        "hierarchy field. list_memberships lists all the project's people."
+        "customField7. To find another, call this tool again with field and "
+        "value_contains (part of its name)."
     )
     assert notice["message"] in text
     # The two user fields link the same collection, read once.
     assert client.calls[3:] == [("href", PRINCIPALS + "&pageSize=50")]
 
 
-async def test_a_hierarchys_root_is_no_value(call_tool):
+async def test_a_value_past_the_first_50_is_found(call_tool):
+    client = _Client(
+        {
+            "customField1": _field("String", "Serial"),
+            "customField2": _linked("CustomOption", "Finish"),
+        },
+        {"customField2": _options(60)},
+    )
+    search = {**CALL, "field": "customField2", "value_contains": "OPTION 5"}
+    result = await call_tool("list_custom_fields", search, client)
+    text, data = result.content[0].text, result.structured_content
+    assert text.startswith(
+        "✅ **Custom fields of type Task (ID: 1) in project #3:**\n\n"
+        "Only the field `customField2`\nOnly values containing: OPTION 5\n\n"
+        "- **Finish** (`customField2`): list, optional\n"
+        "  Allowed, matching (11): Option 5 (ID: 105), Option 50 (ID: 150), "
+    )
+    assert (data["field"], data["value_contains"]) == ("customField2", "OPTION 5")
+    (finish,) = data["items"]
+    assert finish["allowed_total"] == 11
+    assert {"id": 159, "name": "Option 59"} in finish["allowed_values"]
+    assert data["notices"] == []
+
+
+async def test_an_exact_match_is_never_cut(call_tool):
+    options = _options(160)
+    client = _Client(
+        {"customField2": _linked("CustomOption", "Finish")}, {"customField2": options}
+    )
+    options["_embedded"]["allowedValues"].append(
+        {"_type": "CustomOption", "id": 999, "value": "Option"}
+    )
+    search = {**CALL, "value_contains": "option"}
+    data = (await call_tool("list_custom_fields", search, client)).structured_content
+    (finish,) = data["items"]
+    assert finish["allowed_values"][0] == {"id": 999, "name": "Option"}
+    assert (len(finish["allowed_values"]), finish["allowed_total"]) == (50, 161)
+    assert [n["message"] for n in data["notices"]] == [
+        "Only the first 50 matching values are listed for customField2. To find "
+        "another, give a longer text in value_contains."
+    ]
+
+
+async def test_users_are_searched_as_far_as_openproject_sends_them(call_tool):
+    users = [{"_type": "User", "id": n, "name": f"User {n}"} for n in range(1, 61)]
+    link = {"_links": {"allowedValues": {"href": PRINCIPALS}}}
+    search = {**CALL, "value_contains": "user 60"}
+    for total, codes in ((60, []), (2000, ["search_incomplete"])):
+        client = _Client(
+            {"customField6": _linked("User", "Reviewer")},
+            {"customField6": link},
+            {PRINCIPALS: _collection(users, total=total)},
+        )
+        result = await call_tool("list_custom_fields", search, client)
+        data = result.structured_content
+        assert client.calls[-1] == ("href", PRINCIPALS)
+        assert data["items"][0]["allowed_values"] == [{"id": 60, "name": "User 60"}]
+        assert data["items"][0]["allowed_total"] == 1
+        assert [n["code"] for n in data["notices"]] == codes
+
+
+async def test_no_value_matches(tool_text):
+    client = _Client(
+        {"customField2": _linked("CustomOption", "Finish")},
+        {"customField2": _options(3)},
+    )
+    text = await tool_text("list_custom_fields", client, **CALL, value_contains="x")
+    assert "  Allowed: no match\n" in text
+
+
+async def test_a_field_the_type_does_not_show(tool_text):
+    client = _Client({"customField1": _field("String", "Serial")})
+    assert await _error(tool_text, client, field="customField8") == (
+        f"Invalid input: {DOING}: the type shows no field 'customField8'. Its "
+        "custom fields: customField1 (Serial)"
+    )
+
+
+async def test_hierarchy_items_are_named_by_their_path(call_tool):
     items = _collection(
         [
-            {"_type": "HierarchyItem", "id": 20, "label": None, "depth": None},
-            {"_type": "HierarchyItem", "id": 21, "label": "Optics", "depth": 0},
+            {"_type": "HierarchyItem", "id": n, "label": label, "depth": depth}
+            for n, label, depth in (
+                (20, None, None),
+                (21, "Optics", 0),
+                (22, "Lens", 1),
+                (23, "Detector", 0),
+                (24, "Lens", 1),
+            )
         ]
     )
     client = _Client(
@@ -244,8 +328,17 @@ async def test_a_hierarchys_root_is_no_value(call_tool):
     result = await call_tool("list_custom_fields", CALL, client)
     (field,) = result.structured_content["items"]
     assert field["kind"] == "hierarchy item"
-    assert field["allowed_values"] == [{"id": 21, "name": "Optics"}]
-    assert field["allowed_total"] == 1
+    assert field["allowed_values"] == [
+        {"id": 21, "name": "Optics"},
+        {"id": 22, "name": "Optics / Lens"},
+        {"id": 23, "name": "Detector"},
+        {"id": 24, "name": "Detector / Lens"},
+    ]
+    assert field["allowed_total"] == 4
+    search = {**CALL, "value_contains": "detector / l"}
+    result = await call_tool("list_custom_fields", search, client)
+    (field,) = result.structured_content["items"]
+    assert field["allowed_values"] == [{"id": 24, "name": "Detector / Lens"}]
 
 
 async def test_without_the_right_to_create_the_fields_are_still_listed(call_tool):
@@ -275,8 +368,7 @@ async def test_without_the_right_to_create_the_fields_are_still_listed(call_tool
     assert (finish["allowed_values"], finish["allowed_total"]) == ([], None)
 
 
-@pytest.mark.parametrize("refusal", [FORBIDDEN, NOT_FOUND], ids=["403", "404"])
-async def test_a_refused_collection_leaves_the_other_fields(call_tool, refusal):
+async def test_a_refused_collection_leaves_the_other_fields(call_tool):
     client = _Client(
         {
             "customField2": _linked("CustomOption", "Finish"),
@@ -286,7 +378,7 @@ async def test_a_refused_collection_leaves_the_other_fields(call_tool, refusal):
             "customField2": _options(1),
             "customField6": {"_links": {"allowedValues": {"href": PRINCIPALS}}},
         },
-        {PRINCIPALS: refusal},
+        {PRINCIPALS: FORBIDDEN},
     )
     data = (await call_tool("list_custom_fields", CALL, client)).structured_content
     assert [i["allowed_total"] for i in data["items"]] == [1, None]
@@ -294,6 +386,16 @@ async def test_a_refused_collection_leaves_the_other_fields(call_tool, refusal):
     assert notice["message"].startswith(
         "The values that customField6 accept aren't available: OpenProject "
         "doesn't let this API key read them."
+    )
+
+
+async def test_values_the_form_lacks_are_not_called_refused(call_tool):
+    client = _Client({"customField4": _linked("CustomOption", "Finish")})
+    data = (await call_tool("list_custom_fields", CALL, client)).structured_content
+    (notice,) = data["notices"]
+    assert notice["message"].startswith(
+        "The values that customField4 accept aren't available: op-mcp couldn't "
+        "read them."
     )
 
 
@@ -327,6 +429,7 @@ SERVER_DOWN = OpenProjectAPIError(503, "Service unavailable.")
         (REJECTED, None, "Access denied"),
         (SERVER_DOWN, None, "OpenProject server error"),
         (None, REJECTED, "Access denied"),
+        (None, NOT_FOUND, "Not found"),
         (None, SERVER_DOWN, "OpenProject server error"),
     ],
 )
@@ -342,8 +445,10 @@ async def test_other_failures_are_errors(tool_text, form, linked, category):
     assert (await _error(tool_text, client)).startswith(f"{category}: {DOING}: ")
 
 
-@pytest.mark.parametrize("arguments", [{"project_id": 0}, {"type_id": 0}])
-def test_the_ids_are_positive(arguments):
+@pytest.mark.parametrize(
+    "arguments", [{"project_id": 0}, {"type_id": 0}, {"value_contains": ""}]
+)
+def test_the_limits_of_the_arguments(arguments):
     with pytest.raises(ValidationError):
         validate_args(wp_tools.list_custom_fields, **{**CALL, **arguments})
 

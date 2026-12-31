@@ -556,14 +556,16 @@ class CustomField(ResultModel):
         "or format OpenProject may set for it."
     )
     allowed_values: list[AllowedValue] = Field(
-        description="The values it accepts, at most the first 50, each with its "
-        "ID; [] when it isn't restricted, accepts none, or the values couldn't "
-        "be read."
+        description="The values it accepts, or those that match value_contains, "
+        "at most the first 50, each with its ID (a hierarchy item by its path, "
+        "'Detector / Lens'); [] when it isn't restricted, when there are none, "
+        "or when the values couldn't be read."
     )
     allowed_total: int | None = Field(
-        description="How many values it accepts: more than allowed_values holds "
-        "when the list was cut at 50; 0 when there are none; null when it isn't "
-        "restricted, or when the values couldn't be read."
+        description="How many values it accepts, or how many match "
+        "value_contains: more than allowed_values holds when the list was cut at "
+        "50; 0 when there are none; null when it isn't restricted, or when the "
+        "values couldn't be read."
     )
 
 
@@ -572,12 +574,21 @@ class CustomFieldList(ResultModel):
 
     project_id: int = Field(description="The project.")
     type: Ref = Field(description="The work package type.")
+    field: str | None = Field(
+        description="The one field asked for, by its key; null for all of them."
+    )
+    value_contains: str | None = Field(
+        description="The text the listed values hold in their name; null for "
+        "all values."
+    )
     items: list[CustomField] = Field(description="The custom fields.")
     page: Page = Field(description="Where these fields sit in the whole list.")
     notices: list[Notice] = Field(
         description="What to know about this answer. Codes: values_unavailable "
         "(the values of restricted fields couldn't be read; the message says "
-        "why), values_cut (fields with more values than the first 50 given)."
+        "why), values_cut (fields with more values than the first 50 given), "
+        "search_incomplete (fields with more values than value_contains could "
+        "search)."
     )
 
 

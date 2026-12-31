@@ -791,9 +791,10 @@ CUSTOM_FIELDS = "custom fields"
 CUSTOM_FIELD = "custom field"
 
 
-def _custom_field(field: CustomField) -> str:
+def _custom_field(field: CustomField, *, matching: bool) -> str:
     """A custom field's name, key and kind on one line, then the values it
-    accepts, worded as get_work_package_allowed_values words them."""
+    accepts, or with ``matching`` those the text searched for is in, worded
+    as get_work_package_allowed_values words them."""
     facts = [
         field.kind + (" (several values)" if field.multiple else ""),
         "required" if field.required else "optional",
@@ -807,11 +808,12 @@ def _custom_field(field: CustomField) -> str:
     if total is None:
         return text + "  Allowed: only certain values, not available here\n"
     if not total:
-        return text + "  Allowed: none\n"
+        return text + f"  Allowed: {'no match' if matching else 'none'}\n"
     shown = len(field.allowed_values)
     count = f"{shown} of {total}" if total > shown else shown
     listed = ", ".join(_allowed_value(value) for value in field.allowed_values)
-    return text + f"  Allowed ({count}): {listed}\n"
+    allowed = "Allowed, matching" if matching else "Allowed"
+    return text + f"  {allowed} ({count}): {listed}\n"
 
 
 @render.register
@@ -827,8 +829,18 @@ def _(result: CustomFieldList) -> str:
         )
         return none + end
     text = f"✅ **Custom fields of type {where}:**\n\n"
+    if result.field is not None:
+        text += f"Only the field `{result.field}`\n"
+    if searched := result.value_contains is not None:
+        text += f"Only values containing: {list_value(result.value_contains or '')}\n"
+    if result.field is not None or searched:
+        text += "\n"
     text += truncation_warning(result.page, CUSTOM_FIELDS, singular=CUSTOM_FIELD)
-    return text + "".join(_custom_field(field) for field in result.items) + end
+    return (
+        text
+        + "".join(_custom_field(field, matching=searched) for field in result.items)
+        + end
+    )
 
 
 # --- the work-package writes (#277 area 8) -------------------------------------

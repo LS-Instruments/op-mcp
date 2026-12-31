@@ -1453,7 +1453,7 @@
             }
           ],
           "default": null,
-          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list/user/version-type values use {\"href\": \"/api/v3/...\"}. list_custom_fields gives a type's fields, their keys and the values they accept."
+          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list, user, version and hierarchy item values use {\"href\": \"/api/v3/...\"}, several values a list of these. list_custom_fields gives a type's fields, their keys, the values they accept and how to write them."
         },
         "description": {
           "anyOf": [
@@ -2505,7 +2505,7 @@
             }
           ],
           "default": null,
-          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list/user/version-type values use {\"href\": \"/api/v3/...\"}. list_custom_fields gives a type's fields, their keys and the values they accept."
+          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list, user, version and hierarchy item values use {\"href\": \"/api/v3/...\"}, several values a list of these. list_custom_fields gives a type's fields, their keys, the values they accept and how to write them."
         },
         "description": {
           "anyOf": [
@@ -5445,12 +5445,24 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the custom fields that work packages of one type have in a\nproject: each field's name, its key (customFieldN), the kind of value it\nholds, whether it is required, and the values it accepts.\n\nUse it before create_work_package, or to find the key of a field known by\nname: custom_fields in create_work_package and update_work_package takes\nthe keys. For an existing work package, get_work_package_allowed_values\ngives a field's value now and what it accepts in that state. Each project\nand type has its own fields: OpenProject has no list of all of them.\n\nText, numbers, dates and booleans are set directly. A field that accepts\nonly certain values takes a link with the value's ID: {\"href\":\n\"/api/v3/custom_options/7\"} for a list, \"/api/v3/users/7\" for a user or a\ngroup, \"/api/v3/versions/7\" for a version,\n\"/api/v3/custom_field_items/7\" for a hierarchy item; one that takes\nseveral values also takes a list of such links.\n\nAt most the first 50 values of a field are listed, with how many there\nare. OpenProject gives them only to someone who may create work packages\nin the project: for anyone else the fields are listed without them, and\nthe answer says so. Reading them creates nothing.",
+    "description": "List the custom fields that work packages of one type have in a\nproject: each field's name, its key (customFieldN), the kind of value it\nholds, whether it is required, and the values it accepts.\n\nUse it before create_work_package, or to find the key of a field known by\nname: custom_fields in create_work_package and update_work_package takes\nthe keys. For an existing work package, get_work_package_allowed_values\ngives a field's value now and what it accepts in that state. Each project\nand type has its own fields: OpenProject has no list of all of them.\n\nText, numbers, dates and booleans are set directly. A field that accepts\nonly certain values takes a link with the value's ID: {\"href\":\n\"/api/v3/custom_options/7\"} for a list, \"/api/v3/users/7\" for a user or a\ngroup, \"/api/v3/versions/7\" for a version,\n\"/api/v3/custom_field_items/7\" for a hierarchy item; one that takes\nseveral values also takes a list of such links.\n\nAt most the first 50 values of a field are listed, with how many there\nare: pass field and value_contains to find another. OpenProject gives\nthem only to someone who may create work packages in the project: for\nanyone else the fields are listed without them, and the answer says so.\nReading them creates nothing.",
     "execution": null,
     "icons": null,
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this field, by its key ('customField3')"
+        },
         "project_id": {
           "description": "Project the work packages are in (see list_projects)",
           "exclusiveMinimum": 0,
@@ -5460,6 +5472,19 @@
           "description": "Work package type, one the project uses (see list_types with project_id)",
           "exclusiveMinimum": 0,
           "type": "integer"
+        },
+        "value_contains": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the allowed values with this text in their name, in any case: finds a value past the first 50"
         }
       },
       "required": [
@@ -5472,6 +5497,17 @@
     "outputSchema": {
       "description": "The custom fields a work package type shows in a project.",
       "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one field asked for, by its key; null for all of them."
+        },
         "items": {
           "description": "The custom fields.",
           "items": {
@@ -5486,10 +5522,10 @@
                     "type": "null"
                   }
                 ],
-                "description": "How many values it accepts: more than allowed_values holds when the list was cut at 50; 0 when there are none; null when it isn't restricted, or when the values couldn't be read."
+                "description": "How many values it accepts, or how many match value_contains: more than allowed_values holds when the list was cut at 50; 0 when there are none; null when it isn't restricted, or when the values couldn't be read."
               },
               "allowed_values": {
-                "description": "The values it accepts, at most the first 50, each with its ID; [] when it isn't restricted, accepts none, or the values couldn't be read.",
+                "description": "The values it accepts, or those that match value_contains, at most the first 50, each with its ID (a hierarchy item by its path, 'Detector / Lens'); [] when it isn't restricted, when there are none, or when the values couldn't be read.",
                 "items": {
                   "anyOf": [
                     {
@@ -5585,7 +5621,7 @@
           "type": "array"
         },
         "notices": {
-          "description": "What to know about this answer. Codes: values_unavailable (the values of restricted fields couldn't be read; the message says why), values_cut (fields with more values than the first 50 given).",
+          "description": "What to know about this answer. Codes: values_unavailable (the values of restricted fields couldn't be read; the message says why), values_cut (fields with more values than the first 50 given), search_incomplete (fields with more values than value_contains could search).",
           "items": {
             "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
             "properties": {
@@ -5705,11 +5741,24 @@
             "name"
           ],
           "type": "object"
+        },
+        "value_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The text the listed values hold in their name; null for all values."
         }
       },
       "required": [
         "project_id",
         "type",
+        "field",
+        "value_contains",
         "items",
         "page",
         "notices"

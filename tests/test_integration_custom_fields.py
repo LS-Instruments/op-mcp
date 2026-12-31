@@ -77,6 +77,7 @@ puts 'JSON=' + made.merge(elsewhere: elsewhere.id).to_json
     admin = openproject_target.client
     try:
         found, notices = await fields(admin)
+        every_field = set(found)
         assert keys["elsewhere"] not in found
         text, options, user = (found[keys[k]] for k in ("text", "options", "user"))
         assert (text["name"], text["kind"]) == (f"text {tag}", "text")
@@ -87,8 +88,22 @@ puts 'JSON=' + made.merge(elsewhere: elsewhere.id).to_json
         assert viewer["id"] in {value["id"] for value in user["allowed_values"]}
         assert [notice["code"] for notice in notices] == ["values_cut"]
 
+        # A value past the first 50, found by its name.
+        last = {
+            "field": keys["options"],
+            "value_contains": "option 59",
+        }
+        found, notices = await fields(admin, **last)
+        assert list(found) == [keys["options"]] and notices == []
+        (past,) = found[keys["options"]]["allowed_values"]
+        assert past["name"] == "Option 59"
+        by_name = {"field": keys["user"], "value_contains": viewer["name"].upper()}
+        found, _ = await fields(admin, **by_name)
+        members = found[keys["user"]]["allowed_values"]
+        assert viewer["id"] in {value["id"] for value in members}
+
         # What the description says a field takes.
-        picked = options["allowed_values"][:2]
+        picked = [options["allowed_values"][0], past]
         new = {**here, "subject": "[custom fields] set"}
         values = {
             keys["text"]: "Serial",
@@ -109,6 +124,17 @@ puts 'JSON=' + made.merge(elsewhere: elsewhere.id).to_json
         for value in picked:
             assert f"{value['name']} (ID: {value['id']})" in stored[keys["options"]]
         assert f"(ID: {viewer['id']})" in stored[keys["user"]]
+        # An update takes several values the same way.
+        wp_id = answer.structured_content["id"]
+        links = values[keys["options"]][1:]
+        answer = await call_tool(
+            "update_work_package",
+            {"work_package_id": wp_id, "custom_fields": {keys["options"]: links}},
+            admin,
+        )
+        assert not answer.is_error, answer.content[0].text
+        (field,) = answer.structured_content["custom_fields_set"]
+        assert field["value"] == f"Option 59 (ID: {past['id']})"
         missing = await refused("create_work_package", new)
         assert missing.startswith("Invalid input: "), missing
         assert f"text {tag}" in missing, missing
@@ -117,7 +143,7 @@ puts 'JSON=' + made.merge(elsewhere: elsewhere.id).to_json
             openproject_instance.url, viewer["api_key"]
         ) as reading:
             seen, notices = await fields(reading)
-        assert set(seen) == set(found)
+        assert set(seen) == every_field
         assert not any(field["writable"] for field in seen.values())
         assert seen[keys["options"]]["allowed_total"] is None
         assert [notice["code"] for notice in notices] == ["values_unavailable"]

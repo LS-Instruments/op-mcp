@@ -622,9 +622,10 @@ async def create_work_package(
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
-                "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}. list_custom_fields gives a '
-                "type's fields, their keys and the values they accept."
+                "values are sent directly; list, user, version and hierarchy "
+                'item values use {"href": "/api/v3/..."}, several values a list '
+                "of these. list_custom_fields gives a type's fields, their keys, "
+                "the values they accept and how to write them."
             )
         ),
     ] = None,
@@ -864,9 +865,10 @@ async def update_work_package(
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
-                "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}. list_custom_fields gives a '
-                "type's fields, their keys and the values they accept."
+                "values are sent directly; list, user, version and hierarchy "
+                'item values use {"href": "/api/v3/..."}, several values a list '
+                "of these. list_custom_fields gives a type's fields, their keys, "
+                "the values they accept and how to write them."
             )
         ),
     ] = None,
@@ -1182,10 +1184,12 @@ async def _linked_allowed_values(
     return linked
 
 
-def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
+def _linked_href(field_schema: Mapping[str, Any], *, whole: bool = False) -> str | None:
     """The href of the collection of a field's allowed values, asking for
-    its first ALLOWED_VALUES_LIMIT, or None when the form gives the values
-    itself (embedded, or linked one by one) or gives none."""
+    its first ALLOWED_VALUES_LIMIT, or with ``whole`` for as many as
+    OpenProject sends at once (its links to users say pageSize=-1, 1,000 by
+    default, and a hierarchy has no pages), or None when the form gives the
+    values itself (embedded, or linked one by one) or gives none."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return None
@@ -1193,6 +1197,8 @@ def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
     if not (isinstance(linked, dict) and linked.get("href")):
         return None
     href = str(linked["href"])
+    if whole:
+        return href
     return href + ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
 
 
@@ -1433,6 +1439,18 @@ async def list_custom_fields(
             "with project_id)",
         ),
     ],
+    field: Annotated[
+        str | None,
+        Field(description="Only this field, by its key ('customField3')"),
+    ] = None,
+    value_contains: Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            description="Only the allowed values with this text in their name, in "
+            "any case: finds a value past the first 50",
+        ),
+    ] = None,
     client: OpenProjectClient = CLIENT,
 ) -> CustomFieldList:
     """List the custom fields that work packages of one type have in a
@@ -1453,9 +1471,10 @@ async def list_custom_fields(
     several values also takes a list of such links.
 
     At most the first 50 values of a field are listed, with how many there
-    are. OpenProject gives them only to someone who may create work packages
-    in the project: for anyone else the fields are listed without them, and
-    the answer says so. Reading them creates nothing.
+    are: pass field and value_contains to find another. OpenProject gives
+    them only to someone who may create work packages in the project: for
+    anyone else the fields are listed without them, and the answer says so.
+    Reading them creates nothing.
     """
     scope = await compat.project_scope(client)
     try:
@@ -1477,10 +1496,16 @@ async def list_custom_fields(
             f"the project doesn't use a type #{type_id}. Its types: {names}"
         )
     schema = await client.get_work_package_schema(project_id, type_id)
+    fields = wp_mapping.custom_fields_of(schema)
+    if field is not None and field not in fields:
+        known = ", ".join(f"{key} ({f['name']})" for key, f in fields.items())
+        raise InvalidArgument(
+            f"the type shows no field {field!r}. Its custom fields: {known or 'none'}"
+        )
     restricted = [
         key
-        for key, field in wp_mapping.custom_fields_of(schema).items()
-        if wp_mapping.is_restricted(field)
+        for key, sent in fields.items()
+        if wp_mapping.is_restricted(sent) and field in (None, key)
     ]
     form_schema: Mapping[str, Any] = {}
     may_create = True
@@ -1494,39 +1519,49 @@ async def list_custom_fields(
             if e.status != 403:
                 raise
             may_create = False
+    linked, refused = await _custom_field_values(
+        client, form_schema, restricted, whole=value_contains is not None
+    )
     return wp_mapping.custom_field_list(
         schema,
         form_schema,
-        await _custom_field_values(client, form_schema, restricted),
+        linked,
         project_id=project_id,
         work_package_type=work_package_type,
         may_create=may_create,
+        refused=refused,
+        field=field,
+        value_contains=value_contains,
     )
 
 
 async def _custom_field_values(
-    client: Any, form_schema: Mapping[str, Any], keys: Iterable[str]
-) -> dict[str, Any]:
+    client: Any, form_schema: Mapping[str, Any], keys: Iterable[str], *, whole: bool
+) -> tuple[dict[str, Any], set[str]]:
     """The collections of values the form links for the custom fields
-    ``keys``, by field, the first ALLOWED_VALUES_LIMIT of each. Each link is
-    read once: every user field of a project has the same. One the API key may
-    not read is left out."""
+    ``keys``, by field: the first ALLOWED_VALUES_LIMIT of each, or, to search
+    them (``whole``), as many as OpenProject sends at once; and the fields
+    whose collection it refused (403). Each link is read once: every user
+    field of a project has the same."""
     read: dict[str, Any] = {}
     linked: dict[str, Any] = {}
+    refused: set[str] = set()
     for key in keys:
-        href = _linked_href(form_schema.get(key) or {})
+        href = _linked_href(form_schema.get(key) or {}, whole=whole)
         if href is None:
             continue
         if href not in read:
             try:
                 read[href] = await client.get_by_href(href)
-            except (NotFound, AuthError) as e:
-                if e.status == 401:
+            except AuthError as e:
+                if e.status != 403:
                     raise
                 read[href] = None
-        if read[href] is not None:
+        if read[href] is None:
+            refused.add(key)
+        else:
             linked[key] = read[href]
-    return linked
+    return linked, refused
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")

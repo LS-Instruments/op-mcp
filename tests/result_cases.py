@@ -663,6 +663,15 @@ _CUSTOM_FIELD_TYPES = {"argument type_id": (1, 2, 3)}
 _CUSTOM_FIELD_IDS = {**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (1,)}
 
 
+def _custom_field_searched(bodies: Bodies) -> dict[str, Any]:
+    """One field, and part of the name of one of its values (Raw)."""
+    schema = bodies["get_work_package_schema"]
+    key = next(
+        k for k, v in schema.items() if k[-1:].isdigit() and v["name"][9:] == "finish"
+    )
+    return {**_custom_fields_of(bodies), "field": key, "value_contains": "aw"}
+
+
 def _form_refused(*args: Any, **kwargs: Any) -> Any:
     """The create form for a key that may not create work packages, as
     recorded (error_403_custom_fields_form)."""
@@ -1636,6 +1645,21 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         },
         _custom_fields_of,
         values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+        },
+        _custom_field_searched,
+        label="searched",
+        # The multi-value list and the date field, on every recorded major.
+        values={
+            **_CUSTOM_FIELD_IDS,
+            "argument field": ("customField10", "customField6"),
+        },
     ),
     ResultCase(
         "list_custom_fields",

@@ -666,6 +666,8 @@ QUANTITY_FIELD = CustomField(
 CUSTOM_FIELDS = CustomFieldList(
     project_id=8982,
     type=Ref(id=8983, name="Purchase **request**"),
+    field=None,
+    value_contains="ano **8981**",
     items=[
         QUANTITY_FIELD,
         CustomField(
@@ -2992,6 +2994,8 @@ SAMPLES: list[ResultModel] = [
     CustomFieldList(
         project_id=8990,
         type=Ref(id=8991, name="Milestone"),
+        field=None,
+        value_contains=None,
         items=[],
         page=page_of_list([]),
         notices=[],

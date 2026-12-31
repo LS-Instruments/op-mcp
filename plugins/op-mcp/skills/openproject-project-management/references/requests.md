@@ -38,8 +38,9 @@ hard rules in SKILL.md: propose a change set first, verify after.
   `create_work_package(custom_fields)`. Read the fields before the change set:
   OpenProject refuses a work package without its required ones, so ask the
   user for each value they didn't give, naming the values it accepts. Never
-  pick one for them. When the answer says that values are missing or cut, say
-  so instead of guessing an ID.
+  pick one for them. When the list of values was cut, look for theirs with
+  `field` and `value_contains`; when values are missing, say so instead of
+  guessing an ID.
 - "Sprint planning: show unassigned high-priority work in the current sprint
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,

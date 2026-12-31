@@ -914,6 +914,13 @@ def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
             '< > : " | ? *',
         ),
         (
+            "a?b/x.txt",
+            OSError(errno.EINVAL, "Invalid argument"),  # tempfile: no winerror
+            "write",
+            "Windows can't store this name; pass one without control "
+            'characters or any of < > : " | ? *',
+        ),
+        (
             "afile/x",
             _windows_error(FileNotFoundError, errno.ENOENT, 3),
             "read",
@@ -932,6 +939,7 @@ def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
         "path-too-long",
         "invalid-name",
         "invalid-attachment-name",
+        "invalid-folder-name",
         "below-a-file",
         "directory",
     ],
@@ -979,6 +987,19 @@ def test_windows_other_errors_keep_their_category(
     monkeypatch.setattr(local_files, "_WINDOWS", True)
     failure = local_files._os_failure(error, tmp_path / "x", access)
     assert type(failure) is getattr(local_files, kind)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows' own errors")
+@pytest.mark.parametrize(
+    ("save_path", "attachment"),
+    [("a?b/x.txt", "x.txt"), ("a|b.txt", "x.txt"), (".", "Shot 12:30.png")],
+    ids=["folder", "file", "attachment-with-a-time"],
+)
+def test_a_name_windows_cant_store_on_windows(tmp_path, save_path, attachment):
+    with pytest.raises(InvalidArgument, match="Windows can't store this name"):
+        path = local_files.target(str(tmp_path / save_path), attachment)
+        local_files.write_new(path, b"x")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_lone_surrogate_is_refused_on_windows_too(tmp_path, monkeypatch):

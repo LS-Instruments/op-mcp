@@ -173,6 +173,12 @@ _WINDOWS_NAME_MAX = 255
 _ERROR_INVALID_NAME = 123
 _ERROR_FILENAME_EXCED_RANGE = 206
 _ERROR_CANT_RESOLVE_FILENAME = 1921
+_WINDOWS_CANT_STORE = frozenset('<>:"|?*') | {chr(code) for code in range(32)}
+
+
+def _storable(name: str) -> bool:
+    """Whether Windows can give a file or folder this name."""
+    return _WINDOWS_CANT_STORE.isdisjoint(name)
 
 
 def _windows_errno(exc: OSError, path: Path) -> int | None:
@@ -187,7 +193,12 @@ def _windows_errno(exc: OSError, path: Path) -> int | None:
         return errno.ENAMETOOLONG
     if winerror == _ERROR_CANT_RESOLVE_FILENAME or _has_link_loop(path):
         return errno.ELOOP
-    if winerror == _ERROR_INVALID_NAME:
+    # Python's tempfile opens through the C runtime, whose errors have no
+    # winerror: there only the name tells.
+    names = path.parts[1:] if path.anchor else path.parts
+    if winerror == _ERROR_INVALID_NAME or (
+        exc.errno in (errno.EINVAL, errno.ENOENT) and not all(map(_storable, names))
+    ):
         return errno.EINVAL
     if isinstance(exc, FileNotFoundError) and any(p.is_file() for p in path.parents):
         return errno.ENOTDIR
@@ -232,6 +243,16 @@ def _os_failure(
     if name is None:
         name = shown(path)
     code = _windows_errno(exc, path) if _WINDOWS else None
+    if code == errno.EINVAL:  # a name Windows can't store
+        how = (  # the name may be the attachment's own, in the caller's folder
+            "pass a save_path that ends with another file name,"
+            if access == "write" and all(map(_storable, path.parent.parts[1:]))
+            else "pass one"
+        )
+        return InvalidArgument(
+            f"{name!r}: Windows can't store this name; {how} without control "
+            'characters or any of < > : " | ? *'
+        )
     if code is None and isinstance(exc, FileNotFoundError):
         if access == "write":  # the directory to write in isn't there
             return MissingPath(
@@ -250,16 +271,6 @@ def _os_failure(
     if code == errno.ELOOP:
         return PathLoop(
             f"{name!r}: the path has a symbolic link loop; pass a path without one"
-        )
-    if getattr(exc, "winerror", None) == _ERROR_INVALID_NAME and code == errno.EINVAL:
-        how = (  # the name may be the attachment's own, in the caller's folder
-            "pass a save_path that ends with another file name,"
-            if access == "write"
-            else "pass one"
-        )
-        return InvalidArgument(
-            f"{name!r}: Windows can't store this name; {how} without control "
-            'characters or any of < > : " | ? *'
         )
     mistake = _PATH_MISTAKES.get(code) if code is not None else None
     if mistake is not None:

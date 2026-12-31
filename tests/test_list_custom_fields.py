@@ -389,6 +389,36 @@ async def test_a_refused_collection_leaves_the_other_fields(call_tool):
     )
 
 
+async def test_a_missing_collection_leaves_the_other_fields(call_tool):
+    """A 404 on one field's values: not read, but not called refused."""
+    client = _Client(
+        {
+            "customField6": _linked("User", "Reviewer"),
+            "customField7": _linked("User", "Approver"),
+            "customField9": _linked("CustomField::Hierarchy::Item", "Component"),
+        },
+        {
+            "customField6": {"_links": {"allowedValues": {"href": PRINCIPALS}}},
+            "customField7": {"_links": {"allowedValues": {"href": PRINCIPALS}}},
+            "customField9": {"_links": {"allowedValues": {"href": ITEMS}}},
+        },
+        {
+            PRINCIPALS: NOT_FOUND,
+            ITEMS: _collection(
+                [{"_type": "HierarchyItem", "id": 21, "label": "Optics", "depth": 0}]
+            ),
+        },
+    )
+    data = (await call_tool("list_custom_fields", CALL, client)).structured_content
+    assert [i["allowed_total"] for i in data["items"]] == [None, None, 1]
+    assert data["items"][2]["allowed_values"] == [{"id": 21, "name": "Optics"}]
+    (notice,) = data["notices"]
+    assert notice["message"].startswith(
+        "The values that customField6, customField7 accept aren't available: "
+        "op-mcp couldn't read them."
+    )
+
+
 async def test_values_the_form_lacks_are_not_called_refused(call_tool):
     client = _Client({"customField4": _linked("CustomOption", "Finish")})
     data = (await call_tool("list_custom_fields", CALL, client)).structured_content
@@ -429,7 +459,6 @@ SERVER_DOWN = OpenProjectAPIError(503, "Service unavailable.")
         (REJECTED, None, "Access denied"),
         (SERVER_DOWN, None, "OpenProject server error"),
         (None, REJECTED, "Access denied"),
-        (None, NOT_FOUND, "Not found"),
         (None, SERVER_DOWN, "OpenProject server error"),
     ],
 )

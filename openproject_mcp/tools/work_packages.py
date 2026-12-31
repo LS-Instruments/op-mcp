@@ -1541,11 +1541,13 @@ async def _custom_field_values(
     """The collections of values the form links for the custom fields
     ``keys``, by field: the first ALLOWED_VALUES_LIMIT of each, or, to search
     them (``whole``), as many as OpenProject sends at once; and the fields
-    whose collection it refused (403). Each link is read once: every user
-    field of a project has the same."""
+    whose collection it refused (403). A field whose collection isn't there
+    (404) is in neither, so that it doesn't hide the others. Each link is read
+    once: every user field of a project has the same."""
     read: dict[str, Any] = {}
     linked: dict[str, Any] = {}
     refused: set[str] = set()
+    forbidden: set[str] = set()
     for key in keys:
         href = _linked_href(form_schema.get(key) or {}, whole=whole)
         if href is None:
@@ -1553,13 +1555,16 @@ async def _custom_field_values(
         if href not in read:
             try:
                 read[href] = await client.get_by_href(href)
+            except NotFound:
+                read[href] = None
             except AuthError as e:
                 if e.status != 403:
                     raise
                 read[href] = None
-        if read[href] is None:
+                forbidden.add(href)
+        if href in forbidden:
             refused.add(key)
-        else:
+        elif read[href] is not None:
             linked[key] = read[href]
     return linked, refused
 

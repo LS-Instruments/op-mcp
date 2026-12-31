@@ -2259,6 +2259,13 @@ puts 'JSON=' + {{role: role.id}}.to_json
     as_reader = as_user(instance, reader)
     schema("custom_fields_schema_as_viewer", as_reader, type_id)
     form("error_403_custom_fields_form", as_reader)
+    # On 15-17 a new project takes over the custom fields of its types: the
+    # required one would refuse the work packages of the areas after this one.
+    rails_json(
+        instance,
+        "WorkPackageCustomField.where(name: 'Contract quantity')"
+        ".update_all(is_required: false); puts 'JSON={}'",
+    )
 
 
 if __name__ == "__main__":

@@ -32,6 +32,14 @@ hard rules in SKILL.md: propose a change set first, verify after.
   tab Categories → + Category). A move to another project keeps the category
   only where that project has one of the same name; the answer says what
   became of it.
+- "Add a purchase request to `<project>`, cost centre `<value>`." / "Which
+  fields does a Bug have here?"
+  `list_types(project_id)`, `list_custom_fields(project_id, type_id)`, then
+  `create_work_package(custom_fields)`. Read the fields before the change set:
+  OpenProject refuses a work package without its required ones, so ask the
+  user for each value they didn't give, naming the values it accepts. Never
+  pick one for them. When the answer says that values are missing or cut, say
+  so instead of guessing an ID.
 - "Sprint planning: show unassigned high-priority work in the current sprint
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,

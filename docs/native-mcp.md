@@ -81,9 +81,10 @@ What it does well:
   deploy;
 - each person acts under their own OpenProject identity and permissions, so
   the history shows who did what;
-- it covers concepts op-mcp doesn't: labels (new in 18.0), custom fields
-  including hierarchy items, and the display IDs of work packages (tools
-  accept them as well as numeric IDs, since 17.9);
+- it covers concepts op-mcp doesn't: labels (new in 18.0), a search over all
+  custom fields and hierarchy items (op-mcp lists the fields of one type in
+  one project), and the display IDs of work packages (tools accept them as
+  well as numeric IDs, since 17.9);
 - `get_work_package_form` gives an agent the fields, required flags, allowed
   values and the type's description template before a create or update;
 - updates use OpenProject's optimistic locking: `update_work_package` needs
@@ -94,7 +95,7 @@ What it does well:
 
 | You need | Use |
 |---|---|
-| Labels, custom-field discovery or display IDs | OpenProject's server |
+| Labels, a search over all custom fields, or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
 | Creating, changing, archiving or deleting projects; deleting work packages; creating versions; watchers, memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
@@ -105,7 +106,7 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 70 tools. Besides what both servers do: projects
+- **Wider coverage.** 71 tools. Besides what both servers do: projects
   (create, copy, update, archive, delete), deleting work packages, listing
   children and filtering by parent, the work packages a relation can link to,
   watchers (list, add, remove), memberships and roles, versions (create,
@@ -166,6 +167,7 @@ differ.
 | `search_work_packages` | `search_work_packages` |
 | `get_work_package` | `search_work_packages` with the full level of detail, or the `work_package` resource |
 | `get_work_package_allowed_values` | `get_work_package_form` |
+| `list_custom_fields` | `get_work_package_form`; `search_custom_fields` searches the whole instance |
 | `create_work_package` | `create_work_package` (takes API v3 JSON) |
 | `update_work_package` | `update_work_package` (takes API v3 JSON and the lock version) |
 | `add_work_package_comment` | `create_work_package_comment` |
@@ -189,9 +191,8 @@ tools; `create_version`, `update_version`, `delete_version`; the five news
 tools; the five attachment tools and `get_wiki_page`; the four sprint and
 backlog tools.
 
-OpenProject's tools with no counterpart in op-mcp: `search_labels`,
-`search_custom_fields`, `search_custom_field_items`. op-mcp also has no MCP
-resources.
+OpenProject's tools with no counterpart in op-mcp: `search_labels` and
+`search_custom_field_items`. op-mcp also has no MCP resources.
 
 ## Using both
 

@@ -23,7 +23,8 @@ covers its own call.
 IDs
 - The tools take numeric IDs. Look them up by name first: \
 list_projects(name_contains), list_users, list_types(project_id), \
-list_categories(project_id), list_statuses, list_priorities. Type, status \
+list_categories(project_id), list_custom_fields(project_id, type_id), \
+list_statuses, list_priorities. Type, status \
 and priority names and IDs differ between instances.
 - A work package can also be named by a project-based ID such as 'PROJ-42' \
 (OpenProject 17.4+): pass it as given, in its case, without looking up the \

@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, get_args
 from urllib.parse import parse_qs, urlsplit
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
@@ -644,6 +645,28 @@ def _categories_of(bodies: Bodies) -> dict[str, Any]:
     collection's self href names it by identifier on 18)."""
     first = bodies["get_categories"]["_embedded"]["elements"][0]
     return {"project_id": id_of_href(first["_links"]["project"]["href"])}
+
+
+def _custom_fields_of(bodies: Bodies) -> dict[str, Any]:
+    """The project and type of the recorded schema, from its self link
+    (".../work_packages/schemas/<project>-<type>")."""
+    href = bodies["get_work_package_schema"]["_links"]["self"]["href"]
+    project, type_id = href.rsplit("/", 1)[1].split("-")
+    return {"project_id": int(project), "type_id": int(type_id)}
+
+
+# The types of the recorded project (custom_fields_types: Task, Milestone,
+# Summary task), the only ones the tool accepts. The first of them is the one
+# the calls ask for, so its ID can't change alone; the user field's values,
+# whose IDs have the same path, can.
+_CUSTOM_FIELD_TYPES = {"argument type_id": (1, 2, 3)}
+_CUSTOM_FIELD_IDS = {**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (1,)}
+
+
+def _form_refused(*args: Any, **kwargs: Any) -> Any:
+    """The create form for a key that may not create work packages, as
+    recorded (error_403_custom_fields_form)."""
+    raise OpenProjectAPIError(403, "You are not authorized to access this resource.")
 
 
 def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
@@ -1559,6 +1582,40 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=lambda bodies: {"project_id": 3},
         fixed={"get_categories": EMPTY_COLLECTION},
         label="no categories",
+    ),
+    # a type's custom fields (#56): with the values they accept, for a key
+    # that may not create work packages and so can't read them, and none
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+            "get_by_href": "custom_fields_users",
+        },
+        _custom_fields_of,
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_as_viewer",
+        },
+        _custom_fields_of,
+        fixed={"get_create_form": _form_refused},
+        label="as a viewer",
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_none",
+        },
+        _custom_fields_of,
+        label="no custom fields",
+        values=_CUSTOM_FIELD_TYPES,
     ),
     ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
     ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),

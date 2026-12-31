@@ -131,6 +131,14 @@ NOTES = {
         "`available_assignees` (under `/workspaces` on 17+), since the form "
         "links the current project's."
     ),
+    "list_custom_fields": (
+        "Also follows the allowed-values links in the form, as "
+        "`get_work_package_allowed_values` does (`/api/v3/principals` for a "
+        "user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On "
+        "18 the fields follow the form variant the project uses for the type. "
+        "The allowed values need the permission to create work packages in "
+        "the project."
+    ),
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."
     ),

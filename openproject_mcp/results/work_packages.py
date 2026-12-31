@@ -525,6 +525,61 @@ class AllowedValuesReport(ResultModel):
     )
 
 
+class CustomField(ResultModel):
+    """A custom field a work package type shows in a project."""
+
+    key: str = Field(
+        description="What the custom_fields parameter of create_work_package and "
+        "update_work_package calls it ('customField3')."
+    )
+    name: str = Field(description="Its name, as OpenProject shows it.")
+    kind: str = Field(
+        description="The kind of value it holds: text, long text (Markdown), "
+        "integer, decimal, boolean, date, date and time, link (a web address), "
+        "list (one of its options), user (a user, group or placeholder user), "
+        "version, hierarchy item (of a hierarchy or a weighted item list) or "
+        "calculated value (OpenProject works it out). New values may be added; "
+        "a kind op-mcp doesn't know is given by OpenProject's name."
+    )
+    multiple: bool = Field(description="true when it takes several values.")
+    required: bool = Field(
+        description="true when a work package of this type needs a value for it."
+    )
+    writable: bool = Field(
+        description="false when OpenProject says this API key can't set it, such "
+        "as a key that may neither create nor edit work packages in the project."
+    )
+    restricted: bool = Field(
+        description="true when it accepts only certain values (allowed_values); "
+        "false when it takes any value of its kind, within the length, range "
+        "or format OpenProject may set for it."
+    )
+    allowed_values: list[AllowedValue] = Field(
+        description="The values it accepts, at most the first 50, each with its "
+        "ID; [] when it isn't restricted, accepts none, or the values couldn't "
+        "be read."
+    )
+    allowed_total: int | None = Field(
+        description="How many values it accepts: more than allowed_values holds "
+        "when the list was cut at 50; 0 when there are none; null when it isn't "
+        "restricted, or when the values couldn't be read."
+    )
+
+
+class CustomFieldList(ResultModel):
+    """The custom fields a work package type shows in a project."""
+
+    project_id: int = Field(description="The project.")
+    type: Ref = Field(description="The work package type.")
+    items: list[CustomField] = Field(description="The custom fields.")
+    page: Page = Field(description="Where these fields sit in the whole list.")
+    notices: list[Notice] = Field(
+        description="What to know about this answer. Codes: values_unavailable "
+        "(the values of restricted fields couldn't be read; the message says "
+        "why), values_cut (fields with more values than the first 50 given)."
+    )
+
+
 # --- the work-package writes (#277 area 8) -------------------------------------
 #
 # create_work_package and update_work_package return the work package as

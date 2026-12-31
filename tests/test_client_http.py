@@ -923,6 +923,11 @@ async def test_relation_candidates_without_query_or_page(client, http):
     assert _query(url) == {"type": "relates"}
 
 
+async def test_a_work_package_schema_is_read_by_project_and_type(client, http):
+    http.get(f"{API}/work_packages/schemas/3-1", payload={"_type": "Schema"})
+    assert await client.get_work_package_schema(3, 1) == {"_type": "Schema"}
+
+
 async def test_watchers_are_a_normalized_collection(client, http):
     """GET /work_packages/{id}/watchers (#53) has no paging."""
     http.get(f"{API}/work_packages/7/watchers", payload={"total": 0, "count": 0})

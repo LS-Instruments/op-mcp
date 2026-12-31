@@ -354,6 +354,28 @@ class WorkPackagesGateway(Transport):
             endpoint = f"/projects/{project}/work_packages/form"
         return await self._read_form(endpoint, self._build_wp_payload(changes or {}))
 
+    async def get_work_package_schema(
+        self, project_id: int, type_id: int
+    ) -> dict[str, Any]:
+        """
+        Fetch the schema of a project's work packages of one type: GET
+        /work_packages/schemas/{project}-{type} (15-18).
+
+        It has the fields the type shows in the project, each with its name,
+        type and whether it is required, but not the values a field accepts:
+        the create form has those (get_create_form). OpenProject also answers
+        for a type the project doesn't use.
+
+        Args:
+            project_id: The project ID
+            type_id: The type ID
+
+        Returns:
+            Dict: Schema resource
+        """
+        schema = f"{project_id}-{type_id}"
+        return await self._request("GET", f"/work_packages/schemas/{schema}")
+
     async def delete_work_package(self, work_package_id: int) -> bool:
         """
         Delete a work package.

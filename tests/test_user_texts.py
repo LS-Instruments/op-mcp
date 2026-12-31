@@ -73,6 +73,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "see which custom fields a type of work has in a project",
+        "see which custom fields a type of work has in a project",
+        frozenset({"list_custom_fields"}),
+    ),
+    (
         "deleting work packages",
         "deleting work packages",
         frozenset({"delete_work_package"}),

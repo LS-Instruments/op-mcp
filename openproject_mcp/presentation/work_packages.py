@@ -93,6 +93,8 @@ from openproject_mcp.results.work_packages import (
     AllowedValue,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -774,6 +776,52 @@ def _(result: AllowedValuesReport) -> str:
     elif changes:
         text += "\nNo validation errors: OpenProject would accept these changes.\n"
     return text
+
+
+# --- a type's custom fields (#56) -----------------------------------------------
+
+CUSTOM_FIELDS = "custom fields"
+CUSTOM_FIELD = "custom field"
+
+
+def _custom_field(field: CustomField) -> str:
+    """A custom field's name, key and kind on one line, then the values it
+    accepts, worded as get_work_package_allowed_values words them."""
+    facts = [
+        field.kind + (" (several values)" if field.multiple else ""),
+        "required" if field.required else "optional",
+    ]
+    if not field.writable:
+        facts.append("read-only")
+    text = f"- **{list_value(field.name)}** (`{field.key}`): {', '.join(facts)}\n"
+    total = field.allowed_total
+    if not field.restricted:
+        return text + "  Allowed: any value\n"
+    if total is None:
+        return text + "  Allowed: only certain values, not available here\n"
+    if not total:
+        return text + "  Allowed: none\n"
+    shown = len(field.allowed_values)
+    count = f"{shown} of {total}" if total > shown else shown
+    listed = ", ".join(_allowed_value(value) for value in field.allowed_values)
+    return text + f"  Allowed ({count}): {listed}\n"
+
+
+@render.register
+def _(result: CustomFieldList) -> str:
+    where = f"{_reference(result.type, listed=True)} in project #{result.project_id}"
+    footer = pagination_footer(result.page, CUSTOM_FIELDS, singular=CUSTOM_FIELD)
+    end = footer + notices_block(result.notices)
+    if not result.items:
+        none = (
+            f"✅ No custom fields for type {where} on this page.\n"
+            if footer
+            else f"Type {where} shows no custom fields."
+        )
+        return none + end
+    text = f"✅ **Custom fields of type {where}:**\n\n"
+    text += truncation_warning(result.page, CUSTOM_FIELDS, singular=CUSTOM_FIELD)
+    return text + "".join(_custom_field(field) for field in result.items) + end
 
 
 # --- the work-package writes (#277 area 8) -------------------------------------

@@ -81,6 +81,8 @@ from openproject_mcp.results.work_packages import (
     AllowedValue,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -693,6 +695,159 @@ def _allowed(
     if isinstance(plain, list):
         return list(plain), len(plain)
     return None
+
+
+# --- a type's custom fields (#56) -----------------------------------------------
+
+# The notices of list_custom_fields.
+VALUES_UNAVAILABLE = "values_unavailable"
+VALUES_CUT = "values_cut"
+
+# The kind of value of a custom field, by its type in a schema, on
+# OpenProject 15-18 (CustomFieldInjector, lib/api/v3/utilities/
+# custom_field_injector.rb); "[]" before it means several values.
+_CUSTOM_FIELD_KINDS = {
+    "String": "text",
+    "Formattable": "long text",
+    "Integer": "integer",
+    "Float": "decimal",
+    "Boolean": "boolean",
+    "Date": "date",
+    "DateTime": "date and time",
+    "Link": "link",
+    "CustomOption": "list",
+    "User": "user",
+    "Version": "version",
+    "CustomField::Hierarchy::Item": "hierarchy item",  # weighted item lists too
+    "CalculatedValue": "calculated value",
+}
+
+
+# Where to find the values past the first ones, by the kind of the field.
+_OTHER_VALUES = {
+    "user": "list_memberships lists all the project's people.",
+    "version": "list_versions lists all the project's versions.",
+}
+_OTHER_VALUES_WEB = (
+    "OpenProject's web interface shows every value of a list or hierarchy field."
+)
+
+
+def is_restricted(field_schema: Mapping[str, Any]) -> bool:
+    """Whether a custom field takes only values OpenProject lists: a schema
+    places its value under ``_links``, as every recorded major does for a
+    list, user or version field, and for no other (a hierarchy field too,
+    LINK_FORMATS in CustomFieldInjector)."""
+    return field_schema.get("location") == "_links"
+
+
+def custom_fields_of(schema: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """The custom fields of a work package schema or a form's, by key, in the
+    order OpenProject sends them."""
+    return {
+        key: field
+        for key, field in schema.items()
+        if _CUSTOM_FIELD_KEY.fullmatch(key) and _is_form_field(key, field)
+    }
+
+
+def _selectable(collection: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    """A linked collection of allowed values without a hierarchy's root: its
+    items start with it, without a label or a depth, and no work package can
+    have it as its value."""
+    if collection is None:
+        return None
+    elements = (collection.get("_embedded") or {}).get("elements") or []
+    kept = [
+        item
+        for item in elements
+        if item.get("_type") != "HierarchyItem"
+        or item.get("label") is not None
+        or item.get("depth") is not None
+    ]
+    total = collection.get("total", len(elements)) - (len(elements) - len(kept))
+    return {"total": total, "_embedded": {"elements": kept}}
+
+
+def _custom_field(
+    key: str,
+    field: Mapping[str, Any],
+    form_field: Mapping[str, Any],
+    collection: Mapping[str, Any] | None,
+) -> CustomField:
+    kind = str(field["type"])
+    restricted = is_restricted(field)
+    allowed = _allowed(form_field, _selectable(collection)) if restricted else None
+    values, total = allowed if allowed is not None else ([], None)
+    single = kind.removeprefix("[]")
+    return CustomField(
+        key=key,
+        name=field["name"],
+        kind=_CUSTOM_FIELD_KINDS.get(single, single),
+        multiple=kind != single,
+        required=field["required"],
+        writable=field["writable"],
+        restricted=restricted,
+        allowed_values=values[:ALLOWED_VALUES_LIMIT],
+        allowed_total=total,
+    )
+
+
+def custom_field_list(
+    schema: Mapping[str, Any],
+    form_schema: Mapping[str, Any],
+    linked: Mapping[str, Mapping[str, Any]],
+    *,
+    project_id: int,
+    work_package_type: WorkPackageType,
+    may_create: bool,
+) -> CustomFieldList:
+    """The custom fields list_custom_fields found in ``schema``, the schema of
+    project ``project_id``'s work packages of ``work_package_type``. The
+    values they accept are in ``form_schema``, the form's for a new work
+    package ({} when it wasn't read; ``may_create`` false when OpenProject
+    refused it), and in ``linked``, the collections it links, read by the
+    tool, by field."""
+    items = [
+        _custom_field(key, field, form_schema.get(key) or {}, linked.get(key))
+        for key, field in custom_fields_of(schema).items()
+    ]
+    notices = []
+    unread = [i.key for i in items if i.restricted and i.allowed_total is None]
+    if unread:
+        why = (
+            "OpenProject doesn't let this API key read them."
+            if may_create
+            else "OpenProject gives them only to someone who may create work "
+            "packages in the project, and this API key may not."
+        )
+        notices.append(
+            Notice(
+                code=VALUES_UNAVAILABLE,
+                field="items",
+                message=f"The values that {', '.join(unread)} accept aren't "
+                f"available: {why} For an existing work package this API key may "
+                "edit, get_work_package_allowed_values may give them.",
+            )
+        )
+    cut = [i for i in items if (i.allowed_total or 0) > len(i.allowed_values)]
+    if cut:
+        others = {_OTHER_VALUES.get(i.kind, _OTHER_VALUES_WEB): None for i in cut}
+        notices.append(
+            Notice(
+                code=VALUES_CUT,
+                field="items",
+                message=f"Only the first {ALLOWED_VALUES_LIMIT} values are listed "
+                f"for {', '.join(i.key for i in cut)}. {' '.join(others)}",
+            )
+        )
+    return CustomFieldList(
+        project_id=project_id,
+        type=Ref(id=work_package_type["id"], name=work_package_type["name"]),
+        items=items,
+        page=page_of_list(items),
+        notices=notices,
+    )
 
 
 def _allowed_field(

@@ -115,6 +115,8 @@ from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -639,6 +641,60 @@ BARE_CANDIDATE = RelationCandidate(
     project=Ref(id=8952, name="`quoted` project"),
 )
 
+
+# list_custom_fields (#56): a field of any value; a list with several values,
+# cut, one of them hidden; one whose values couldn't be read, read-only, with
+# a name that could read as list syntax.
+QUANTITY_FIELD = CustomField(
+    key="customField8981",
+    name="Quantity",
+    kind="integer",
+    multiple=False,
+    required=True,
+    writable=True,
+    restricted=False,
+    allowed_values=[],
+    allowed_total=None,
+)
+CUSTOM_FIELDS = CustomFieldList(
+    project_id=8982,
+    type=Ref(id=8983, name="Purchase **request**"),
+    items=[
+        QUANTITY_FIELD,
+        CustomField(
+            key="customField8984",
+            name="Finish",
+            kind="list",
+            multiple=True,
+            required=False,
+            writable=True,
+            restricted=True,
+            allowed_values=[
+                Ref(id=8985, name="Anodised"),
+                Ref(id=8986, name="Raw\n**x** (ID: 3)"),
+            ],
+            allowed_total=8987,
+        ),
+        CustomField(
+            key="customField8988",
+            name="Reviewer\n**two** (ID: 4)",
+            kind="user",
+            multiple=False,
+            required=False,
+            writable=False,
+            restricted=True,
+            allowed_values=[],
+            allowed_total=None,
+        ),
+    ],
+    page=page_of_list(range(3)),
+    notices=[
+        Notice(code="values_cut", field="items", message="A sample cut notice."),
+        Notice(
+            code="values_unavailable", field="items", message="A sample values notice."
+        ),
+    ],
+)
 
 # watchers (#53): one whose name could read as list syntax.
 WATCHER = Watcher(id=8961, name="Mara Lindqvist")
@@ -2866,6 +2922,16 @@ SAMPLES: list[ResultModel] = [
             next_offset=None,
             truncated=False,
         ),
+        notices=[],
+    ),
+    # a type's custom fields (#56), and none
+    QUANTITY_FIELD,
+    CUSTOM_FIELDS,
+    CustomFieldList(
+        project_id=8990,
+        type=Ref(id=8991, name="Milestone"),
+        items=[],
+        page=page_of_list([]),
         notices=[],
     ),
     # watchers (#53): the whole list with a notice, and an empty one; a page of

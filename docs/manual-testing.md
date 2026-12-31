@@ -156,10 +156,12 @@ assign; `clear: ["assignee"]` to unassign), `add_work_package_comment`,
 
 ```text
 What types can I use in project 3?
+Which custom fields does a Task have in project 3, and what do they accept?
 Create a Task "Update the installation guide" in project 3, due 2026-12-15, assigned to user 7
 ```
 
-Tools: `list_types`, `create_work_package` (`type_id` is required).
+Tools: `list_types`, `list_custom_fields`, `create_work_package` (`type_id`
+is required).
 
 ### Moving to another project
 

@@ -328,7 +328,10 @@ Scheduling mode: automatic (its dates follow
             <p>
               Turn a brief into phases, tasks, milestones and dependencies,
               with the fixed dates pinned, and see the whole change set before
-              anything is created.
+              anything is created.{{#with list_custom_fields}}
+              Fill in your own fields too: see which custom fields a type of
+              work has in a project, which are required and which values they
+              accept.{{/with}}
             </p>
           </article>
           <article class="card">
@@ -418,7 +421,7 @@ Scheduling mode: automatic (its dates follow
               <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
             </thead>
             <tbody>
-              <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
+              <tr><td>Labels, a search over all custom fields, or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
               <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; creating versions; {{#with add_work_package_watcher}}watchers, {{/with}}memberships, news, attachments, file storages, budgets, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>

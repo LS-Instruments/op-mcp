@@ -36,6 +36,7 @@ from openproject_mcp.registry import Area
 from openproject_mcp.results.work_packages import (
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomFieldList,
     DeletedWorkPackage,
     UpdatedWorkPackage,
     WorkPackageActivityList,
@@ -618,7 +619,8 @@ async def create_work_package(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
                 "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}.'
+                '{"href": "/api/v3/..."}. list_custom_fields gives a '
+                "type's fields, their keys and the values they accept."
             )
         ),
     ] = None,
@@ -859,7 +861,8 @@ async def update_work_package(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
                 "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}.'
+                '{"href": "/api/v3/..."}. list_custom_fields gives a '
+                "type's fields, their keys and the values they accept."
             )
         ),
     ] = None,
@@ -1240,7 +1243,8 @@ async def get_work_package_allowed_values(
     type change can reset the status, for example), the allowed values in
     that state, and the validation errors an update with these changes would
     get. Use it before update_work_package when changing type, status or
-    project.
+    project. To find a custom field's key, or every custom field of a type,
+    use list_custom_fields.
 
     Returns:
         Per field: its current value, its value after the proposed change and
@@ -1406,6 +1410,119 @@ async def list_categories(
     scope = await compat.project_scope(client)
     result = await client.get_categories(project_id, scope=scope)
     return wp_mapping.category_list(result)
+
+
+@AREA.tool(
+    annotations=READ_ONLY,
+    failing="list custom fields of type #{type_id} in project #{project_id}",
+)
+async def list_custom_fields(
+    project_id: Annotated[
+        int,
+        Field(gt=0, description="Project the work packages are in (see list_projects)"),
+    ],
+    type_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="Work package type, one the project uses (see list_types "
+            "with project_id)",
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> CustomFieldList:
+    """List the custom fields that work packages of one type have in a
+    project: each field's name, its key (customFieldN), the kind of value it
+    holds, whether it is required, and the values it accepts.
+
+    Use it before create_work_package, or to find the key of a field known by
+    name: custom_fields in create_work_package and update_work_package takes
+    the keys. For an existing work package, get_work_package_allowed_values
+    gives a field's value now and what it accepts in that state. Each project
+    and type has its own fields: OpenProject has no list of all of them.
+
+    Text, numbers, dates and booleans are set directly. A field that accepts
+    only certain values takes a link with the value's ID: {"href":
+    "/api/v3/custom_options/7"} for a list, "/api/v3/users/7" for a user or a
+    group, "/api/v3/versions/7" for a version,
+    "/api/v3/custom_field_items/7" for a hierarchy item; one that takes
+    several values also takes a list of such links.
+
+    At most the first 50 values of a field are listed, with how many there
+    are. OpenProject gives them only to someone who may create work packages
+    in the project: for anyone else the fields are listed without them, and
+    the answer says so. Reading them creates nothing.
+    """
+    scope = await compat.project_scope(client)
+    try:
+        types = await client.get_types(project_id, scope=scope)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to list custom fields of type #{type_id} in project "
+            f"#{project_id}: the project doesn't exist, or this API key can't see "
+            "it (see list_projects).",
+        ) from e
+    # OpenProject also gives the schema of a type the project doesn't use, and
+    # its form falls back to another type for one that doesn't exist.
+    used = types["_embedded"]["elements"]
+    work_package_type = next((t for t in used if t["id"] == type_id), None)
+    if work_package_type is None:
+        names = ", ".join(f"{t['name']} (ID: {t['id']})" for t in used) or "none"
+        raise InvalidArgument(
+            f"the project doesn't use a type #{type_id}. Its types: {names}"
+        )
+    schema = await client.get_work_package_schema(project_id, type_id)
+    restricted = [
+        key
+        for key, field in wp_mapping.custom_fields_of(schema).items()
+        if wp_mapping.is_restricted(field)
+    ]
+    form_schema: Mapping[str, Any] = {}
+    may_create = True
+    if restricted:
+        try:
+            form = await client.get_create_form(
+                project_id, {"type_id": type_id}, scope=scope
+            )
+            form_schema = (form.get("_embedded") or {}).get("schema") or {}
+        except AuthError as e:
+            if e.status != 403:
+                raise
+            may_create = False
+    return wp_mapping.custom_field_list(
+        schema,
+        form_schema,
+        await _custom_field_values(client, form_schema, restricted),
+        project_id=project_id,
+        work_package_type=work_package_type,
+        may_create=may_create,
+    )
+
+
+async def _custom_field_values(
+    client: Any, form_schema: Mapping[str, Any], keys: Iterable[str]
+) -> dict[str, Any]:
+    """The collections of values the form links for the custom fields
+    ``keys``, by field, the first ALLOWED_VALUES_LIMIT of each. Each link is
+    read once: every user field of a project has the same. One the API key may
+    not read is left out."""
+    read: dict[str, Any] = {}
+    linked: dict[str, Any] = {}
+    for key in keys:
+        href = _linked_href(form_schema.get(key) or {})
+        if href is None:
+            continue
+        if href not in read:
+            try:
+                read[href] = await client.get_by_href(href)
+            except (NotFound, AuthError) as e:
+                if e.status == 401:
+                    raise
+                read[href] = None
+        if read[href] is not None:
+            linked[key] = read[href]
+    return linked
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")

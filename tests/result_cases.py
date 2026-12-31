@@ -114,6 +114,16 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
 }
 
 
+def json_copy(value: Any) -> Any:
+    """A copy of a JSON value, as ``copy.deepcopy`` makes it, in half the
+    time: the parity check copies a response for each of its tool runs."""
+    if isinstance(value, dict):
+        return {key: json_copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_copy(item) for item in value]
+    return value
+
+
 class FakeClient:
     """An OpenProject client whose methods return the given bodies: a fresh
     copy on each call, a collection normalized as the gateways do, and a
@@ -134,7 +144,7 @@ class FakeClient:
                 if callable(value):
                     value = value(self._bodies, *args, **kwargs)
                 return copy.deepcopy(value)
-            body = copy.deepcopy(self._bodies[name])
+            body = json_copy(self._bodies[name])
             if name in VIEWS:
                 return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body

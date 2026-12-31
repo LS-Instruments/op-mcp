@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import io
 import os
 import re
 import shutil
@@ -235,6 +236,9 @@ def main(argv: list[str] | None = None) -> int:
         "next to this Python)",
     )
     options = parser.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # A command or path may hold what a Windows console can't show.
+        sys.stdout.reconfigure(errors="backslashreplace")
     print(f"python: {sys.version.split()[0]} ({sys.executable})")
     asyncio.run(
         asyncio.wait_for(

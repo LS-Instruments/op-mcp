@@ -89,6 +89,13 @@ COMPAT_CALLS = {
     "require_internal_comments": {"test_connection", "get_api_spec"},
     "get_meetings": {"get_meetings"},
     "server_name": {"test_connection"},
+    "replaces_participants": {"get_meeting_sections", "test_connection"},
+    "sends_invitations": {"test_connection"},
+    "create_meeting_section": {"create_meeting_section"},
+    "delete_meeting_section": {"delete_meeting_section"},
+    "create_meeting_agenda_item": {"create_meeting_agenda_item"},
+    "update_meeting_agenda_item": {"update_meeting_agenda_item"},
+    "delete_meeting_agenda_item": {"delete_meeting_agenda_item"},
 }
 
 # What Area.tool(requires=...) calls before and after the tool's body

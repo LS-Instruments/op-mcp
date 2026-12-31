@@ -500,6 +500,7 @@ class MeetingOutcome(TypedDict, total=False):
 
 
 class MeetingAgendaItemEmbedded(TypedDict, total=False):
+    section: MeetingSection
     outcomes: list[MeetingOutcome]
 
 

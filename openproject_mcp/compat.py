@@ -32,7 +32,7 @@ import contextlib
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from openproject_mcp.api.types import (
     Collection,
@@ -61,7 +61,18 @@ NEWEST_TESTED_MAJOR = 18
 # feature -> (minimum version, label, endpoint that proves the server offers it).
 FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
     "sprints": ((17, 3), "Sprints and backlogs", "/api/v3/sprints"),
+    # Meetings are written from the version on that gives their agenda (#661).
+    "meeting_writes": (
+        (17, 4),
+        "Creating and changing meetings",
+        "/api/v3/meetings/{id}/agenda_items",
+    ),
+    "meeting_outcomes": ((17, 6), "Meeting outcomes", "/api/v3/meeting_outcomes"),
 }
+
+# The project module without which the server answers 404 to a feature it has,
+# for explain_unavailable. The meeting tools explain that 404 themselves.
+_MODULES = {"sprints": "Backlogs"}
 
 # Work package IDs like "PROJ-42" (#283): from OpenProject 17.4 on,
 # /work_packages/{id} and the endpoints under it resolve them (numeric IDs,
@@ -393,8 +404,11 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
     """
     if not isinstance(exc, NotFound):
         return None
-    minimum, label, _ = FEATURES[feature]
+    minimum, label, endpoint = FEATURES[feature]
     needed = ".".join(map(str, minimum))
+    module = _MODULES.get(feature)
+    if module is None and await has_endpoint(client, endpoint):
+        return None  # the server has it: the 404 is about the specific resource
     try:
         version = await server_version(client)
     except Exception:
@@ -407,9 +421,10 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
         if version and parsed is None
         else "Its version isn't reported to this API key"
     )
+    enabled = f" (with the {module} module enabled)" if module else ""
     return (
-        f"{label} are not available here: they need OpenProject {needed} or later "
-        "(with the Backlogs module enabled), and this server didn't provide them. "
+        f"{label} are not available here: they need OpenProject {needed} or later"
+        f"{enabled}, and this server didn't provide them. "
         f"{why}, so it couldn't be checked first."
     )
 
@@ -601,6 +616,118 @@ def says_backlog(section: MeetingSection) -> bool:
     backlog with the others (17.6+), a series' one with each of its dates
     (sections_by_meeting_api.rb)."""
     return "backlog" in section
+
+
+def require_meeting_writes(meeting: Meeting) -> None:
+    """Raise FeatureUnavailable for a meeting read from a version that can't
+    write one: the meeting itself tells (``sends_agenda``), also when the
+    server hides its version from the API key."""
+    if not sends_agenda(meeting):
+        minimum, label, _ = FEATURES["meeting_writes"]
+        raise FeatureUnavailable(
+            f"{label} need OpenProject {'.'.join(map(str, minimum))} or later; this "
+            "server runs an older version."
+        )
+
+
+# From 17.6 on a PATCH of a meeting's participants replaces the list; 17.4 and
+# 17.5 only add to it, a second time those already on it
+# (meetings/set_attributes_service.rb in v17.4.0, v17.5.0, v17.7.0, v17.9.12
+# and v18.0.2).
+async def replaces_participants(client: Any, meeting_id: int) -> bool:
+    """Whether the server replaces a meeting's participants with those sent.
+    The meeting's sections tell (``says_backlog``); for a meeting without any,
+    the version, if known."""
+    sections = (await client.get_meeting_sections(meeting_id))["_embedded"]["elements"]
+    if sections:
+        return any(says_backlog(section) for section in sections)
+    _, version = await _known_version(client)
+    return version is None or version[:2] >= MEETING_OUTCOMES
+
+
+# Before 17.8 OpenProject e-mails the participants of a meeting changed through
+# its API about a new title, time or place and a cancellation only: no
+# invitation when it is opened or someone is added (meetings/update_service.rb
+# in v17.4.0, v17.5.0, v17.7.0, v17.8.0 and v18.0.2).
+MEETING_INVITATIONS = (17, 8)
+
+
+async def sends_invitations(client: Any) -> bool | None:
+    """Whether the server sends the invitations of a meeting changed through
+    its API; None when its version isn't known."""
+    _, version = await _known_version(client)
+    return None if version is None else version[:2] >= MEETING_INVITATIONS
+
+
+# Where an agenda's sections and items are written: under the meeting on 17.4
+# and 17.5, under a path of their own from 17.6 on, where the other answers 404
+# (agenda_items_by_meeting_api.rb and meeting_agenda_items_api.rb in v17.4.0,
+# v17.6.0 and v18.0.2). Asking the wrong one changes nothing.
+
+
+async def create_meeting_section(
+    client: Any, meeting_id: int, payload: dict[str, Any]
+) -> MeetingSection:
+    return cast(
+        MeetingSection,
+        await _created_in_meeting(client.create_meeting_section, meeting_id, payload),
+    )
+
+
+async def create_meeting_agenda_item(
+    client: Any, meeting_id: int, payload: dict[str, Any]
+) -> MeetingAgendaItem:
+    return cast(
+        MeetingAgendaItem,
+        await _created_in_meeting(
+            client.create_meeting_agenda_item, meeting_id, payload
+        ),
+    )
+
+
+async def _created_in_meeting(create: Any, meeting_id: int, payload: Any) -> Any:
+    try:
+        return await create(payload)
+    except NotFound as newer:
+        try:
+            return await create(payload, meeting_id)
+        except NotFound:
+            raise newer from None
+
+
+def _written_under(
+    meeting_id: int, part: MeetingSection | MeetingAgendaItem
+) -> int | None:
+    """The meeting to write ``part`` under, or None: its own link says."""
+    href = ((part.get("_links") or {}).get("self") or {}).get("href") or ""
+    return meeting_id if "/meetings/" in href else None
+
+
+async def delete_meeting_section(
+    client: Any, meeting_id: int, section: MeetingSection
+) -> None:
+    await client.delete_meeting_section(
+        section["id"], _written_under(meeting_id, section)
+    )
+
+
+async def update_meeting_agenda_item(
+    client: Any, meeting_id: int, item: MeetingAgendaItem, payload: dict[str, Any]
+) -> MeetingAgendaItem:
+    return cast(
+        MeetingAgendaItem,
+        await client.update_meeting_agenda_item(
+            item, payload, _written_under(meeting_id, item)
+        ),
+    )
+
+
+async def delete_meeting_agenda_item(
+    client: Any, meeting_id: int, item: MeetingAgendaItem
+) -> None:
+    await client.delete_meeting_agenda_item(
+        item["id"], _written_under(meeting_id, item)
+    )
 
 
 async def server_name(client: Any) -> str:

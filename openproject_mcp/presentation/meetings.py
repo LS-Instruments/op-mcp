@@ -8,7 +8,11 @@ as empty; the notice says which version does.
 The agenda is a list inside the detail: titles and names are printed as a list
 prints them (``list_value``), and notes and outcomes keep their lines, each
 after a mark (``marked_lines``), so a list or a table in them stays one and
-none of their lines can read as an item of the agenda.
+none of their lines can read as an item of the agenda. The tools that write an
+item, a section or an outcome print it the same way.
+
+What a write took away is printed whole, since OpenProject keeps no copy, and
+every answer about a meeting says whether the participants are e-mailed.
 """
 
 from datetime import datetime
@@ -26,13 +30,23 @@ from openproject_mcp.presentation.common import (
 )
 from openproject_mcp.results import Ref
 from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    AddedMeetingSection,
     Agenda,
     AgendaItem,
     AgendaSection,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
     Meeting,
     MeetingList,
     MeetingOutcome,
     MeetingSummary,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
+    WrittenMeeting,
 )
 
 NOUN = "meetings"
@@ -199,3 +213,131 @@ def _(result: Meeting) -> str:
     else:
         text += "**Attachments**: none\n\n"
     return text + _agenda(result.agenda) + notices_block(result.notices)
+
+
+# --- what the writing tools answer --------------------------------------------
+
+
+def _people(label: str, people: list[Ref]) -> str:
+    if not people:
+        return f"**{label}**: none\n"
+    text = f"**{label}** ({len(people)}):\n"
+    return text + "".join(f"- {_named(person, 'user')}\n" for person in people)
+
+
+def _written(meeting: WrittenMeeting) -> str:
+    location = "not set" if meeting.location is None else meeting.location
+    text = f"**Title**: {meeting.title}\n"
+    text += f"**Starts**: {_time(meeting.starts_at)}\n"
+    text += f"**Duration**: {_duration(meeting.duration_hours)}\n"
+    text += f"**Location**: {location}\n"
+    text += f"**State**: {meeting.state or NOT_GIVEN}\n"
+    text += f"**Project**: {_named(meeting.project, 'project')}\n"
+    text += f"**Series**: {_series(meeting) or 'none, a single meeting'}\n"
+    text += _people("Participants", meeting.participants)
+    if meeting.notify:
+        text += "**Notifications**: on, OpenProject e-mails the participants\n"
+    else:
+        text += "**Notifications**: off, nobody was e-mailed\n"
+    return text
+
+
+@render.register
+def _(result: CreatedMeeting) -> str:
+    text = f"✅ Meeting #{result.id} created\n\n" + _written(result)
+    return text + notices_block(result.notices)
+
+
+@render.register
+def _(result: UpdatedMeeting) -> str:
+    text = f"✅ Meeting #{result.id} updated\n\n" + _written(result)
+    text += _people("Taken off the participants", result.removed_participants)
+    return text + notices_block(result.notices)
+
+
+@render.register
+def _(result: DeletedMeeting) -> str:
+    series = result.series
+    text = f"✅ Meeting #{result.id} "
+    if series is None:
+        text += "deleted, for good\n\n**Series**: none, a single meeting\n"
+    else:
+        name = f" {list_value(series.name)}" if series.name else ""
+        number = "hidden" if series.id is None else f"#{series.id}"
+        text += "cancelled, for good\n\n"
+        text += f"**Series**: {number}{name}, whose other dates stay\n"
+    text += f"**Title**: {result.title}\n"
+    text += f"**Was to start**: {_time(result.starts_at)}\n"
+    text += f"**Project**: {_named(result.project, 'project')}\n"
+    if result.agenda_items:
+        text += f"**Agenda items gone with it** ({len(result.agenda_items)}):\n"
+        for item in result.agenda_items:
+            title = "(no title to show)" if item.name is None else list_value(item.name)
+            text += f"- {title} (ID: {item.id})\n"
+    else:
+        text += "**Agenda items gone with it**: none\n"
+    outcomes = NOT_GIVEN if result.outcomes is None else result.outcomes
+    text += f"**Outcomes gone with them**: {outcomes}\n"
+    text += f"**Files gone with it**: {result.files}\n"
+    if result.notified:
+        return text + "**Notifications**: on, OpenProject e-mails a cancellation\n"
+    return text + "**Notifications**: off, nobody was e-mailed\n"
+
+
+def _of_meeting(meeting: Ref) -> str:
+    return f"**Meeting**: {_named(meeting, 'meeting')}\n"
+
+
+@render.register
+def _(result: AddedMeetingSection) -> str:
+    text = f"✅ Section #{result.id} added to the agenda\n\n"
+    return text + f"**Title**: {result.title}\n" + _of_meeting(result.meeting)
+
+
+@render.register
+def _(result: DeletedMeetingSection) -> str:
+    title = "(no title)" if result.title is None else result.title
+    text = f"✅ Section #{result.id} deleted\n\n**Title**: {title}\n"
+    text += _of_meeting(result.meeting)
+    if not result.items:
+        return text + "**Items deleted with it**: none\n"
+    text += f"**Items deleted with it** ({len(result.items)}; OpenProject keeps no "
+    return text + "copy):\n\n" + "".join(map(_item, result.items))
+
+
+Placed = AddedMeetingAgendaItem | UpdatedMeetingAgendaItem | DeletedMeetingAgendaItem
+
+
+def _placed(item: Placed) -> str:
+    section = item.section
+    name = list_value(section.name) if section.name else "(no title)"
+    text = f"**Section**: {name} (ID: {section.id})\n" + _of_meeting(item.meeting)
+    return text + "\n" + _item(item)
+
+
+@render.register
+def _(result: AddedMeetingAgendaItem) -> str:
+    return "✅ Agenda item added\n\n" + _placed(result)
+
+
+@render.register
+def _(result: UpdatedMeetingAgendaItem) -> str:
+    text = "✅ Agenda item updated\n\n" + _placed(result)
+    if result.previous_notes is not None:
+        text += "\n**Notes before the change** (OpenProject keeps no copy):\n"
+        text += marked_lines(result.previous_notes)
+    return text
+
+
+@render.register
+def _(result: DeletedMeetingAgendaItem) -> str:
+    text = "✅ Agenda item deleted, with its outcomes (OpenProject keeps no copy)\n\n"
+    return text + _placed(result)
+
+
+@render.register
+def _(result: AddedMeetingOutcome) -> str:
+    item = result.agenda_item
+    name = f" {list_value(item.name)}" if item.name else ""
+    text = f"✅ Outcome recorded\n\n**Agenda item**: #{item.id}{name}\n\n"
+    return text + _outcome(result)

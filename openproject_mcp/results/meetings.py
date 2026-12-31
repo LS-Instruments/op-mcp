@@ -6,11 +6,12 @@ the participants, the series and the agenda, and 17.6 the outcomes. A part a
 version doesn't give is null, never [], and a notice says so, so a missing
 agenda can't read as an empty one.
 
-The models hold what a tool that creates a meeting, fills its agenda or
-records an outcome would return too: such a result can extend them. No hidden
+The writing tools need 17.4, those for outcomes 17.6. Their results say what
+OpenProject stored, whether it e-mails the participants, and what a delete or a
+replaced value took away, since OpenProject gives none of that back. No hidden
 fields. Left out, and minor to add: who wrote an item or an outcome, an item's
 votes and the agenda's order by votes (18), and whether OpenProject e-mails
-the participants.
+the participants of a meeting that is only read.
 """
 
 from datetime import datetime
@@ -181,4 +182,121 @@ class Meeting(MeetingSummary):
         "outcomes), series_backlog_not_given_by_version (it doesn't give the "
         "backlog of the meeting's series), meeting_template (a template, not a meeting that takes "
         "place)."
+    )
+
+
+class WrittenMeeting(MeetingSummary):
+    """A meeting as OpenProject stored it."""
+
+    participants: list[Ref] = Field(
+        description="Everyone on the list of participants now."
+    )
+    notify: bool = Field(
+        description="Whether OpenProject e-mails the participants about this "
+        "meeting. false: nobody was e-mailed about this change."
+    )
+    notices: list[Notice] = Field(
+        description="What to know about this answer. Codes: "
+        "invitations_not_sent (notifications are on, but this change sent no "
+        "invitations, or op-mcp can't tell), participants_differ (OpenProject "
+        "kept another list of participants than the one given)."
+    )
+
+
+class CreatedMeeting(WrittenMeeting):
+    """The meeting create_meeting created: a draft, its agenda still empty."""
+
+
+class UpdatedMeeting(WrittenMeeting):
+    """The meeting update_meeting changed, as it is now."""
+
+    removed_participants: list[Ref] = Field(
+        description="The people this change took off the list of participants; "
+        "[] for nobody."
+    )
+
+
+class DeletedMeeting(ResultModel):
+    """The meeting delete_meeting deleted or cancelled, and what went with
+    it."""
+
+    id: int = Field(description="ID of the meeting, which can't be read any more.")
+    title: str = Field(description="Its title.")
+    starts_at: datetime | None = Field(
+        description="When it was to start, in UTC; null for a template without a time."
+    )
+    project: Ref = Field(description="The project it belonged to.")
+    series: Ref | None = Field(
+        description="The meeting series it was a date of, which goes on; null "
+        "when it was a single meeting."
+    )
+    agenda_items: list[Ref] = Field(
+        description="The agenda items that went with it, by ID and title (the "
+        "work package's subject where the item is one)."
+    )
+    outcomes: int | None = Field(
+        description="How many outcomes went with them; null before OpenProject "
+        "17.6, which doesn't give them."
+    )
+    files: int = Field(description="How many attached files went with it.")
+    notified: bool = Field(
+        description="Whether OpenProject e-mails the participants that it is cancelled."
+    )
+
+
+class AddedMeetingSection(ResultModel):
+    """The section add_meeting_section added to an agenda."""
+
+    id: int = Field(description="Section ID: what takes a section_id.")
+    title: str = Field(description="Its title.")
+    meeting: Ref = Field(description="The meeting it belongs to.")
+
+
+class DeletedMeetingSection(ResultModel):
+    """The section delete_meeting_section deleted, with its items."""
+
+    id: int = Field(description="ID of the deleted section.")
+    title: str | None = Field(description="Its title; null if it had none.")
+    meeting: Ref = Field(description="The meeting it belonged to.")
+    items: list[AgendaItem] = Field(
+        description="The agenda items deleted with it, whole: OpenProject keeps "
+        "no copy. [] if it had none."
+    )
+
+
+class _PlacedAgendaItem(AgendaItem):
+    section: Ref = Field(
+        description="The section it is in, by ID; its name is null for one "
+        "without a title."
+    )
+    meeting: Ref = Field(
+        description="The meeting it belongs to; for an item of a series' "
+        "backlog, the series' template."
+    )
+
+
+class AddedMeetingAgendaItem(_PlacedAgendaItem):
+    """The item add_meeting_agenda_item added to an agenda."""
+
+
+class UpdatedMeetingAgendaItem(_PlacedAgendaItem):
+    """The agenda item update_meeting_agenda_item changed, as it is now."""
+
+    previous_notes: str | None = Field(
+        description="The notes this change replaced, whole: OpenProject keeps "
+        "no copy. Null when the notes weren't changed or there were none."
+    )
+
+
+class DeletedMeetingAgendaItem(_PlacedAgendaItem):
+    """The agenda item delete_meeting_agenda_item deleted, whole, with its
+    outcomes: OpenProject keeps no copy."""
+
+
+class AddedMeetingOutcome(MeetingOutcome):
+    """The outcome add_meeting_outcome recorded."""
+
+    agenda_item: Ref = Field(
+        description="The agenda item it was recorded for, by ID and title; the "
+        "name is null for an item that is a work package."
     )

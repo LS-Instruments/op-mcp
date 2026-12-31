@@ -165,7 +165,9 @@ def test_supported_range_matches_ci_matrix():
     workflow = (
         Path(__file__).resolve().parent.parent / ".github/workflows/integration.yml"
     )
-    matrix = re.findall(r'^\s+- "(\d+)\.\d+\.\d+"', workflow.read_text(), re.M)
+    matrix = re.findall(
+        r'^\s+- "(\d+)\.\d+\.\d+"', workflow.read_text(encoding="utf-8"), re.M
+    )
     assert sorted(int(m) for m in matrix) == list(
         range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
     )

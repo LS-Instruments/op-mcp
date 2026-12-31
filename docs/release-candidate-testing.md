@@ -28,7 +28,7 @@ step 4). The test has two parts (decided by the maintainers, #566):
   change touches. Part 4 of the guide names them.
 
 The machine part still runs on macOS or Linux
-([#507](https://github.com/LS-Instruments/op-mcp/issues/507)), and so does
+([#634](https://github.com/LS-Instruments/op-mcp/issues/634)), and so does
 the test OpenProject it starts for the person.
 
 **Every candidate, Claude runs the command and posts the guide** (CLAUDE.md).
@@ -72,7 +72,7 @@ uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
 ```
 
 It runs on macOS and Linux only (Windows is
-[#507](https://github.com/LS-Instruments/op-mcp/issues/507)): it stops a step's
+[#634](https://github.com/LS-Instruments/op-mcp/issues/634)): it stops a step's
 whole process group. It needs git, gh (logged in), uv, Docker with about 3 GB free for one
 OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
@@ -318,4 +318,4 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 The four supported OpenProject majors are the integration matrix's job, not
 the candidate's test. Driving Claude Desktop by computer use is a later
 spike (#566). The scripts behind the client check also need to run on
-Windows (#507).
+Windows (#634).

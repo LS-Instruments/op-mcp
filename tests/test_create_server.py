@@ -74,7 +74,7 @@ async def test_the_files_dir_of_its_settings_confines_a_given_clients_calls(
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     outside = tmp_path / "secret.txt"
-    outside.write_text("do-not-read")
+    outside.write_text("do-not-read", encoding="utf-8")
     monkeypatch.delenv("OP_MCP_FILES_DIR", raising=False)
     settings = ServerSettings(_env_file=None, op_mcp_files_dir=str(allowed))
     app = server.create_server(settings, client=_Client())
@@ -97,7 +97,7 @@ async def test_the_files_dir_of_its_settings_confines_the_process_wide_clients_c
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     outside = tmp_path / "secret.txt"
-    outside.write_text("do-not-read")
+    outside.write_text("do-not-read", encoding="utf-8")
     monkeypatch.delenv("OP_MCP_FILES_DIR", raising=False)
     monkeypatch.setattr(server, "_client", _Client())
     settings = ServerSettings(_env_file=None, op_mcp_files_dir=str(allowed))

@@ -8,7 +8,9 @@ import openproject_mcp.version as v
 from openproject_mcp.client import OpenProjectClient
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
-DECLARED = re.search(r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(), re.M).group(1)
+DECLARED = re.search(
+    r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(encoding="utf-8"), re.M
+).group(1)
 
 
 def test_version_matches_pyproject():

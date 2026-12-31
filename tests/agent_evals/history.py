@@ -207,7 +207,7 @@ def expected_files() -> dict[Path, str]:
 def main() -> int:
     for path, text in expected_files().items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         print(path.relative_to(EVALS.parents[2]))
     return 0
 

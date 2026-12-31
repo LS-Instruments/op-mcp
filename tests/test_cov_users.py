@@ -38,7 +38,9 @@ MAJORS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
 
 
 def contract_body(major, name):
-    return json.loads((CONTRACT / major / f"{name}.json").read_text())["body"]
+    return json.loads((CONTRACT / major / f"{name}.json").read_text(encoding="utf-8"))[
+        "body"
+    ]
 
 
 # A role as OpenProject 15-18 send it: no permissions (#352; the recorded

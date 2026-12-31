@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from system_env import SYSTEM_ENV
+
 TESTS = Path(__file__).resolve().parent
 # Binary fractions, so the timeout in faulthandler's header is exact.
 SECONDS = 0.125  # the lowered deadline
@@ -77,17 +79,22 @@ def _timeout(seconds: float) -> str:
 def _run(directory: Path, *options: str) -> subprocess.CompletedProcess[str]:
     (directory / "pytest.ini").write_text(
         "[pytest]\nasyncio_mode = auto\n"
-        "asyncio_default_fixture_loop_scope = function\nmarkers = integration\n"
+        "asyncio_default_fixture_loop_scope = function\nmarkers = integration\n",
+        encoding="utf-8",
     )
-    (directory / "conftest.py").write_text(CONFTEST)
-    (directory / "test_blocking.py").write_text(BLOCKING)
+    (directory / "conftest.py").write_text(CONFTEST, encoding="utf-8")
+    (directory / "test_blocking.py").write_text(BLOCKING, encoding="utf-8")
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *options],
         cwd=directory,
-        env={"PYTHONPATH": str(TESTS)},  # none of the run's PYTEST_ADDOPTS
+        env={
+            **SYSTEM_ENV,
+            "PYTHONPATH": str(TESTS),
+        },  # none of the run's PYTEST_ADDOPTS
         capture_output=True,
         text=True,
         timeout=60,  # a dump that never ends hangs the child
+        encoding="utf-8",
     )
     assert run.returncode == 0, run.stdout + run.stderr
     return run

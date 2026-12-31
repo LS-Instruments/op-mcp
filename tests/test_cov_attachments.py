@@ -151,7 +151,7 @@ async def test_download_non_utf8_text_is_not_inlined(tool_text):
     assert str(caught.value) == (
         "Invalid input: Failed to download attachment: 'data.csv' (text/csv, "
         "6 bytes) isn't UTF-8 text, so it can't be shown inline; pass save_path "
-        "to save it to disk"
+        "to save it to disk, or as_base64=true to get it in the answer as base64"
     )
 
 
@@ -166,7 +166,8 @@ async def test_download_binary_names_the_file(tool_text):
         await tool_text("download_attachment", fake, attachment_id=3)
     assert str(caught.value) == (
         "Invalid input: Failed to download attachment: 'doc.pdf' "
-        "(application/pdf, 4 bytes) is binary; pass save_path to save it to disk"
+        "(application/pdf, 4 bytes) is binary; pass save_path to save it to disk, or "
+        "as_base64=true to get it in the answer as base64"
     )
 
 
@@ -497,6 +498,7 @@ def test_a_saved_download_says_when_it_is_not_whole():
         saved_to="/srv/files/doc.pdf",
         text=None,
         truncated=True,
+        content_base64=None,
     )
     assert render(saved) == (
         "✅ Downloaded 'doc.pdf' (ID: 3, application/pdf, 4 bytes, only part of "
@@ -710,6 +712,7 @@ async def test_an_inline_download_publishes_its_text(call_tool):
         "saved_to": None,
         "text": "abcd",
         "truncated": True,
+        "content_base64": None,
     }
     whole = await call_tool(
         "download_attachment", {"attachment_id": 3}, _Client(download=download)
@@ -737,6 +740,7 @@ async def test_a_saved_download_publishes_where_it_went(call_tool, tmp_path):
         "saved_to": str(tmp_path / "doc.pdf"),
         "text": None,
         "truncated": False,
+        "content_base64": None,
     }
 
 

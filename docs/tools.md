@@ -3318,13 +3318,16 @@ Download an attachment's content.
 With save_path, the file is written to disk on the machine the server runs
 on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
 inline; binary content, or text that isn't UTF-8, fails with a hint to
-re-run with save_path.
+re-run with save_path or as_base64. With as_base64, a file of at most
+16 KiB is returned in the answer as base64, which also works for a client
+on another computer than the server.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments or get_wiki_page) |
-| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline. |
-| `max_inline_chars` | integer | no | `50000` | ≥ 1 | Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path is given. |
+| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline, or any content with as_base64. |
+| `max_inline_chars` | integer | no | `50000` | ≥ 1 | Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path or as_base64 is given. |
+| `as_base64` | boolean | no | `False` |  | true returns the whole file in the answer, encoded as base64, whatever its type: for a file of at most 16 KiB (16384 bytes), when you can't use a path on the machine the server runs on. It fills the conversation with 4 characters for every 3 bytes, so leave it out for text. Not with save_path. |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -3334,9 +3337,10 @@ re-run with save_path.
 | `file_name` | string | The attachment's file name. |
 | `content_type` | string | The file's media type, as OpenProject detected it (the content_type get_attachment gives), not the Content-Type header it serves the file with. |
 | `size_bytes` | integer | The size of the file downloaded, in bytes. |
-| `saved_to` | string or null | Where the file was saved, on the machine the server runs on (relative to the server's files directory when it is reached over HTTP); null when its text is returned instead. |
-| `text` | string or null | The file's content, as text (UTF-8), cut to max_inline_chars characters when truncated is true; null when the file was saved instead. |
-| `truncated` | boolean | true when text holds only the first max_inline_chars characters of the file; false when it holds the whole file, or the file was saved. |
+| `saved_to` | string or null | Where the file was saved, on the machine the server runs on (relative to the server's files directory when it is reached over HTTP); null when its content is returned instead. |
+| `text` | string or null | The file's content, as text (UTF-8), cut to max_inline_chars characters when truncated is true; null when the file was saved, or returned as base64, instead. |
+| `truncated` | boolean | true when text holds only the first max_inline_chars characters of the file; false when it holds the whole file, or the file was saved or returned as base64. |
+| `content_base64` | string or null | The whole file, encoded as base64 (RFC 4648, padded, without line breaks), when as_base64 asked for it; null otherwise. |
 
 ### `get_attachment`
 
@@ -3449,18 +3453,25 @@ page's attachments, see get_wiki_page.
 
 ### `upload_attachment`
 
-Upload a local file as an attachment to a work package or a wiki page.
+Upload a file as an attachment to a work package or a wiki page.
+
+The file is on the machine the server runs on (file_path), or its content
+is in the call (content_text or content_base64, with file_name), which also
+works for a client on another computer. Content in the call is at most
+16 KiB; a file at a path has only OpenProject's own size limit.
 
 OpenProject detects the stored content type itself: a Markdown file is
 stored as text/plain.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. |
+| `file_path` | string | no | `None` | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Give exactly one of file_path, content_text and content_base64. |
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Give exactly one of work_package_id and wiki_page_id. |
 | `wiki_page_id` | integer | no | `None` | > 0 | The wiki page to attach the file to: its ID. Give exactly one of work_package_id and wiki_page_id. A wiki page's address shows its name, not its ID. To find the ID: on the page in OpenProject, open the ⋯ (More) menu, right-click Watch (or Unwatch) and copy the link; the number after /wiki_pages/ is the ID. For a page that already has a file attached, get_attachment on that file gives its container (kind wiki_page), whose ID is the page's ID. |
-| `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
+| `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name; required with content_text and content_base64. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |
+| `content_text` | string | no | `None` |  | The file's content as text, stored as UTF-8: for a text file (.md, .txt, .csv, .json) that isn't on the machine the server runs on. At most 16 KiB (16384 bytes). Needs file_name. |
+| `content_base64` | string | no | `None` |  | The file's content encoded as base64: for a small binary file that isn't on the machine the server runs on. The standard alphabet (+ and /) with its padding, without line breaks, spaces or a data: prefix. At most 16 KiB (16384 bytes) once decoded. Needs file_name. For a text file, use content_text. |
 
 **Output** (`structuredContent`; every field is always present):
 

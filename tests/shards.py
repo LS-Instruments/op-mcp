@@ -60,6 +60,7 @@ SECONDS = {
     "tests/test_integration_project_storages.py": 7,
     "tests/test_integration_wiki_pages.py": 7,
     "tests/test_integration_news.py": 5,
+    "tests/test_integration_attachment_content.py": 5,
     "tests/test_integration_smoke.py": 4,
     "tests/test_integration_time_entries_project.py": 4,
     "tests/test_integration_time_entry_user_smoke.py": 4,

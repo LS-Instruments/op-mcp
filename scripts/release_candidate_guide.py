@@ -324,6 +324,7 @@ def values(
         "entry_id": "<entry ID>",
         "wp_id": "<WP ID>",
         "meeting_id": "<meeting ID>",
+        "attachment_id": "<attachment ID>",
         "dana_id": "<Dana's user ID>",
         "eli_id": "<Eli's user ID>",
         "finn_id": "<Finn's user ID>",

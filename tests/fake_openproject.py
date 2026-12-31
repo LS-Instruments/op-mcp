@@ -16,6 +16,9 @@ needs:
   (``tests/contract/fixtures/17``) for its own ID, else the answer
   ``WORK_PACKAGE_ANSWERS`` gives for that ID: an error status, a 200 body the
   tool can't format, or a connection closed without an answer;
+- ``POST /api/v3/work_packages/<its own ID>/attachments``: keeps the file and
+  answers the recorded attachment under the file's name and size; ``GET
+  /api/v3/attachments/<ATTACHMENT_ID>`` and ``/content`` give it back (#297);
 - anything else: OpenProject's 404 error.
 
 Every request is recorded in ``requests`` as ``(method, path,
@@ -24,7 +27,9 @@ Authorization header)``, so a test can check which key the server sent.
 
 import json
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from email import message_from_bytes, policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -56,6 +61,8 @@ class Answer:
 
 WORK_PACKAGE = _recorded("work_package")
 NOT_FOUND = _recorded("error_404_not_found")
+ATTACHMENT = _recorded("attachment_uploaded")
+ATTACHMENT_ID = ATTACHMENT["id"]
 
 # Work package ID -> the answer for it. The IDs are the statuses they answer
 # with, where there is one.
@@ -83,11 +90,17 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass  # no access log on the test's stderr
 
+    def do_POST(self) -> None:
+        self._respond(self._upload)
+
     def do_GET(self) -> None:
+        self._respond(self._answer)
+
+    def _respond(self, answering: Callable[[str], Answer]) -> None:
         self.server.requests.append(
             (self.command, self.path, self.headers.get("Authorization"))
         )
-        answer = self._answer(self.path.split("?", 1)[0].rstrip("/"))
+        answer = answering(self.path.split("?", 1)[0].rstrip("/"))
         if answer.drop:
             self.close_connection = True
             return
@@ -104,7 +117,32 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _upload(self, path: str) -> Answer:
+        """Keep the ``file`` part of a multipart upload."""
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if path != f"/api/v3/work_packages/{WORK_PACKAGE['id']}/attachments":
+            return Answer(404, NOT_FOUND)
+        head = f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode()
+        form = message_from_bytes(head + body, policy=policy.HTTP)
+        for part in form.iter_parts():
+            name = part.get_filename()
+            if name is not None:
+                content = part.get_payload(decode=True)
+                assert isinstance(content, bytes)
+                self.server.file = (name, content)
+        return self._attachment()
+
+    def _attachment(self) -> Answer:
+        if self.server.file is None:
+            return Answer(404, NOT_FOUND)
+        name, content = self.server.file
+        return Answer(200, ATTACHMENT | {"fileName": name, "fileSize": len(content)})
+
     def _answer(self, path: str) -> Answer:
+        if path == f"/api/v3/attachments/{ATTACHMENT_ID}":
+            return self._attachment()
+        if path == f"/api/v3/attachments/{ATTACHMENT_ID}/content" and self.server.file:
+            return Answer(200, self.server.file[1])
         if path == "/api/v3":
             return Answer(
                 200,
@@ -127,6 +165,7 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     core_version: str
     requests: list[tuple[str, str, str | None]]
+    file: tuple[str, bytes] | None  # the name and content last uploaded
 
 
 class FakeOpenProject:
@@ -153,6 +192,7 @@ class FakeOpenProject:
         server = _Server(("127.0.0.1", 0), _Handler)
         server.core_version = self.core_version
         server.requests = []
+        server.file = None
         self._server = server
         self._thread = threading.Thread(
             target=server.serve_forever, name="fake-openproject", daemon=True

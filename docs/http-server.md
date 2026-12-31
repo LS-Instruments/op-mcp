@@ -59,6 +59,17 @@ op-mcp --transport http --host 0.0.0.0
 
 `upload_attachment` (`file_path`) and `download_attachment` (`save_path`) read and write files on the machine the server runs on. Over stdio that's your own machine, and any path works. Over HTTP a remote client must not reach the server's files (its `.env` holds your OpenProject API key), so these paths are refused unless you set `OP_MCP_FILES_DIR` to one directory. Paths then stay inside it: a relative path is relative to it, and `..` or a symlink pointing out is refused. Downloads replace the file name rather than write through it, so a symlink or hard link there can't redirect them, and a hard-linked file isn't uploaded while paths are confined.
 
+### Files from another computer
+
+A client on another computer can't use the server's paths. It sends and receives the file's content instead, which needs no setting and never touches the server's disk:
+
+- **Upload:** `upload_attachment` with `file_name` and either `content_text` (a text file, stored as UTF-8) or `content_base64` (any file: standard base64 with its padding, without line breaks).
+- **Download:** `download_attachment` returns a text file as text, as before, and any file as base64 with `as_base64=true`.
+
+**The limit is 16 KiB (16,384 bytes) per file,** for `content_text`, `content_base64` and `as_base64`. The content goes through the conversation, where a binary file of 16 KiB takes 21,848 characters as base64, about 21,000 tokens. A larger file is refused with "Invalid input", which names the limit: use a path in `OP_MCP_FILES_DIR`, or OpenProject's web pages. A request of more than 4 MiB doesn't get that far: the server refuses it with HTTP 413 (`Request body too large`), which names no limit. OpenProject's own limit (*Attachment max. size*, 5 MB on a new server) applies to every upload; if yours is below 16 KiB, OpenProject refuses the upload and names it.
+
+**Check a binary file after its upload.** To send one, Claude has to write out its base64 itself, character by character, and can get one wrong: op-mcp refuses base64 that isn't valid, but can't tell a wrong character that is. Open the file in OpenProject, or compare it with the original; the right size alone doesn't prove it. Text sent as `content_text` has no such step.
+
 ## Connecting a client
 
 To use a server running with `--transport http`, add it by URL with one of its client keys, here in Claude Code:

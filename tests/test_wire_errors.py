@@ -34,13 +34,20 @@ import mcp_servers
 import pytest
 import pytest_asyncio
 from conftest import ERAS, assert_era
-from fake_openproject import DROPPED, MALFORMED, WORK_PACKAGE, FakeOpenProject
+from fake_openproject import (
+    ATTACHMENT_ID,
+    DROPPED,
+    MALFORMED,
+    WORK_PACKAGE,
+    FakeOpenProject,
+)
 from fastmcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp.types import TextContent
 from mcp_servers import HttpServer, StdioServer, connect, server_env, session
 
 from openproject_mcp import tool_errors as te
+from openproject_mcp.tools.attachments import MAX_CONTENT_BYTES
 
 # The async tests run in the module's event loop, the one the module's client
 # sessions live in.
@@ -217,6 +224,29 @@ async def test_a_local_file_path_depends_on_the_transport(wire, tmp_path):
     text = _error_text(await _call(wire.client, "upload_attachment", arguments))
     category = te.NOT_FOUND if wire.transport == "stdio" else te.ACCESS_DENIED
     assert text.startswith(f"{category}: "), text
+
+
+@on_module_loop
+@per_transport
+async def test_a_files_content_travels_over_either_transport(wire):
+    """A file sent and fetched by its content (#297), at the cap: over HTTP it
+    works without OP_MCP_FILES_DIR, where any path is refused (above)."""
+    content = bytes(range(256)) * (MAX_CONTENT_BYTES // 256)
+    encoded = base64.b64encode(content).decode()
+    arguments = {
+        "work_package_id": WORK_PACKAGE["id"],
+        "file_name": "sent.bin",
+        "content_base64": encoded,
+    }
+    uploaded = await _call(wire.client, "upload_attachment", arguments)
+    assert not uploaded.is_error, uploaded.content
+    assert uploaded.structured_content["size_bytes"] == len(content)
+    arguments = {"attachment_id": ATTACHMENT_ID, "as_base64": True}
+    fetched = await _call(wire.client, "download_attachment", arguments)
+    assert not fetched.is_error, fetched.content
+    assert fetched.structured_content["file_name"] == "sent.bin"
+    assert fetched.structured_content["content_base64"] == encoded
+    assert fetched.content[0].text.endswith(encoded)
 
 
 # --- HTTP only: client keys -----------------------------------------------------

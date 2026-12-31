@@ -26,6 +26,7 @@ in turn.
 """
 
 import atexit
+import base64
 import copy
 import json
 import re
@@ -366,6 +367,7 @@ atexit.register(shutil.rmtree, FILES, ignore_errors=True)
 # path to it (``values=``), since a path to no file fails the call before
 # OpenProject is asked anything.
 ATTACHMENT_TEXT = b"contract fixture attachment\n"
+ATTACHMENT_BASE64 = base64.b64encode(ATTACHMENT_TEXT).decode("ascii")
 UPLOADED_FILE = FILES / "contract.txt"
 UPLOADED_FILE.write_bytes(ATTACHMENT_TEXT)
 OTHER_FILE = FILES / "other.txt"
@@ -422,6 +424,18 @@ def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
             "file_name": attachment["fileName"],
             "description": attachment["description"]["raw"],
         }
+
+    return arguments
+
+
+def _uploaded_as(**content: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The arguments that upload the recorded attachment by sending its
+    ``content`` in the call instead of a path (#297)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        given = _uploaded(described=True)(bodies)
+        del given["file_path"]
+        return given | content
 
     return arguments
 
@@ -1493,8 +1507,9 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         )
     ),
     # attachments: a work package's two (one described), one alone, the
-    # uploads with and without a description, a download returned as text
-    # (whole and cut) and one saved to a file, and a delete
+    # uploads with and without a description, by path and by content, a
+    # download returned as text (whole and cut), as base64 and saved to a
+    # file, and a delete
     ResultCase(
         "list_attachments",
         {"list_work_package_attachments": "attachments_collection"},
@@ -1534,6 +1549,20 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("with description", "attachment_uploaded_described", True),
         )
     ),
+    # the same file, its content in the call (#297)
+    ResultCase(
+        "upload_attachment",
+        {"upload_attachment": "attachment_uploaded_described"},
+        _uploaded_as(content_text=ATTACHMENT_TEXT.decode()),
+        label="as text",
+    ),
+    ResultCase(
+        "upload_attachment",
+        {"upload_attachment": "attachment_uploaded_described"},
+        _uploaded_as(content_base64=ATTACHMENT_BASE64),
+        label="as base64",
+        values={"argument content_base64": ("b3RoZXI=",)},
+    ),
     ResultCase(
         "upload_attachment",
         {"upload_wiki_page_attachment": "wiki_page_attachment_uploaded"},
@@ -1559,6 +1588,20 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 },
             ),
         )
+    ),
+    # as base64 the tool reads the size from the metadata first; the answer's
+    # own facts all come from the download (#297)
+    ResultCase(
+        "download_attachment",
+        arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID, "as_base64": True},
+        fixed={
+            "download_attachment": DOWNLOAD,
+            "get_attachment": {
+                "fileName": DOWNLOAD["file_name"],
+                "fileSize": len(ATTACHMENT_TEXT),
+            },
+        },
+        label="as base64",
     ),
     ResultCase(
         "delete_attachment",

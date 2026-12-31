@@ -2359,7 +2359,8 @@ SAMPLES: list[ResultModel] = [
     WikiPage(
         id=7619, title="Kick-off", project=Ref(id=7620, name=None), attachments=[]
     ),
-    # A download returned as text, whole and cut, and one saved to a file.
+    # A download returned as text, whole and cut, one saved to a file, and
+    # one returned as base64.
     DownloadedAttachment(
         id=7607,
         file_name="notes.txt",
@@ -2368,6 +2369,7 @@ SAMPLES: list[ResultModel] = [
         saved_to=None,
         text="Meeting notes of the steering group",
         truncated=False,
+        content_base64=None,
     ),
     DownloadedAttachment(
         id=7609,
@@ -2377,6 +2379,7 @@ SAMPLES: list[ResultModel] = [
         saved_to=None,
         text=CUT_TEXT,
         truncated=True,
+        content_base64=None,
     ),
     DownloadedAttachment(
         id=7611,
@@ -2386,6 +2389,17 @@ SAMPLES: list[ResultModel] = [
         saved_to="/srv/op-mcp/files/drawing.png",
         text=None,
         truncated=False,
+        content_base64=None,
+    ),
+    DownloadedAttachment(
+        id=7690,
+        file_name="stamp.png",
+        content_type="image/png",
+        size_bytes=7691,
+        saved_to=None,
+        text=None,
+        truncated=False,
+        content_base64="iVBORw0KGgoAAAANSUhEUg==",
     ),
     DeletedAttachment(id=7613),
     # time entries: a list cut at the safety limit, with a notice, and a

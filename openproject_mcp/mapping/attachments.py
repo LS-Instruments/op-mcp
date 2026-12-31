@@ -20,6 +20,7 @@ without one (the undisclosed URN of a container the key can't see)
 "unknown". No link, or a null href, is no container.
 """
 
+import base64
 from collections.abc import Mapping
 from typing import Any
 
@@ -146,6 +147,7 @@ def saved_download(
         saved_to=saved_to,
         text=None,
         truncated=False,
+        content_base64=None,
     )
 
 
@@ -168,6 +170,23 @@ def inline_download(
         saved_to=None,
         text=text[:max_chars] if truncated else text,
         truncated=truncated,
+        content_base64=None,
+    )
+
+
+def base64_download(
+    attachment_id: int, file_name: str, content_type: str, content: bytes
+) -> DownloadedAttachment:
+    """A download returned whole, as base64 (#297)."""
+    return DownloadedAttachment(
+        id=attachment_id,
+        file_name=file_name,
+        content_type=content_type,
+        size_bytes=len(content),
+        saved_to=None,
+        text=None,
+        truncated=False,
+        content_base64=base64.b64encode(content).decode("ascii"),
     )
 
 

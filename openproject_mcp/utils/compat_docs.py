@@ -187,6 +187,15 @@ NOTES = {
         "version gives the rest, and the answer says which parts are missing. "
         "17.4 and 17.5 don't give a series' backlog with its meetings."
     ),
+    "update_meeting": (
+        "17.4 and 17.5 only add participants through the API: taking someone "
+        "off is refused there, before anything is changed. Before 17.8, "
+        "OpenProject sends no invitations for a meeting changed through its "
+        "API, only e-mails about a new title, time or place: the answer says so."
+    ),
+    "delete_meeting": (
+        "Before 17.6 the answer can't say how many outcomes went with the meeting."
+    ),
     "run_query": (
         "For a query in an order set by hand, OpenProject answers with its "
         "first work packages (250 by default, its setting "

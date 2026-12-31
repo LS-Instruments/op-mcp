@@ -18624,6 +18624,2612 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Create a single meeting, not a series, as a draft. Nobody is e-mailed:\na new meeting has notifications off.\n\nThen fill its agenda with add_meeting_section and add_meeting_agenda_item.\nWhen it is ready, update_meeting opens it, and invites the participants if\nthe user wants that.\n\nNeeds the \"Create meetings\" permission and the project's Meetings module.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_hours": {
+          "default": 1.0,
+          "description": "How long it lasts, in hours: 0.5 is 30 minutes",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A room, an address or a link to a call"
+        },
+        "participant_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Everyone who takes part (user IDs), the API key's user too if they do. Omit for the API key's user alone"
+        },
+        "project_id": {
+          "description": "Project the meeting belongs to (project ID)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "starts_at": {
+          "description": "When it starts, with the user's offset from UTC: 2027-03-04T14:00:00+01:00. A time without an offset is refused",
+          "format": "date-time",
+          "type": "string"
+        },
+        "title": {
+          "description": "The meeting's title",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "title",
+        "starts_at"
+      ],
+      "type": "object"
+    },
+    "name": "create_meeting",
+    "outputSchema": {
+      "description": "The meeting create_meeting created: a draft, its agenda still empty.",
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long it is planned to last, in hours; null when it isn't set."
+        },
+        "id": {
+          "description": "Meeting ID: what get_meeting takes as meeting_id.",
+          "type": "integer"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it takes place: a room, an address or a link to a call, as entered; null when it isn't set."
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: invitations_not_sent (notifications are on, but this change sent no invitations, or op-mcp can't tell), participants_differ (OpenProject kept another list of participants than the one given).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notify": {
+          "description": "Whether OpenProject e-mails the participants about this meeting. false: nobody was e-mailed about this change.",
+          "type": "boolean"
+        },
+        "participants": {
+          "description": "Everyone on the list of participants now.",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "project": {
+          "description": "The project it belongs to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The meeting series it is a date of, by ID (OpenProject sends no name); null when it is a single meeting, and before OpenProject 17.4."
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it starts, in UTC; null for a template that has no time."
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "draft (being prepared), open (published to the participants), in_progress (outcomes can be recorded) or closed; OpenProject may add others. Null before OpenProject 17.4."
+        },
+        "title": {
+          "description": "The meeting's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "starts_at",
+        "duration_hours",
+        "location",
+        "state",
+        "project",
+        "series",
+        "participants",
+        "notify",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "Create Meeting"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Change a meeting: its title, time, place, participants or state. Omitted\nparameters stay unchanged; at least one is needed.\n\nNobody is e-mailed unasked. Notifications are off unless someone turned\nthem on; where they are on, a change that OpenProject would e-mail people\nabout is refused until notify says what the user wants.\n\nTo cancel a meeting use delete_meeting. A date of a series is changed\nalone, not the series. Needs the \"Edit meetings\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "description": "How long it lasts, in hours: 0.5 is 30 minutes",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New place; an empty text clears it"
+        },
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notify": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether OpenProject e-mails the participants about this meeting, now and later. true only when the user asked for it: switching it on sends the invitations at once, a draft's too, so do it in the call that opens the meeting; then each change of time, place or participants sends an e-mail. Omit to keep it as it is"
+        },
+        "participant_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Everyone who takes part (user IDs): replaces the whole list, so whoever isn't in it is taken off. To add someone, give the present participants (see get_meeting) too"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "description": "When it starts, with the user's offset from UTC: 2027-03-04T14:00:00+01:00. A time without an offset is refused",
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "draft",
+                "open",
+                "in_progress",
+                "closed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "draft; open (published to the participants); in_progress (the only state outcomes can be recorded in); closed (nothing can be changed until it is reopened)"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New title"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_meeting",
+    "outputSchema": {
+      "description": "The meeting update_meeting changed, as it is now.",
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long it is planned to last, in hours; null when it isn't set."
+        },
+        "id": {
+          "description": "Meeting ID: what get_meeting takes as meeting_id.",
+          "type": "integer"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it takes place: a room, an address or a link to a call, as entered; null when it isn't set."
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: invitations_not_sent (notifications are on, but this change sent no invitations, or op-mcp can't tell), participants_differ (OpenProject kept another list of participants than the one given).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notify": {
+          "description": "Whether OpenProject e-mails the participants about this meeting. false: nobody was e-mailed about this change.",
+          "type": "boolean"
+        },
+        "participants": {
+          "description": "Everyone on the list of participants now.",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "project": {
+          "description": "The project it belongs to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "removed_participants": {
+          "description": "The people this change took off the list of participants; [] for nobody.",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The meeting series it is a date of, by ID (OpenProject sends no name); null when it is a single meeting, and before OpenProject 17.4."
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it starts, in UTC; null for a template that has no time."
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "draft (being prepared), open (published to the participants), in_progress (outcomes can be recorded) or closed; OpenProject may add others. Null before OpenProject 17.4."
+        },
+        "title": {
+          "description": "The meeting's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "starts_at",
+        "duration_hours",
+        "location",
+        "state",
+        "project",
+        "series",
+        "participants",
+        "notify",
+        "notices",
+        "removed_participants"
+      ],
+      "type": "object"
+    },
+    "title": "Update Meeting"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Cancel a meeting for good. It can't be undone, or read again.\n\nA single meeting is deleted with its agenda, notes, outcomes and files. A\ndate of a series is cancelled alone: the series and its backlog stay. The\nanswer names what went with it, but not the notes: if the user may want\nthem, read the meeting with get_meeting first.\n\nWhere notifications are on, OpenProject would e-mail a cancellation, so the\ncall is refused until notify says what the user wants. Needs the \"Delete\nmeetings\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notify": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for a meeting with notifications on: true lets OpenProject e-mail the participants that it is cancelled, false e-mails nobody"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_meeting",
+    "outputSchema": {
+      "description": "The meeting delete_meeting deleted or cancelled, and what went with\nit.",
+      "properties": {
+        "agenda_items": {
+          "description": "The agenda items that went with it, by ID and title (the work package's subject where the item is one).",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "How many attached files went with it.",
+          "type": "integer"
+        },
+        "id": {
+          "description": "ID of the meeting, which can't be read any more.",
+          "type": "integer"
+        },
+        "notified": {
+          "description": "Whether OpenProject e-mails the participants that it is cancelled.",
+          "type": "boolean"
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many outcomes went with them; null before OpenProject 17.6, which doesn't give them."
+        },
+        "project": {
+          "description": "The project it belonged to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The meeting series it was a date of, which goes on; null when it was a single meeting."
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was to start, in UTC; null for a template without a time."
+        },
+        "title": {
+          "description": "Its title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "starts_at",
+        "project",
+        "series",
+        "agenda_items",
+        "outcomes",
+        "files",
+        "notified"
+      ],
+      "type": "object"
+    },
+    "title": "Delete Meeting"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Add a section to the end of a meeting's agenda, to group its items. An\nagenda needs none: items can stand without sections. Nobody is e-mailed.\n\nNeeds the \"Manage agendas\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "description": "The section's title",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "name": "add_meeting_section",
+    "outputSchema": {
+      "description": "The section add_meeting_section added to an agenda.",
+      "properties": {
+        "id": {
+          "description": "Section ID: what takes a section_id.",
+          "type": "integer"
+        },
+        "meeting": {
+          "description": "The meeting it belongs to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "description": "Its title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "meeting"
+      ],
+      "type": "object"
+    },
+    "title": "Add Meeting Section"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a section of a meeting's agenda and every item in it, with their\nnotes and outcomes. It can't be undone; the answer gives the deleted items\nwhole. Nobody is e-mailed.\n\nTo keep items, first move them to another section with\nupdate_meeting_agenda_item. The backlog can't be deleted. Needs the \"Manage\nagendas\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "section_id": {
+          "description": "The section's ID (see get_meeting)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "section_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_meeting_section",
+    "outputSchema": {
+      "description": "The section delete_meeting_section deleted, with its items.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted section.",
+          "type": "integer"
+        },
+        "items": {
+          "description": "The agenda items deleted with it, whole: OpenProject keeps no copy. [] if it had none.",
+          "items": {
+            "description": "An item of a meeting's agenda.",
+            "properties": {
+              "duration_hours": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The time planned for it, in hours; null when it isn't set."
+              },
+              "id": {
+                "description": "Agenda item ID.",
+                "type": "integer"
+              },
+              "kind": {
+                "description": "simple (a topic with a title) or work_package (the item is a work package); OpenProject may add others.",
+                "type": "string"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's notes (Markdown); null when there are none."
+              },
+              "outcomes": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "description": "What was recorded for an agenda item: what the meeting decided, noted or\nagreed to do.",
+                      "properties": {
+                        "id": {
+                          "description": "Outcome ID.",
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "description": "information (a note), decision, or work_package (the outcome is a work package); OpenProject may add others.",
+                          "type": "string"
+                        },
+                        "notes": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The text recorded (Markdown); null when there is none."
+                        },
+                        "work_package": {
+                          "anyOf": [
+                            {
+                              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The resource's ID; null when the API key can't see the resource."
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The work package of a work_package outcome; null for the other kinds, and when that work package was deleted."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "notes",
+                        "work_package"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What was recorded for it, oldest first; [] when nothing was. Null before OpenProject 17.6, which doesn't give outcomes."
+              },
+              "presenter": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who presents it; null for nobody."
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The topic; null for an item that is a work package."
+              },
+              "work_package": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The work package to discuss; null for a simple item, and when that work package was deleted."
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "work_package",
+              "notes",
+              "duration_hours",
+              "presenter",
+              "outcomes"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "meeting": {
+          "description": "The meeting it belonged to.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its title; null if it had none."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "meeting",
+        "items"
+      ],
+      "type": "object"
+    },
+    "title": "Delete Meeting Section"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Add an item to a meeting's agenda: a topic with a title, or a work\npackage to discuss. Items keep the order they are added in. Nobody is\ne-mailed.\n\nWhat a meeting decided goes in an outcome (add_meeting_outcome), not in the\nnotes. Needs the \"Manage agendas\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "description": "Time planned for it, in hours: 0.25 is 15 minutes",
+              "exclusiveMinimum": 0,
+              "maximum": 24,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "description": "Notes (Markdown)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "presenter_id": {
+          "anyOf": [
+            {
+              "description": "Who presents it (user ID): someone who may see the project's meetings",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "section_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Section to put it at the end of (see get_meeting). Omit for the agenda's last section. The backlog keeps a topic for later"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The topic. Give this or work_package_id"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The work package to discuss, instead of a title: its ID, or a project-based ID such as 'PROJ-42'"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "name": "add_meeting_agenda_item",
+    "outputSchema": {
+      "description": "The item add_meeting_agenda_item added to an agenda.",
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The time planned for it, in hours; null when it isn't set."
+        },
+        "id": {
+          "description": "Agenda item ID.",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "simple (a topic with a title) or work_package (the item is a work package); OpenProject may add others.",
+          "type": "string"
+        },
+        "meeting": {
+          "description": "The meeting it belongs to; for an item of a series' backlog, the series' template.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The item's notes (Markdown); null when there are none."
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "What was recorded for an agenda item: what the meeting decided, noted or\nagreed to do.",
+                "properties": {
+                  "id": {
+                    "description": "Outcome ID.",
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "description": "information (a note), decision, or work_package (the outcome is a work package); OpenProject may add others.",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The text recorded (Markdown); null when there is none."
+                  },
+                  "work_package": {
+                    "anyOf": [
+                      {
+                        "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The work package of a work_package outcome; null for the other kinds, and when that work package was deleted."
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "notes",
+                  "work_package"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What was recorded for it, oldest first; [] when nothing was. Null before OpenProject 17.6, which doesn't give outcomes."
+        },
+        "presenter": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who presents it; null for nobody."
+        },
+        "section": {
+          "description": "The section it is in, by ID; its name is null for one without a title.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The topic; null for an item that is a work package."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package to discuss; null for a simple item, and when that work package was deleted."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "work_package",
+        "notes",
+        "duration_hours",
+        "presenter",
+        "outcomes",
+        "section",
+        "meeting"
+      ],
+      "type": "object"
+    },
+    "title": "Add Meeting Agenda Item"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Change an item of a meeting's agenda, or move it to another section.\nOmitted parameters stay unchanged; at least one is needed. Nobody is\ne-mailed.\n\nOpenProject keeps no copy of replaced notes: the answer gives them, so that\nthey can be put back. Needs the \"Manage agendas\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agenda_item_id": {
+          "description": "The agenda item's ID (see get_meeting)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "duration_hours": {
+          "anyOf": [
+            {
+              "description": "Time planned for it, in hours: 0.25 is 15 minutes",
+              "exclusiveMinimum": 0,
+              "maximum": 24,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The whole new notes (Markdown): they replace the old ones; an empty text clears them"
+        },
+        "presenter_id": {
+          "anyOf": [
+            {
+              "description": "Who presents it (user ID): someone who may see the project's meetings",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "section_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Move it to the end of this section (see get_meeting), or to the backlog to keep it for later"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New topic; not for an item that is a work package"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "agenda_item_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_meeting_agenda_item",
+    "outputSchema": {
+      "description": "The agenda item update_meeting_agenda_item changed, as it is now.",
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The time planned for it, in hours; null when it isn't set."
+        },
+        "id": {
+          "description": "Agenda item ID.",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "simple (a topic with a title) or work_package (the item is a work package); OpenProject may add others.",
+          "type": "string"
+        },
+        "meeting": {
+          "description": "The meeting it belongs to; for an item of a series' backlog, the series' template.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The item's notes (Markdown); null when there are none."
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "What was recorded for an agenda item: what the meeting decided, noted or\nagreed to do.",
+                "properties": {
+                  "id": {
+                    "description": "Outcome ID.",
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "description": "information (a note), decision, or work_package (the outcome is a work package); OpenProject may add others.",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The text recorded (Markdown); null when there is none."
+                  },
+                  "work_package": {
+                    "anyOf": [
+                      {
+                        "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The work package of a work_package outcome; null for the other kinds, and when that work package was deleted."
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "notes",
+                  "work_package"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What was recorded for it, oldest first; [] when nothing was. Null before OpenProject 17.6, which doesn't give outcomes."
+        },
+        "presenter": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who presents it; null for nobody."
+        },
+        "previous_notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The notes this change replaced, whole: OpenProject keeps no copy. Null when the notes weren't changed or there were none."
+        },
+        "section": {
+          "description": "The section it is in, by ID; its name is null for one without a title.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The topic; null for an item that is a work package."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package to discuss; null for a simple item, and when that work package was deleted."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "work_package",
+        "notes",
+        "duration_hours",
+        "presenter",
+        "outcomes",
+        "section",
+        "meeting",
+        "previous_notes"
+      ],
+      "type": "object"
+    },
+    "title": "Update Meeting Agenda Item"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete an item from a meeting's agenda, with its notes and outcomes. It\ncan't be undone; the answer gives the deleted item whole. An item that is a\nwork package leaves the agenda, the work package stays. Nobody is e-mailed.\n\nTo keep a topic for later, move it to the backlog with\nupdate_meeting_agenda_item instead. Needs the \"Manage agendas\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agenda_item_id": {
+          "description": "The agenda item's ID (see get_meeting)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "agenda_item_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_meeting_agenda_item",
+    "outputSchema": {
+      "description": "The agenda item delete_meeting_agenda_item deleted, whole, with its\noutcomes: OpenProject keeps no copy.",
+      "properties": {
+        "duration_hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The time planned for it, in hours; null when it isn't set."
+        },
+        "id": {
+          "description": "Agenda item ID.",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "simple (a topic with a title) or work_package (the item is a work package); OpenProject may add others.",
+          "type": "string"
+        },
+        "meeting": {
+          "description": "The meeting it belongs to; for an item of a series' backlog, the series' template.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The item's notes (Markdown); null when there are none."
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "What was recorded for an agenda item: what the meeting decided, noted or\nagreed to do.",
+                "properties": {
+                  "id": {
+                    "description": "Outcome ID.",
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "description": "information (a note), decision, or work_package (the outcome is a work package); OpenProject may add others.",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The text recorded (Markdown); null when there is none."
+                  },
+                  "work_package": {
+                    "anyOf": [
+                      {
+                        "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The work package of a work_package outcome; null for the other kinds, and when that work package was deleted."
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "notes",
+                  "work_package"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What was recorded for it, oldest first; [] when nothing was. Null before OpenProject 17.6, which doesn't give outcomes."
+        },
+        "presenter": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who presents it; null for nobody."
+        },
+        "section": {
+          "description": "The section it is in, by ID; its name is null for one without a title.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The topic; null for an item that is a work package."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package to discuss; null for a simple item, and when that work package was deleted."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "work_package",
+        "notes",
+        "duration_hours",
+        "presenter",
+        "outcomes",
+        "section",
+        "meeting"
+      ],
+      "type": "object"
+    },
+    "title": "Delete Meeting Agenda Item"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Record an outcome for an agenda item: a note, a decision, or the work\npackage that follows from it. An item can have several. Nobody is e-mailed.\n\nOpenProject takes outcomes only while the meeting is in progress: otherwise\nask the user before you set that state with update_meeting. An outcome is\nchanged or deleted only in the web interface, so agree on the text with the\nuser first. Needs the \"Manage outcomes\" permission.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agenda_item_id": {
+          "description": "The agenda item's ID (see get_meeting)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "default": "information",
+          "description": "What notes are: information (a note) or decision",
+          "enum": [
+            "information",
+            "decision"
+          ],
+          "type": "string"
+        },
+        "meeting_id": {
+          "description": "Meeting ID (see list_meetings)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What was noted or decided (Markdown). Give this or work_package_id"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The work package that follows from the item, instead of notes: its ID, or a project-based ID such as 'PROJ-42'. Create it first with create_work_package"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "agenda_item_id"
+      ],
+      "type": "object"
+    },
+    "name": "add_meeting_outcome",
+    "outputSchema": {
+      "description": "The outcome add_meeting_outcome recorded.",
+      "properties": {
+        "agenda_item": {
+          "description": "The agenda item it was recorded for, by ID and title; the name is null for an item that is a work package.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "Outcome ID.",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "information (a note), decision, or work_package (the outcome is a work package); OpenProject may add others.",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The text recorded (Markdown); null when there is none."
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package of a work_package outcome; null for the other kinds, and when that work package was deleted."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "notes",
+        "work_package",
+        "agenda_item"
+      ],
+      "type": "object"
+    },
+    "title": "Add Meeting Outcome"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
       "destructiveHint": null,
       "idempotentHint": null,
       "openWorldHint": null,

@@ -11,7 +11,7 @@ Every pull request that touches the server runs the integration tests against 15
 Each tool's minimum version below is derived from the code: the API endpoints
 its client methods can request (some only for certain arguments), checked
 against the API spec recorded from every supported
-version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
+version, plus the minimum of any version-gated feature it needs (sprints: 17.3, meeting_writes: 17.4, meeting_outcomes: 17.6).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
 An endpoint marked "(17+; before: ...)" is requested from that version on,
@@ -159,8 +159,17 @@ tool works without it, and its answer says what is missing.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
+| `add_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `add_meeting_outcome` | **17.6+** | `/api/v3`, `/api/v3/meeting_outcomes`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `add_meeting_section` | **17.4+** | `/api/v3`, `/api/v3/meeting_sections`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/sections` (17.4+), `/api/v3/spec.json` |  |
+| `create_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}`, `/api/v3/spec.json` |  |
+| `delete_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+), `/api/v3/recurring_meetings/{id}`, `/api/v3/spec.json` | Before 17.6 the answer can't say how many outcomes went with the meeting. |
+| `delete_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/spec.json` |  |
+| `delete_meeting_section` | **17.4+** | `/api/v3`, `/api/v3/meeting_sections/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json` |  |
 | `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. 17.4 and 17.5 don't give a series' backlog with its meetings. |
 | `list_meetings` | all (15+) | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}` | A meeting's state and series need OpenProject 17.4+; older versions list the rest. The time filter differs (up to 17.5 vs. 17.6+); openproject_mcp/compat.py picks the right one. |
+| `update_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/sections` (17.4+), `/api/v3/recurring_meetings/{id}`, `/api/v3/spec.json` | 17.4 and 17.5 only add participants through the API: taking someone off is refused there, before anything is changed. Before 17.8, OpenProject sends no invitations for a meeting changed through its API, only e-mails about a new title, time or place: the answer says so. |
+| `update_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json` |  |
 
 ## Attachments
 
@@ -197,6 +206,8 @@ parent's from 17.5 on, where OpenProject sends them.
 
 | Tool | Parameters |
 |---|---|
+| `add_meeting_agenda_item` | `work_package_id` |
+| `add_meeting_outcome` | `work_package_id` |
 | `add_work_package_comment` | `work_package_id` |
 | `add_work_package_watcher` | `work_package_id` |
 | `create_time_entry` | `work_package_id` |

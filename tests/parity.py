@@ -117,7 +117,17 @@ from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
 from openproject_mcp.results.attachments import WikiPage
-from openproject_mcp.results.meetings import Meeting
+from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
+    Meeting,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
+)
 from openproject_mcp.results.projects import ProjectCopy
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
@@ -282,7 +292,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # files on the page as list_attachments does (#539). update_work_package
 # lists the custom fields a move hid or a type change removed, one per line,
 # each name as a list prints it (#568). get_meeting lists a meeting's
-# participants, files and agenda (#661).
+# participants, files and agenda, and the tools that write them print a
+# meeting's participants, an agenda item and an outcome the same way (#661).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -302,6 +313,33 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Meeting, "agenda"),
         (Meeting, "participants"),
         (Meeting, "attachments"),
+        (CreatedMeeting, "participants"),
+        (UpdatedMeeting, "participants"),
+        (UpdatedMeeting, "removed_participants"),
+        (DeletedMeeting, "agenda_items"),
+        (DeletedMeeting, "series"),
+        (DeletedMeetingSection, "items"),
+        *(
+            (model, part)
+            for model in (
+                AddedMeetingAgendaItem,
+                UpdatedMeetingAgendaItem,
+                DeletedMeetingAgendaItem,
+            )
+            for part in (
+                "title",
+                "work_package",
+                "notes",
+                "presenter",
+                "outcomes",
+                "section",
+                "meeting",
+            )
+        ),
+        (UpdatedMeetingAgendaItem, "previous_notes"),
+        (AddedMeetingOutcome, "notes"),
+        (AddedMeetingOutcome, "work_package"),
+        (AddedMeetingOutcome, "agenda_item"),
         (ProjectCopy, "parts"),
         (ProjectCopy, "errors"),
     }

@@ -227,8 +227,42 @@ review), see [reporting.md](reporting.md).
 - An answer that says this OpenProject doesn't give the agenda (it needs
   17.4) or the outcomes (17.6): tell the user they are unknown, not that there
   are none, and ask them to open the meeting in the web interface (project
-  menu > Meetings) and paste what matters. The connector can't create or
-  change a meeting yet.
+  menu > Meetings) and paste what matters.
+- "Set up a steering meeting on Thursday at 14:00 with this agenda."
+  Propose a change set: the title, the time with the user's time zone, how
+  long, where, the participants by name (the user too, if they come), the
+  agenda in order, and **"nobody is invited by e-mail"**. After the yes:
+  `create_meeting` (a draft; `participant_ids` from
+  `list_users`), then `add_meeting_section` and
+  `add_meeting_agenda_item`, one call after the other, since items keep the
+  order they are added in. Verify with `get_meeting`. It stays a draft until
+  the user wants it published: `update_meeting(state="open")`.
+- "Invite them." Only when the user asks for it: `notify=true` e-mails every
+  participant, at once, and each later change of time, place or participants
+  too. Say who gets the e-mail, then switch it on in the call that opens the
+  meeting: `update_meeting(state="open", notify=true)`. The answer says
+  whether to count on invitations; they can also be sent from the meeting's
+  page.
+- "Add Ann to the meeting", "Move it to Friday."
+  Read the meeting first. `participant_ids` replaces the whole list: give the
+  present participants and Ann. A refusal that says notifications are on
+  means people would get an e-mail: ask the user, don't choose for them.
+- "Record what we decided."
+  `add_meeting_outcome` works only while the meeting is in progress: propose
+  `update_meeting(state="in_progress")` in the change set, and the state to
+  set afterwards. Show the exact text of each outcome first: the connector
+  can't change or delete one. A follow-up: create the work package, then
+  record it with its `work_package_id`.
+- "Cancel the meeting", "Clear that section."
+  There is no undo. `delete_meeting` takes the agenda, notes, outcomes and
+  files of a single meeting with it (a date of a series is only cancelled);
+  `delete_meeting_section` takes every item in it, and
+  `delete_meeting_agenda_item` one item with its outcomes. List them in the change set
+  from a `get_meeting` read. To keep a topic, move it first
+  (`update_meeting_agenda_item` with `section_id`, the backlog's to park it).
+- Creating or changing meetings needs OpenProject 17.4, outcomes 17.6. On an
+  older one, give the user the steps in the web interface (project menu >
+  Meetings) and the texts to paste.
 
 ## Cleanup
 

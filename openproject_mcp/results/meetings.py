@@ -264,7 +264,9 @@ class DeletedMeetingSection(ResultModel):
     )
 
 
-class _PlacedAgendaItem(AgendaItem):
+class PlacedAgendaItem(AgendaItem):
+    """An agenda item with the section and the meeting it is in."""
+
     section: Ref = Field(
         description="The section it is in, by ID; its name is null for one "
         "without a title."
@@ -275,11 +277,11 @@ class _PlacedAgendaItem(AgendaItem):
     )
 
 
-class AddedMeetingAgendaItem(_PlacedAgendaItem):
+class AddedMeetingAgendaItem(PlacedAgendaItem):
     """The item add_meeting_agenda_item added to an agenda."""
 
 
-class UpdatedMeetingAgendaItem(_PlacedAgendaItem):
+class UpdatedMeetingAgendaItem(PlacedAgendaItem):
     """The agenda item update_meeting_agenda_item changed, as it is now."""
 
     previous_notes: str | None = Field(
@@ -288,7 +290,7 @@ class UpdatedMeetingAgendaItem(_PlacedAgendaItem):
     )
 
 
-class DeletedMeetingAgendaItem(_PlacedAgendaItem):
+class DeletedMeetingAgendaItem(PlacedAgendaItem):
     """The agenda item delete_meeting_agenda_item deleted, whole, with its
     outcomes: OpenProject keeps no copy."""
 

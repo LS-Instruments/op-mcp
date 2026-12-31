@@ -33,6 +33,7 @@ import shutil
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, get_args
 from urllib.parse import parse_qs, urlsplit
@@ -1076,6 +1077,42 @@ def _meeting_page(offset: int, page_size: int) -> Callable[[Bodies], dict[str, A
     }
 
 
+def _created_meeting(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that created the recorded meeting."""
+    meeting = bodies["create_meeting"]
+    return {
+        "project_id": id_of_href(meeting["_links"]["project"]["href"]),
+        "title": meeting["title"],
+        "starts_at": datetime.fromisoformat(meeting["startTime"]),
+        "duration_hours": 1.5,
+        "location": meeting["location"],
+    }
+
+
+def _updated_meeting(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that opened the recorded meeting and replaced its
+    participants."""
+    meeting = bodies["update_meeting"]
+    people = meeting["_links"]["participants"]
+    return {
+        "meeting_id": meeting["id"],
+        "state": "open",
+        "participant_ids": [id_of_href(person["href"]) for person in people],
+    }
+
+
+def _written_item(method: str, **arguments: Any) -> Callable[[Bodies], dict[str, Any]]:
+    """An agenda tool's arguments for the recorded item of ``method``."""
+
+    def given(bodies: Bodies) -> dict[str, Any]:
+        found = {"meeting_id": bodies["get_meeting"]["id"], **arguments}
+        if method != "create_meeting_agenda_item":
+            found["agenda_item_id"] = bodies[method]["id"]
+        return found
+
+    return given
+
+
 _EMPTY: Mapping[str, Any] = {"_embedded": {"elements": []}}
 _MEETING_KINDS = {
     "_embedded.elements[].itemType": ("simple", "work_package"),
@@ -1084,6 +1121,10 @@ _MEETING_KINDS = {
         "decision",
         "work_package",
     ),
+}
+_MEETING_ITEM_KINDS = {
+    "itemType": ("simple", "work_package"),
+    "_embedded.outcomes[].kind": ("information", "decision", "work_package"),
 }
 
 
@@ -2310,6 +2351,116 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("page of the agenda", "meeting", "meeting_", "", 1, 2),
             ("as a reader", "meeting", "meeting_", "_as_reader", 0, 50),
             ("series", "meeting_in_series", "meeting_in_series_", "", 0, 50),
+        )
+    ),
+    # and what the tools that write meetings answer: a new one, one opened with
+    # other participants, one deleted with its agenda, a date of a series
+    # cancelled; a section and items added, changed and deleted; outcomes
+    ResultCase(
+        "create_meeting",
+        {"create_meeting": "meeting_created"},
+        _created_meeting,
+        fixed={"get_project": {"id": 7423}},
+    ),
+    ResultCase(
+        "update_meeting",
+        {
+            "get_meeting": "meeting_updated",
+            "update_meeting": "meeting_updated_participants_replaced",
+            "get_meeting_sections": "meeting_sections",
+        },
+        _updated_meeting,
+        fixed={"test_connection": {"coreVersion": "18.0.3"}},
+    ),
+    *(
+        ResultCase(
+            "delete_meeting",
+            {
+                "get_meeting": meeting,
+                "get_meeting_agenda_items": f"{meeting}_agenda_items",
+                "get_meeting_sections": f"{meeting}_sections",
+            },
+            lambda bodies: {"meeting_id": bodies["get_meeting"]["id"]},
+            fixed={"get_meeting_series": {"notify": False}, "delete_meeting": True},
+            label=label,
+            values=_MEETING_KINDS,
+        )
+        for label, meeting in (("single", "meeting"), ("series", "meeting_in_series"))
+    ),
+    ResultCase(
+        "add_meeting_section",
+        {"get_meeting": "meeting", "create_meeting_section": "meeting_section_created"},
+        lambda bodies: {
+            "meeting_id": bodies["get_meeting"]["id"],
+            "title": bodies["create_meeting_section"]["title"],
+        },
+    ),
+    ResultCase(
+        "delete_meeting_section",
+        {
+            "get_meeting": "meeting",
+            "get_meeting_section": "meeting_section",
+            "get_meeting_agenda_items": "meeting_agenda_items_of_section",
+        },
+        lambda bodies: {
+            "meeting_id": bodies["get_meeting"]["id"],
+            "section_id": bodies["get_meeting_section"]["id"],
+        },
+        fixed={"delete_meeting_section": True},
+        values=_MEETING_KINDS,
+    ),
+    *(
+        ResultCase(
+            "add_meeting_agenda_item",
+            {
+                "get_meeting": "meeting",
+                "create_meeting_agenda_item": f"meeting_agenda_item_created{kind}",
+            },
+            _written_item("create_meeting_agenda_item", **arguments),
+            label=label,
+            values=_MEETING_ITEM_KINDS,
+        )
+        for label, kind, arguments in (
+            ("topic", "", {"title": "Contract order"}),
+            ("work package", "_work_package", {"work_package_id": 7424}),
+        )
+    ),
+    ResultCase(
+        "update_meeting_agenda_item",
+        {
+            "get_meeting": "meeting",
+            "get_meeting_agenda_item": "meeting_agenda_item_before_update",
+            "update_meeting_agenda_item": "meeting_agenda_item_updated",
+        },
+        _written_item(
+            "update_meeting_agenda_item",
+            title="Contract new order",
+            notes="Contract new notes",
+        ),
+        values=_MEETING_ITEM_KINDS,
+    ),
+    ResultCase(
+        "delete_meeting_agenda_item",
+        {"get_meeting": "meeting", "get_meeting_agenda_item": "meeting_agenda_item"},
+        _written_item("get_meeting_agenda_item"),
+        fixed={"delete_meeting_agenda_item": True},
+        values=_MEETING_ITEM_KINDS,
+    ),
+    *(
+        ResultCase(
+            "add_meeting_outcome",
+            {
+                "get_meeting": "meeting",
+                "get_meeting_agenda_item": "meeting_agenda_item",
+                "create_meeting_outcome": f"meeting_outcome_created{kind}",
+            },
+            _written_item("get_meeting_agenda_item", **arguments),
+            label=label,
+            values={"kind": ("information", "decision", "work_package")},
+        )
+        for label, kind, arguments in (
+            ("decision", "", {"notes": "Contract yes", "kind": "decision"}),
+            ("work package", "_work_package", {"work_package_id": 7425}),
         )
     ),
     # notifications: every reason, read ones among them, and none; what

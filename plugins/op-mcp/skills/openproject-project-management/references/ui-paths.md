@@ -172,6 +172,28 @@ tool ships, its row goes.
 - **Read back**: `list_users(name=...)` finds the new account and its status.
 - **Issue**: #64.
 
+### Changing or deleting a meeting's outcome
+
+- **Where** (from OpenProject's user guide): project menu → **Meetings** →
+  the meeting, while it is in progress → the outcome's **More** menu (three
+  dots) → **Edit outcome** or **Remove outcome**. An outcome that is a work
+  package can only be removed.
+- **Read back**: `get_meeting(meeting_id)` shows the outcomes of each item.
+- **Issue**: #661.
+
+### Creating or changing a meeting series
+
+- **Where** (from OpenProject's user guide): project menu → **Meetings** →
+  **+ Meeting** → **Recurring** → the title, the first date, the frequency
+  and when it ends → **Create meeting series** → fill the template's agenda →
+  **Open first meeting**, where OpenProject asks whether to e-mail the
+  participants. To change it later: the series in the menu on the left →
+  **Edit template**, or its **More** menu.
+- **Read back**: `list_meetings(project_id)` lists the dates OpenProject has
+  opened, with their series. One date is changed with `update_meeting` and
+  cancelled with `delete_meeting`.
+- **Issue**: #661.
+
 ## What the connector already does
 
 These look like web-interface steps but aren't: propose them as a change set
@@ -187,5 +209,8 @@ and run them.
   `remove_work_package_watcher` (see [requests.md](requests.md)).
 - Edit a comment: `update_work_package_comment` (see
   [requests.md](requests.md)).
+- Create, open, change or cancel a single meeting, fill its agenda and
+  record outcomes: `create_meeting`, `update_meeting`, `delete_meeting` and
+  the agenda tools (see [requests.md](requests.md), "Meetings").
 - File work under an existing category: `category_id`.
 - Attach a file to a wiki page: `upload_attachment` with `wiki_page_id`.

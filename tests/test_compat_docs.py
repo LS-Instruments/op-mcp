@@ -87,10 +87,19 @@ def test_version_gated_tools_get_the_feature_minimum(tools):
     sprints = {n for n, t in tools.items() if t.module == "sprints"}
     assert sprints, "the sprint tools are analysed"
     assert {tools[n].minimum for n in sprints} == {compat.FEATURES["sprints"][0]}
+    outcome = tools["add_meeting_outcome"]
+    assert outcome.minimum == compat.FEATURES["meeting_outcomes"][0]
+    writes = {n for n, t in tools.items() if t.module == "meetings"} - {
+        "list_meetings",
+        "get_meeting",
+        outcome.name,
+    }
+    assert writes, "the tools that write meetings are analysed"
+    assert {tools[n].minimum for n in writes} == {compat.FEATURES["meeting_writes"][0]}
     assert all(
         t.minimum == (compat.OLDEST_SUPPORTED_MAJOR, 0)
         for n, t in tools.items()
-        if n not in sprints
+        if n not in sprints | writes | {outcome.name}
     )
 
 

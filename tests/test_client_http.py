@@ -27,6 +27,7 @@ from aioresponses.core import normalize_url
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
+from openproject_mcp.api.errors import Conflict
 from openproject_mcp.api.transport import (
     _CREDENTIALS_IN_REDIRECT,
     NOT_FOUND_HINT,
@@ -695,6 +696,51 @@ async def test_a_meeting_and_its_agenda_are_read(client, http):
     ):
         http.get(f"{API}/meetings/7/{path}", payload={"total": 0, "count": 0})
         assert (await method(7))["_embedded"]["elements"] == []
+
+
+async def test_meetings_are_written_with_the_lock_version_read(client, http):
+    """A change goes out once, with the version it was made from (#661)."""
+    http.post(f"{API}/meetings", payload={"id": 7})
+    http.patch(f"{API}/meetings/7", payload={"id": 7})
+    http.patch(f"{API}/meetings/7", status=409, payload={})
+    http.delete(f"{API}/meetings/7", status=204)
+    http.get(f"{API}/recurring_meetings/8", payload={"notify": True})
+    assert (await client.create_meeting({"title": "x"}))["id"] == 7
+    current = {"id": 7, "lockVersion": 4}
+    await client.update_meeting(current, {"title": "y"})
+    with pytest.raises(Conflict):
+        await client.update_meeting(current, {"title": "y"})
+    assert await client.delete_meeting(7) is True
+    assert await client.get_meeting_series(8) == {"notify": True}
+    calls = _calls(http)
+    assert [call[0] for call in calls] == ["POST", "PATCH", "PATCH", "DELETE", "GET"]
+    assert calls[1][2]["json"] == {"title": "y", "lockVersion": 4}
+
+
+@pytest.mark.parametrize("under", [None, 7], ids=["17.6+", "17.4"])
+async def test_an_agenda_is_written_where_the_version_takes_it(client, http, under):
+    sections = f"{API}/meetings/7/sections" if under else f"{API}/meeting_sections"
+    items = f"{API}/meetings/7/agenda_items"
+    items = items if under else f"{API}/meeting_agenda_items"
+    http.post(sections, payload={"id": 1})
+    http.delete(f"{sections}/1", status=204)
+    http.post(items, payload={"id": 2})
+    http.patch(f"{items}/2", payload={"id": 2})
+    http.delete(f"{items}/2", status=204)
+    await client.create_meeting_section({"title": "x"}, under)
+    await client.delete_meeting_section(1, under)
+    await client.create_meeting_agenda_item({"title": "x"}, under)
+    current = {"id": 2, "lockVersion": 1}
+    await client.update_meeting_agenda_item(current, {"title": "y"}, under)
+    await client.delete_meeting_agenda_item(2, under)
+    assert _calls(http)[3][2]["json"] == {"title": "y", "lockVersion": 1}
+
+    http.get(f"{API}/meetings/7/sections/1", payload={"id": 1})
+    http.get(f"{API}/meetings/7/agenda_items/2", payload={"id": 2})
+    http.post(f"{API}/meeting_outcomes", payload={"id": 3})
+    assert (await client.get_meeting_section(7, 1))["id"] == 1
+    assert (await client.get_meeting_agenda_item(7, 2))["id"] == 2
+    assert (await client.create_meeting_outcome({"kind": "decision"}))["id"] == 3
 
 
 # --- request bodies ---------------------------------------------------------------

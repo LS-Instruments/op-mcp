@@ -351,7 +351,10 @@ Scheduling mode: automatic (its dates follow
               sums.{{/with}}{{#with get_meeting}}
               Prepare and follow up meetings: see which meetings are coming up,
               what is on the agenda, and what was decided (OpenProject 17.4 or
-              later for the agenda, 17.6 for the decisions).{{/with}}
+              later for the agenda, 17.6 for the decisions).{{/with}}{{#with create_meeting}}
+              Claude also creates the meeting, fills its agenda and records what
+              you decide, once you agree to the plan. Nobody is invited by
+              e-mail unless you ask for it.{{/with}}
             </p>
           </article>
           <article class="card">

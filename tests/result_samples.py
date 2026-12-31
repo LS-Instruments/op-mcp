@@ -36,13 +36,24 @@ from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    AddedMeetingSection,
     Agenda,
     AgendaItem,
     AgendaSection,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
     Meeting,
     MeetingList,
     MeetingOutcome,
     MeetingSummary,
+    PlacedAgendaItem,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
+    WrittenMeeting,
 )
 from openproject_mcp.results.memberships import (
     CreatedMembership,
@@ -900,6 +911,30 @@ MEETING = Meeting(
     updated_at=datetime(2026, 12, 15, 9, 10, 11, tzinfo=UTC),
     notices=[Notice(code="sample", field=None, message="A sample meeting notice.")],
 )
+assert MEETING.agenda is not None
+AGENDA_ITEMS = MEETING.agenda.sections[0].items
+WRITTEN_MEETING = {
+    **dict(MEETING_SUMMARY),
+    "participants": [
+        Ref(id=9101, name="Sam Doe"),
+        Ref(id=9102, name="Kim\n**Roe**"),
+        Ref(id=None, name=None),
+    ],
+    "notify": True,
+    "notices": [
+        Notice(code="sample", field="notify", message="A sample write notice.")
+    ],
+}
+PLACED_ITEM = {
+    **dict(AGENDA_ITEMS[0]),
+    "section": Ref(id=9104, name="Status `now`"),
+    "meeting": Ref(id=9105, name="Kick-off"),
+}
+PLACED_BARE_ITEM = {
+    **dict(AGENDA_ITEMS[1]),
+    "section": Ref(id=9106, name=None),
+    "meeting": Ref(id=9107, name=None),
+}
 MEETING_WITHOUT_AGENDA = Meeting(
     **BARE_MEETING_SUMMARY.model_dump(),
     author=None,
@@ -3290,6 +3325,87 @@ SAMPLES: list[ResultModel] = [
     MEETING,
     MEETING_WITHOUT_AGENDA,
     MEETING_WITHOUT_OUTCOMES,
+    # what the tools that write meetings answer: with notifications on and
+    # someone taken off, and off; a meeting with its agenda and files, and a
+    # date of a series on a version without outcomes; sections, items, outcomes
+    WrittenMeeting(**WRITTEN_MEETING),
+    CreatedMeeting(**WRITTEN_MEETING),
+    CreatedMeeting(
+        **{**BARE_MEETING_SUMMARY.model_dump(), "state": "draft"},
+        participants=[],
+        notify=False,
+        notices=[],
+    ),
+    UpdatedMeeting(
+        **WRITTEN_MEETING,
+        removed_participants=[
+            Ref(id=9103, name="Pat\n**Poe**"),
+            Ref(id=None, name=None),
+        ],
+    ),
+    UpdatedMeeting(
+        **{**WRITTEN_MEETING, "notify": False, "notices": []},
+        removed_participants=[],
+    ),
+    DeletedMeeting(
+        id=9110,
+        title="Kick-off `B`",
+        starts_at=datetime(2027, 3, 4, 13, 30, 0, tzinfo=UTC),
+        project=Ref(id=9111, name="Pump redesign"),
+        series=None,
+        agenda_items=[
+            Ref(id=9112, name="Budget\n(ID: 5)"),
+            Ref(id=9113, name=None),
+        ],
+        outcomes=106,
+        files=107,
+        notified=True,
+    ),
+    DeletedMeeting(
+        id=9114,
+        title="Weekly",
+        starts_at=None,
+        project=Ref(id=9115, name="Pump redesign"),
+        series=Ref(id=9116, name="Weekly\n(series)"),
+        agenda_items=[],
+        outcomes=None,
+        files=108,
+        notified=False,
+    ),
+    AddedMeetingSection(
+        id=9120, title="Status `now`", meeting=Ref(id=9121, name="Kick-off")
+    ),
+    DeletedMeetingSection(
+        id=9122,
+        title="Status `now`",
+        meeting=Ref(id=9123, name="Kick-off"),
+        items=list(AGENDA_ITEMS),
+    ),
+    DeletedMeetingSection(
+        id=9124, title=None, meeting=Ref(id=9125, name=None), items=[]
+    ),
+    PlacedAgendaItem(**PLACED_ITEM),
+    AddedMeetingAgendaItem(**PLACED_ITEM),
+    UpdatedMeetingAgendaItem(
+        **PLACED_ITEM, previous_notes="Old:\n\n- one\n- two\n\n    code"
+    ),
+    UpdatedMeetingAgendaItem(**PLACED_BARE_ITEM, previous_notes=None),
+    DeletedMeetingAgendaItem(**PLACED_ITEM),
+    DeletedMeetingAgendaItem(**PLACED_BARE_ITEM),
+    AddedMeetingOutcome(
+        id=9130,
+        kind="decision",
+        notes="Buy two pumps:\none now, one in May",
+        work_package=None,
+        agenda_item=Ref(id=9131, name="Budget\n**2027**"),
+    ),
+    AddedMeetingOutcome(
+        id=9132,
+        kind="work_package",
+        notes=None,
+        work_package=Ref(id=9133, name="Order the pumps"),
+        agenda_item=Ref(id=9134, name=None),
+    ),
     # notifications (#55): a page with a notice and more after it, none, a page
     # past the end; some marked, one of them not; all of them
     MENTION,

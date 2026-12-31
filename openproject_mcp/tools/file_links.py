@@ -1,12 +1,11 @@
 """File link tools: the files of file storages (Nextcloud, OneDrive,
 SharePoint) linked to work packages (#707)."""
 
-from typing import Annotated, cast
+from typing import Annotated
 
 from pydantic import Field
 
 from openproject_mcp.api.errors import AuthError, ServerError, TransportError
-from openproject_mcp.api.types import Collection, FileLink
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import file_links as file_links_mapping
@@ -16,7 +15,7 @@ from openproject_mcp.results.file_links import FileLinkList
 from openproject_mcp.services import file_links as file_link_queries
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.tool_errors import tool_error
-from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging, fetch_window
+from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging
 
 AREA = Area("file_links", "File links")
 
@@ -72,11 +71,7 @@ async def list_work_package_file_links(
     check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
     wp_id, work_package = await work_package_refs.lookup(client, work_package_id)
     try:
-        result = await fetch_window(
-            lambda page, size: client.list_file_links(wp_id, page, size),
-            offset,
-            page_size,
-        )
+        listed = await client.list_file_links(wp_id)
     except (TransportError, ServerError) as e:
         why = await file_link_queries.why_no_list(client, wp_id)
         if not why:
@@ -85,19 +80,20 @@ async def list_work_package_file_links(
             e,
             f"Failed to list files linked to work package #{work_package_id}: {e}\n\n{why}",
         ) from e
-    # fetch_window keeps the collection's shape: a window of file links.
-    window = cast(Collection[FileLink], result)
-    if not window.get("total"):
+    if not listed.get("total"):
         # Empty also means "not allowed to see them": the work package tells.
         work_package = work_package or await client.get_work_package(wp_id)
         if "fileLinks" not in (work_package.get("_links") or {}):
             raise AuthError(403, HIDDEN)
-    links = window["_embedded"]["elements"]
+    window = file_link_queries.window(listed, offset, page_size)
+    links = window.links
     storages = await file_link_queries.storages_in_doubt(client, links)
     addresses = await file_link_queries.addresses(client, links, storages)
     return file_links_mapping.file_link_list(
-        window,
+        links,
         offset,
+        read=window.read,
+        total=window.total,
         work_package_id=wp_id,
         openproject_url=client.base_url,
         storages=storages,

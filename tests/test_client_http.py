@@ -940,12 +940,12 @@ async def test_watchers_are_a_normalized_collection(client, http):
     assert result["_embedded"] == {"elements": []}
 
 
-async def test_file_links_send_the_page(client, http):
+async def test_file_links_are_read_whole(client, http):
     """GET /work_packages/{id}/file_links (#707); a page size of 0 only
     counts, without asking the storages."""
     url = f"{API}/work_packages/7/file_links"
-    http.get(f"{url}?offset=2&pageSize=20", payload={"total": 0, "count": 0})
-    result = await client.list_file_links(7, 2, 20)
+    http.get(f"{url}?offset=1&pageSize=1000", payload={"total": 0, "count": 0})
+    result = await client.list_file_links(7)
     assert result["_embedded"] == {"elements": []}
     http.get(f"{url}?pageSize=0", payload={"total": 4, "count": 0})
     assert await client.count_file_links(7) == 4

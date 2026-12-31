@@ -2,15 +2,18 @@
 work package, and the storages. Part of OpenProjectClient (issue #35)."""
 
 from typing import cast
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
-from openproject_mcp.api.transport import Transport, normalize_collection
+from openproject_mcp.api.transport import Transport
 from openproject_mcp.api.types import Collection, FileLink, Storage
 
 # How long a call may take that only adds to an answer op-mcp already has:
 # how the sign-in to a storage stands, a file's address. OpenProject asks the
 # storage for them, and gives up on it after 10 seconds at most.
 EXTRA_TIMEOUT = 10.0
+
+# The largest page OpenProject gives unless its administrator set another.
+MOST_FILES = 1000
 
 # How OpenProject 15-18 forward to a linked file. A proxy or a sign-in page in
 # front of OpenProject redirects with another status.
@@ -36,21 +39,22 @@ def _web_address(location: str | None) -> str | None:
 class FileLinksGateway(Transport):
     """The files linked to a work package (#707)."""
 
-    async def list_file_links(
-        self, work_package_id: int, offset: int, page_size: int
-    ) -> Collection[FileLink]:
-        """One page of the files linked to a work package: GET
-        /work_packages/{id}/file_links (15-18). ``offset`` is OpenProject's
-        1-based page number.
+    async def list_file_links(self, work_package_id: int) -> Collection[FileLink]:
+        """All the files linked to a work package: GET
+        /work_packages/{id}/file_links (15-18), in one request unless there
+        are more than ``MOST_FILES`` or the server allows only smaller pages.
+        ``count`` is lower than ``total`` when some couldn't be read.
 
-        Before it answers, OpenProject asks every storage about all the linked
-        files, whatever the page. Without the permission to view file links
-        the collection is empty, not refused."""
-        query = urlencode({"offset": offset, "pageSize": page_size})
-        result = await self._request(
-            "GET", f"/work_packages/{work_package_id}/file_links?{query}"
+        Never a page of them: OpenProject 15 and 16 ignore the page number and
+        send the first page again, no version sorts the files, and each asks
+        every storage about all of them first, whatever the page. Without the
+        permission to view file links the collection is empty, not refused."""
+        result = await self._get_all_pages(
+            f"/work_packages/{work_package_id}/file_links",
+            max_items=MOST_FILES,
+            page_size=MOST_FILES,
         )
-        return cast(Collection[FileLink], normalize_collection(result))
+        return cast(Collection[FileLink], result)
 
     async def count_file_links(self, work_package_id: int) -> int:
         """How many files are linked to a work package. With a page size of 0

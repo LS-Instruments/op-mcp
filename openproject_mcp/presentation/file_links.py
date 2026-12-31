@@ -59,10 +59,10 @@ def _(result: FileLinkList) -> str:
     work_package = f"work package #{result.work_package_id}"
     footer = pagination_footer(result.page, FILES, singular=FILE)
     end = footer + notices_block(result.notices)
+    cut = truncation_warning(result.page, FILES, singular=FILE)
     if not result.items:
         if footer:  # a page past the end of the list
-            return f"✅ No {FILES} for {work_package} on this page.\n" + end
+            return f"✅ No {FILES} for {work_package} on this page.\n" + cut + end
         return f"No files of a file storage are linked to {work_package}." + end
     text = f"✅ **Files linked to {work_package}:**\n\n"
-    text += truncation_warning(result.page, FILES, singular=FILE)
-    return text + "".join(_file(item) for item in result.items) + end
+    return text + cut + "".join(_file(item) for item in result.items) + end

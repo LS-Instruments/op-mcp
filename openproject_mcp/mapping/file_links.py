@@ -8,12 +8,12 @@ several causes, "Error" when the user never signed in to the storage as when
 the storage is down, so the notices tell them apart from the storages.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from openproject_mcp.api.types import Collection, FileLink, Storage
-from openproject_mcp.mapping.base import page_of_window, ref_of_link, timestamp_of
-from openproject_mcp.results import Notice
+from openproject_mcp.api.types import FileLink, Storage
+from openproject_mcp.mapping.base import ref_of_link, timestamp_of
+from openproject_mcp.results import Notice, Page
 from openproject_mcp.results.file_links import FileLink as FileLinkResult
 from openproject_mcp.results.file_links import FileLinkList
 
@@ -106,20 +106,33 @@ def _no_address(missing: int) -> Notice:
 
 
 def file_link_list(
-    result: Collection[FileLink],
+    links: Sequence[FileLink],
     offset: int,
     *,
+    read: int,
+    total: int,
     work_package_id: int,
     openproject_url: str,
     storages: Mapping[int, Storage | None],
     addresses: Mapping[int, str | None],
 ) -> FileLinkList:
-    """The page of linked files read from ``offset`` (``fetch_window``).
+    """The page of linked files from ``offset`` on, of the ``read`` ones that
+    OpenProject sent and the ``total`` it counts: those it didn't send can't
+    be paged to.
 
     ``storages`` holds the storages of the files whose state is unknown
     (None: it couldn't be read), ``addresses`` the files' own addresses, by
-    file link ID (None: asked for, but not read); ``openproject_url`` is OpenProject's own address."""
-    elements = (result.get("_embedded") or {}).get("elements") or []
+    file link ID (None: asked for, but not read); ``openproject_url`` is
+    OpenProject's own address."""
+    end = offset + len(links)
+    page = Page(
+        offset=offset,
+        count=len(links),
+        total=total,
+        total_exact=True,
+        next_offset=end if links and end < read else None,
+        truncated=read < total,
+    )
     notices = [_doubt(storage_id, storage) for storage_id, storage in storages.items()]
     missing = sum(address is None for address in addresses.values())
     if missing:
@@ -128,8 +141,8 @@ def file_link_list(
         work_package_id=work_package_id,
         items=[
             _file_link(item, addresses.get(item["id"]), openproject_url)
-            for item in elements
+            for item in links
         ],
-        page=page_of_window(result, offset),
+        page=page,
         notices=notices,
     )

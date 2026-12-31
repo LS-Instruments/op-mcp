@@ -80,12 +80,13 @@ class _Files:
         self.total = total
         self.calls = []
 
-    async def list_file_links(self, work_package_id, offset, page_size):
-        self.calls.append(("list", work_package_id, offset, page_size))
+    async def list_file_links(self, work_package_id):
+        self.calls.append(("list", work_package_id))
         if isinstance(self.links, Exception):
             raise self.links
         total = len(self.links) if self.total is None else self.total
-        return {"total": total, "_embedded": {"elements": copy.deepcopy(self.links)}}
+        links = copy.deepcopy(self.links)
+        return {"total": total, "count": len(links), "_embedded": {"elements": links}}
 
     async def count_file_links(self, work_package_id):
         self.calls.append(("count", work_package_id))
@@ -144,7 +145,7 @@ async def test_the_files_are_listed_with_both_links(call_tool):
     assert data["items"][0]["access"] == "allowed"
     assert data["items"][0]["storage_url"] == WEB.format(7)
     # Nobody asks why, when every state is known.
-    assert client.calls == [("list", 5, 1, 20), ("address", 7)]
+    assert client.calls == [("list", 5), ("address", 7)]
 
 
 async def test_other_peoples_text_stays_on_its_line(tool_text):
@@ -173,12 +174,43 @@ async def test_a_file_openproject_never_read(call_tool):
 
 
 async def test_a_page_of_files(call_tool):
-    client = _Files([_link(7), _link(8)], total=5)
-    arguments = {"work_package_id": 5, "offset": 2, "page_size": 2}
+    """By ID, in whatever order OpenProject sent them; only the page's files
+    cost more requests."""
+    client = _Files([_link(i) for i in (9, 7, 11, 8, 10)])
+    arguments = {"work_package_id": 5, "offset": 1, "page_size": 2}
     result = await call_tool(TOOL, arguments, client)
-    assert "Showing 3-4 of 5 linked files total" in result.content[0].text
-    assert result.structured_content["page"]["next_offset"] == 4
-    assert client.calls[0] == ("list", 5, 2, 2)  # OpenProject's page 2
+    assert "Showing 2-3 of 5 linked files total" in result.content[0].text
+    data = result.structured_content
+    assert [item["id"] for item in data["items"]] == [8, 9]
+    assert data["page"]["next_offset"] == 3
+    assert client.calls == [("list", 5), ("address", 8), ("address", 9)]
+
+
+async def test_files_openproject_counts_but_doesnt_send(call_tool):
+    result = await call_tool(
+        TOOL, {"work_package_id": 5}, _Files([_link(7), _link(8)], total=9)
+    )
+    page = result.structured_content["page"]
+    assert page["truncated"] and page["total"] == 9
+    assert page["next_offset"] is None
+    assert "⚠️ Showing 2 of 9 linked files: the list was cut" in result.content[0].text
+
+
+async def test_every_file_is_read_whatever_openproject_does_with_pages(monkeypatch):
+    """15 and 16 ignore the page number; a server may allow only small pages."""
+    async with OpenProjectClient(BASE, "made-up-key") as client:
+        asked = []
+
+        async def request(method, path, *args, **kwargs):
+            asked.append(path)
+            return {"total": 3, "_embedded": {"elements": [_link(8), _link(7)]}}
+
+        monkeypatch.setattr(client, "_request", request)
+        listed = await client.list_file_links(5)
+    assert (listed["count"], listed["total"]) == (2, 3)
+    assert asked == [
+        f"/work_packages/5/file_links?offset={page}&pageSize=1000" for page in (1, 2)
+    ]
 
 
 # --- none, or none this key may see -------------------------------------------
@@ -210,7 +242,7 @@ async def test_an_empty_list_that_cant_be_checked_is_an_error(tool_text):
 
 
 async def test_a_page_past_the_end_gives_the_total(tool_text):
-    client = _Files([], total=5)
+    client = _Files([_link(i) for i in range(1, 6)])
     text = await tool_text(TOOL, client, work_package_id=5, offset=40)
     assert text.startswith("✅ No linked files for work package #5 on this page.\n")
     assert "5 linked files total" in text and client.asked("get") == []

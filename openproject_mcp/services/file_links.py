@@ -10,10 +10,11 @@ failure costs that one fact, never the call, and all of them together get
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from openproject_mcp.api.errors import OpenProjectError
-from openproject_mcp.api.types import FileLink, Storage
+from openproject_mcp.api.types import Collection, FileLink, Storage
 from openproject_mcp.services.links import id_of_href
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,26 @@ def _urn_end(links: Mapping[str, Any] | None, name: str) -> str:
 def _storage_id(link: FileLink) -> int | None:
     storage = (link.get("_links") or {}).get("storage") or {}
     return id_of_href(storage.get("href"))
+
+
+@dataclass
+class FileWindow:
+    """Some of the linked files, and where they sit in the whole list."""
+
+    links: list[FileLink]
+    read: int  # the files OpenProject sent
+    total: int  # the files it counts
+
+
+def window(listed: Collection[FileLink], offset: int, page_size: int) -> FileWindow:
+    """The files [offset, offset + page_size) of all those read, by link ID:
+    OpenProject sends them in no fixed order."""
+    links = sorted(listed["_embedded"]["elements"], key=lambda link: link["id"])
+    return FileWindow(
+        links=links[offset : offset + page_size],
+        read=len(links),
+        total=max(int(listed.get("total") or 0), len(links)),
+    )
 
 
 async def _each[T](

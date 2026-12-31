@@ -108,6 +108,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "list_file_links": _all_pages,
     "get_all_work_packages": _all_pages,
 }
 

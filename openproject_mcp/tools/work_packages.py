@@ -1637,11 +1637,16 @@ async def update_work_package_comment(
             f"'{others}' for another person's.",
         ) from e
     except (TransportError, ServerError, UnreadableAnswer) as e:
+        # An unreadable answer to a write says so itself.
+        applied = (
+            ""
+            if isinstance(e, UnreadableAnswer)
+            else "OpenProject may have applied the edit all the same. "
+        )
         raise tool_error(
             e,
-            f"Failed to {doing}: {e}\n\nOpenProject may have applied the edit all "
-            f"the same. {check} before retrying. The text before the edit, which "
-            f"OpenProject doesn't keep: {old}",
+            f"Failed to {doing}: {e}\n\n{applied}{check} before retrying. The "
+            f"text before the edit, which OpenProject doesn't keep: {old}",
         ) from e
     done = (
         f"updated comment #{activity_id} on work package #{wp_id} (its text "

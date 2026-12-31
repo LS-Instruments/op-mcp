@@ -245,10 +245,10 @@ async def test_an_edit_that_may_have_been_applied_gives_the_old_text(
             text = await _error(tool_text, client)
     assert text.startswith(f"{category}: {LEAD}"), text
     assert text.endswith(
-        f"OpenProject may have applied the edit all the same. Check it with {LOOK} "
-        "before retrying. The text before the edit, which OpenProject doesn't "
-        'keep: "Old\\n- one"'
+        f"Check it with {LOOK} before retrying. The text before the edit, which "
+        'OpenProject doesn\'t keep: "Old\\n- one"'
     ), text
+    assert text.count("OpenProject may have applied") == 1, text
 
 
 async def test_a_text_read_from_the_history_keeps_its_line_breaks(tool_text):

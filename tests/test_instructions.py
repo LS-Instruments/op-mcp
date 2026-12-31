@@ -11,6 +11,7 @@ from tool_names import Tools, registered_tools, stale_lines
 import openproject_mcp.server as server
 from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.tool_errors import CATEGORIES
+from openproject_mcp.tools import AREAS
 
 
 @pytest.fixture
@@ -55,6 +56,39 @@ async def test_the_check_catches_stale_names(registered):
         "t:6: mcp__openproject__*: write the prefix as mcp__<server>__ "
         "(or mcp__plugin_<plugin>_<server>__), not a client's",
     ]
+
+
+# Each tool area (openproject_mcp.tools.AREAS) and the words the opening names
+# it with, or None for one left out on purpose.
+AREA_WORDS = {
+    "attachments": "attachments",
+    "budgets": "budgets",
+    "connection": None,  # tests op-mcp's own connection, not a thing in OpenProject
+    "file_links": "linked files",
+    "hierarchy": "hierarchy",
+    "meetings": "meetings",
+    "memberships": "members",
+    "news": "news",
+    "notifications": "notifications",
+    "projects": "projects",
+    "queries": "saved queries",
+    "relations": "relations",
+    "sprints": "sprints and backlogs",
+    "time_entries": "time tracking",
+    "users": "users",
+    "versions": "versions",
+    "watchers": "watchers",
+    "work_packages": "work packages",
+}
+
+
+def test_the_instructions_open_with_every_tool_area():
+    """A client that loads tools on demand shows the model little else (#704).
+    A new area: name it in the opening, or list it here as left out."""
+    assert {area.name for area in AREAS} == set(AREA_WORDS)
+    opening = INSTRUCTIONS.split("\n\n")[0]
+    missing = [w for w in AREA_WORDS.values() if w and w not in opening]
+    assert missing == []
 
 
 def test_instructions_list_every_failure_category():

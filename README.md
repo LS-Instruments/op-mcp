@@ -301,9 +301,9 @@ The full, always-current tool reference is **[docs/tools.md](https://github.com/
 uv run python -m openproject_mcp.utils.tool_docs   # regenerate docs/tools.md after changing a tool
 ```
 
-Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, attachments, and sprints and backlog. All tools take flat parameters.
+Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, meetings, notifications, watchers, saved queries, budgets, attachments and linked files, and sprints and backlog. All tools take flat parameters.
 
-The server also sends every MCP client short **instructions** on how OpenProject behaves across tools (relations, rescheduling, inherited dates, cascading deletes, list defaults); docs/tools.md shows them.
+The server also sends every MCP client short **instructions**: what op-mcp can do, and how OpenProject behaves across tools (relations, rescheduling, inherited dates, cascading deletes, list defaults); docs/tools.md shows them.
 
 ### Claude plugin and skill
 

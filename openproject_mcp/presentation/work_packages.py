@@ -103,6 +103,7 @@ from openproject_mcp.results.work_packages import (
     ParentRef,
     RemovedRelation,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
@@ -1189,3 +1190,32 @@ def _(result: WorkPackageComment) -> str:
         text += "\n" + MERGED_CHANGES
         text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)
     return text + _other_notices(result.notices, _COMMENT_PLACED)
+
+
+# What an edited comment's confirmation says before the changes OpenProject
+# recorded in the same activity (UpdatedWorkPackageComment.details, #59).
+KEPT_CHANGES = (
+    "Changes OpenProject recorded in the same activity (the edit didn't make them):\n"
+)
+
+
+@render.register
+def _(result: UpdatedWorkPackageComment) -> str:
+    text = (
+        f"✅ Comment on work package #{result.work_package_id} updated "
+        "successfully!\n\n"
+    )
+    text += f"**Activity ID**: {result.id}\n"
+    text += f"**Kind**: {result.kind}\n"
+    text += f"**Internal**: {yes_no(result.internal)}\n"
+    text += f"**Posted by**: {_by(result.user, listed=False)}\n"
+    text += f"**Created**: {sent_time(result.created_at)}\n"
+    text += _block("**Comment**", result.comment or "none")
+    text += "\n" + _block(
+        "**Text before the edit** (OpenProject keeps no copy)",
+        result.previous_comment,
+    )
+    if result.details:
+        text += "\n" + KEPT_CHANGES
+        text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)
+    return text

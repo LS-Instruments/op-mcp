@@ -127,6 +127,7 @@ from openproject_mcp.results.work_packages import (
     CreatedWorkPackage,
     Deletion,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackageComment,
     WorkPackageList,
 )
@@ -288,6 +289,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Deletion, "kept"),
         (Deletion, "kept_unchecked"),
         (WorkPackageComment, "details"),
+        (UpdatedWorkPackageComment, "details"),
         (Rescheduling, "work_packages"),
         (AllowedField, "allowed_values"),
         (UpdatedVersion, "unlinked_work_packages"),

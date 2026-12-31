@@ -74,6 +74,17 @@ hard rules in SKILL.md: propose a change set first, verify after.
   nor a candidate usually can't see the work package: adding them to the
   project (`create_membership`) is a change of its own to propose, not a fix
   to make on the way.
+- "Correct my comment on #`<id>`" / "Fix the typo in `<person>`'s comment."
+  `list_work_package_activities` (the comment's ID, author and text), then
+  `update_work_package_comment`. OpenProject keeps no copy of the old text,
+  so the edit goes in a change set of its own, with the author and the whole
+  text before → after, and waits for the user's yes, for another person's
+  comment even under a pre-approval: it goes on showing that person as its
+  author. Say who is notified: anyone the new text mentions. Report the old
+  text the answer gives; if it had line breaks the new one lost, propose
+  putting them back. A comment can't be deleted, on the web either: offer
+  a new text instead, or a new comment (`add_work_package_comment`) when the
+  old one should stay on record.
 
 ## Dependencies and scheduling
 

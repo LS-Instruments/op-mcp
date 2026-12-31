@@ -352,7 +352,12 @@ Gh = Callable[[list[str], str | None], str]
 
 def _gh(args: list[str], stdin: str | None = None) -> str:
     return subprocess.run(
-        ["gh", *args], input=stdin, capture_output=True, text=True, check=True
+        ["gh", *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=True,
+        encoding="utf-8",
     ).stdout
 
 

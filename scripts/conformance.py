@@ -337,6 +337,7 @@ def applicable(suite: Path, revision: str) -> list[str]:
             text=True,
             timeout=LIST_TIMEOUT,
             check=False,
+            encoding="utf-8",
         )
     except subprocess.TimeoutExpired as exc:
         raise ConformanceError(

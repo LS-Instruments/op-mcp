@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from system_env import posix_only
 
 ROOT = Path(__file__).resolve().parent.parent
 RULESETS = ROOT / ".github" / "rulesets"
@@ -165,6 +166,7 @@ def _needs(gate: str, run: str | None, test: str, legacy: str) -> dict:
 def test_unit_tests_passes_only_when_both_eras_did(needs: dict, passes: bool):
     """Runs the result job's step as GitHub does (bash -e), with
     toJSON(needs) in RESULTS."""
+    posix_only("/bin/bash")
     ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
     (step,) = ci["jobs"]["test-result"]["steps"]
     done = subprocess.run(
@@ -173,6 +175,7 @@ def test_unit_tests_passes_only_when_both_eras_did(needs: dict, passes: bool):
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
     )
     assert (done.returncode == 0) is passes, done.stdout + done.stderr
 

@@ -64,7 +64,7 @@ def load(version: str, fixture: str) -> Any | None:
         path = FIXTURES / version / f"{name}.json"
         if not path.exists():
             continue
-        recorded = json.loads(path.read_text())
+        recorded = json.loads(path.read_text(encoding="utf-8"))
         if len(names) > 1 and recorded["status"] not in (200, 201):
             continue
         assert recorded["status"] in (200, 201), (version, name, recorded["status"])
@@ -1051,6 +1051,37 @@ def _available_watchers(bodies: Bodies) -> dict[str, Any]:
     page_size = int(query["pageSize"][0])
     offset = (int(query["offset"][0]) - 1) * page_size
     return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
+
+
+# --- notifications -----------------------------------------------------------------
+
+
+def _listed_notifications(show: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded call's page. The reason and the project only narrow it."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        return {
+            "show": show,
+            "reasons": None,
+            "project_id": None,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
+MARKS = {"mark_notifications_read": True, "mark_notifications_unread": True}
+
+
+def _marked(read: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The notifications the recording read back."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        elements = bodies["get_notifications"]["_embedded"]["elements"]
+        return {"notification_ids": [n["id"] for n in elements], "read": read}
+
+    return arguments
 
 
 # --- projects ---------------------------------------------------------------------
@@ -2136,6 +2167,44 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("as a reader", "meeting", "meeting_", "_as_reader", 0, 50),
             ("series", "meeting_in_series", "meeting_in_series_", "", 0, 50),
         )
+    ),
+    # notifications: every reason, read ones among them, and none; what
+    # marking some and all of them reads back (OpenProject answers 204)
+    *(
+        ResultCase(
+            "list_notifications",
+            {"get_notifications": fixture},
+            _listed_notifications(show),
+            label=show,
+        )
+        for show, fixture in (
+            ("unread", "notifications_collection"),
+            ("read", "notifications_collection_empty"),
+            ("all", "notifications_collection_all"),
+        )
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_marked_collection"},
+        _marked(read=True),
+        fixed=MARKS,
+        label="some read",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_collection"},
+        _marked(read=False),
+        fixed=MARKS,
+        label="some unread",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_unread_count_none"},
+        lambda bodies: {"mark_all": True, "read": True},
+        fixed=MARKS,
+        label="all read",
+        # Without notification_ids, true is its only valid value.
+        values={"argument mark_all": (True,)},
     ),
     *(
         ResultCase(

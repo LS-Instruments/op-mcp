@@ -70,7 +70,8 @@ Every pull request runs:
 
 - **lint and types:** ruff (rules and formatting) and mypy `--strict`;
 - **unit tests** on the one supported Python, in both MCP protocol eras,
-  failing below the coverage floor (`fail_under` in `pyproject.toml`);
+  failing below the coverage floor (`fail_under` in `pyproject.toml`), and
+  on Windows;
 - **the Docker image** and **the Claude Code plugin** checks;
 - **integration tests** against every supported OpenProject (15–18), when
   the change touches the code or the dependencies;

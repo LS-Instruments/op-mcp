@@ -94,7 +94,7 @@ def test_no_tool_returns_failure_text():
     """Failures are raised (tool_errors), never returned as "❌ ..." strings."""
     offenders = []
     for path in sorted(TOOLS.glob("*.py")):
-        source = path.read_text()
+        source = path.read_text(encoding="utf-8")
         tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.Return) and node.value is not None:

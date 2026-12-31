@@ -359,7 +359,7 @@ def test_sprint_planned_fixtures_are_recorded():
 @pytest.mark.parametrize("path", _SPRINT_PLANNED, ids=lambda path: path.parent.name)
 def test_format_recorded_sprint_without_dates(path):
     """OpenProject 17 and 18 send a sprint in planning with null dates."""
-    sprint = json.loads(path.read_text())["body"]
+    sprint = json.loads(path.read_text(encoding="utf-8"))["body"]
     assert sprint["startDate"] is None and sprint["finishDate"] is None
     text = _format_sprint(sprint)
     assert "Dates" not in text and "None" not in text

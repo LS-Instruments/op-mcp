@@ -1,0 +1,63 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_embedded": {
+      "details": []
+     },
+     "_links": {
+      "activity": {
+       "href": "/api/v3/activities/122"
+      },
+      "actor": {
+       "href": "/api/v3/users/14",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-notifications-f3cc1a9f"
+      },
+      "readIAN": {
+       "href": "/api/v3/notifications/3/read_ian",
+       "method": "post"
+      },
+      "resource": {
+       "href": "/api/v3/work_packages/71",
+       "title": "Contract notified"
+      },
+      "self": {
+       "href": "/api/v3/notifications/3"
+      }
+     },
+     "_type": "Notification",
+     "createdAt": "2026-12-31T03:48:28.406Z",
+     "id": 3,
+     "readIAN": false,
+     "reason": "mentioned",
+     "updatedAt": "2026-12-31T03:48:29.096Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/notifications?filters=%5B%7B%22id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22readIan%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D&offset=1&pageSize=100&sortBy=%5B%5B%22id%22%2C%22desc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 1
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

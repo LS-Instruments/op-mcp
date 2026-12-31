@@ -142,7 +142,9 @@ def setup(pool_size: int) -> None:
     """
     STATE.mkdir(mode=0o700, exist_ok=True)
     env_path = STATE / "env.json"
-    previous = json.loads(env_path.read_text()) if env_path.is_file() else None
+    previous = (
+        json.loads(env_path.read_text(encoding="utf-8")) if env_path.is_file() else None
+    )
     recorded = (previous or {}).get("container")
     container = _container(recorded)
     if previous is not None and recorded != container:
@@ -162,7 +164,9 @@ def setup(pool_size: int) -> None:
 
     pool_path = STATE / "pool.json"
     slots: list[dict[str, Any]] = (
-        list(json.loads(pool_path.read_text())["slots"]) if pool_path.is_file() else []
+        list(json.loads(pool_path.read_text(encoding="utf-8"))["slots"])
+        if pool_path.is_file()
+        else []
     )
     import secrets
 
@@ -244,6 +248,7 @@ def check_subscription() -> str:
         env=claude_env(),
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     try:
         status = json.loads(done.stdout)
@@ -304,7 +309,9 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
     if target.exists():
         shutil.rmtree(target)
     (target / ".claude-plugin").mkdir(parents=True)
-    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    manifest = json.loads(
+        (PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
     uv = shutil.which("uv") or "uv"
     staged = {
         "name": PLUGIN_NAME,
@@ -331,7 +338,9 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
             }
         },
     }
-    (target / ".claude-plugin" / "plugin.json").write_text(json.dumps(staged, indent=2))
+    (target / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps(staged, indent=2), encoding="utf-8"
+    )
     if with_skill:
         shutil.copytree(PLUGIN / "skills", target / "skills")
     # The cases don't ship with the plugin: only the staged copy has them.
@@ -350,7 +359,7 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
 
 def _uv_dir(*args: str) -> str:
     return subprocess.run(
-        ["uv", *args], capture_output=True, text=True, check=True
+        ["uv", *args], capture_output=True, text=True, check=True, encoding="utf-8"
     ).stdout.strip()
 
 
@@ -412,7 +421,7 @@ def run_suite(
     _progress(f"{arm}: exit {code} after {time.monotonic() - started:.0f}s")
     if not result.is_file():
         return None
-    data: dict[str, Any] = json.loads(result.read_text())
+    data: dict[str, Any] = json.loads(result.read_text(encoding="utf-8"))
     return data
 
 
@@ -443,7 +452,7 @@ def _trace_facts(trace: Path) -> dict[str, Any]:
     if not trace.is_file():
         return facts
     foreign = set()
-    for line in trace.read_text().splitlines():
+    for line in trace.read_text(encoding="utf-8").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
@@ -625,7 +634,7 @@ def failed_checks(results: dict[str, dict[str, Any]], out: Path) -> list[str]:
                         continue
                     lines += [
                         f"- {name} / {_arm_dir(label, arm)} / run-{n}: {line}"
-                        for line in path.read_text().splitlines()
+                        for line in path.read_text(encoding="utf-8").splitlines()
                         if line.startswith("FAIL ")
                     ]
     return lines
@@ -731,7 +740,7 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> tuple[str, bool]
             "",
         ]
     text = "\n".join(lines)
-    (out / "summary.md").write_text(text)
+    (out / "summary.md").write_text(text, encoding="utf-8")
     return text, all_isolated
 
 
@@ -747,7 +756,7 @@ def cleanup_projects(first_line: int, env: dict[str, str]) -> None:
         return
     records = [
         json.loads(line)
-        for line in path.read_text().splitlines()[first_line:]
+        for line in path.read_text(encoding="utf-8").splitlines()[first_line:]
         if line.strip()
     ]
     admin = Api(env["url"], env["admin_api_key"])
@@ -856,7 +865,7 @@ def remove_tree(root: Path) -> None:
 
 def _project_lines() -> int:
     path = STATE / "projects.jsonl"
-    return len(path.read_text().splitlines()) if path.is_file() else 0
+    return len(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else 0
 
 
 def main(argv: list[str] | None = None) -> int:

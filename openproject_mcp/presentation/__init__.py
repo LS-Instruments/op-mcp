@@ -19,6 +19,7 @@ from openproject_mcp.presentation import hierarchy as hierarchy
 from openproject_mcp.presentation import meetings as meetings
 from openproject_mcp.presentation import memberships as memberships
 from openproject_mcp.presentation import news as news
+from openproject_mcp.presentation import notifications as notifications
 from openproject_mcp.presentation import projects as projects
 from openproject_mcp.presentation import relations as relations
 from openproject_mcp.presentation import rescheduling as rescheduling

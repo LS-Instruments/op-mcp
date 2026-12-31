@@ -72,12 +72,11 @@ show only open work packages unless active_only=false. In \
 list_work_packages, status_ids replaces active_only, and overdue_only lists \
 open work only, whatever active_only says. \
 list_sprint_work_packages shows open and closed work by default. \
-list_projects hides archived projects unless active_only=false. \
-list_meetings defaults to upcoming ones.
+list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
-list_relation_candidates, list_available_watchers, list_sprints, \
-list_news and list_meetings return a page at a time, and get_meeting its \
-agenda: pass offset for the next one. \
+list_relation_candidates, list_available_watchers, list_notifications, \
+list_sprints, list_news and list_meetings return a page at a time, and \
+get_meeting its agenda: pass offset for the next one. \
 list_sprint_work_packages and list_backlog_work_packages return only the \
 first page (up to 100). \
 list_projects returns every project at once, saying if a safety limit cut \

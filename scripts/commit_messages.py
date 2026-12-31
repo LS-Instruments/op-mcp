@@ -83,7 +83,7 @@ CLOSING = re.compile(
 
 def commit_types(config: Path = CONFIG) -> list[str]:
     """The commit types release-please knows: its changelog sections'."""
-    sections = json.loads(config.read_text())["changelog-sections"]
+    sections = json.loads(config.read_text(encoding="utf-8"))["changelog-sections"]
     return [section["type"] for section in sections]
 
 

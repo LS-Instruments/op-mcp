@@ -106,13 +106,20 @@ Gh = Callable[[list[str]], tuple[int, str, str]]
 
 
 def _gh(args: list[str]) -> tuple[int, str, str]:
-    done = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        ["gh", *args], capture_output=True, text=True, check=False, encoding="utf-8"
+    )
     return done.returncode, done.stdout, done.stderr
 
 
 def _git(*args: str, cwd: Path | None = None) -> str:
     done = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
     )
     if done.returncode:
         raise Refused(f"git {' '.join(args)} failed: {done.stderr.strip()}")
@@ -127,6 +134,7 @@ def is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
     )
     match done.returncode:
         case 0:
@@ -296,10 +304,12 @@ def with_version(parent: str, version: str) -> str:
                 f"{parent} has no scripts/set_version.py: it predates release candidates."
             )
         done = subprocess.run(
-            [sys.executable, "-I", "-B", str(script), version, "--root", str(where)],
+            [sys.executable, "-I", "-B", "-X", "utf8", str(script)]
+            + [version, "--root", str(where)],
             capture_output=True,
             text=True,
             check=False,
+            encoding="utf-8",
         )
         if done.returncode:
             raise Refused(

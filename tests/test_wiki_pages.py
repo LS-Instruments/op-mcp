@@ -32,7 +32,9 @@ MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def _recorded(major, name):
-    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / major / f"{name}.json").read_text(encoding="utf-8"))[
+        "body"
+    ]
 
 
 def _page_with_its_file(major):

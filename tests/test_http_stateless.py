@@ -23,6 +23,7 @@ from pathlib import Path
 import fastmcp
 import pytest
 from starlette.testclient import TestClient
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp import cli
@@ -313,6 +314,7 @@ def test_op_mcp_stays_stateless_whatever_fastmcp_stateless_http_says(tmp_path, s
     """End to end: the real `op-mcp --transport http`, with
     FASTMCP_STATELESS_HTTP=false in the environment or in ./.env."""
     env = {
+        **SYSTEM_ENV,
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(ROOT),
         "OPENPROJECT_URL": "http://127.0.0.1:9",  # never called: no tool runs
@@ -323,7 +325,9 @@ def test_op_mcp_stays_stateless_whatever_fastmcp_stateless_http_says(tmp_path, s
     if source == "environment":
         env["FASTMCP_STATELESS_HTTP"] = "false"
     else:
-        (tmp_path / ".env").write_text("FASTMCP_STATELESS_HTTP=false\n")
+        (tmp_path / ".env").write_text(
+            "FASTMCP_STATELESS_HTTP=false\n", encoding="utf-8"
+        )
     # The setting does reach fastmcp there, so the test can fail.
     probe = subprocess.run(
         [
@@ -336,6 +340,7 @@ def test_op_mcp_stays_stateless_whatever_fastmcp_stateless_http_says(tmp_path, s
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert probe.stdout.strip() == "False", probe.stderr
 
@@ -350,13 +355,13 @@ def test_op_mcp_stays_stateless_whatever_fastmcp_stateless_http_says(tmp_path, s
     try:
         deadline = time.monotonic() + 60
         while True:
-            assert process.poll() is None, log.read_text()
+            assert process.poll() is None, log.read_text(encoding="utf-8")
             try:
                 if _request(port, "GET", "/health")[0] == 200:
                     break
             except OSError:
                 pass
-            assert time.monotonic() < deadline, log.read_text()
+            assert time.monotonic() < deadline, log.read_text(encoding="utf-8")
             time.sleep(0.2)
         initialized = _request(port, "POST", "/mcp", INITIALIZE, {**KEY, **ACCEPT})
         stream = _request(port, "GET", "/mcp", headers={"Accept": "text/event-stream"})
@@ -367,4 +372,4 @@ def test_op_mcp_stays_stateless_whatever_fastmcp_stateless_http_says(tmp_path, s
     assert SESSION not in initialized[1]
     assert stream[0] == 405
     assert _allow(stream[1]) == {"POST", "DELETE"}
-    assert "(http, stateless)" in log.read_text()
+    assert "(http, stateless)" in log.read_text(encoding="utf-8")

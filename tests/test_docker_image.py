@@ -24,7 +24,9 @@ from openproject_mcp.version import __version__
 
 IMAGE = os.getenv("OP_MCP_IMAGE")
 # The one supported Python (#207), which the image is built on.
-PYTHON = (Path(__file__).parents[1] / ".python-version").read_text().strip()
+PYTHON = (
+    (Path(__file__).parents[1] / ".python-version").read_text(encoding="utf-8").strip()
+)
 pytestmark = pytest.mark.skipif(
     not IMAGE, reason="set OP_MCP_IMAGE to a built image to test it"
 )
@@ -51,7 +53,11 @@ INITIALIZE = {
 
 def _docker(*args: str, timeout: float = 60) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["docker", *args], capture_output=True, text=True, timeout=timeout
+        ["docker", *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        encoding="utf-8",
     )
 
 

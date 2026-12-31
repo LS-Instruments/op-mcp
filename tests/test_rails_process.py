@@ -11,9 +11,9 @@ import pytest
 pytestmark = pytest.mark.skipif(shutil.which("ruby") is None, reason="needs Ruby")
 
 DOCKER = r"""#!/bin/sh
-# docker exec NAME kill -9 PID | docker exec -i -u app -w /app NAME bundle ... LOOP
-echo "$*" | head -c 60 | head -1 >> "$CALLS"
-if [ "$3" = kill ]; then exec kill -9 "$5"; fi
+# docker exec NAME sh -c "kill -9 PID" | docker exec -i -u app -w /app NAME bundle ... LOOP
+{ printf "%.60s" "$*" | tr "\n" " "; echo; } >> "$CALLS"
+if [ "$3" = sh ]; then exec sh -c "$5"; fi
 for loop in "$@"; do :; done
 echo "a warning from the boot"
 exec ruby -e '
@@ -90,8 +90,30 @@ def test_a_script_that_hangs_is_killed_in_the_container(calls):
     with pytest.raises(oc.OpenProjectHarnessError, match="timed out after 1s"):
         oc.rails_runner("c", "sleep", timeout=1)
     assert time.monotonic() - started < 10
-    assert calls()[-1].startswith("exec c kill -9 ")
+    assert calls()[-1].startswith("exec c sh -c kill -9 ")
     assert _pid()  # a new process
+
+
+def test_an_interrupted_script_leaves_no_answer_behind(monkeypatch):
+    """Ctrl-C while waiting: the next script must not read the late answer."""
+    _pid()
+    process = oc._rails_processes["c"]
+
+    def interrupted(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(process, "_answer", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        oc.rails_runner("c", 'puts "DELETED=1"')
+    assert oc.rails_runner("c", 'puts "second"').stdout == "second\n"
+
+
+@pytest.mark.skipif(shutil.which("pkill") is None, reason="needs pkill")
+def test_a_boot_that_hangs_is_killed_in_the_container(monkeypatch, calls):
+    monkeypatch.setattr(oc, "RAILS_LOOP", "# MARK\nsleep")
+    with pytest.raises(oc.OpenProjectHarnessError, match="timed out after 1s"):
+        oc.rails_runner("c", "puts 1", timeout=1)
+    assert calls()[-1].startswith("exec c sh -c pkill -9 -f op-mcp-")
 
 
 def test_a_process_that_ends_says_so_and_is_replaced():

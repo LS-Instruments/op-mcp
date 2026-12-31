@@ -574,6 +574,7 @@ while (line = STDIN.gets)
   $stdout, $stderr = out, err
   begin
     RequestStore.clear! if defined?(RequestStore)
+    ActiveSupport::CurrentAttributes.clear_all if defined?(ActiveSupport::CurrentAttributes)
     ActiveRecord::Base.connection.clear_query_cache
     ActiveRecord::Base.uncached do
       eval(JSON.parse(line)["ruby"], TOPLEVEL_BINDING.dup)
@@ -659,22 +660,31 @@ class RailsProcess:
         if self.pid is None:
             self.pid = int(self._answer(deadline, timeout)["pid"])
         assert self.process.stdin is not None
-        # A process that just ended: _answer says so, with its last output.
-        with contextlib.suppress(BrokenPipeError):
-            self.process.stdin.write(json.dumps({"ruby": ruby}) + "\n")
-            self.process.stdin.flush()
-        answer = self._answer(deadline, timeout)
+        try:
+            # A process that just ended: _answer says so, with its last output.
+            with contextlib.suppress(BrokenPipeError):
+                self.process.stdin.write(json.dumps({"ruby": ruby}) + "\n")
+                self.process.stdin.flush()
+            answer = self._answer(deadline, timeout)
+        except BaseException:
+            # Interrupted (Ctrl-C): the next script must not read this answer.
+            self.stop()
+            raise
         return subprocess.CompletedProcess(
             ["rails", "runner", ruby], answer["status"], answer["out"], answer["err"]
         )
 
     def stop(self) -> None:
         """End it, inside the container too: stopping ``docker exec`` on the
-        host leaves a script that hangs running there (#366)."""
-        if self.alive() and self.pid is not None:
+        host leaves a script that hangs running there (#366). By its ID, or,
+        while Rails still boots, by the mark on its command line. Through the
+        shell, whose ``kill`` needs no program in the image."""
+        if self.alive():
+            find = f"pkill -9 -f {self.mark.strip()}"
+            command = find if self.pid is None else f"kill -9 {self.pid}"
             with contextlib.suppress(OpenProjectHarnessError):
                 _docker(
-                    "exec", self.name, "kill", "-9", str(self.pid),
+                    "exec", self.name, "sh", "-c", command,
                     check=False, timeout=30,
                 )  # fmt: skip
         self.process.kill()
@@ -710,14 +720,14 @@ def rails_runner(
     """Run Ruby with ``rails runner`` inside the container, for ``timeout``
     seconds at most.
 
-    Each runner boots Rails (about 450 MB), and test sessions sharing a kept
+    A runner boots Rails (about 450 MB), and test sessions sharing a kept
     container that each started some at once have run it out of memory. So
     the runners of one container take turns, across processes: a host-side
     lock per container name (``<name>.runner.lock``) lets one run at a time.
     One that hangs is stopped inside the container by coreutils' ``timeout``:
     stopping ``docker exec`` on the host would leave it running there (#366).
 
-    In a container no other session uses, one Rails process runs them all
+    With OPENPROJECT_TEST_INSTANCE_SETTINGS=1, one Rails process runs them all
     (``RailsProcess``).
     """
     with _exclusive(

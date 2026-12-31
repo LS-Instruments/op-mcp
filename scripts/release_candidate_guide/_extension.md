@@ -41,8 +41,9 @@ and choose **Quit**. Closing the window is not enough.
    Copy-Item "$env:APPDATA\Claude\claude_desktop_config.json" "$env:USERPROFILE\claude_desktop_config.backup.json"
    ```
 
-2. If it says that the file doesn't exist, look where **Settings** →
-   **Developer** → **Edit Config** shows it, and copy it from there.
+2. If it says that the file doesn't exist, look where **Edit Config** shows
+   it, and copy it from there. The button is in **Settings**, under
+   **Developer** or **Local MCP servers**, depending on Desktop's version.
 3. Write down which op-mcp you have installed now, so that you can put it
    back at the end: an extension (Settings → Desktop app → Extensions →
    Manage, and its version), a manual `openproject` entry in the file, or
@@ -141,18 +142,25 @@ workflow.)
 4. Keep the token. Click **Save**. Make sure the extension is switched on.
 5. Wait for the first start. It can take a few minutes the first time
    (Desktop downloads Python and the packages).
+6. Open Settings → **Local MCP servers** → op-mcp → **Advanced options**, and
+   look whether `OPENPROJECT_API_KEY` shows the token in plain text. Write
+   down "shown" or "hidden". Take no screenshot of this page.
 
 **Expected (step 2):** two fields, **OpenProject address** and **OpenProject
 API token**, each with a short description; the token is masked (dots).
+**Step 6:** both answers are fine. Desktop showed it so far, and the README
+and the site warn about it: "hidden" means that the warning can go (#697).
 
-- [ ] Pass / Fail: ___ (menu path: ___)
+- [ ] Pass / Fail: ___ (menu path: ___; token in Advanced options: shown / hidden)
 
 ### 2.8 The logs: start-up and address
 
-1. Desktop → Settings → **Developer** → **Open Logs Folder**. The commands
-   of this guide look in `%LOCALAPPDATA%\Claude\Logs`: if Desktop opened
-   another folder, put that one in them.
-2. Run:
+1. In Explorer, open `%LOCALAPPDATA%\Claude\Logs`: the commands of this
+   guide look there.
+2. If it holds no `mcp-server-op-mcp.log`, click **Open Logs Folder**
+   (Desktop → Settings → **Developer**, in versions that have that page), and
+   put the folder it opens in the commands.
+3. Run:
 
    ```powershell
    Select-String -Path "$env:LOCALAPPDATA\Claude\Logs\mcp-server-op-mcp.log" -Pattern "is read as", "error" | Select-Object -Last 5 | ForEach-Object Line
@@ -172,8 +180,9 @@ API token**, each with a short description; the token is masked (dots).
    ```
 
 **Expected:** with a uv of your own on this computer, `[UV Discovery] ✓
-Found system UV: uv.exe`; without one, `[UV Discovery] System UV not found,
-downloading bundled version...`. Both are fine: write the line down.
+Found system UV: uv.exe`; without one, a line with `System UV not found`
+(it goes on with `downloading bundled version...` or `using bundled
+version`). All are fine: write the line down.
 
 - [ ] Pass / Fail: ___ (UV Discovery line: ___)
 

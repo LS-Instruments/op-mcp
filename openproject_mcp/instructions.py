@@ -90,5 +90,5 @@ delete, what went with it and what was kept. Read these parts before \
 reporting.
 - A failed call's error starts with a category: \
 {_CATEGORY_LIST}. For Access denied, check_permissions shows the API key's \
-user and whether they are an admin.
+user and whether it is an admin.
 """

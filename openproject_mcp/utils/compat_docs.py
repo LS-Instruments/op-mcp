@@ -177,7 +177,8 @@ NOTES = {
     "get_meeting": (
         "The agenda, state, participants and series need OpenProject "
         f"{_MEETING_AGENDAS}+, the outcomes {_MEETING_OUTCOMES}+. An older "
-        "version gives the rest, and the answer says which parts are missing."
+        "version gives the rest, and the answer says which parts are missing. "
+        "17.4 and 17.5 don't give a series' backlog with its meetings."
     ),
     "run_query": (
         "For a query in an order set by hand, OpenProject answers with its "

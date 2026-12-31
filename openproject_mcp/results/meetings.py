@@ -120,8 +120,9 @@ class AgendaSection(ResultModel):
     )
     backlog: bool | None = Field(
         description="true for the backlog: topics kept for later, not on this "
-        "meeting's agenda (a series has one for all its meetings). Null "
-        "before OpenProject 17.6, which doesn't say."
+        "meeting's agenda (a series has one for all its meetings). Null when "
+        "that is unknown: OpenProject didn't list the section, because it was "
+        "added while the agenda was read."
     )
     total_items: int = Field(
         description="How many items the section has, those outside this page included."
@@ -136,14 +137,18 @@ class Agenda(ResultModel):
 
     sections: list[AgendaSection] = Field(
         description="Every section in the agenda's order, the backlog last, "
-        "also those without items on this page; [] for an empty agenda."
+        "also those without items on this page; [] for an empty agenda. "
+        "OpenProject 17.4 and 17.5 give the backlog only when it has items, "
+        "and never a series' one with its meetings."
     )
     total_items: int = Field(
-        description="How many items the agenda has in all, the backlog's included."
+        description="How many items all the sections have, the backlog's "
+        "included, though those aren't on this meeting's agenda: what offset "
+        "counts through."
     )
     offset: int = Field(
         description="0-based index of this page's first item, counted through "
-        "the whole agenda."
+        "every section, the backlog's items last."
     )
     next_offset: int | None = Field(
         description="The offset to pass for the next items; null when there are "
@@ -173,6 +178,7 @@ class Meeting(MeetingSummary):
         "not_given_by_version (this OpenProject doesn't give the agenda, the "
         "outcomes, the participants, the state and the series), "
         "outcomes_not_given_by_version (it gives the agenda, but not the "
-        "outcomes), meeting_template (a template, not a meeting that takes "
+        "outcomes), series_backlog_not_given_by_version (it doesn't give the "
+        "backlog of the meeting's series), meeting_template (a template, not a meeting that takes "
         "place)."
     )

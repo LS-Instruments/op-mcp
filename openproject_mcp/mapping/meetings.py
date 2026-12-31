@@ -43,6 +43,7 @@ _OUTCOMES = ".".join(map(str, compat.MEETING_OUTCOMES))
 # an empty list that may hide meetings.
 NOT_GIVEN = "not_given_by_version"
 OUTCOMES_NOT_GIVEN = "outcomes_not_given_by_version"
+SERIES_BACKLOG_NOT_GIVEN = "series_backlog_not_given_by_version"
 TEMPLATE = "meeting_template"
 MAY_BE_HIDDEN = "meetings_may_be_hidden"
 
@@ -145,13 +146,18 @@ def _agenda(
     """The page of ``page_size`` items from ``offset`` on, in their sections.
 
     OpenProject sends the whole agenda. The sections come in order, the items
-    in order within each. An item of a section that isn't listed (the backlog
-    on 17.4 and 17.5) goes in one of its own at the end, named by the item's
-    link, so that no item is lost.
+    in order within each. An item of a section that isn't listed goes in one
+    of its own at the end, named by the item's link, so that no item is lost.
+
+    17.4 and 17.5 list every section but the backlog, without a flag, and send
+    the items of both (meeting.rb, meeting_agenda_item.rb): a listed section
+    isn't the backlog there, and the unlisted one is. Later versions list the
+    backlog too, so a section missing there was added while op-mcp read the
+    agenda, and whether it is the backlog is unknown.
     """
     # Section ID -> (its title, whether it is the backlog, its items).
     grouped: dict[int, tuple[str | None, bool | None, list[MeetingAgendaItem]]] = {
-        section["id"]: (section.get("title") or None, section.get("backlog"), [])
+        section["id"]: (section.get("title") or None, section.get("backlog", False), [])
         for section in sections
     }
     for item in items:
@@ -160,7 +166,8 @@ def _agenda(
         if section_id is None:
             raise ValueError(f"agenda item #{item['id']} is in no section")
         if section_id not in grouped:
-            grouped[section_id] = (link.get("title") or None, None, [])
+            backlog = None if compat.sends_outcomes(item) else True
+            grouped[section_id] = (link.get("title") or None, backlog, [])
         grouped[section_id][2].append(item)
 
     end = offset + page_size
@@ -183,6 +190,17 @@ def _agenda(
         total_items=start,
         offset=offset,
         next_offset=end if end < start else None,
+    )
+
+
+def lacks_series_backlog(
+    meeting: MeetingResource, sections: Collection[SectionResource]
+) -> bool:
+    """Whether the meeting is a date of a series whose backlog this version
+    leaves out (17.4 and 17.5). An agenda without sections doesn't tell."""
+    return compat.is_series_date(meeting) and any(
+        not compat.says_backlog(section)
+        for section in sections["_embedded"]["elements"]
     )
 
 
@@ -238,6 +256,17 @@ def meeting(
                     "agenda items through its API, so whether any were recorded "
                     "is unknown: see OpenProject's web interface. OpenProject "
                     f"{_OUTCOMES} and later give them.",
+                )
+            )
+        if lacks_series_backlog(meeting, sections):
+            notices.append(
+                Notice(
+                    code=SERIES_BACKLOG_NOT_GIVEN,
+                    field="agenda",
+                    message=f"{_starting(server)} doesn't give the backlog of a "
+                    "series with its meetings, so whether topics wait there is "
+                    "unknown: see OpenProject's web interface. OpenProject "
+                    f"{_OUTCOMES} and later give it.",
                 )
             )
     fields: dict[str, Any] = {

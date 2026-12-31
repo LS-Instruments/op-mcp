@@ -139,23 +139,29 @@ def _section(section: AgendaSection) -> str:
     if section.backlog:
         text += "Backlog: topics kept for later, not on this meeting's agenda.\n"
     elif section.backlog is None:
-        text += f"Whether this is the backlog: {NOT_GIVEN}.\n"
+        text += "Whether this is the backlog is unknown: OpenProject didn't "
+        text += "list this section.\n"
     return text + "\n" * bool(section.items) + "".join(map(_item, section.items))
 
 
 def _agenda(agenda: Agenda | None) -> str:
     if agenda is None:
         return f"**Agenda and outcomes**: {NOT_GIVEN}\n"
-    total = agenda.total_items
-    count = f"{total} item{'' if total == 1 else 's'}"
+    later = sum(s.total_items for s in agenda.sections if s.backlog)
+    own = agenda.total_items - later
+    count = f"{own} item{'' if own == 1 else 's'}"
+    if later:
+        count += f", plus {later} in the backlog"
     text = f"## Agenda ({count})\n" + "".join(map(_section, agenda.sections))
     if not agenda.sections:
         text = "**Agenda**: empty\n"
     shown = sum(len(section.items) for section in agenda.sections)
     if agenda.offset == 0 and agenda.next_offset is None:
         return text  # the whole agenda: its heading and sections say so
-    text += f"\n📄 **Pagination**: {shown} of the agenda's {count}, "
-    text += f"from offset {agenda.offset} on"
+    text += f"\n📄 **Pagination**: {shown} of {agenda.total_items} items in all"
+    if later:
+        text += ", the backlog's included"
+    text += f", from offset {agenda.offset} on"
     if not shown:
         text += ", which is past the end"
     text += "\n"

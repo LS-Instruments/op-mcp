@@ -38,6 +38,7 @@ from openproject_mcp.api.types import (
     Collection,
     Meeting,
     MeetingAgendaItem,
+    MeetingSection,
     ProjectScope,
     TimeEntry,
 )
@@ -587,6 +588,19 @@ def sends_outcomes(item: MeetingAgendaItem) -> bool:
     """Whether the server gives this agenda item's outcomes (17.6+): the item
     has the list of them, empty when nothing was recorded."""
     return "outcomes" in (item.get("_links") or {})
+
+
+def is_series_date(meeting: Meeting) -> bool:
+    """Whether the meeting is a date of a series, not the series' template."""
+    series = (meeting.get("_links") or {}).get("recurringMeeting")
+    return bool(series) and not meeting.get("template")
+
+
+def says_backlog(section: MeetingSection) -> bool:
+    """Whether the server says if this section is the backlog, and lists the
+    backlog with the others (17.6+), a series' one with each of its dates
+    (sections_by_meeting_api.rb)."""
+    return "backlog" in section
 
 
 async def server_name(client: Any) -> str:

@@ -159,7 +159,7 @@ tool works without it, and its answer says what is missing.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. |
+| `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. 17.4 and 17.5 don't give a series' backlog with its meetings. |
 | `list_meetings` | all (15+) | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}` | A meeting's state and series need OpenProject 17.4+; older versions list the rest. The time filter differs (up to 17.5 vs. 17.6+); openproject_mcp/compat.py picks the right one. |
 
 ## Attachments

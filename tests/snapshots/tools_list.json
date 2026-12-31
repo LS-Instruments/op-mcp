@@ -17910,11 +17910,11 @@
                   "description": "The offset to pass for the next items; null when there are no more."
                 },
                 "offset": {
-                  "description": "0-based index of this page's first item, counted through the whole agenda.",
+                  "description": "0-based index of this page's first item, counted through every section, the backlog's items last.",
                   "type": "integer"
                 },
                 "sections": {
-                  "description": "Every section in the agenda's order, the backlog last, also those without items on this page; [] for an empty agenda.",
+                  "description": "Every section in the agenda's order, the backlog last, also those without items on this page; [] for an empty agenda. OpenProject 17.4 and 17.5 give the backlog only when it has items, and never a series' one with its meetings.",
                   "items": {
                     "description": "A section of a meeting's agenda.",
                     "properties": {
@@ -17927,7 +17927,7 @@
                             "type": "null"
                           }
                         ],
-                        "description": "true for the backlog: topics kept for later, not on this meeting's agenda (a series has one for all its meetings). Null before OpenProject 17.6, which doesn't say."
+                        "description": "true for the backlog: topics kept for later, not on this meeting's agenda (a series has one for all its meetings). Null when that is unknown: OpenProject didn't list the section, because it was added while the agenda was read."
                       },
                       "id": {
                         "description": "Section ID.",
@@ -18184,7 +18184,7 @@
                   "type": "array"
                 },
                 "total_items": {
-                  "description": "How many items the agenda has in all, the backlog's included.",
+                  "description": "How many items all the sections have, the backlog's included, though those aren't on this meeting's agenda: what offset counts through.",
                   "type": "integer"
                 }
               },
@@ -18415,7 +18415,7 @@
           "description": "Where it takes place: a room, an address or a link to a call, as entered; null when it isn't set."
         },
         "notices": {
-          "description": "What to know about this answer. Codes: not_given_by_version (this OpenProject doesn't give the agenda, the outcomes, the participants, the state and the series), outcomes_not_given_by_version (it gives the agenda, but not the outcomes), meeting_template (a template, not a meeting that takes place).",
+          "description": "What to know about this answer. Codes: not_given_by_version (this OpenProject doesn't give the agenda, the outcomes, the participants, the state and the series), outcomes_not_given_by_version (it gives the agenda, but not the outcomes), series_backlog_not_given_by_version (it doesn't give the backlog of the meeting's series), meeting_template (a template, not a meeting that takes place).",
           "items": {
             "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
             "properties": {

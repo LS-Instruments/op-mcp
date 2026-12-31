@@ -810,7 +810,7 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
 # notes and an outcome of several lines, a work package and a participant the
 # API key can't see, a deleted work package, the backlog, and a page of a long
 # agenda. Then one from a version that gives no agenda, and one from a
-# version that gives no outcomes and doesn't say which section is the backlog.
+# version that gives no outcomes, with a section OpenProject didn't list.
 MEETING_SUMMARY = MeetingSummary(
     id=9001,
     title="Steering **group**\nQ1",

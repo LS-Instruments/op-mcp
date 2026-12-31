@@ -2,8 +2,8 @@
 Network-free.
 
 What OpenProject's API gives depends on its version: the state, the
-participants, the series and the agenda from 17.4, the outcomes and which
-section is the backlog from 17.6. A tool never shows a part it wasn't given as
+participants, the series and the agenda from 17.4, the outcomes and a series'
+backlog from 17.6. A tool never shows a part it wasn't given as
 an empty one.
 """
 
@@ -295,7 +295,7 @@ async def test_the_agenda_reads_in_order(tool_text):
         "**Participants** (1):\n"
         "- Bo Berg (ID: 5)\n"
         "**Attachments**: none\n\n"
-        "## Agenda (5 items)\n\n"
+        "## Agenda (4 items, plus 1 in the backlog)\n\n"
         "### Section #1: Status (3 items)\n\n"
         "- Item #11: **Topic 11**\n"
         "  Kind: simple | Duration: 0.16666666666666666 h (10 min) | "
@@ -357,7 +357,7 @@ async def test_a_long_agenda_comes_in_pages_across_its_sections(call_tool):
         result = await call_tool("get_meeting", arguments, _with(**FULL))
         pages.append(_item_ids(result))
         text = result.content[0].text
-        assert "of the agenda's 5 items" in text
+        assert "of 5 items in all, the backlog's included, from offset" in text
         following = result.structured_content["agenda"]["next_offset"]
         assert (f"Use `offset={following}`" in text) is (following is not None)
         offset = following
@@ -366,7 +366,8 @@ async def test_a_long_agenda_comes_in_pages_across_its_sections(call_tool):
 
 async def test_a_page_past_the_end_of_the_agenda_says_so(tool_text):
     text = await tool_text("get_meeting", _with(**FULL), meeting_id=7, offset=50)
-    assert "0 of the agenda's 5 items, from offset 50 on, which is past the end" in text
+    assert "0 of 5 items in all, the backlog's included, from offset 50 on" in text
+    assert "which is past the end" in text
     assert "### Section #1: Status (3 items, none of them on this page)" in text
 
 
@@ -394,20 +395,62 @@ async def test_an_older_version_never_shows_a_missing_agenda_as_empty(call_tool)
 
 
 async def test_17_4_gives_no_outcomes_and_does_not_list_the_backlog(call_tool):
-    """The backlog's item comes, its section doesn't: it is shown last, under
-    the title its link has."""
+    """The backlog's item comes, its section doesn't: it is shown last, as the
+    backlog, under the title its link has; every listed section isn't it."""
     section = {"id": 1, "title": "Status"}
     client = _with([_item(11, outcomes=None), _item(12, 9, outcomes=None)], [section])
     result = await call_tool("get_meeting", {"meeting_id": 7}, client)
     text = result.content[0].text
     assert _item_ids(result) == [[11], [12]]
     assert "### Section #9: Later (1 item)\n" in text
-    assert "Whether this is the backlog: not given by this OpenProject.\n" in text
+    assert "## Agenda (1 item, plus 1 in the backlog)\n" in text
+    assert text.count("Backlog: topics kept for later") == 1
+    assert "Whether this is the backlog" not in text
     assert "  Outcomes: not given by this OpenProject\n" in text
     assert "Outcomes: none" not in text
     assert "OpenProject 17.5.1 doesn't give the outcomes" in text
-    first = result.structured_content["agenda"]["sections"][0]
-    assert first["backlog"] is None and first["items"][0]["outcomes"] is None
+    first, later = result.structured_content["agenda"]["sections"]
+    assert first["backlog"] is False and later["backlog"] is True
+    assert first["items"][0]["outcomes"] is None
+
+
+SERIES = {"recurringMeeting": _link("recurring_meetings", 8, "Weekly")}
+
+
+@pytest.mark.parametrize(
+    "links, template, flagged, noted",
+    [
+        (SERIES, False, False, True),
+        (SERIES, False, True, False),
+        (SERIES, True, False, False),
+        ({}, False, False, False),
+    ],
+    ids=["17.5 date", "17.6 date", "17.5 template", "17.5 single"],
+)
+async def test_a_series_backlog_that_is_not_given_is_said(
+    call_tool, links, template, flagged, noted
+):
+    """17.4 and 17.5 send neither the section nor the items of the backlog a
+    series keeps for its meetings."""
+    section = _section(1) if flagged else {"id": 1, "title": "Status"}
+    client = _with(sections=[section], template=template)
+    client.answers["get_meeting"]["_links"] |= links
+    result = await call_tool("get_meeting", {"meeting_id": 7}, client)
+    codes = [notice["code"] for notice in result.structured_content["notices"]]
+    assert ("series_backlog_not_given_by_version" in codes) is noted
+    message = "OpenProject 17.5.1 doesn't give the backlog of a series"
+    assert (message in result.content[0].text) is noted
+
+
+async def test_a_section_added_while_reading_is_not_called_the_backlog(call_tool):
+    """From 17.6 on the backlog is listed, so an unlisted section is new."""
+    client = _with([_item(11), _item(12, 9)], [_section(1)])
+    result = await call_tool("get_meeting", {"meeting_id": 7}, client)
+    text = result.content[0].text
+    first, new = result.structured_content["agenda"]["sections"]
+    assert first["backlog"] is False and new["backlog"] is None
+    assert "Whether this is the backlog is unknown" in text
+    assert "## Agenda (2 items)\n" in text
 
 
 async def test_notes_cannot_read_as_another_item(tool_text):

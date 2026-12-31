@@ -167,8 +167,11 @@ async def get_meeting(
             'user lacks the "View meetings" permission there; OpenProject '
             "doesn't say which.",
         ) from e
-    if items is None or not all(
-        map(compat.sends_outcomes, items["_embedded"]["elements"])
+    if (
+        items is None
+        or sections is None
+        or not all(map(compat.sends_outcomes, items["_embedded"]["elements"]))
+        or meetings_mapping.lacks_series_backlog(meeting, sections)
     ):
         server = await compat.server_name(client)
     return meetings_mapping.meeting(

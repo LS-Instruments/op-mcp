@@ -59,7 +59,7 @@ Lists
 
 Answers
 - Write tools report what OpenProject did unasked: fields it set itself, other work packages whose dates or scheduling mode it changed, and for a delete, what went with it and what was kept. Read these parts before reporting.
-- A failed call's error starts with a category: Invalid input, Not found, Access denied, Conflict, Unavailable, Connection failed, OpenProject server error, OpenProject error or Internal error. For Access denied, check_permissions shows the API key's user and whether they are an admin.
+- A failed call's error starts with a category: Invalid input, Not found, Access denied, Conflict, Unavailable, Connection failed, OpenProject server error, OpenProject error or Internal error. For Access denied, check_permissions shows the API key's user and whether it is an admin.
 ```
 
 ## Connection and permissions
@@ -2837,10 +2837,10 @@ that it was cancelled.
 | `attachments[].container.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `attachments[].container_kind` | string or null | What kind of item the container is: work_package, wiki_page, news, forum_message, document, budget, meeting, activity or grid; unknown for a container the API key's user can't see. OpenProject may add others, published by the name of their API path. Null when container is null. |
 | `agenda` | object or null | Its agenda with the outcomes. Null before OpenProject 17.4, which doesn't give it: the meeting may well have one. |
-| `agenda.sections` | array of object | Every section in the agenda's order, the backlog last, also those without items on this page; [] for an empty agenda. |
+| `agenda.sections` | array of object | Every section in the agenda's order, the backlog last, also those without items on this page; [] for an empty agenda. OpenProject 17.4 and 17.5 give the backlog only when it has items, and never a series' one with its meetings. |
 | `agenda.sections[].id` | integer | Section ID. |
 | `agenda.sections[].title` | string or null | The section's title; null for one without a title. |
-| `agenda.sections[].backlog` | boolean or null | true for the backlog: topics kept for later, not on this meeting's agenda (a series has one for all its meetings). Null before OpenProject 17.6, which doesn't say. |
+| `agenda.sections[].backlog` | boolean or null | true for the backlog: topics kept for later, not on this meeting's agenda (a series has one for all its meetings). Null when that is unknown: OpenProject didn't list the section, because it was added while the agenda was read. |
 | `agenda.sections[].total_items` | integer | How many items the section has, those outside this page included. |
 | `agenda.sections[].items` | array of object | Its items in the agenda's order, those of this page only. |
 | `agenda.sections[].items[].id` | integer | Agenda item ID. |
@@ -2861,12 +2861,12 @@ that it was cancelled.
 | `agenda.sections[].items[].outcomes[].work_package` | object or null | The work package of a work_package outcome; null for the other kinds, and when that work package was deleted. |
 | `agenda.sections[].items[].outcomes[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `agenda.sections[].items[].outcomes[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `agenda.total_items` | integer | How many items the agenda has in all, the backlog's included. |
-| `agenda.offset` | integer | 0-based index of this page's first item, counted through the whole agenda. |
+| `agenda.total_items` | integer | How many items all the sections have, the backlog's included, though those aren't on this meeting's agenda: what offset counts through. |
+| `agenda.offset` | integer | 0-based index of this page's first item, counted through every section, the backlog's items last. |
 | `agenda.next_offset` | integer or null | The offset to pass for the next items; null when there are no more. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
-| `notices` | array of object | What to know about this answer. Codes: not_given_by_version (this OpenProject doesn't give the agenda, the outcomes, the participants, the state and the series), outcomes_not_given_by_version (it gives the agenda, but not the outcomes), meeting_template (a template, not a meeting that takes place). |
+| `notices` | array of object | What to know about this answer. Codes: not_given_by_version (this OpenProject doesn't give the agenda, the outcomes, the participants, the state and the series), outcomes_not_given_by_version (it gives the agenda, but not the outcomes), series_backlog_not_given_by_version (it doesn't give the backlog of the meeting's series), meeting_template (a template, not a meeting that takes place). |
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |

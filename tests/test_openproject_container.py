@@ -15,6 +15,9 @@ import pytest
 def _private_cache(monkeypatch, tmp_path):
     """Keep the harness's lock and token files out of the user's own cache."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+    # These fake docker's one-off runs; tests/test_rails_process.py has the
+    # process kept in an unshared container.
+    monkeypatch.delenv("OPENPROJECT_TEST_INSTANCE_SETTINGS", raising=False)
 
 
 def _fake_logs(monkeypatch, text):

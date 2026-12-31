@@ -3,6 +3,7 @@
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -78,10 +79,11 @@ def test_the_workflow_runs_every_shard():
 
 
 def _collected(*options: str) -> list[str]:
-    """The node IDs ``pytest -m integration --collect-only`` selects."""
+    """The node IDs ``pytest -m integration --collect-only`` selects, from
+    every test file, as the workflow runs it."""
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q"]
-        + ["-p", "no:cacheprovider", "-m", "integration", *options, *LIVE],
+        + ["-p", "no:cacheprovider", "-m", "integration", *options],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -94,9 +96,16 @@ def _collected(*options: str) -> list[str]:
 
 def test_the_shards_together_run_every_live_test_once():
     """As the workflow runs them: each shard's selection, and all of them
-    together the unsharded run's."""
-    every = _collected()
+    together the unsharded run's. And the workflow runs when a file with a
+    live test changes."""
+    runs = [(), *(("--shard", f"{k}/3") for k in (1, 2, 3))]
+    with ThreadPoolExecutor(2) as pool:
+        every, *parts = pool.map(lambda options: _collected(*options), runs)
     assert len(every) > 100
-    parts = [_collected("--shard", f"{k}/3") for k in (1, 2, 3)]
     assert all(parts)
     assert sorted(test for part in parts for test in part) == sorted(every)
+
+    workflow = yaml.safe_load(INTEGRATION.read_text(encoding="utf-8"))
+    patterns = workflow["jobs"]["changes"]["with"]["patterns"].split()
+    for name in {test.partition("::")[0] for test in every}:
+        assert any(re.search(pattern, name) for pattern in patterns), name

@@ -135,6 +135,20 @@ date unless `sort_by` says otherwise. `sort_by` also takes `due_date`,
 `updated_at` and `priority`; a leading `-` reverses the order (`-priority` =
 highest priority first).
 
+### Saved views
+
+```text
+Which views are saved in project 3?
+Run the view "Overdue by person" and tell me who has the most
+```
+
+Tools: `list_queries` (`project_id: 3`), `run_query`.
+
+**Expected:** the list gives each view's project, owner, kind and filters, and
+says whether it is public or private; two views of the same name can be told
+apart. The run shows the same work packages, in the same order, as the view
+does in OpenProject. Someone else's private view is not listed.
+
 ### Reading and changing one work package
 
 ```text
@@ -161,10 +175,12 @@ doesn't keep.
 
 ```text
 What types can I use in project 3?
+Which custom fields does a Task have in project 3, and what do they accept?
 Create a Task "Update the installation guide" in project 3, due 2026-12-15, assigned to user 7
 ```
 
-Tools: `list_types`, `create_work_package` (`type_id` is required).
+Tools: `list_types`, `list_custom_fields`, `create_work_package` (`type_id`
+is required).
 
 ### Moving to another project
 

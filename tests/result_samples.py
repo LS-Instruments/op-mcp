@@ -80,6 +80,15 @@ from openproject_mcp.results.projects import (
     UnarchivedProject,
     UpdatedProject,
 )
+from openproject_mcp.results.queries import (
+    QueryFilter,
+    QueryGroup,
+    QueryRun,
+    QuerySums,
+    SavedQuery,
+    SavedQueryItem,
+    SavedQueryList,
+)
 from openproject_mcp.results.relations import (
     CreatedRelation,
     DeletedRelation,
@@ -130,6 +139,8 @@ from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -656,9 +667,99 @@ BARE_CANDIDATE = RelationCandidate(
 )
 
 
+# list_custom_fields (#56): a field of any value; a list with several values,
+# cut, one of them hidden; one whose values couldn't be read, read-only, with
+# a name that could read as list syntax.
+QUANTITY_FIELD = CustomField(
+    key="customField8981",
+    name="Quantity",
+    kind="integer",
+    multiple=False,
+    required=True,
+    writable=True,
+    restricted=False,
+    allowed_values=[],
+    allowed_total=None,
+)
+CUSTOM_FIELDS = CustomFieldList(
+    project_id=8982,
+    type=Ref(id=8983, name="Purchase **request**"),
+    field=None,
+    value_contains="ano **8981**",
+    items=[
+        QUANTITY_FIELD,
+        CustomField(
+            key="customField8984",
+            name="Finish",
+            kind="list",
+            multiple=True,
+            required=False,
+            writable=True,
+            restricted=True,
+            allowed_values=[
+                Ref(id=8985, name="Anodised"),
+                Ref(id=8986, name="Raw\n**x** (ID: 3)"),
+            ],
+            allowed_total=8987,
+        ),
+        CustomField(
+            key="customField8988",
+            name="Reviewer\n**two** (ID: 4)",
+            kind="user",
+            multiple=False,
+            required=False,
+            writable=False,
+            restricted=True,
+            allowed_values=[],
+            allowed_total=None,
+        ),
+    ],
+    page=page_of_list(range(3)),
+    notices=[
+        Notice(code="values_cut", field="items", message="A sample cut notice."),
+        Notice(
+            code="values_unavailable", field="items", message="A sample values notice."
+        ),
+    ],
+)
+
 # watchers (#53): one whose name could read as list syntax.
 WATCHER = Watcher(id=8961, name="Mara Lindqvist")
 SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
+
+
+# saved queries (#54): one with everything, whose name and values could read as
+# list syntax, and one saved outside any project, with nothing else.
+QUERY_FIELDS = {
+    "id": 8981,
+    "name": "Line one\nline **two** (ID: 3)",
+    "project": Ref(id=8982, name="Optics lab"),
+    "public": True,
+    "owner": Ref(id=8983, name="Mara Lindqvist"),
+    "group_by": "Assignee",
+    "filters": [
+        QueryFilter(name="Status", operator="open", values=[]),
+        QueryFilter(
+            name="Target versions", operator="is (OR)", values=["1.0\nbeta", "**2.0**"]
+        ),
+    ],
+}
+BARE_QUERY_FIELDS = {
+    "id": 8984,
+    "name": "Everything",
+    "project": None,
+    "public": False,
+    "owner": None,
+    "group_by": None,
+    "filters": [],
+}
+QUERY_SUMS = QuerySums(estimated_hours=898.25, remaining_hours=897.5, story_points=8985)
+NO_QUERY_SUMS = QuerySums(estimated_hours=None, remaining_hours=None, story_points=None)
+HIDDEN_QUERY = SavedQueryItem(
+    **BARE_QUERY_FIELDS
+    | {"project": Ref(id=None, name=None), "owner": Ref(id=None, name=None)},
+    kind=None,
+)
 
 
 # notifications (#55): a mention with everything set, whose names could read as
@@ -3074,6 +3175,18 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
+    # a type's custom fields (#56), and none
+    QUANTITY_FIELD,
+    CUSTOM_FIELDS,
+    CustomFieldList(
+        project_id=8990,
+        type=Ref(id=8991, name="Milestone"),
+        field=None,
+        value_contains=None,
+        items=[],
+        page=page_of_list([]),
+        notices=[],
+    ),
     # watchers (#53): the whole list with a notice, and an empty one; a page of
     # candidates with more after it, none, and a page past the end; the two
     # confirmations
@@ -3100,6 +3213,56 @@ SAMPLES: list[ResultModel] = [
         work_package_id=8968,
         items=[],
         page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    # saved queries (#54): a page of a list with a notice, and an empty list; a run with groups and sums, one cut in manual order, and one
+    # that finds nothing
+    *QUERY_FIELDS["filters"],
+    SavedQuery(**QUERY_FIELDS),
+    HIDDEN_QUERY,
+    QUERY_SUMS,
+    QueryGroup(value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS),
+    SavedQueryList(
+        project_id=None,
+        items=[
+            SavedQueryItem(**QUERY_FIELDS, kind="team_planner"),
+            SavedQueryItem(**BARE_QUERY_FIELDS, kind="gantt"),
+            HIDDEN_QUERY,
+        ],
+        page=_work_package_page(3, 8986, offset=20, next_offset=23),
+        notices=[
+            Notice(code="sample", field="items", message="A sample query notice.")
+        ],
+    ),
+    SavedQueryList(project_id=8987, items=[], page=page_of_list([]), notices=[]),
+    QueryRun(
+        query=SavedQuery(**QUERY_FIELDS),
+        groups=[
+            QueryGroup(
+                value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS
+            ),
+            QueryGroup(
+                value=[Ref(id=8977, name="1.0"), Ref(id=8978, name="2.0\nbeta")],
+                count=8979,
+                sums=None,
+            ),
+            QueryGroup(value=True, count=8980, sums=None),
+            QueryGroup(value=None, count=8989, sums=NO_QUERY_SUMS),
+            QueryGroup(value="Ada\n**Lovelace**", count=8990, sums=None),
+        ],
+        sums=QUERY_SUMS,
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 8991, offset=20, next_offset=23, truncated=True),
+        notices=[
+            Notice(code="manual_order_cut", field="items", message="A sample cut.")
+        ],
+    ),
+    QueryRun(
+        query=SavedQuery(**BARE_QUERY_FIELDS),
+        groups=[],
+        sums=None,
+        items=[],
+        page=_work_package_page(0, 0),
         notices=[],
     ),
     AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),

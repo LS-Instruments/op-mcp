@@ -954,6 +954,11 @@ async def test_relation_candidates_without_query_or_page(client, http):
     assert _query(url) == {"type": "relates"}
 
 
+async def test_a_work_package_schema_is_read_by_project_and_type(client, http):
+    http.get(f"{API}/work_packages/schemas/3-1", payload={"_type": "Schema"})
+    assert await client.get_work_package_schema(3, 1) == {"_type": "Schema"}
+
+
 async def test_watchers_are_a_normalized_collection(client, http):
     """GET /work_packages/{id}/watchers (#53) has no paging."""
     http.get(f"{API}/work_packages/7/watchers", payload={"total": 0, "count": 0})
@@ -976,6 +981,25 @@ async def test_available_watchers_send_the_page(client, http, arguments, query):
     ((_, url, _),) = _calls(http)
     assert urlsplit(url).path == f"/api/v3{path}"
     assert _query(url) == query
+
+
+@pytest.mark.parametrize("filters", [None, '[{"project_id": {}}]'])
+async def test_saved_queries_and_their_views(client, http, filters):
+    """GET /queries (#54) has no paging; GET /views is read page by page."""
+    http.get(
+        re.compile(rf"{re.escape(API)}/(queries|views).*"), payload={}, repeat=True
+    )
+    assert (await client.list_queries(filters))["_embedded"] == {"elements": []}
+    assert (await client.list_views(filters))["_embedded"] == {"elements": []}
+    sent = {} if filters is None else {"filters": filters}
+    (_, queries, _), (_, views, _) = _calls(http)
+    assert _query(queries) == sent
+    assert _query(views) == sent | {"offset": "1", "pageSize": "100"}
+
+
+async def test_a_saved_query_runs_with_the_page(client, http):
+    http.get(f"{API}/queries/7?offset=2&pageSize=20", payload={"id": 7})
+    assert await client.run_query(7, offset=2, page_size=20) == {"id": 7}
 
 
 async def test_a_watcher_is_sent_as_a_user_link(client, http):

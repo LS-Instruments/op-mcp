@@ -384,11 +384,15 @@ def changed_fields(before: Any, after: Any) -> set[str]:
     }
 
 
-def set_at(root: Any, path: Path_, value: Any) -> None:
-    target = root
-    for part in path[:-1]:
-        target = target[part]
-    target[path[-1]] = value
+def with_leaf(root: Any, path: Path_, value: Any) -> Any:
+    """``root`` with the leaf at ``path`` set to ``value``. Only the objects
+    and lists on the way to it are copied, the rest is shared: a run changes
+    some 100,000 leaves, and copying each response whole took much of its
+    time. So nothing may change ``root`` or the result in place."""
+    head, rest = path[0], path[1:]
+    changed = copy.copy(root)
+    changed[head] = with_leaf(root[head], rest, value) if rest else value
+    return changed
 
 
 # --- changes valid for a leaf's type --------------------------------------------
@@ -645,8 +649,7 @@ async def differential(
                     else:
                         options = changes(value, precise=precise)
                     for variant, new in options:
-                        changed = copy.deepcopy(bodies)
-                        set_at(changed[method], path, new)
+                        changed = with_leaf(bodies, (method, *path), new)
                         await base.check(
                             findings,
                             f"{method} {where}",
@@ -670,8 +673,7 @@ async def differential(
                         ("", v) for v in choices if v != value and v not in taken
                     ]
                 for variant, new in options:
-                    arguments = copy.deepcopy(base.arguments)
-                    set_at(arguments, path, new)
+                    arguments = with_leaf(base.arguments, path, new)
                     await base.check(findings, source, variant, bodies, arguments)
                     stats.runs += 1
                     stats.changed += 1

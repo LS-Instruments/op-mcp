@@ -36,6 +36,7 @@ from openproject_mcp.services import meetings as meeting_queries  # noqa: E402
 from openproject_mcp.services import news as news_queries  # noqa: E402
 from openproject_mcp.services import notifications as notification_queries  # noqa: E402
 from openproject_mcp.services import projects as project_queries  # noqa: E402
+from openproject_mcp.services import queries as query_services  # noqa: E402
 from openproject_mcp.services import relations as relation_queries  # noqa: E402
 from openproject_mcp.services import rescheduling  # noqa: E402
 from openproject_mcp.services import sprints as sprint_queries  # noqa: E402
@@ -278,6 +279,8 @@ def record(image: str) -> Path:
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
+        areas.run("custom fields", record_custom_fields, instance, save, scope)
+        areas.run("saved queries", record_queries, instance, save)
         areas.run("notifications", record_notifications, instance, save)
         areas.run("comment edits", record_comment_edits, instance, save)
         areas.run("meetings", record_meetings, instance, save)
@@ -2173,6 +2176,225 @@ puts 'JSON=' + {{role: role.id}}.to_json
     status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
     assert status == 200, locked
     save("error_watcher_locked", *add(watcher["id"]))
+
+
+# The custom fields record_custom_fields makes: name -> format. Hierarchy and
+# weighted item list fields need OpenProject's Enterprise plan.
+CUSTOM_FIELD_FORMATS = {
+    "Contract serial": "string",
+    "Contract remarks": "text",
+    "Contract quantity": "int",
+    "Contract weight": "float",
+    "Contract delivery": "date",
+    "Contract approved": "bool",
+    "Contract datasheet": "link",
+    "Contract finish": "list",
+    "Contract options": "list",
+    "Contract reviewer": "user",
+    "Contract release": "version",
+}
+
+
+def record_custom_fields(instance, save, scope: str) -> None:
+    """What list_custom_fields reads (#56): the project's types; the schema of
+    a type with a custom field of each format, and of one without any; the
+    form for a new work package, which gives the allowed values, and the
+    collection it links for a user field. And the refusals: a member who may
+    not create work packages, a type and a project that don't exist. The
+    schema of a type the project doesn't use is no refusal, which is why the
+    tool reads the project's types."""
+    project = instance.create_scratch_project(prefix="contract-fields")
+    pid, type_id = project["id"], instance.type_id(project["id"])
+    seeded = rails_json(
+        instance,
+        RUBY_ENABLE_CUSTOM_FIELD
+        + f"""
+project = Project.find({pid})
+type = Type.find({type_id})
+Version.create!(project: project, name: 'Contract version')
+JSON.parse({json.dumps(json.dumps(CUSTOM_FIELD_FORMATS))}).each do |name, format|
+  cf = WorkPackageCustomField.new(name: name, field_format: format, is_for_all: false)
+  cf.is_required = true if format == 'int'
+  cf.multi_value = true if name == 'Contract options'
+  %w[Anodised Painted Raw].each {{ |value| cf.custom_options.build(value: value) }} if format == 'list'
+  cf.save!
+  enable_custom_field(project, cf, type)
+end
+role = ProjectRole.create!(name: 'Contract viewer', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    reader = instance.create_user_with_token()
+    membership(instance, reader, pid, seeded["role"])
+
+    status, types = instance.call("GET", f"/{scope}/{pid}/types")
+    save("custom_fields_types", status, types)
+    used = {t["id"] for t in types["_embedded"]["elements"]}
+    every = instance.request("GET", "/types")["_embedded"]["elements"]
+
+    def schema(name: str, caller, type_: int) -> Any:
+        return save(name, *caller.call("GET", f"/work_packages/schemas/{pid}-{type_}"))
+
+    def form(name: str, caller) -> Any:
+        body = {"_links": {"type": {"href": f"/api/v3/types/{type_id}"}}}
+        return save(
+            name, *caller.call("POST", f"/{scope}/{pid}/work_packages/form", body)
+        )
+
+    schema("custom_fields_schema", instance, type_id)
+    schema("custom_fields_schema_none", instance, min(used - {type_id}))
+    schema(
+        "custom_fields_schema_type_not_in_project",
+        instance,
+        min(t["id"] for t in every if t["id"] not in used),
+    )
+    schema("error_404_custom_fields_unknown_type", instance, 99_999_999)
+    save(
+        "error_404_custom_fields_unknown_project",
+        *instance.call("GET", f"/{scope}/99999999/types"),
+    )
+    fields = form("custom_fields_form", instance)["_embedded"]["schema"]
+    href = next(
+        field["_links"]["allowedValues"]["href"]
+        for field in fields.values()
+        if isinstance(field, dict) and field.get("name") == "Contract reviewer"
+    )
+    path = href.split("/api/v3", 1)[1]
+    save(
+        "custom_fields_users",
+        *instance.call("GET", f"{path}&pageSize={ALLOWED_VALUES_LIMIT}"),
+    )
+    as_reader = as_user(instance, reader)
+    schema("custom_fields_schema_as_viewer", as_reader, type_id)
+    form("error_403_custom_fields_form", as_reader)
+    # On 15-17 a new project takes over the custom fields of its types: the
+    # required one would refuse the work packages of the areas after this one.
+    rails_json(
+        instance,
+        "WorkPackageCustomField.where(name: 'Contract quantity')"
+        ".update_all(is_required: false); puts 'JSON={}'",
+    )
+
+
+def record_queries(instance, save) -> None:
+    """Saved queries (#54), as the saved-query tools receive them: a project's,
+    of every sort the tools tell apart (filtered, grouped with sums, in manual
+    order, without a view), and their views; running them, a page at a time;
+    and as another member: someone's public query, and someone's private one,
+    which reads as missing."""
+    project = instance.create_scratch_project(prefix="contract-queries")
+    pid = project["id"]
+    owner, reader = (instance.create_user_with_token() for _ in range(2))
+    admin = seeded_role(instance, user_queries.project_role_filters(), "Project admin")
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, owner, pid, admin)
+    membership(instance, reader, pid, member)
+    as_owner = as_user(instance, owner)
+
+    def href(path: str) -> dict[str, str]:
+        return {"href": f"/api/v3/{path}"}
+
+    for number, assigned in ((1, True), (2, True), (3, False)):
+        links = {
+            "project": href(f"projects/{pid}"),
+            "type": href(f"types/{instance.type_id(pid)}"),
+        }
+        if assigned:
+            links["assignee"] = href(f"users/{owner['id']}")
+        instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": f"Contract queried {number}",
+                "estimatedTime": f"PT{number}H30M",
+                "dueDate": f"2027-01-1{number}",
+                "_links": links,
+            },
+        )
+    version = instance.request(
+        "POST",
+        "/versions",
+        {
+            "name": "Contract queried version",
+            "_links": {"definingProject": href(f"projects/{pid}")},
+        },
+    )
+
+    def condition(name: str, operator: str, values: list[str], linked: str = ""):
+        links: dict[str, Any] = {
+            "filter": href(f"queries/filters/{name}"),
+            "operator": href(f"queries/operators/{quote(operator, safe='')}"),
+        }
+        if linked:
+            links["values"] = [href(f"{linked}/{value}") for value in values]
+            return {"_links": links}
+        return {"values": values, "_links": links}
+
+    def query(name: str, view: str | None, *filters: Any, **fields: Any) -> int:
+        links = {"project": href(f"projects/{pid}")} | fields.pop("links", {})
+        made = as_owner.request(
+            "POST",
+            "/queries",
+            {"name": name, "public": True, "filters": filters, "_links": links}
+            | fields,
+        )
+        if view:
+            shown = {"_links": {"query": href(f"queries/{made['id']}")}}
+            as_owner.request("POST", f"/views/{view}", shown)
+        return made["id"]
+
+    def run(query_id: int, page: int = 1, size: int = 20, api=as_owner):
+        # The request run_query's client method sends.
+        return api.call("GET", f"/queries/{query_id}?offset={page}&pageSize={size}")
+
+    table = "work_packages_table"
+    grouped = query(
+        "Contract grouped",
+        "gantt",
+        condition("status", "o", []),
+        condition("dueDate", "<>d", ["2027-01-01", "2027-01-31"]),
+        sums=True,
+        links={"groupBy": href("queries/group_bys/assignee")},
+    )
+    by_hand = query(
+        "Contract by hand",
+        table,
+        links={"sortBy": [href("queries/sort_bys/manualSorting-asc")]},
+    )
+    private = query("Contract same name", table, public=False)
+    public = query(
+        "Contract same name",
+        table,
+        condition("assignee", "=", [owner["id"]], "users"),
+    )
+    query("Contract without a view", None)
+    filters = quote(encode(query_services.project_filters(pid)) or "")
+    save("queries_collection", *as_owner.call("GET", f"/queries?filters={filters}"))
+    save(
+        "views_collection",
+        *as_owner.call("GET", f"/views?filters={filters}&offset=1&pageSize=100"),
+    )
+    empty = instance.create_scratch_project(prefix="contract-no-queries")
+    none = quote(encode(query_services.project_filters(empty["id"])) or "")
+    save("queries_collection_empty", *instance.call("GET", f"/queries?filters={none}"))
+
+    save("query_run_grouped", *run(grouped, 1, 2))
+    # The second page asked for: OpenProject answers with all of them.
+    status, whole = run(by_hand, 2, 2)
+    save("query_run_by_hand", status, whole)
+    assert whole["_embedded"]["results"]["count"] == 3, whole
+    save("query_run_public", *run(public, api=as_user(instance, reader)))
+    save("error_404_query_private", *run(private, api=as_user(instance, reader)))
+
+    # A filter that no longer holds is dropped, and the query finds more.
+    doomed = query(
+        "Contract deleted version",
+        table,
+        condition("version", "=", [version["id"]], "versions"),
+    )
+    assert run(doomed)[1]["_embedded"]["results"]["total"] == 0
+    instance.call("DELETE", f"/versions/{version['id']}")
+    save("query_run_dropped_filter", *run(doomed))
 
 
 def record_comment_edits(instance, save) -> None:

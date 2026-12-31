@@ -16,6 +16,7 @@ from openproject_mcp.tools import (
     news,
     notifications,
     projects,
+    queries,
     relations,
     sprints,
     time_entries,
@@ -28,6 +29,7 @@ from openproject_mcp.tools import (
 AREAS: tuple[Area, ...] = (
     connection.AREA,
     work_packages.AREA,
+    queries.AREA,
     projects.AREA,
     users.AREA,
     memberships.AREA,

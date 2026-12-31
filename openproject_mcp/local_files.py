@@ -29,9 +29,10 @@ caller can.
 import contextlib
 import errno
 import os
+import re
 import stat
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from fastmcp.server.dependencies import get_context, get_http_request
 
@@ -136,15 +137,36 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
     path = Path(user_path) if network else Path(os.path.expanduser(user_path))
     if base is not None and not path.is_absolute():
         path = base / path
+    if _WINDOWS and base is not None:
+        # Also as configured: a share can resolve to another name.
+        configured = _files_dir_setting() or base
+        if _on_another_computer(path, base, configured):
+            raise _outside(user_path, base, network)
     return path, base, network
+
+
+def _on_another_computer(path: PurePath, *allowed: PurePath) -> bool:
+    r"""Whether a Windows path is a network one (\\host\share) outside
+    the shares of ``allowed``. Merely resolving it signs the server in to that
+    host, so it is refused by its text alone."""
+    drive = path.drive
+    return (
+        drive.startswith("\\\\")
+        and drive.lower() not in {place.drive.lower() for place in allowed}
+        and not re.fullmatch(r"\\\\[?.]\\[A-Za-z]:", drive)  # a local drive
+    )
 
 
 def _check_inside(
     resolved: Path, user_path: str, base: Path | None, network: bool
 ) -> None:
     if base is not None and not resolved.is_relative_to(base):
-        where = "the allowed directory" if network else f"{FILES_DIR_ENV} ({base})"
-        raise RefusedPath(f"{user_path!r} is outside {where}; pass a path inside it")
+        raise _outside(user_path, base, network)
+
+
+def _outside(user_path: str, base: Path, network: bool) -> RefusedPath:
+    where = "the allowed directory" if network else f"{FILES_DIR_ENV} ({base})"
+    return RefusedPath(f"{user_path!r} is outside {where}; pass a path inside it")
 
 
 # The filesystem errors that mean the caller's path is wrong (#275), each with
@@ -181,6 +203,21 @@ def _storable(name: str) -> bool:
     return _WINDOWS_CANT_STORE.isdisjoint(name)
 
 
+def _names(path: PurePath) -> tuple[str, ...]:
+    """The folders and the file in ``path``, without its drive and root."""
+    return path.parts[1:] if path.anchor else path.parts
+
+
+def _cant_store(name: str, how: str) -> InvalidArgument:
+    return InvalidArgument(
+        f"{name!r}: Windows can't store this name; {how} without control "
+        'characters or any of < > : " | ? *'
+    )
+
+
+_ANOTHER_NAME = "pass a save_path that ends with another file name,"
+
+
 def _windows_errno(exc: OSError, path: Path) -> int | None:
     """The POSIX code for what Windows reports as something else (#714), or
     None where its own says enough. Windows says "not found" below a file,
@@ -195,9 +232,9 @@ def _windows_errno(exc: OSError, path: Path) -> int | None:
         return errno.ELOOP
     # Python's tempfile opens through the C runtime, whose errors have no
     # winerror: there only the name tells.
-    names = path.parts[1:] if path.anchor else path.parts
     if winerror == _ERROR_INVALID_NAME or (
-        exc.errno in (errno.EINVAL, errno.ENOENT) and not all(map(_storable, names))
+        exc.errno in (errno.EINVAL, errno.ENOENT)
+        and not all(map(_storable, _names(path)))
     ):
         return errno.EINVAL
     if isinstance(exc, FileNotFoundError) and any(p.is_file() for p in path.parents):
@@ -245,14 +282,11 @@ def _os_failure(
     code = _windows_errno(exc, path) if _WINDOWS else None
     if code == errno.EINVAL:  # a name Windows can't store
         how = (  # the name may be the attachment's own, in the caller's folder
-            "pass a save_path that ends with another file name,"
+            _ANOTHER_NAME
             if access == "write" and all(map(_storable, path.parent.parts[1:]))
             else "pass one"
         )
-        return InvalidArgument(
-            f"{name!r}: Windows can't store this name; {how} without control "
-            'characters or any of < > : " | ? *'
-        )
+        return _cant_store(name, how)
     if code is None and isinstance(exc, FileNotFoundError):
         if access == "write":  # the directory to write in isn't there
             return MissingPath(
@@ -298,6 +332,12 @@ def target(user_path: str, default_name: str) -> Path:
     file ``default_name``. Only the directory is resolved; the file name is
     replaced, never written through (write_new)."""
     path, base, network = _candidate(user_path)
+    if _WINDOWS and (colons := [name for name in _names(path) if ":" in name]):
+        # Before resolving: "C:x" further on in a path is another drive's
+        # current directory, wherever the path started.
+        if base is not None and any(name[1] == ":" for name in colons if name[1:]):
+            raise _outside(user_path, base, network)
+        raise _cant_store(user_path, "pass one")
     name: str | None
     try:
         resolved = path.resolve()
@@ -323,7 +363,18 @@ def target(user_path: str, default_name: str) -> Path:
             f"no directory at {user_path!r}; pass an existing directory, or the "
             "path of a file in one"
         )
-    return directory / name
+    if _WINDOWS and ":" in name:  # the attachment's own name
+        raise _cant_store(name, _ANOTHER_NAME)
+    return file_in(directory, name)
+
+
+def file_in[P: PurePath](directory: P, name: str) -> P:
+    """The file ``name`` directly in ``directory``, whatever let a name
+    through that leaves it, such as "C:x" on Windows."""
+    path = directory / name
+    if path.parent != directory or name == "..":
+        raise RefusedPath(f"{name!r} is not a plain file name; pass one that is")
+    return path
 
 
 def read(path: Path, user_path: str) -> bytes:
@@ -371,7 +422,7 @@ def shown(path: Path) -> str:
 
 def safe_file_name(name: str, fallback: str) -> str:
     """Just the last component of a file name from elsewhere (OpenProject)."""
-    candidate = os.path.basename(name.replace("\\", "/")).strip()
+    candidate = name.replace("\\", "/").rpartition("/")[2].strip()
     return candidate if candidate not in ("", ".", "..") else fallback
 
 

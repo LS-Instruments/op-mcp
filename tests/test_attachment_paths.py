@@ -7,7 +7,7 @@ stay inside it. Over stdio they are unrestricted unless that is set.
 
 import errno
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -1008,3 +1008,155 @@ def test_a_lone_surrogate_is_refused_on_windows_too(tmp_path, monkeypatch):
     monkeypatch.setattr(local_files.os, "fsencode", lambda name: b"")
     with pytest.raises(InvalidArgument, match="pass the path as valid Unicode"):
         local_files.resolve(str(tmp_path / "a\ud800b"))
+
+
+# --- Names that leave their directory on Windows ------------------------------
+
+
+@pytest.mark.parametrize(
+    "name", ["C:.env", "C:x.txt", "C:", "C:..", "C:\\x", "..\\x", ".."]
+)
+def test_a_name_that_leaves_the_directory_is_refused(name):
+    with pytest.raises(local_files.RefusedPath, match="not a plain file name"):
+        local_files.file_in(PureWindowsPath(r"D:\files\x"), name)
+
+
+def test_a_plain_name_stays_in_the_directory():
+    directory = PureWindowsPath(r"D:\files")
+    assert local_files.file_in(directory, "a.txt") == directory / "a.txt"
+
+
+def test_every_download_goes_through_that_check(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(local_files, "file_in", lambda *given: seen.append(given))
+    local_files.target(str(tmp_path), "a.txt")
+    local_files.target(str(tmp_path / "b.txt"), "a.txt")
+    assert seen == [(tmp_path.resolve(), "a.txt"), (tmp_path.resolve(), "b.txt")]
+
+
+# "Z:" stands for another drive than the test's own when Windows runs these.
+@pytest.mark.parametrize(
+    "save_path", ["Z:.env", "Z:", "Z:..", "Z:x/f", "sub/Z:x/f", "f.txt:stream"]
+)
+@pytest.mark.parametrize("confined", [True, False])
+async def test_a_colon_in_save_path_is_refused_on_windows(
+    client, tool_text, monkeypatch, tmp_path, save_path, confined
+):
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    if confined:
+        monkeypatch.setenv(local_files.FILES_DIR_ENV, str(tmp_path))
+    else:
+        monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    if os.name != "nt":  # the folders are there: only the names are wrong
+        (tmp_path / "Z:x").mkdir()
+        (tmp_path / "sub" / "Z:x").mkdir(parents=True)
+    before = sorted(tmp_path.rglob("*"))
+    given = f"{tmp_path}/{save_path}"
+    refusal = r"^Invalid input: .*Windows can't store this name; pass one"
+    if confined and "Z:" in save_path:  # as before: it led out of the directory
+        refusal = r"^Access denied: .* is outside "
+    with pytest.raises(ToolError, match=refusal):
+        await tool_text("download_attachment", client, attachment_id=1, save_path=given)
+    assert sorted(tmp_path.rglob("*")) == before
+
+
+@pytest.mark.parametrize("name", ["Z:.env", "x/Z:.env", "x\\Z:.env", "a:b.txt"])
+async def test_an_attachments_name_with_a_colon_is_refused_on_windows(
+    tool_text, monkeypatch, tmp_path, name
+):
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    fake = _Client(file_name=name)
+    with pytest.raises(ToolError, match="pass a save_path that ends with another"):
+        await tool_text(
+            "download_attachment", fake, attachment_id=1, save_path=str(tmp_path)
+        )
+    assert list(tmp_path.iterdir()) == []
+    # As the message says: another name, and it works.
+    given = str(tmp_path / "ok.txt")
+    await tool_text("download_attachment", fake, attachment_id=1, save_path=given)
+    assert os.listdir(tmp_path) == ["ok.txt"]
+
+
+async def test_a_colon_is_an_ordinary_character_elsewhere(
+    tool_text, monkeypatch, tmp_path
+):
+    posix_only("colons in file names")
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    (tmp_path / "b.txt").write_text("keep", encoding="utf-8")
+    fake = _Client(file_name="a:b.txt")
+    await tool_text(
+        "download_attachment", fake, attachment_id=1, save_path=str(tmp_path)
+    )
+    given = str(tmp_path / "x:y.txt")
+    await tool_text("download_attachment", fake, attachment_id=1, save_path=given)
+    assert sorted(os.listdir(tmp_path)) == ["a:b.txt", "b.txt", "x:y.txt"]
+    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize(
+    ("path", "elsewhere"),
+    [
+        (r"\\host\share\x", True),
+        ("//host/share/x", True),
+        (r"\\host", True),
+        (r"\\?\UNC\host\share\x", True),
+        (r"\\.\UNC\host\share\x", True),
+        (r"\\files\op\x", False),  # the allowed directory's own share
+        (r"\\FILES\op\x", False),
+        (r"\\?\D:\x", False),
+        (r"D:\x", False),
+        ("D:x", False),
+        ("x", False),
+    ],
+)
+def test_a_path_on_another_computer_is_known_by_its_text(path, elsewhere):
+    base = PureWindowsPath(r"\\files\op\in")
+    assert local_files._on_another_computer(PureWindowsPath(path), base) is elsewhere
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("download_attachment", {"attachment_id": 1, "save_path": "x"}),
+        ("upload_attachment", {"work_package_id": 7, "file_path": "x"}),
+    ],
+)
+async def test_a_path_on_another_computer_is_refused_before_it_is_opened(
+    client, tool_text, network, files_dir, monkeypatch, tool, arguments
+):
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    monkeypatch.setattr(
+        local_files, "_on_another_computer", lambda path, *allowed: True
+    )
+    resolved = []
+    real = Path.resolve
+    monkeypatch.setattr(
+        Path, "resolve", lambda self, *a: resolved.append(self) or real(self, *a)
+    )
+    with pytest.raises(ToolError, match=r"^Access denied: .*outside the allowed"):
+        await tool_text(tool, client, **arguments)
+    assert [p for p in resolved if p.name == "x"] == []
+
+
+def test_a_share_is_allowed_by_its_configured_name_too():
+    """A DFS name, say, resolves to the share of another computer."""
+    known = PureWindowsPath(r"\\real\share\in"), PureWindowsPath(r"\\corp\dfs\in")
+    for path in (r"\\corp\dfs\in\x", r"\\real\share\in\x"):
+        assert not local_files._on_another_computer(PureWindowsPath(path), *known)
+    other = PureWindowsPath(r"\\corp\other\x")
+    assert local_files._on_another_computer(other, *known)
+
+
+async def test_the_configured_directory_is_one_of_the_allowed(
+    client, tool_text, files_dir, monkeypatch
+):
+    seen = []
+    monkeypatch.setattr(local_files, "_WINDOWS", True)
+    monkeypatch.setattr(
+        local_files,
+        "_on_another_computer",
+        lambda path, *allowed: seen.extend(allowed) or False,
+    )
+    await tool_text("download_attachment", client, attachment_id=1, save_path="x")
+    assert seen == [files_dir.resolve(), Path(os.environ[local_files.FILES_DIR_ENV])]

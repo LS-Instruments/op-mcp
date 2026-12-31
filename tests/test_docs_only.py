@@ -76,6 +76,7 @@ def test_ci_runs_the_docs_tests_alone_only_on_a_docs_only_pull_request():
     windows = ROOT / ".github" / "workflows" / "windows-tests.yml"  # the same gate
     jobs = yaml.safe_load(windows.read_text(encoding="utf-8"))["jobs"]
     assert jobs["changes"]["with"] == gate["with"]
+    assert "outputs.run != 'false'" in jobs["test"]["if"]
     test = CI["jobs"]["test"]
     assert test["name"] == "Unit tests (current era)"
     assert test["needs"] == "unit-changes"

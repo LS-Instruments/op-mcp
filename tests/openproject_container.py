@@ -888,7 +888,9 @@ def _write_private(path: Path, text: str) -> None:
     """Replace ``path`` with ``text``, readable by this user only (0600)."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:
-        with os.fdopen(fd, "w") as fh:  # mkstemp creates it with mode 0600
+        with os.fdopen(
+            fd, "w", encoding="utf-8"
+        ) as fh:  # mkstemp creates it with mode 0600
             fh.write(text)
         os.replace(tmp, path)
     except BaseException:

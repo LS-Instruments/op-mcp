@@ -70,6 +70,10 @@ an issue to a release, and where a maintainer has to act.
   uv run pre-commit install    # optional: ruff check --fix and ruff format on every commit
   ```
 
+  On Windows, a clone from before 2.3.0 may still hold files with Windows line
+  endings, which the release scripts refuse. Make a new clone, or, with nothing
+  uncommitted, run `git rm -rq --cached .` and then `git reset --hard`.
+
   The unit tests need no OpenProject and no `.env`. Copy `env_example.txt` to
   `.env` only to run the server or the live tests against a real instance.
 

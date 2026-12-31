@@ -304,7 +304,8 @@ def with_version(parent: str, version: str) -> str:
                 f"{parent} has no scripts/set_version.py: it predates release candidates."
             )
         done = subprocess.run(
-            [sys.executable, "-I", "-B", str(script), version, "--root", str(where)],
+            [sys.executable, "-I", "-B", "-X", "utf8", str(script)]
+            + [version, "--root", str(where)],
             capture_output=True,
             text=True,
             check=False,

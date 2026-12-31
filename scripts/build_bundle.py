@@ -446,6 +446,7 @@ def start(directory: Path) -> None:
     # Desktop starts it outside any virtual environment: not in this
     # script's, which `uv run` announces in VIRTUAL_ENV.
     env = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
+    env["PYTHONUTF8"] = "1"  # only for what is read here: paths, on Windows
 
     def run(what: str, words: list[str]) -> str:
         print(f"{what}: {' '.join(words)}", flush=True)

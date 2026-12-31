@@ -146,6 +146,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -1067,6 +1068,7 @@ def _version_commit(
             sys.executable,
             "-I",
             "-B",
+            *("-X", "utf8"),  # its output, which Windows would encode otherwise
             str(top / "scripts" / "set_version.py"),
             rc.version,
             "--root",
@@ -2613,6 +2615,11 @@ def main(argv: list[str] | None = None, ctx: Context | None = None) -> int:
         # The machine part of the candidate's test, in a script of its own:
         # it reads what was published and posts only a comment (#566).
         return _load("release_candidate_checks").main(argv[1:])
+    # Redirected on Windows, the output is in the system's encoding: what that
+    # can't hold (a commit's subject) must not stop a release half way.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (

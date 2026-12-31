@@ -39,7 +39,8 @@ jobs:
   test:
     name: Unit tests on Windows (${{ matrix.part }}/4)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    # Only an explicit "false" skips it, not a failed gate, as in ci.yml.
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -66,12 +67,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra dev
 
-      # Every fourth test file; a new one joins a part by itself.
+      # Every fourth test file, in subfolders too; a new one joins a part by
+      # itself.
       - name: Unit tests
         shell: bash
         env:
           PART: ${{ matrix.part }}
         run: |
-          mapfile -t files < <(printf '%s\n' tests/test_*.py | awk -v part="$PART" 'NR % 4 == part % 4')
+          mapfile -t files < <(git ls-files 'tests/test_*.py' 'tests/**/test_*.py' | sort -u | awk -v part="$PART" 'NR % 4 == part % 4')
           echo "${#files[@]} files"
           uv run pytest -n auto -q --durations=10 "${files[@]}"

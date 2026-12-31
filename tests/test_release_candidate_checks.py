@@ -1444,7 +1444,7 @@ def test_a_wheel_with_two_entries_of_one_name_fails(box, extra):
 
 
 def test_test_refuses_where_it_cant_stop_a_process_group(box, monkeypatch, capsys):
-    """N2: macOS and Linux only (Windows is #507)."""
+    """N2: macOS and Linux only (Windows is #634)."""
     monkeypatch.delattr(os, "killpg")
     assert _run(box, "--only", "publication") == 2
     assert "macOS and Linux" in capsys.readouterr().err

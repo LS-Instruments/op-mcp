@@ -89,6 +89,13 @@ COMPAT_CALLS = {
     "require_internal_comments": {"test_connection", "get_api_spec"},
     "get_meetings": {"get_meetings"},
     "server_name": {"test_connection"},
+    "replaces_participants": {"get_api_spec", "test_connection"},
+    "sends_invitations": {"test_connection"},
+    "create_meeting_section": {"create_meeting_section"},
+    "delete_meeting_section": {"delete_meeting_section"},
+    "create_meeting_agenda_item": {"create_meeting_agenda_item"},
+    "update_meeting_agenda_item": {"update_meeting_agenda_item"},
+    "delete_meeting_agenda_item": {"delete_meeting_agenda_item"},
 }
 
 # What Area.tool(requires=...) calls before and after the tool's body
@@ -192,6 +199,15 @@ NOTES = {
         f"{_MEETING_AGENDAS}+, the outcomes {_MEETING_OUTCOMES}+. An older "
         "version gives the rest, and the answer says which parts are missing. "
         "17.4 and 17.5 don't give a series' backlog with its meetings."
+    ),
+    "update_meeting": (
+        "17.4 and 17.5 only add participants through the API: taking someone "
+        "off is refused there, before anything is changed. Before 17.8, "
+        "OpenProject sends no invitations for a meeting changed through its "
+        "API, only e-mails about a new title, time or place: the answer says so."
+    ),
+    "delete_meeting": (
+        "Before 17.6 the answer can't say how many outcomes went with the meeting."
     ),
     "run_query": (
         "For a query in an order set by hand, OpenProject answers with its "

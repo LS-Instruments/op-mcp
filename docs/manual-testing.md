@@ -287,6 +287,8 @@ List the news of project 3
 Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
 Which meetings are coming up in project 3?
 What is on the agenda of the next one, and what was decided in the last one?
+Create a meeting in project 3 tomorrow at 10:00 with two agenda items; invite nobody
+Start it, record a decision for the first item, then cancel the meeting
 ```
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
@@ -297,12 +299,17 @@ required). A wiki page's ID is in the
 link of the *Watch* item of the page's ⋯ menu (`/wiki_pages/<id>/watch`);
 the uploaded Markdown file reads `text/plain`. For the meetings:
 `list_meetings` (`project_id`; `timing`: `upcoming`, `past` or `all`) and
-`get_meeting` (`meeting_id`; `offset` for a long agenda).
+`get_meeting` (`meeting_id`; `offset` for a long agenda); then
+`create_meeting`, `add_meeting_agenda_item`, `update_meeting`
+(`state="in_progress"`), `add_meeting_outcome` and `delete_meeting`. Use a test
+project, with yourself as the only participant.
 
 **Expected:** a meeting's agenda comes in its sections, with the notes and
 outcomes of each item on their own lines. On OpenProject older than 17.4 the
 answer says that it doesn't give the agenda, on 17.4 and 17.5 that it doesn't
-give the outcomes: never that there are none.
+give the outcomes: never that there are none. Creating a meeting says that
+nobody was e-mailed, and works from 17.4 on; an older version answers
+"Unavailable" and names 17.4.
 
 **Expected** for the linked files (they need a file storage in OpenProject):
 each file with its storage and its address there. Before you have signed in to

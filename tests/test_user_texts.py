@@ -156,6 +156,20 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"list_meetings", "get_meeting"}),
     ),
     (
+        "create a meeting, fill its agenda and record the decisions",
+        "creates the meeting, fills its agenda and records what you decide",
+        frozenset(
+            {
+                "create_meeting",
+                "update_meeting",
+                "add_meeting_section",
+                "add_meeting_agenda_item",
+                "update_meeting_agenda_item",
+                "add_meeting_outcome",
+            }
+        ),
+    ),
+    (
         "sprints and backlog",
         "sprints and backlog",
         frozenset(
@@ -173,6 +187,9 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
 LEFT_OUT = {
     "add_work_package_comment": "OpenProject's own server does it too",
     "check_permissions": "a check of the set-up, not a use",
+    "delete_meeting": "the partner of creating a meeting",
+    "delete_meeting_agenda_item": "a step of filling an agenda",
+    "delete_meeting_section": "a step of filling an agenda",
     "get_project": "a plain read that every use includes",
     "get_role": "a plain read, a step of managing memberships",
     "get_user": "a plain read, a step of assigning work",

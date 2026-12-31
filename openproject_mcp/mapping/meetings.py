@@ -25,15 +25,24 @@ from openproject_mcp.mapping.base import (
     ref_of_link,
     timestamp_of,
 )
-from openproject_mcp.results import Notice
+from openproject_mcp.results import Notice, Ref
 from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    AddedMeetingSection,
     Agenda,
     AgendaItem,
     AgendaSection,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
     Meeting,
     MeetingList,
     MeetingOutcome,
     MeetingSummary,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
 )
 
 _AGENDAS = ".".join(map(str, compat.MEETING_AGENDAS))
@@ -46,6 +55,10 @@ OUTCOMES_NOT_GIVEN = "outcomes_not_given_by_version"
 SERIES_BACKLOG_NOT_GIVEN = "series_backlog_not_given_by_version"
 TEMPLATE = "meeting_template"
 MAY_BE_HIDDEN = "meetings_may_be_hidden"
+# Of a written meeting: notifications are on, but nobody was invited; the
+# participants aren't the ones asked for.
+INVITATIONS_NOT_SENT = "invitations_not_sent"
+PARTICIPANTS_DIFFER = "participants_differ"
 
 
 def _starting(server: str) -> str:
@@ -162,7 +175,7 @@ def _agenda(
     }
     for item in items:
         link = (item.get("_links") or {}).get("section") or {}
-        section_id = id_of_href(link.get("href"))
+        section_id = _section_id(item)
         if section_id is None:
             raise ValueError(f"agenda item #{item['id']} is in no section")
         if section_id not in grouped:
@@ -229,7 +242,7 @@ def meeting(
                 "meeting that takes place.",
             )
         )
-    agenda = participants = None
+    agenda = people = None
     if items is None or sections is None:
         notices.append(
             Notice(
@@ -244,7 +257,7 @@ def meeting(
             )
         )
     else:
-        participants = [ref_of_link(link) for link in links.get("participants") or []]
+        people = participants(meeting)
         elements = items["_embedded"]["elements"]
         agenda = _agenda(elements, sections["_embedded"]["elements"], offset, page_size)
         if any(not compat.sends_outcomes(item) for item in elements):
@@ -272,7 +285,7 @@ def meeting(
     fields: dict[str, Any] = {
         **_summary_fields(meeting),
         "author": ref_of_link(links.get("author")),
-        "participants": participants,
+        "participants": people,
         "attachments": [attachment(file) for file in files],
         "agenda": agenda,
         "created_at": timestamp_of(meeting.get("createdAt")),
@@ -280,3 +293,210 @@ def meeting(
         "notices": notices,
     }
     return Meeting(**fields)
+
+
+# --- what the writing tools answer --------------------------------------------
+
+
+def participants(meeting: MeetingResource) -> list[Ref]:
+    """A meeting's participants; one the API key can't see has no ID."""
+    links = (meeting.get("_links") or {}).get("participants") or []
+    return [ref_of_link(link) or Ref(id=None, name=None) for link in links]
+
+
+def has_participants(meeting: MeetingResource, asked: Sequence[int]) -> bool:
+    """Whether these are the meeting's participants, each once."""
+    now = [person.id for person in participants(meeting)]
+    return len(now) == len(set(now)) and set(now) == set(asked)
+
+
+def _participants_differ(
+    meeting: MeetingResource, asked: Sequence[int] | None
+) -> list[Notice]:
+    if asked is None or has_participants(meeting, asked):
+        return []
+    return [
+        Notice(
+            code=PARTICIPANTS_DIFFER,
+            field="participants",
+            message="These aren't exactly the participants asked for: compare "
+            "the list with the one you gave.",
+        )
+    ]
+
+
+def created_meeting(
+    meeting: MeetingResource, asked: Sequence[int] | None
+) -> CreatedMeeting:
+    """``asked``: the IDs of the participants the call gave, if any."""
+    return CreatedMeeting(
+        **_written_fields(meeting), notices=_participants_differ(meeting, asked)
+    )
+
+
+def updated_meeting(
+    meeting: MeetingResource,
+    before: MeetingResource,
+    *,
+    notify: bool,
+    asked: Sequence[int] | None,
+    invited: bool,
+    invitations: bool | None,
+    server: str,
+) -> UpdatedMeeting:
+    """``notify``: whether OpenProject e-mails about the meeting, which a date
+    of a series doesn't say itself on every version. ``asked``: the IDs of the participants the call gave. ``invited``:
+    whether the change is one OpenProject invites people for, and
+    ``invitations`` whether this version does (``compat.sends_invitations``)."""
+    now = participants(meeting)
+    ids = {person.id for person in now}
+    notices = []
+    if notify and invited:
+        if compat.is_series_date(meeting) and asked is None:
+            why = "OpenProject sends none for opening one date of a meeting series"
+        elif invitations is False:
+            why = f"{server} sends none for a meeting changed through its API"
+        elif invitations is None:
+            why = (
+                "OpenProject may not have sent any: before "
+                f"{'.'.join(map(str, compat.MEETING_INVITATIONS))} it sends none "
+                "for a meeting changed through its API, and this server doesn't "
+                "tell the API key its version"
+            )
+        else:
+            why = None
+        if why:
+            notices.append(
+                Notice(
+                    code=INVITATIONS_NOT_SENT,
+                    field="notify",
+                    message=f"Don't count on invitations: {why}. They can be sent "
+                    "from the meeting's page in OpenProject's web interface.",
+                )
+            )
+    notices += _participants_differ(meeting, asked)
+    return UpdatedMeeting(
+        **{**_written_fields(meeting), "notify": notify},
+        removed_participants=[
+            person for person in participants(before) if person.id not in ids
+        ],
+        notices=notices,
+    )
+
+
+def _written_fields(meeting: MeetingResource) -> dict[str, Any]:
+    return {
+        **_summary_fields(meeting),
+        "participants": participants(meeting),
+        "notify": meeting["notify"],
+    }
+
+
+def deleted_meeting(
+    meeting: MeetingResource,
+    items: Sequence[MeetingAgendaItem],
+    sections: Sequence[SectionResource],
+    *,
+    notified: bool,
+) -> DeletedMeeting:
+    """``meeting`` and its agenda, as they were before the delete. A series'
+    backlog, which comes with each of its dates, stays with the series."""
+    if compat.is_series_date(meeting):
+        kept = {section["id"] for section in sections if section.get("backlog")}
+        items = [item for item in items if _section_id(item) not in kept]
+    gone = [_item(item) for item in items]
+    outcomes = None
+    if all(item.outcomes is not None for item in gone):
+        outcomes = sum(len(item.outcomes or []) for item in gone)
+    fields = _summary_fields(meeting)
+    files = meeting["_embedded"]["attachments"]
+    return DeletedMeeting(
+        **{
+            name: fields[name]
+            for name in ("id", "title", "starts_at", "project", "series")
+        },
+        agenda_items=[
+            Ref(
+                id=item.id,
+                name=item.title
+                or (item.work_package.name if item.work_package else None),
+            )
+            for item in gone
+        ],
+        outcomes=outcomes,
+        files=len((files.get("_embedded") or {}).get("elements") or []),
+        notified=notified,
+    )
+
+
+def _section_id(item: MeetingAgendaItem) -> int | None:
+    link = (item.get("_links") or {}).get("section") or {}
+    return id_of_href(link.get("href"))
+
+
+def _place(part: MeetingAgendaItem | SectionResource, name: str) -> Ref:
+    """The section or meeting ``part`` links, which every one has."""
+    ref = ref_of_link((part.get("_links") or {}).get(name))
+    if ref is None:
+        raise ValueError(f"#{part['id']} has no {name}")
+    return ref
+
+
+def added_section(section: SectionResource) -> AddedMeetingSection:
+    return AddedMeetingSection(
+        id=section["id"],
+        title=section.get("title") or "",
+        meeting=_place(section, "meeting"),
+    )
+
+
+def deleted_section(
+    section: SectionResource, items: Sequence[MeetingAgendaItem]
+) -> DeletedMeetingSection:
+    return DeletedMeetingSection(
+        id=section["id"],
+        title=section.get("title") or None,
+        meeting=_place(section, "meeting"),
+        items=[_item(item) for item in items_of(section["id"], items)],
+    )
+
+
+def items_of(
+    section_id: int, items: Sequence[MeetingAgendaItem]
+) -> list[MeetingAgendaItem]:
+    """The section's items, in the agenda's order."""
+    return [item for item in items if _section_id(item) == section_id]
+
+
+def _placed(item: MeetingAgendaItem) -> dict[str, Any]:
+    return {
+        **dict(_item(item)),
+        "section": _place(item, "section"),
+        "meeting": _place(item, "meeting"),
+    }
+
+
+def added_item(item: MeetingAgendaItem) -> AddedMeetingAgendaItem:
+    return AddedMeetingAgendaItem(**_placed(item))
+
+
+def updated_item(
+    item: MeetingAgendaItem, previous_notes: str | None
+) -> UpdatedMeetingAgendaItem:
+    return UpdatedMeetingAgendaItem(**_placed(item), previous_notes=previous_notes)
+
+
+def deleted_item(item: MeetingAgendaItem) -> DeletedMeetingAgendaItem:
+    return DeletedMeetingAgendaItem(**_placed(item))
+
+
+def notes_of(item: MeetingAgendaItem) -> str | None:
+    """An item's notes, raw; None for none."""
+    return _raw(item.get("notes"))
+
+
+def added_outcome(outcome: OutcomeResource) -> AddedMeetingOutcome:
+    item = ref_of_link((outcome.get("_links") or {}).get("agendaItem"))
+    if item is None:
+        raise ValueError(f"outcome #{outcome['id']} has no agenda item")
+    return AddedMeetingOutcome(**dict(_outcome(outcome)), agenda_item=item)

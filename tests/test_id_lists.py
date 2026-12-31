@@ -229,6 +229,7 @@ async def test_every_id_list_parameter_names_itself_in_the_error(mcp_session, cl
     tools = {t.name: t for t in await mcp.list_tools()}
     parameters = sorted(_id_list_parameters(tools))
     assert parameters == [
+        ("create_meeting", "participant_ids"),
         ("create_membership", "role_ids"),
         ("list_backlog_work_packages", "priority_ids"),
         ("list_backlog_work_packages", "type_ids"),
@@ -238,6 +239,7 @@ async def test_every_id_list_parameter_names_itself_in_the_error(mcp_session, cl
         ("list_work_packages", "type_ids"),
         ("list_work_packages", "version_ids"),
         ("mark_notifications_read", "notification_ids"),
+        ("update_meeting", "participant_ids"),
         ("update_membership", "role_ids"),
     ]
     async with mcp_session(client) as mcp_client:

@@ -5,7 +5,8 @@ OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_meetings.py -m integra
 The meetings are made in the container, with notifications off: 15 and 16
 can't create one through the API. The recorded versions of 17 and 18 give the
 agenda and the outcomes; 17.4 and 17.5 are covered offline
-(tests/test_meetings.py).
+(tests/test_meetings.py, tests/test_meeting_writes.py). No test turns a
+meeting's notifications on.
 """
 
 import asyncio
@@ -114,6 +115,116 @@ puts 'JSON=' + ids.to_json
             assert answer.is_error and text.startswith("Not found: "), text
         answer = await call_tool("list_meetings", {"project_id": MISSING}, key)
         assert answer.is_error and "Not found: " in answer.content[0].text
+
+
+async def test_meeting_writes(openproject_instance, call_tool):
+    """A meeting from its creation to its cancellation, by the tools alone."""
+    if openproject_instance is None or not openproject_instance.container:
+        pytest.skip("needs the container: it adds other people to a meeting")
+    major = int(openproject_instance.core_version.split(".")[0])
+    pid = (
+        await asyncio.to_thread(
+            openproject_instance.create_scratch_project, "mcp-meeting-writes"
+        )
+    )["id"]
+    guest = await asyncio.to_thread(openproject_instance.create_user_with_token)
+    ruby = f"""
+project = Project.find({int(pid)}); admin = User.find_by(login: 'admin'); User.current = admin
+project.enabled_module_names = (project.enabled_module_names + ['meetings']).uniq
+project.save!
+role = ProjectRole.create!(name: "MCP {secrets.token_hex(4)}", permissions: {PERMISSIONS})
+Member.create!(project: project, principal: User.find({int(guest["id"])}), roles: [role])
+puts 'JSON=' + {{admin: admin.id}}.to_json
+"""
+    made = await asyncio.to_thread(
+        oc.rails_runner, openproject_instance.container, ruby
+    )
+    line = next((x for x in made.stdout.splitlines() if x.startswith("JSON=")), None)
+    assert line, made.stderr[-500:]
+    admin = json.loads(line.removeprefix("JSON="))["admin"]
+    new = {
+        "project_id": pid,
+        "title": "MCP steering",
+        "starts_at": "2031-03-04T14:00:00+01:00",
+        "duration_hours": 1.5,
+    }
+
+    async with OpenProjectClient(
+        openproject_instance.url, openproject_instance.api_key
+    ) as client:
+
+        async def call(tool, **arguments):
+            answer = await call_tool(tool, arguments, client)
+            assert not answer.is_error, answer.content[0].text
+            return answer.structured_content
+
+        async def refused(tool, **arguments):
+            answer = await call_tool(tool, arguments, client)
+            assert answer.is_error, answer.content[0].text
+            return answer.content[0].text
+
+        if major < 17:
+            text = await refused("create_meeting", **new)
+            assert text.startswith("Unavailable: ") and "17.4" in text, text
+            return
+
+        meeting = await call("create_meeting", **new, participant_ids=[admin])
+        here = {"meeting_id": meeting["id"]}
+        assert (meeting["state"], meeting["notify"]) == ("draft", False)
+        assert meeting["starts_at"].startswith("2031-03-04T13:00:00")
+        changed = await call(
+            "update_meeting", **here, location="Room 4", participant_ids=[guest["id"]]
+        )
+        assert [p["id"] for p in changed["participants"]] == [guest["id"]]
+        assert [p["id"] for p in changed["removed_participants"]] == [admin]
+        assert changed["notices"] == [] and changed["notify"] is False
+
+        first = await call("add_meeting_agenda_item", **here, title="One", notes="Old")
+        section = await call("add_meeting_section", **here, title="Topics")
+        second = await call(
+            "add_meeting_agenda_item",
+            **here,
+            title="Two",
+            section_id=section["id"],
+            presenter_id=guest["id"],
+            duration_hours=0.25,
+        )
+        assert second["presenter"]["id"] == guest["id"]
+        on_first = {**here, "agenda_item_id": first["id"]}
+        moved = await call(
+            "update_meeting_agenda_item",
+            **on_first,
+            notes="New",
+            section_id=section["id"],
+        )
+        assert moved["previous_notes"] == "Old"
+        assert moved["section"]["id"] == section["id"]
+        bare = await call(
+            "update_meeting_agenda_item",
+            **here,
+            agenda_item_id=second["id"],
+            clear=["duration", "presenter"],
+        )
+        assert bare["presenter"] is None and bare["duration_hours"] is None
+
+        decision = {**on_first, "kind": "decision", "notes": "Buy two"}
+        text = await refused("add_meeting_outcome", **decision)
+        assert 'state="in_progress"' in text
+        await call("update_meeting", **here, state="in_progress")
+        outcome = await call("add_meeting_outcome", **decision)
+        assert outcome["agenda_item"]["id"] == first["id"]
+
+        await call("delete_meeting_agenda_item", **here, agenda_item_id=second["id"])
+        await call("update_meeting", **here, state="closed")
+        text = await refused("update_meeting", **here, title="No")
+        assert "is closed" in text
+        await call("update_meeting", **here, state="open")
+        gone = await call("delete_meeting_section", **here, section_id=section["id"])
+        (item,) = gone["items"]
+        assert (item["notes"], item["outcomes"][0]["notes"]) == ("New", "Buy two")
+        deleted = await call("delete_meeting", **here)
+        assert deleted["notified"] is False and deleted["agenda_items"] == []
+        assert (await refused("get_meeting", **here)).startswith("Not found: ")
 
 
 def _fill_agenda(instance, meeting_id):

@@ -15,6 +15,7 @@ from fastmcp.exceptions import ToolError
 from fixtures import hal
 from pydantic import Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
+from test_meeting_writes import OUTCOME, _placed, _stored
 from tool_args import validate_args
 
 from openproject_mcp import compat, params
@@ -26,6 +27,7 @@ from openproject_mcp.tools import (
     attachments,
     file_links,
     hierarchy,
+    meetings,
     relations,
     time_entries,
     watchers,
@@ -36,7 +38,11 @@ from openproject_mcp.utils import compat_docs
 SEMANTIC = "PROJ-42"
 RESOLVED = 1234
 SPEC_17 = {
-    "paths": {"/api/v3/work_packages/{id}": {}},
+    "paths": {
+        "/api/v3/work_packages/{id}": {},
+        "/api/v3/meetings/{id}/agenda_items": {},
+        "/api/v3/meeting_outcomes": {},
+    },
     "components": {
         "schemas": {
             "WorkPackageModel": {
@@ -113,7 +119,17 @@ PARAMETERS = [
     (time_entries, "list_time_entry_activities", "work_package_id", {}),
     (attachments, "list_attachments", "work_package_id", {}),
     (attachments, "upload_attachment", "work_package_id", {"file_path": "FILE"}),
+    (meetings, "add_meeting_agenda_item", "work_package_id", {"meeting_id": 7}),
+    (
+        meetings,
+        "add_meeting_outcome",
+        "work_package_id",
+        {"meeting_id": 7, "agenda_item_id": 11},
+    ),
 ]
+# The tools that need a version of OpenProject themselves, and so read it
+# first: that version is what an older server's answer names (#661).
+GATED = {"add_meeting_agenda_item": "17.4", "add_meeting_outcome": "17.6"}
 # The tool that sends no work package: it compares the numeric ID with the
 # comment's own work package, and fails when they differ (#59).
 COMPARED = "update_work_package_comment"
@@ -191,6 +207,12 @@ class FakeClient:
                 "status": "uploaded",
                 "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada"}},
             }
+        if name == "get_meeting":
+            return _stored(state="in_progress")
+        if name in ("get_meeting_agenda_item", "create_meeting_agenda_item"):
+            return _placed()
+        if name == "create_meeting_outcome":
+            return OUTCOME
         if name == "get_work_package_form":
             return {"_embedded": {"schema": {}, "payload": {}}}
         return dict(EMPTY)
@@ -390,7 +412,7 @@ async def test_a_numeric_id_costs_no_extra_request(
     names = [c[0] for c in fake.calls]
     # Nor the version and spec checks a project-based ID needs (the spec may
     # still be read for the project scope).
-    assert "test_connection" not in names
+    assert tool in GATED or "test_connection" not in names
     assert tool == COMPARED or "77" in repr(fake.calls)
     assert not any(
         c[0] == "get_work_package" and isinstance(c[1][0], str)
@@ -408,7 +430,8 @@ async def test_a_direct_call_with_a_bad_id_is_invalid_input(
     arguments = {**_arguments(others, tmp_path), parameter: "not an id"}
     with pytest.raises(ToolError, match=r"^Invalid input: .*pass a work package ID"):
         await getattr(module, tool)(**arguments, client=fake)
-    assert fake.calls == []
+    checks = {"test_connection", "get_api_spec"} if tool in GATED else set()
+    assert {call[0] for call in fake.calls} <= checks
 
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
@@ -419,6 +442,10 @@ async def test_an_older_server_says_unavailable(
     arguments = {**_arguments(others, tmp_path), parameter: SEMANTIC}
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
         await tool_text(tool, fake, **arguments)
+    if tool in GATED:
+        assert f"need OpenProject {GATED[tool]} or later" in str(caught.value)
+        assert not [c for c in fake.calls if "meeting" in c[0]]
+        return
     assert (
         "Work package IDs like 'PROJ-42' need OpenProject 17.4 or later; this "
         "server runs 16.6.10. Use the numeric work package ID."

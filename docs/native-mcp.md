@@ -106,13 +106,14 @@ What it does well:
 
 ## What op-mcp adds
 
-- **Wider coverage.** 79 tools. Besides what both servers do: projects
+- **Wider coverage.** 88 tools. Besides what both servers do: projects
   (create, copy, update, archive, delete), deleting work packages, editing
   comments, listing children and filtering by parent, the work packages a
   relation can link to, saved views (list, run), watchers (list, add, remove), your notifications
   (list, mark as read or unread), memberships and roles, versions (create,
   read, update, delete), categories, meetings with their agendas and
-  outcomes (read), news, attachments, wiki pages (read), a
+  outcomes (create, read, update, delete; outcomes: create and read),
+  news, attachments, wiki pages (read), a
   project's file storages and the files linked to a work package (read), what
   was spent on its budgets (read), sprints and backlog (read, OpenProject
   17.3+), priorities and time-entry activities.
@@ -193,7 +194,7 @@ op-mcp tools with no counterpart: `test_connection`; `create_project`,
 `list_notifications`, `mark_notifications_read`;
 `list_time_entry_activities`; `list_roles`, `get_role`; the five membership
 tools; `create_version`, `update_version`, `delete_version`; the five news
-tools; `list_meetings`, `get_meeting`; the five attachment tools and
+tools; the eleven meeting tools; the five attachment tools and
 `get_wiki_page`; `list_work_package_file_links`; the four sprint and backlog tools.
 
 OpenProject's tools with no counterpart in op-mcp: `search_labels` and

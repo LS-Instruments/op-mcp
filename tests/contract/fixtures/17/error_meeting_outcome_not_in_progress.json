@@ -1,0 +1,14 @@
+{
+ "body": {
+  "_embedded": {
+   "details": {
+    "attribute": "base"
+   }
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+  "message": "This outcome is not editable anymore."
+ },
+ "coreVersion": "17.9.12",
+ "status": 422
+}

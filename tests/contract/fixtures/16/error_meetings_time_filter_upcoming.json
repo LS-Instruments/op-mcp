@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+  "message": "Filters Start time is not set to one of the allowed values. and is invalid."
+ },
+ "coreVersion": "16.6.10",
+ "status": 400
+}

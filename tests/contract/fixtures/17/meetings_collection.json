@@ -1,0 +1,235 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "addAttachment": {
+       "href": "/api/v3/meetings/11/attachments",
+       "method": "post"
+      },
+      "agendaItems": {
+       "href": "/api/v3/meetings/11/agenda_items"
+      },
+      "attachments": {
+       "href": "/api/v3/meetings/11/attachments"
+      },
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/meetings/11",
+       "method": "delete"
+      },
+      "participants": [
+       {
+        "href": "/api/v3/users/4",
+        "title": "OpenProject Admin"
+       }
+      ],
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-meetings-3ae115aa"
+      },
+      "recurringMeeting": {
+       "href": "/api/v3/recurring_meetings/2"
+      },
+      "schema": {
+       "href": "/api/v3/meetings/schema"
+      },
+      "sections": {
+       "href": "/api/v3/meetings/11/sections"
+      },
+      "self": {
+       "href": "/api/v3/meetings/11",
+       "title": "Contract series"
+      },
+      "update": {
+       "href": "/api/v3/meetings/11/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/meetings/11",
+       "method": "patch"
+      }
+     },
+     "_type": "Meeting",
+     "createdAt": "2026-12-31T04:54:50.567Z",
+     "duration": "PT30M",
+     "endTime": "2027-01-07T09:30:00.000Z",
+     "id": 11,
+     "lockVersion": 0,
+     "notify": false,
+     "startTime": "2027-01-07T09:00:00.000Z",
+     "state": "open",
+     "template": false,
+     "title": "Contract series",
+     "updatedAt": "2026-12-31T04:54:50.567Z"
+    },
+    {
+     "_links": {
+      "addAttachment": {
+       "href": "/api/v3/meetings/8/attachments",
+       "method": "post"
+      },
+      "agendaItems": {
+       "href": "/api/v3/meetings/8/agenda_items"
+      },
+      "attachments": {
+       "href": "/api/v3/meetings/8/attachments"
+      },
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/meetings/8",
+       "method": "delete"
+      },
+      "participants": [
+       {
+        "href": "/api/v3/users/13",
+        "title": "MCP Test User"
+       },
+       {
+        "href": "/api/v3/users/4",
+        "title": "OpenProject Admin"
+       }
+      ],
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-meetings-3ae115aa"
+      },
+      "schema": {
+       "href": "/api/v3/meetings/schema"
+      },
+      "sections": {
+       "href": "/api/v3/meetings/8/sections"
+      },
+      "self": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "update": {
+       "href": "/api/v3/meetings/8/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/meetings/8",
+       "method": "patch"
+      }
+     },
+     "_type": "Meeting",
+     "createdAt": "2026-12-31T04:54:46.424Z",
+     "duration": "PT1H30M",
+     "endTime": "2027-01-02T05:30:00.000Z",
+     "id": 8,
+     "location": "Room 4, first floor",
+     "lockVersion": 0,
+     "notify": false,
+     "startTime": "2027-01-02T04:00:00.000Z",
+     "state": "in_progress",
+     "template": false,
+     "title": "Contract weekly",
+     "updatedAt": "2026-12-31T04:54:50.190Z"
+    },
+    {
+     "_links": {
+      "addAttachment": {
+       "href": "/api/v3/meetings/7/attachments",
+       "method": "post"
+      },
+      "agendaItems": {
+       "href": "/api/v3/meetings/7/agenda_items"
+      },
+      "attachments": {
+       "href": "/api/v3/meetings/7/attachments"
+      },
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/meetings/7",
+       "method": "delete"
+      },
+      "participants": [
+       {
+        "href": "/api/v3/users/4",
+        "title": "OpenProject Admin"
+       },
+       {
+        "href": "/api/v3/users/13",
+        "title": "MCP Test User"
+       }
+      ],
+      "project": {
+       "href": "/api/v3/projects/25",
+       "title": "contract-meetings-3ae115aa"
+      },
+      "schema": {
+       "href": "/api/v3/meetings/schema"
+      },
+      "sections": {
+       "href": "/api/v3/meetings/7/sections"
+      },
+      "self": {
+       "href": "/api/v3/meetings/7",
+       "title": "Contract kick-off"
+      },
+      "update": {
+       "href": "/api/v3/meetings/7/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/meetings/7",
+       "method": "patch"
+      }
+     },
+     "_type": "Meeting",
+     "createdAt": "2026-12-31T04:54:46.285Z",
+     "duration": "PT1H30M",
+     "endTime": "2026-12-29T05:30:00.000Z",
+     "id": 7,
+     "location": "Room 4, first floor",
+     "lockVersion": 0,
+     "notify": false,
+     "startTime": "2026-12-29T04:00:00.000Z",
+     "state": "closed",
+     "template": false,
+     "title": "Contract kick-off",
+     "updatedAt": "2026-12-31T04:54:46.285Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22startTime%22%2C%22desc%22%5D%2C%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "createMeeting": {
+    "href": "/api/v3/meetings/form",
+    "method": "post"
+   },
+   "createMeetingImmediately": {
+    "href": "/api/v3/meetings",
+    "method": "post"
+   },
+   "jumpTo": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=20&sortBy=%5B%5B%22startTime%22%2C%22desc%22%5D%2C%5B%22id%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/meetings?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D&offset=1&pageSize=20&sortBy=%5B%5B%22startTime%22%2C%22desc%22%5D%2C%5B%22id%22%2C%22desc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "offset": 1,
+  "pageSize": 20,
+  "total": 3
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

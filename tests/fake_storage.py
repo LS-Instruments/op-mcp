@@ -19,6 +19,9 @@ The storages it makes, by key:
 - ``onedrive``: a OneDrive one, never signed in: OpenProject can't say where
   its files are without a sign-in.
 
+Signing in leaves a token and a remote identity, as here: OpenProject 15 calls
+a user without the identity "not connected", token or not.
+
 OpenProject 17 and later refuse to call a private address unless the server's
 setting allows it: tests/openproject_container.py starts the container with
 127.0.0.1 allowed.
@@ -166,6 +169,7 @@ storage.save!(validate: false)
 client = OAuthClient.create!(client_id: "made-up-{key}-{self.tag}", client_secret: 'made-up', integration: storage)
 if {"true" if key in _SIGNED_IN else "false"}
   OAuthClientToken.new(user: admin, oauth_client: client, access_token: 'made-up', refresh_token: 'made-up', expires_in: 360000, token_type: 'bearer').save!(validate: false)
+  RemoteIdentity.create!(user: admin, auth_source: client, integration: storage, origin_user_id: 'editor')
 end
 Storages::ProjectStorage.new(project: project, storage: storage, creator: admin, project_folder_mode: 'inactive').save!(validate: false)
 links = JSON.parse({files}).to_h do |id, name, mime|
@@ -191,6 +195,7 @@ puts 'JSON=' + {{storage: storage.id, links: links}}.to_json
 ids = {ids}
 Storages::FileLink.where(storage_id: ids).delete_all
 Storages::ProjectStorage.where(storage_id: ids).delete_all
+RemoteIdentity.where(integration_type: 'Storages::Storage', integration_id: ids).delete_all
 clients = OAuthClient.where(integration_type: 'Storages::Storage', integration_id: ids)
 OAuthClientToken.where(oauth_client_id: clients.pluck(:id)).delete_all
 clients.delete_all

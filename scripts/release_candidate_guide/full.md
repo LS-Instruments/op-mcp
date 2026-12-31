@@ -668,11 +668,18 @@ its answer. Nothing else is repeated here.
    For a uv in another folder, move its `uv.exe` and `uvx.exe` to
    `uv-parked` the same way (Chocolatey's folder needs a PowerShell opened
    as administrator).
-4. Run the command of step 1 again.
-5. If it still finds a uv that you can't move, write "F not run: uv could
+4. Quit Desktop. It may keep a uv of its own from an earlier test: move that
+   aside too, so that this run downloads it as on a new computer:
+
+   ```powershell
+   if (Test-Path "$env:APPDATA\Claude\uv-runtime") { Move-Item "$env:APPDATA\Claude\uv-runtime" "$env:USERPROFILE\uv-runtime-parked" }
+   ```
+
+5. Run the command of step 1 again.
+6. If it still finds a uv that you can't move, write "F not run: uv could
    not be hidden", and go on to 6.5.
 
-**Expected (step 4):** no path, and `False`.
+**Expected (step 5):** no path, and `False`.
 
 - [ ] Pass / Fail: ___ (uv in: ___)
 
@@ -698,8 +705,9 @@ its answer. Nothing else is repeated here.
 5. Look at the tools, as in 2.11.
 6. Look for the token in the logs, as in 2.12.
 
-**Expected:** `[UV Discovery] System UV not found, downloading bundled
-version...` (**run F counts only with this line**); no start-up error;
+**Expected:** `[UV Discovery] System UV not found`, then `downloading bundled
+version...` or `using bundled version` (**run F counts only with `System UV
+not found`**); no start-up error;
 Python {{python}}.x; each tool once; the token in no log.
 
 - [ ] Pass / Fail: ___ (line: ___; Python {{python}}.___)
@@ -718,20 +726,27 @@ Python {{python}}.x; each tool once; the token in no log.
    Move-Item "$env:USERPROFILE\uv-parked\*" "$env:USERPROFILE\.local\bin"; Remove-Item "$env:USERPROFILE\uv-parked"
    ```
 
-2. Run:
+2. If you moved Desktop's own uv aside in 6.1, quit Desktop and put it back:
+
+   ```powershell
+   if (Test-Path "$env:USERPROFILE\uv-runtime-parked") { Remove-Item -Recurse "$env:APPDATA\Claude\uv-runtime" -ErrorAction SilentlyContinue; Move-Item "$env:USERPROFILE\uv-runtime-parked" "$env:APPDATA\Claude\uv-runtime" }
+   ```
+
+3. Run:
 
    ```powershell
    uv --version; where.exe uvx
    ```
 
-**Expected (step 2):** uv's version, and the path you wrote down in 1.7.
+**Expected (step 3):** uv's version, and the path you wrote down in 1.7.
 
 - [ ] Pass / Fail: ___
 
 ### 6.6 Run H: switch to the manual configuration
 
 1. Remove the op-mcp extension, as in 6.2.
-2. Settings → **Developer** → **Edit Config**. Open
+2. Settings → **Developer** → **Edit Config** (in newer versions: Settings →
+   **Local MCP servers** → **Edit config**). Open
    `claude_desktop_config.json` in a text editor.
 3. Add this entry under `mcpServers` (next to any other servers there; keep
    the JSON valid), with your path of `uvx.exe` (from 1.7, its backslashes
@@ -808,8 +823,8 @@ tools appear once each; no start-up error in the log; the token in no log.
 4. Write down its version, and compare it with `{{desktop_floor}}`, as in
    2.1: it must be `{{desktop_floor}}` or later.
 5. If it is older, update it, as in 2.1. Write down the new version.
-6. Settings → Developer → Edit Config shows its configuration file. Make
-   sure the file has no `openproject` entry.
+6. **Edit Config** (where you found it in 6.6) shows its configuration
+   file. Make sure the file has no `openproject` entry.
 7. Install `op-mcp-{{version}}.mcpb`, as in 2.6, with the address
    `http://{{address}}:8080` and `<your-test-key>`. Switch it on, and wait
    for the first start.
@@ -821,7 +836,8 @@ tools appear once each; no start-up error in the log; the token in no log.
 ### 6.12 Run C (other install): the start-up checks
 
 1. Do steps 1 and 3 to 6 of 6.3. If the logs folder has no fresh log, look
-   in the folder that Settings → Developer → **Open Logs Folder** opens.
+   in the folder that **Open Logs Folder** opens (Settings → **Developer**,
+   in versions that have that page).
 
 **Expected:** `[UV Discovery] ✓ Found system UV: uv.exe`; no start-up error;
 Python {{python}}.x; each tool once; the token in no log.
@@ -963,16 +979,23 @@ name means the token is in a log: **a failure**, and a leak.
 
    For a Homebrew uv, run `brew unlink uv` instead. For a uv in another
    folder, move it to `~/uv-parked/` the same way.
-4. Run:
+4. Quit Desktop. It may keep a uv of its own from an earlier test: move that
+   aside too, so that this run downloads it as on a new computer:
+
+   ```bash
+   mv ~/Library/Application\ Support/Claude/uv-runtime ~/uv-runtime-parked 2>/dev/null || echo "none kept"
+   ```
+
+5. Run:
 
    ```bash
    which uv uvx
    ```
 
-5. If it still finds uv and you can't hide it, write "E not run: uv could
+6. If it still finds uv and you can't hide it, write "E not run: uv could
    not be hidden", and go on to 7.10.
 
-**Expected (step 4):** nothing found.
+**Expected (step 5):** nothing found.
 
 - [ ] Pass / Fail: ___ (uv in: ___)
 
@@ -986,9 +1009,9 @@ name means the token is in a log: **a failure**, and a leak.
 4. If the newest uv line says `Found system UV`, uv wasn't fully hidden:
    write it down, say so in the results, and go on to 7.10.
 
-**Expected:** the newest uv line is `[UV Discovery] System UV not found,
-downloading bundled version...` (**run E counts only with this line**); no
-start-up error; Python {{python}}.x; each tool once; the token in no log.
+**Expected:** the newest uv line is `[UV Discovery] System UV not found`, with
+`downloading bundled version...` or `using bundled version` (**run E counts
+only with `System UV not found`**); no start-up error; Python {{python}}.x; each tool once; the token in no log.
 
 - [ ] Pass / Fail: ___ (line: ___; Python {{python}}.___)
 
@@ -1007,15 +1030,21 @@ start-up error; Python {{python}}.x; each tool once; the token in no log.
    ```
 
    Or run `brew link uv` for Homebrew.
-2. Run:
+2. If you moved Desktop's own uv aside in 7.7, quit Desktop and put it back:
+
+   ```bash
+   [ -d ~/uv-runtime-parked ] && rm -rf ~/Library/Application\ Support/Claude/uv-runtime && mv ~/uv-runtime-parked ~/Library/Application\ Support/Claude/uv-runtime
+   ```
+
+3. Run:
 
    ```bash
    uv --version; which uvx
    ```
 
-3. Tell Claude that uv is back.
+4. Tell Claude that uv is back.
 
-**Expected (step 2):** uv's version, and the full path of `uvx`: write it
+**Expected (step 3):** uv's version, and the full path of `uvx`: write it
 down.
 
 - [ ] Pass / Fail: ___ (uvx in: ___)
@@ -1023,7 +1052,8 @@ down.
 ### 7.11 Run G: switch to the manual configuration
 
 1. Remove the op-mcp extension (**Uninstall**).
-2. Settings → **Developer** → **Edit Config**. Open
+2. Settings → **Developer** → **Edit Config** (in newer versions: Settings →
+   **Local MCP servers** → **Edit config**). Open
    `claude_desktop_config.json` in a text editor.
 3. Add this entry under `mcpServers`, as in 6.6, with your path of `uvx`
    (from 7.10), address and token in place:

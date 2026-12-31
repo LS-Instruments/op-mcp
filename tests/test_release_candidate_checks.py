@@ -17,6 +17,7 @@ import json
 import os
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -140,6 +141,7 @@ class FakeBox(checks.Box):
         self.rm_interrupted = 0  # how many of its own removals a Ctrl-C cuts
         self.ps_fails = False  # the sweep's docker ps
         self.more_files: list[dict] = []  # on PyPI for RC, beside the two
+        self.in_use = False  # port 8080, by another program
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
@@ -156,6 +158,9 @@ class FakeBox(checks.Box):
         }
 
     # Processes.
+
+    def answers(self, address: str, port: int) -> bool:
+        return self.in_use
 
     def run(self, args, *, env=None, cwd=None, timeout=600, live=False):
         assert isinstance(args, list) and all(isinstance(a, str) for a in args), args
@@ -783,6 +788,22 @@ def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
     assert f"{PLAN}#issuecomment-1" in written and "the older guide" in written
     (line,) = [x for x in _report(box).splitlines() if "marked as replaced |" in x]
     assert ("⚠️" if status else "✅") in line and older in line
+
+
+def test_client_check_names_a_port_in_use_before_it_starts_anything(box):
+    box.in_use = True
+    assert checks.main([RC, "--only", "client-check"], box) == 1
+    assert "already uses port 8080 at 127.0.0.1" in _report(box)
+    assert not [c for c in box.log if c[:2] == ["docker", "run"]]
+
+
+def test_a_port_answers_only_while_something_listens():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        assert checks.Box().answers("127.0.0.1", port)
+    assert not checks.Box().answers("127.0.0.1", port)
 
 
 class SeedingBox(FakeBox):

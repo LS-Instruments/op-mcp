@@ -458,6 +458,14 @@ class Box:
     def clock(self) -> float:
         return time.monotonic()
 
+    def answers(self, address: str, port: int) -> bool:
+        """Whether something already takes connections there."""
+        try:
+            with socket.create_connection((address, port), timeout=3):
+                return True
+        except OSError:
+            return False
+
     def free_port(self) -> int:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -2058,6 +2066,14 @@ def client_check(s: Session) -> Outcome:
                 else f" (left over from an earlier test?): remove it with "
                 f"`docker rm -f {CLIENT_CHECK}` if nothing uses it."
             )
+        )
+    # Before the container: Docker leaves one behind when the port is taken, and
+    # doesn't notice a service on the Windows side of WSL 2 at all (#696).
+    if s.box.answers(s.address, 8080):
+        raise Stop(
+            f"Something else already uses port 8080 at {s.address}, which the "
+            "client check's OpenProject needs: stop it, or give another address "
+            "of this computer with --address."
         )
     image = s.image or _default_image(s)
     url = f"http://{s.address}:8080"

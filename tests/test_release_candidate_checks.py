@@ -798,19 +798,27 @@ def test_a_guide_without_part_4_replaces_none_that_has_it(box, capsys):
     folder.mkdir(parents=True)
     seeded = {"url": "http://127.0.0.1:8080", "address": "127.0.0.1"}
     (folder / "client-check.json").write_text(json.dumps(seeded))
-    body = checks.guide.marker(RC) + "\n### 4.1 A check of what changed"
+    # Its first guide, by someone else, is still there without a Part 4.
+    marker, stub_line = checks.guide.marker(RC), checks.guide.NOT_WRITTEN
     box.comments = [
-        {"url": f"{PLAN}#issuecomment-77", "body": body, "viewerDidAuthor": True}
+        {
+            "url": f"{PLAN}#issuecomment-{number}",
+            "body": f"{marker}\n## Part 4: The checks\n{part_4}",
+            "viewerDidAuthor": mine,
+        }
+        for number, part_4, mine in ((76, stub_line, False), (77, "### 4.1 A", True))
     ]
     assert _run(box, "--only", "client-check", "--post") == 1
-    assert "has its Part 4" in _report(box)
+    report = _report(box)
+    assert "has its Part 4" in report and stub_line in report
+    assert "| url | http://127.0.0.1:8080 |" in report  # and what is up
     assert not [c for c in box.log if c[:4] == ["gh", "api", "-X", "PATCH"]]
     assert not [c for c in _writes(box) if "guide" in Path(c[-1]).name]
     # The local copy, with this clone's numbers, is there to follow.
     assert "http://127.0.0.1:8080" in (folder / "guide.md").read_text()
     # With Part 4 written here too, it is posted.
     stub = folder / checks.guide.STUB
-    stub.write_text(stub.read_text().replace(checks.guide.NOT_WRITTEN, ""))
+    stub.write_text(stub.read_text().replace(stub_line, ""))
     assert _run(box, "--only", "client-check", "--post") == 0
 
 

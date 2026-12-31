@@ -10,7 +10,9 @@ from openproject_mcp.tools import (
     attachments,
     budgets,
     connection,
+    file_links,
     hierarchy,
+    meetings,
     memberships,
     news,
     notifications,
@@ -40,6 +42,8 @@ AREAS: tuple[Area, ...] = (
     budgets.AREA,
     versions.AREA,
     news.AREA,
+    meetings.AREA,
     attachments.AREA,
+    file_links.AREA,
     sprints.AREA,
 )

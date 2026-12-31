@@ -46,6 +46,13 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"list_project_storages"}),
     ),
     (
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        frozenset({"list_work_package_file_links"}),
+    ),
+    (
         "what was spent on each budget",
         "what was spent on each budget",
         frozenset({"list_budgets"}),
@@ -71,6 +78,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
                 "remove_work_package_watcher",
             }
         ),
+    ),
+    (
+        "see which custom fields a type of work has in a project",
+        "see which custom fields a type of work has in a project",
+        frozenset({"list_custom_fields"}),
     ),
     (
         "the views your team saved in OpenProject",
@@ -137,6 +149,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
                 "get_wiki_page",
             }
         ),
+    ),
+    (
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        frozenset({"list_meetings", "get_meeting"}),
     ),
     (
         "sprints and backlog",

@@ -1,0 +1,73 @@
+{
+ "body": {
+  "_embedded": {
+   "oauthClientCredentials": {
+    "_links": {
+     "integration": {
+      "href": "/api/v3/storages/8",
+      "title": "Contract onedrive d2d408"
+     },
+     "self": {
+      "href": "/api/v3/oauth_client_credentials/5"
+     }
+    },
+    "_type": "OAuthClientCredentials",
+    "clientId": "made-up-onedrive-d2d408",
+    "confidential": true,
+    "createdAt": "2026-12-31T05:07:23.968Z",
+    "id": 5,
+    "updatedAt": "2026-12-31T05:07:23.968Z"
+   }
+  },
+  "_links": {
+   "authorizationState": {
+    "href": "urn:openproject-org:api:v3:storages:authorization:NotConnected",
+    "title": "Not connected"
+   },
+   "authorize": {
+    "href": "https://login.microsoftonline.com/made-up-tenant/oauth2/v2.0/authorize?client_id=made-up-onedrive-d2d408&redirect_uri=http%3A%2F%2F127.0.0.1%3A36143%2Foauth_clients%2Fmade-up-onedrive-d2d408%2Fcallback&response_type=code&scope=https%3A%2F%2Fgraph.microsoft.com%2F.default%20offline_access",
+    "title": "Authorize"
+   },
+   "oauthClientCredentials": {
+    "href": "/api/v3/oauth_client_credentials/5"
+   },
+   "open": {
+    "href": "/api/v3/storages/8/open"
+   },
+   "prepareUpload": [
+    {
+     "href": "/api/v3/storages/8/files/prepare_upload",
+     "method": "post",
+     "payload": {
+      "fileName": "{fileName}",
+      "parent": "{parent}",
+      "projectId": 23
+     },
+     "templated": true,
+     "title": "Upload file"
+    }
+   ],
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22storageId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%228%22%5D%7D%7D%5D"
+   },
+   "self": {
+    "href": "/api/v3/storages/8",
+    "title": "Contract onedrive d2d408"
+   },
+   "type": {
+    "href": "urn:openproject-org:api:v3:storages:OneDrive",
+    "title": "OneDrive"
+   }
+  },
+  "_type": "Storage",
+  "configured": false,
+  "createdAt": "2026-12-31T05:07:23.953Z",
+  "driveId": "made-up-drive",
+  "id": 8,
+  "name": "Contract onedrive d2d408",
+  "tenantId": "made-up-tenant",
+  "updatedAt": "2026-12-31T05:07:23.981Z"
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

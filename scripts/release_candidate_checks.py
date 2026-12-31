@@ -93,6 +93,7 @@ import urllib.parse
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -1938,9 +1939,19 @@ NEWS = (
         "needs to do anything. The code word for this check is HERON.",
     ),
 )
+# get_meeting's agenda comes in pages: the last topic is on the second one.
+MEETING = "Weekly status"
+TOPICS = (
+    ("Pump test", "The pump ran for 48 hours without a fault."),
+    ("Supplier choice", "Two offers are in."),
+    (
+        "Next steps",
+        "Order the spare seals this week. The code word for this check is OTTER.",
+    ),
+)
 PEOPLE = (("dana", "Dana"), ("eli", "Eli"), ("finn", "Finn"))
 MODULES_RUBY = """
-names = %w[work_package_tracking news costs time_tracking].map(&:to_sym) &
+names = %w[work_package_tracking news costs time_tracking meetings].map(&:to_sym) &
   OpenProject::AccessControl.available_project_modules.map(&:to_sym)
 [{ids}].each do |id|
   project = Project.find(id)
@@ -1948,6 +1959,21 @@ names = %w[work_package_tracking news costs time_tracking].map(&:to_sym) &
   project.save!
 end
 puts "MODULES=#{{names.join(',')}}"
+"""
+# A file of a made-up storage, linked to the work package, for the prompt on
+# links (#707): the API can't make either. Nobody is signed in to the storage,
+# so OpenProject never calls it.
+FILE_RUBY = """
+admin = User.find_by!(login: "admin"); User.current = admin
+work = WorkPackage.find({work_package})
+storage = Storages::NextcloudStorage.new(name: "Made-up storage", host: "https://files.example.test/", creator: admin)
+storage.save!(validate: false)
+OAuthClient.create!(client_id: "made-up", client_secret: "made-up", integration: storage)
+Storages::ProjectStorage.new(project: work.project, storage: storage, creator: admin, project_folder_mode: "inactive").save!(validate: false)
+Storages::FileLink.create!(storage: storage, creator: admin, container: work, origin_id: "4711",
+  origin_name: "Bench drawing.pdf", origin_mime_type: "application/pdf",
+  origin_last_modified_by_name: "Dana Example", origin_updated_at: Time.utc(2026, 11, 30, 9, 15))
+puts "FILE=linked"
 """
 TOKEN_RUBY = (
     'user = User.find_by!(login: "admin"); token = Token::API.create!(user: user); '
@@ -2018,6 +2044,40 @@ def _default_image(s: Session) -> str:
     if not match:
         raise Stop("No DEFAULT_IMAGE in tests/openproject_container.py")
     return match[1]
+
+
+def _has_agendas(version: str) -> bool:
+    """Whether this OpenProject's API writes agendas (17.4+); an unreadable
+    version counts as a new one."""
+    found = re.match(r"(\d+)\.(\d+)", version)
+    return not found or (int(found[1]), int(found[2])) >= (17, 4)
+
+
+def _seed_meeting(api: _Api, project_id: object) -> object:
+    """A meeting tomorrow with TOPICS on its agenda, in order, and no
+    invitations; its ID."""
+    start = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
+    meeting = api(
+        "POST",
+        "/meetings",
+        {
+            "title": MEETING,
+            "startTime": start.isoformat().replace("+00:00", "Z"),
+            "duration": "PT1H",
+            "notify": False,
+            "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}},
+        },
+    )
+    here = {"meeting": {"href": f"/api/v3/meetings/{meeting['id']}"}}
+    section = api("POST", "/meeting_sections", {"title": "Topics", "_links": here})
+    there = {"section": {"href": f"/api/v3/meeting_sections/{section['id']}"}}
+    for title, notes in TOPICS:
+        api(
+            "POST",
+            "/meeting_agenda_items",
+            {"title": title, "notes": {"raw": notes}, "_links": {**here, **there}},
+        )
+    return meeting["id"]
 
 
 def client_check(s: Session) -> Outcome:
@@ -2202,6 +2262,8 @@ def client_check(s: Session) -> Outcome:
         },
     )
     seeded["wp_id"] = wp["id"]
+    if "FILE=linked" not in _rails(s, FILE_RUBY.format(work_package=int(wp["id"]))):
+        raise Stop("Couldn't link the made-up file to the work package.")
     for title, summary in NEWS:
         entry = api(
             "POST",
@@ -2216,6 +2278,10 @@ def client_check(s: Session) -> Outcome:
             },
         )
         seeded["entry_id"] = entry["id"]  # the last: Build server maintenance
+    meeting_made = "no meeting (OpenProject before 17.4 has no agendas in its API)"
+    if _has_agendas(str(seeded["openproject_version"])):
+        seeded["meeting_id"] = _seed_meeting(api, project["id"])
+        meeting_made = "a meeting with an agenda"
     values_file.write_text(json.dumps(seeded, indent=2) + "\n", encoding="utf-8")
     checks = [
         Check(
@@ -2225,7 +2291,8 @@ def client_check(s: Session) -> Outcome:
         ),
         Check(
             "Two private projects with their types and modules on, three users, "
-            "two memberships, a work package, three news entries",
+            f"two memberships, a work package with a linked file, three news entries, "
+            f"{meeting_made}",
             PASS,
             f"modules: {modules[1] if modules else '?'}",
         ),

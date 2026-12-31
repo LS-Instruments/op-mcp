@@ -676,6 +676,27 @@ async def test_news_query_includes_sort(client, http):
     assert _query(url) == {"sortBy": sort, "offset": "1", "pageSize": "5"}
 
 
+async def test_meetings_send_the_filters_and_the_page(client, http):
+    """GET /meetings (#661)."""
+    http.get(re.compile(rf"{API}/meetings.*"), payload={"total": 0})
+    result = await client.get_meetings("[]", sort_by="[[]]", offset=1, page_size=5)
+    assert result["_embedded"]["elements"] == []
+    ((_, url, _),) = _calls(http)
+    expected = {"filters": "[]", "sortBy": "[[]]", "offset": "1", "pageSize": "5"}
+    assert _query(url) == expected
+
+
+async def test_a_meeting_and_its_agenda_are_read(client, http):
+    http.get(f"{API}/meetings/7", payload={"id": 7})
+    assert (await client.get_meeting(7))["id"] == 7
+    for method, path in (
+        (client.get_meeting_agenda_items, "agenda_items"),
+        (client.get_meeting_sections, "sections"),
+    ):
+        http.get(f"{API}/meetings/7/{path}", payload={"total": 0, "count": 0})
+        assert (await method(7))["_embedded"]["elements"] == []
+
+
 # --- request bodies ---------------------------------------------------------------
 
 
@@ -933,11 +954,29 @@ async def test_relation_candidates_without_query_or_page(client, http):
     assert _query(url) == {"type": "relates"}
 
 
+async def test_a_work_package_schema_is_read_by_project_and_type(client, http):
+    http.get(f"{API}/work_packages/schemas/3-1", payload={"_type": "Schema"})
+    assert await client.get_work_package_schema(3, 1) == {"_type": "Schema"}
+
+
 async def test_watchers_are_a_normalized_collection(client, http):
     """GET /work_packages/{id}/watchers (#53) has no paging."""
     http.get(f"{API}/work_packages/7/watchers", payload={"total": 0, "count": 0})
     result = await client.list_work_package_watchers(7)
     assert result["_embedded"] == {"elements": []}
+
+
+async def test_file_links_are_read_whole(client, http):
+    """GET /work_packages/{id}/file_links (#707); a page size of 0 only
+    counts, without asking the storages."""
+    url = f"{API}/work_packages/7/file_links"
+    http.get(f"{url}?offset=1&pageSize=1000", payload={"total": 0, "count": 0})
+    result = await client.list_file_links(7)
+    assert result["_embedded"] == {"elements": []}
+    http.get(f"{url}?pageSize=0", payload={"total": 4, "count": 0})
+    assert await client.count_file_links(7) == 4
+    http.get(f"{API}/storages/3", payload={"id": 3, "name": "Drawings"})
+    assert (await client.get_storage(3))["name"] == "Drawings"
 
 
 @pytest.mark.parametrize(

@@ -161,6 +161,46 @@ class ProjectStorage(TypedDict, total=False):
     _links: Links
 
 
+class OriginData(TypedDict, total=False):
+    """What OpenProject last knew of a linked file (``FileLink.originData``).
+    Everything but ``id``, the file's ID in the storage, may be null."""
+
+    id: str
+    name: str | None
+    mimeType: str | None
+    createdAt: str | None
+    lastModifiedAt: str | None
+    createdByName: str | None
+    lastModifiedByName: str | None
+
+
+class FileLink(TypedDict, total=False):
+    """A file of a file storage linked to a work package (GET
+    /work_packages/{id}/file_links; 15-18). ``_links.status`` is a URN that
+    says whether the API key's user may open it."""
+
+    _type: str
+    id: int
+    originData: OriginData
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class Storage(TypedDict, total=False):
+    """A file storage (GET /storages/{id}; 15-18). ``_links.type`` is a URN
+    for its kind, ``_links.authorizationState`` one for how the sign-in of the
+    API key's user stands."""
+
+    _type: str
+    id: int
+    name: str
+    configured: bool
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
 class Budget(TypedDict, total=False):
     """A project's budget (GET /projects/{id}/budgets, /budgets/{id}). The
     API gives its ID and subject only, not the planned amounts (15-18)."""
@@ -446,6 +486,77 @@ class WikiPage(TypedDict, total=False):
     id: int
     title: str
     _embedded: WikiPageEmbedded
+    _links: Links
+
+
+class MeetingEmbedded(TypedDict, total=False):
+    attachments: Collection[Attachment]
+
+
+class Meeting(TypedDict, total=False):
+    """A meeting (``GET /meetings/{id}``). ``duration`` is a number of hours
+    before OpenProject 17.4 and an ISO 8601 duration from then on. ``state``,
+    ``template`` and the participants, recurringMeeting, agendaItems and
+    sections links came with 17.4 too. A list embeds nothing."""
+
+    _type: str
+    id: int
+    title: str
+    location: str | None
+    lockVersion: int
+    startTime: str | None
+    endTime: str | None
+    duration: str | float | None
+    state: str
+    template: bool
+    notify: bool
+    createdAt: str
+    updatedAt: str
+    _embedded: MeetingEmbedded
+    _links: Links
+
+
+class MeetingSection(TypedDict, total=False):
+    """A section of a meeting's agenda (17.4+). ``title`` is "" for an
+    untitled one; ``backlog`` is sent from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    position: int
+    backlog: bool
+    _links: Links
+
+
+class MeetingOutcome(TypedDict, total=False):
+    """An outcome of an agenda item (17.6+). ``kind`` is information, decision
+    or work_package; ``notes.raw`` is "" when it has none."""
+
+    _type: str
+    id: int
+    kind: str
+    notes: Formattable
+    _links: Links
+
+
+class MeetingAgendaItemEmbedded(TypedDict, total=False):
+    outcomes: list[MeetingOutcome]
+
+
+class MeetingAgendaItem(TypedDict, total=False):
+    """An item of a meeting's agenda (17.4+). ``title`` is left out for an
+    item that is a work package, ``durationInMinutes`` when it isn't set. The
+    outcomes are linked and embedded from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    notes: Formattable
+    position: int
+    durationInMinutes: int | None
+    itemType: str
+    lockVersion: int
+    _embedded: MeetingAgendaItemEmbedded
     _links: Links
 
 

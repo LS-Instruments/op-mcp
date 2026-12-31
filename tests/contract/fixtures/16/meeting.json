@@ -1,0 +1,210 @@
+{
+ "body": {
+  "_embedded": {
+   "attachments": {
+    "_embedded": {
+     "elements": [
+      {
+       "_links": {
+        "author": {
+         "href": "/api/v3/users/4",
+         "title": "OpenProject Admin"
+        },
+        "container": {
+         "href": "/api/v3/meetings/4",
+         "title": "Contract weekly"
+        },
+        "delete": {
+         "href": "/api/v3/attachments/4",
+         "method": "delete"
+        },
+        "downloadLocation": {
+         "href": "/api/v3/attachments/4/content"
+        },
+        "self": {
+         "href": "/api/v3/attachments/4",
+         "title": "contract-minutes.txt"
+        },
+        "staticDownloadLocation": {
+         "href": "/api/v3/attachments/4/content"
+        }
+       },
+       "_type": "Attachment",
+       "contentType": "text/plain",
+       "createdAt": "2026-12-31T04:51:17.780Z",
+       "description": {
+        "format": "plain",
+        "html": "<p>Contract attachment description</p>",
+        "raw": "Contract attachment description"
+       },
+       "digest": {
+        "algorithm": "md5",
+        "hash": "e3f71a067e09fbd516613ab9a06702bd"
+       },
+       "fileName": "contract-minutes.txt",
+       "fileSize": 28,
+       "id": 4,
+       "status": "uploaded"
+      }
+     ]
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/meetings/4/attachments"
+     }
+    },
+    "_type": "Collection",
+    "count": 1,
+    "total": 1
+   },
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/4/lock",
+      "method": "post",
+      "title": "Set lock on admin"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "showUser": {
+      "href": "/users/4",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/4",
+      "method": "patch",
+      "title": "Update admin"
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-31T04:46:07.939Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
+    "status": "active",
+    "updatedAt": "2026-12-31T04:46:07.939Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/22/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/22/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/22/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/22",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2222%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/22",
+      "title": "contract-meetings-f707e4d7"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/22/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/22/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/22",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/22/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/22/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-31T04:50:28.883Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 22,
+    "identifier": "contract-meetings-f707e4d7",
+    "name": "contract-meetings-f707e4d7",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-31T04:50:28.948Z"
+   }
+  },
+  "_links": {
+   "addAttachment": {
+    "href": "/api/v3/meetings/4/attachments",
+    "method": "post"
+   },
+   "attachments": {
+    "href": "/api/v3/meetings/4/attachments"
+   },
+   "author": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "project": {
+    "href": "/api/v3/projects/22",
+    "title": "contract-meetings-f707e4d7"
+   },
+   "self": {
+    "href": "/api/v3/meetings/4",
+    "title": "Contract weekly"
+   }
+  },
+  "_type": "Meeting",
+  "createdAt": "2026-12-31T04:51:17.562Z",
+  "duration": 1.5,
+  "endTime": "2027-01-02T05:30:00.000Z",
+  "id": 4,
+  "location": "Room 4, first floor",
+  "lockVersion": 0,
+  "startTime": "2027-01-02T04:00:00.000Z",
+  "title": "Contract weekly",
+  "updatedAt": "2026-12-31T04:51:17.789Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

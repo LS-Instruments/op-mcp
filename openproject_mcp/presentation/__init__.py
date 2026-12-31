@@ -15,7 +15,9 @@ registered: the helper refuses a tool whose result model has none.
 from openproject_mcp.presentation import attachments as attachments
 from openproject_mcp.presentation import budgets as budgets
 from openproject_mcp.presentation import connection as connection
+from openproject_mcp.presentation import file_links as file_links
 from openproject_mcp.presentation import hierarchy as hierarchy
+from openproject_mcp.presentation import meetings as meetings
 from openproject_mcp.presentation import memberships as memberships
 from openproject_mcp.presentation import news as news
 from openproject_mcp.presentation import notifications as notifications

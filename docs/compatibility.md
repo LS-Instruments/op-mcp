@@ -15,7 +15,9 @@ version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
 An endpoint marked "(17+; before: ...)" is requested from that version on,
-where the server offers it; older versions get the one it replaces.
+where the server offers it; older versions get the one it replaces. One
+marked "(17.4+)" is requested only from that version on: on an older one the
+tool works without it, and its answer says what is missing.
 
 ## Connection and permissions
 
@@ -48,6 +50,7 @@ where the server offers it; older versions get the one it replaces.
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form`, `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. To preview a move, it reads the proposed project's `available_assignees` (under `/workspaces` on 17+), since the form links the current project's. |
 | `list_categories` | all (15+) | `/api/v3/spec.json`, `/api/v3/workspaces/{id}/categories` (17+; before: `/api/v3/projects/{id}/categories`) |  |
+| `list_custom_fields` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/work_packages/schemas/{id}`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`), `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form, as `get_work_package_allowed_values` does (`/api/v3/principals` for a user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On 18 the fields follow the form variant the project uses for the type. The allowed values need the permission to create work packages in the project. |
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
 | `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
@@ -152,6 +155,13 @@ where the server offers it; older versions get the one it replaces.
 | `list_news` | all (15+) | `/api/v3/news` |  |
 | `update_news` | all (15+) | `/api/v3/news/{id}` |  |
 
+## Meetings
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. 17.4 and 17.5 don't give a series' backlog with its meetings. |
+| `list_meetings` | all (15+) | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}` | A meeting's state and series need OpenProject 17.4+; older versions list the rest. The time filter differs (up to 17.5 vs. 17.6+); openproject_mcp/compat.py picks the right one. |
+
 ## Attachments
 
 | Tool | OpenProject | API endpoints | Notes |
@@ -162,6 +172,12 @@ where the server offers it; older versions get the one it replaces.
 | `get_wiki_page` | all (15+) | `/api/v3/wiki_pages/{id}` |  |
 | `list_attachments` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 | `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/wiki_pages/{id}/attachments`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
+
+## File links
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_work_package_file_links` | all (15+) | `/api/v3`, `/api/v3/file_links/{id}/open`, `/api/v3/spec.json`, `/api/v3/storages/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/file_links` | OpenProject offers OneDrive and SharePoint storages with its Enterprise edition only, and SharePoint as a kind of its own from 16 on. The redirect of `/file_links/{id}/open` is read, never followed: nothing is sent to the storage. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 
@@ -202,6 +218,7 @@ parent's from 17.5 on, where OpenProject sends them.
 | `list_time_entry_activities` | `work_package_id` |
 | `list_work_package_activities` | `work_package_id` |
 | `list_work_package_children` | `work_package_id` |
+| `list_work_package_file_links` | `work_package_id` |
 | `list_work_package_relations` | `work_package_id` |
 | `list_work_package_watchers` | `work_package_id` |
 | `list_work_packages` | `parent_id` |

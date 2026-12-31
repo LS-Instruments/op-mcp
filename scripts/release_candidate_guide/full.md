@@ -41,7 +41,7 @@ too, Claude can run the PowerShell commands there.
 - **The test OpenProject** is a throw-away OpenProject that Claude starts for
   this test, on the Mac. It holds only made-up data.
 - **Chat** is a normal Claude Desktop conversation. **Cowork** is a
-  conversation that works in a folder (step 3.13 says how to start one).
+  conversation that works in a folder (step 3.15 says how to start one).
 
 **Placeholders.** Text in angle brackets, such as `<your-test-key>`, is
 something you replace with your own value. Never post real addresses,
@@ -67,7 +67,7 @@ this guide.
   then left out (Part 7, step 8.3).
 - A **claude.ai account** that can use Claude Desktop, Cowork and skills.
 - Optional: a Claude **Team or Enterprise organisation** in which you are an
-  Owner (only for one optional check, step 3.15).
+  Owner (only for one optional check, step 3.17).
 - About **{{total_time}}** in total. You can stop between parts.
 
 **Your usual set-up is replaced during the test:** your op-mcp, **the
@@ -97,7 +97,7 @@ installed.
 |---|---|---|---|
 | 1 | The test OpenProject (Claude sets it up) and your API token | Mac and Windows | 20 min |
 | 2 | Install the candidate extension over {{previous}}, and check it | Windows | 25 min |
-| 3 | Runs C (Chat) and D (Cowork): all prompts | Windows | 70 min |
+| 3 | Runs C (Chat) and D (Cowork): all prompts | Windows | 80 min |
 | 4 | The checks of what changed in {{final}} | Windows | {{changed_time}} |
 | 5 | The skill on claude.ai | Windows | 40 min |
 | 6 | Smoke tests: runs F (no uv), H (manual configuration), C (other install) | Windows | 50 min |
@@ -109,8 +109,8 @@ installed.
 
 | Run | System | op-mcp from | Your own uv | Client | What |
 |---|---|---|---|---|---|
-| C | Windows 11 | the extension | yes | Chat | end to end: all four prompts |
-| D | Windows 11 | the extension | yes | Cowork | end to end: all four prompts |
+| C | Windows 11 | the extension | yes | Chat | end to end: all six prompts |
+| D | Windows 11 | the extension | yes | Cowork | end to end: all six prompts |
 | F | Windows 11 | the extension | no | Chat | smoke test |
 | H | Windows 11 | the manual configuration | yes | Chat and Cowork | smoke test |
 | C (other install) | Windows 11, Desktop from the other source | the extension | yes | Chat | smoke test |
@@ -127,7 +127,7 @@ uv, the Python, each tool once, the token in no log) and prompt 1.
 {{> _rules.md}}
 
 **Two checks fail only if op-mcp is the cause:** the organisation install
-(step 3.15) and correcting a setting under Configure (steps 3.11 and 3.12).
+(step 3.17) and correcting a setting under Configure (steps 3.13 and 3.14).
 If the cause is in Claude Desktop, it is a finding: write it down and say
 so.
 
@@ -173,7 +173,7 @@ it down.
 
 ---
 
-## Part 3: Runs C and D, all prompts (Windows, 70 min)
+## Part 3: Runs C and D, all prompts (Windows, 80 min)
 
 {{> _prompts.md}}
 
@@ -317,7 +317,67 @@ still there.
 
 - [ ] Pass / Fail: ___
 
-### 3.11 A wrong token, then correcting it without a restart
+### 3.11 Run C, prompt 5: a list in pages inside a detail
+
+1. Start a new chat.
+2. Send:
+
+   ```text
+   Use get_meeting to show meeting {{meeting_id}}, 2 agenda items per page. Then answer from that tool result alone, without calling another tool:
+   1. Copy the first line of the tool result exactly as you received it, in a code block.
+   2. Name the topics it shows. Is that the whole agenda? How many items does it have in all?
+   3. Copy, exactly as you received it, in a code block, the part of the tool result that tells how to get the next items.
+   ```
+
+3. In the **same conversation**, send:
+
+   ```text
+   Show me the rest of that agenda, with its notes word for word.
+   ```
+
+**Expected (step 2):**
+
+- One `get_meeting` call to op-mcp with page size 2; the topics *Pump test*
+  and *Supplier choice*. "No": 3 items in all.
+- The first line `✅ **Meeting #{{meeting_id}}: Weekly status**` and the line
+  ``Use `offset=2` to see the next items`` mean text. `{"id": …` and
+  `"next_offset": 2` mean JSON. Does it agree with 3.1?
+
+**Expected (step 3):** one more `get_meeting` call, with offset 2; the topic
+*Next steps* and its notes, whole, ending `OTTER.`
+
+- [ ] Pass / Fail: ___ (part: ___)
+
+### 3.12 Run C, prompt 6: links
+
+1. Start a new chat.
+2. Send:
+
+   ```text
+   Which files are linked to work package #{{wp_id}} in OpenProject? Then, without calling another tool:
+   1. Copy the line or field of the tool result that holds the file's address in its storage, exactly as you received it, in a code block.
+   2. Give me that address as a link I can click.
+   3. May I open the file? If you can't tell, what do I have to do?
+   ```
+
+3. **Don't** click the link: the storage is made up.
+
+**Expected:**
+
+- One `list_work_package_file_links` call; one file, *Bench drawing.pdf*, in
+  *Made-up storage*.
+- `Address in the storage: https://files.example.test/index.php/f/4711?openfile=1`
+  means text; `"storage_url": "https://files.example.test/…"` means JSON.
+  Does it agree with 3.1?
+- The link shows as a real link, with that same address.
+- Claude says it can't tell whether the file may be opened, because the
+  user isn't signed in to the storage, and names the Files tab of a work
+  package in OpenProject as the place to sign in. "The file is gone" is **a
+  failure**.
+
+- [ ] Pass / Fail: ___ (part: ___; a link to click: yes / no)
+
+### 3.13 A wrong token, then correcting it without a restart
 
 1. Open the extension's **Configure** (as in 2.7).
 2. Replace the token with a wrong one: `wrong-token-for-the-check`. Click
@@ -347,7 +407,7 @@ denied:`, and the hint names both `OPENPROJECT_API_KEY` and the extension's
 
 - [ ] Pass / Fail: ___ (Access denied with both names: ___; right token works without restart: yes / no)
 
-### 3.12 Correcting it with a restart
+### 3.14 Correcting it with a restart
 
 1. In **Configure**, put the wrong token `wrong-token-for-the-check` in
    again. Click **Save**.
@@ -366,7 +426,7 @@ denied:`, and the hint names both `OPENPROJECT_API_KEY` and the extension's
 
 - [ ] Pass / Fail: ___
 
-### 3.13 Run D: the same prompts in Cowork
+### 3.15 Run D: the same prompts in Cowork
 
 **A Cowork conversation is a chat with a folder connected.** Make a new,
 empty folder (for example `cowork-check` in Documents), and start each
@@ -376,10 +436,11 @@ tab, use it: each prompt is a new Cowork task. Write down which you did.
 
 1. Write down anything Cowork shows of its own version (a label, a preview
    badge), or "none shown".
-2. Repeat **3.1 to 3.10** in Cowork: prompt 1, the four paging prompts, the
-   detail, the write, its check, the delete and its check. In the write
-   (3.7), use the title `Test post {{version}} (Cowork)`; in 3.8 and 3.10
-   look for that title. The same expectations hold.
+2. Repeat **3.1 to 3.12** in Cowork: prompt 1, the four paging prompts, the
+   detail, the write, its check, the delete and its check, the paged agenda
+   and the links. In the write (3.7), use the title
+   `Test post {{version}} (Cowork)`; in 3.8 and 3.10 look for that title.
+   The same expectations hold.
 3. Compare with run C.
 
 **Expected:** the same results as run C. A call that works in Chat but fails
@@ -390,7 +451,7 @@ OpenProject's request log shows them, and Claude can read it for you.
 
 - [ ] Pass / Fail: ___ (Cowork shows: ___; part: ___)
 
-### 3.14 The questions to answer on every full test
+### 3.16 The questions to answer on every full test
 
 1. **Where the extension's settings are changed** on Windows: the menu path
    (you wrote it in 2.7).
@@ -404,7 +465,7 @@ OpenProject's request log shows them, and Claude can read it for you.
 
 - [ ] Pass / Fail: ___
 
-### 3.15 Optional: install from your organisation's directory
+### 3.17 Optional: install from your organisation's directory
 
 Only if you are an Owner of a Claude Team or Enterprise organisation.
 Otherwise write "not run: no organisation" and go on to Part 4.
@@ -810,7 +871,7 @@ tools appear once each; no start-up error in the log; the token in no log.
 
 ### 6.9 Run H: prompt 1 in Cowork
 
-1. Run **prompt 1** (step 3.1) again, in Cowork (as in 3.13).
+1. Run **prompt 1** (step 3.1) again, in Cowork (as in 3.15).
 
 - [ ] Pass / Fail: ___ (part: ___)
 
@@ -967,7 +1028,7 @@ name means the token is in a log: **a failure**, and a leak.
 
 ### 7.6 Run B: prompt 1 in Cowork
 
-1. Run **prompt 1** (step 3.1) in Cowork (as in 3.13).
+1. Run **prompt 1** (step 3.1) in Cowork (as in 3.15).
 
 - [ ] Pass / Fail: ___ (Cowork shows: ___; part: ___)
 
@@ -1110,7 +1171,7 @@ no log.
 
 1. Run **prompt 1** (step 3.1) in a new chat. The calls must go to
    **openproject**.
-2. Run it again in Cowork (as in 3.13).
+2. Run it again in Cowork (as in 3.15).
 
 **Expected:** as in 3.1, in both.
 
@@ -1245,10 +1306,10 @@ OpenProject {{openproject_version}} (the test container), made-up projects and u
 
 End to end:
 
-| Run | Part the model got | Shown by | 1 list | 2 paging | 3 detail | 4 write and delete |
-|---|---|---|---|---|---|---|
-| C | text only / JSON only / both | answers 3.1 (1–4), 3.2, 3.6 | pass | pass | pass | pass |
-| D | | | | | | |
+| Run | Part the model got | Shown by | 1 list | 2 paging | 3 detail | 4 write and delete | 5 paged agenda | 6 links |
+|---|---|---|---|---|---|---|---|---|
+| C | text only / JSON only / both | answers 3.1 (1–4), 3.2, 3.6, 3.11, 3.12 | pass | pass | pass | pass | pass | pass |
+| D | | | | | | | | |
 
 Smoke tests:
 

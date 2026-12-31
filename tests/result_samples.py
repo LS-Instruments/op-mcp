@@ -34,7 +34,17 @@ from openproject_mcp.results.attachments import (
 )
 from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.file_links import FileLink, FileLinkList
 from openproject_mcp.results.hierarchy import WorkPackageChildList
+from openproject_mcp.results.meetings import (
+    Agenda,
+    AgendaItem,
+    AgendaSection,
+    Meeting,
+    MeetingList,
+    MeetingOutcome,
+    MeetingSummary,
+)
 from openproject_mcp.results.memberships import (
     CreatedMembership,
     DeletedMembership,
@@ -130,6 +140,8 @@ from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -656,9 +668,102 @@ BARE_CANDIDATE = RelationCandidate(
 )
 
 
+# list_custom_fields (#56): a field of any value; a list with several values,
+# cut, one of them hidden; one whose values couldn't be read, read-only, with
+# a name that could read as list syntax.
+QUANTITY_FIELD = CustomField(
+    key="customField8981",
+    name="Quantity",
+    kind="integer",
+    multiple=False,
+    required=True,
+    writable=True,
+    restricted=False,
+    allowed_values=[],
+    allowed_total=None,
+)
+CUSTOM_FIELDS = CustomFieldList(
+    project_id=8982,
+    type=Ref(id=8983, name="Purchase **request**"),
+    field=None,
+    value_contains="ano **8981**",
+    items=[
+        QUANTITY_FIELD,
+        CustomField(
+            key="customField8984",
+            name="Finish",
+            kind="list",
+            multiple=True,
+            required=False,
+            writable=True,
+            restricted=True,
+            allowed_values=[
+                Ref(id=8985, name="Anodised"),
+                Ref(id=8986, name="Raw\n**x** (ID: 3)"),
+            ],
+            allowed_total=8987,
+        ),
+        CustomField(
+            key="customField8988",
+            name="Reviewer\n**two** (ID: 4)",
+            kind="user",
+            multiple=False,
+            required=False,
+            writable=False,
+            restricted=True,
+            allowed_values=[],
+            allowed_total=None,
+        ),
+    ],
+    page=page_of_list(range(3)),
+    notices=[
+        Notice(code="values_cut", field="items", message="A sample cut notice."),
+        Notice(
+            code="values_unavailable", field="items", message="A sample values notice."
+        ),
+    ],
+)
+
 # watchers (#53): one whose name could read as list syntax.
 WATCHER = Watcher(id=8961, name="Mara Lindqvist")
 SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
+
+
+# files linked to a work package (#707): one with everything, and one that
+# OpenProject never read, in a storage whose name could read as list syntax.
+FILE_LINK = FileLink(
+    id=9101,
+    name="Bench drawing (rev 4).pdf",
+    mime_type="application/pdf",
+    last_modified_by="Mara Lindqvist",
+    last_modified_at=datetime(2026, 11, 28, 14, 5, 6, 789000, tzinfo=UTC),
+    storage=Ref(id=9102, name="Team drawings"),
+    access="allowed",
+    storage_url="https://files.example.test/index.php/f/9103?openfile=1",
+    openproject_url="https://op.example.test/api/v3/file_links/9101/open",
+)
+BARE_FILE_LINK = FileLink(
+    id=9104,
+    name=None,
+    mime_type=None,
+    last_modified_by=None,
+    last_modified_at=None,
+    storage=Ref(id=9105, name="Line one\nline **two** (ID: 3)"),
+    access="unknown",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/9104/open",
+)
+FOLDER_LINK = FileLink(
+    id=9106,
+    name="Site photos",
+    mime_type="application/x-op-directory",
+    last_modified_by="Line one\nline **three** (ID: 4)",
+    last_modified_at=datetime(2026, 11, 29, 15, 6, 7, 891000, tzinfo=UTC),
+    storage=None,
+    access="not_allowed",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/9106/open",
+)
 
 
 # saved queries (#54): one with everything, whose name and values could read as
@@ -738,6 +843,141 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
         }
     )
 
+
+# meetings (#661). One with everything: names that could read as list syntax,
+# notes and an outcome of several lines, a work package and a participant the
+# API key can't see, a deleted work package, the backlog, and a page of a long
+# agenda. Then one from a version that gives no agenda, and one from a
+# version that gives no outcomes, with a section OpenProject didn't list.
+MEETING_SUMMARY = MeetingSummary(
+    id=9001,
+    title="Steering **group**\nQ1",
+    starts_at=datetime(2027, 2, 4, 13, 30, 0, tzinfo=UTC),
+    duration_hours=101.25,
+    location="Room 4\nfirst floor",
+    state="in_progress",
+    project=Ref(id=9002, name="Pump redesign"),
+    series=Ref(id=9003, name=None),
+)
+BARE_MEETING_SUMMARY = MeetingSummary(
+    id=9004,
+    title="Kick-off",
+    starts_at=None,
+    duration_hours=None,
+    location=None,
+    state=None,
+    project=Ref(id=None, name=None),
+    series=None,
+)
+MEETING_NOTES = "Compare:\n\n- labour\n- parts\n\n```\n  total = 3\n```"
+MEETING = Meeting(
+    **MEETING_SUMMARY.model_dump(),
+    author=Ref(id=9005, name="Ann Lee"),
+    participants=[
+        Ref(id=9006, name="Sam Doe"),
+        Ref(id=9007, name="Kim\n**Roe**"),
+        Ref(id=None, name=None),
+    ],
+    attachments=[ATTACHMENT],
+    agenda=Agenda(
+        sections=[
+            AgendaSection(
+                id=9010,
+                title="Status `now`",
+                backlog=False,
+                total_items=104,
+                items=[
+                    AgendaItem(
+                        id=9011,
+                        kind="simple",
+                        title="Budget (ID: 5)",
+                        work_package=None,
+                        notes=MEETING_NOTES,
+                        duration_hours=100.25,
+                        presenter=Ref(id=9012, name="Lou Fox"),
+                        outcomes=[
+                            MeetingOutcome(
+                                id=9013,
+                                kind="decision",
+                                notes="Buy two pumps:\none now, one in May",
+                                work_package=None,
+                            ),
+                            MeetingOutcome(
+                                id=9014,
+                                kind="work_package",
+                                notes=None,
+                                work_package=Ref(id=9015, name="Order the pumps"),
+                            ),
+                            MeetingOutcome(
+                                id=9016,
+                                kind="work_package",
+                                notes=None,
+                                work_package=None,
+                            ),
+                        ],
+                    ),
+                    AgendaItem(
+                        id=9017,
+                        kind="work_package",
+                        title=None,
+                        work_package=Ref(id=None, name=None),
+                        notes=None,
+                        duration_hours=None,
+                        presenter=None,
+                        outcomes=[],
+                    ),
+                ],
+            ),
+            AgendaSection(id=9018, title=None, backlog=True, total_items=105, items=[]),
+        ],
+        total_items=209,
+        offset=102,
+        next_offset=134,
+    ),
+    created_at=datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 12, 15, 9, 10, 11, tzinfo=UTC),
+    notices=[Notice(code="sample", field=None, message="A sample meeting notice.")],
+)
+MEETING_WITHOUT_AGENDA = Meeting(
+    **BARE_MEETING_SUMMARY.model_dump(),
+    author=None,
+    participants=None,
+    attachments=[],
+    agenda=None,
+    created_at=datetime(2026, 11, 3, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 4, 9, 10, 11, tzinfo=UTC),
+    notices=[],
+)
+MEETING_WITHOUT_OUTCOMES = MEETING.model_copy(
+    update={
+        "id": 9020,
+        "agenda": Agenda(
+            sections=[
+                AgendaSection(
+                    id=9021,
+                    title="Agenda backlog",
+                    backlog=None,
+                    total_items=101,
+                    items=[
+                        AgendaItem(
+                            id=9022,
+                            kind="simple",
+                            title="Later topic",
+                            work_package=None,
+                            notes=None,
+                            duration_hours=None,
+                            presenter=None,
+                            outcomes=None,
+                        )
+                    ],
+                )
+            ],
+            total_items=101,
+            offset=100,
+            next_offset=None,
+        ),
+    }
+)
 
 # work-package reference lists, activities and allowed values (#277 area 7).
 # Positions are distinctive too: the sample check finds them by value.
@@ -2973,6 +3213,18 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
+    # a type's custom fields (#56), and none
+    QUANTITY_FIELD,
+    CUSTOM_FIELDS,
+    CustomFieldList(
+        project_id=8990,
+        type=Ref(id=8991, name="Milestone"),
+        field=None,
+        value_contains=None,
+        items=[],
+        page=page_of_list([]),
+        notices=[],
+    ),
     # watchers (#53): the whole list with a notice, and an empty one; a page of
     # candidates with more after it, none, and a page past the end; the two
     # confirmations
@@ -2999,6 +3251,24 @@ SAMPLES: list[ResultModel] = [
         work_package_id=8968,
         items=[],
         page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    # linked files (#707): a page with more after it and a notice, none, and a
+    # page past the end
+    FILE_LINK,
+    FileLinkList(
+        work_package_id=9107,
+        items=[FILE_LINK, BARE_FILE_LINK, FOLDER_LINK],
+        page=_work_package_page(3, 9108, offset=20, next_offset=23),
+        notices=[
+            Notice(code="sample", field="access", message="A sample file notice.")
+        ],
+    ),
+    FileLinkList(work_package_id=9109, items=[], page=page_of_list([]), notices=[]),
+    FileLinkList(
+        work_package_id=9110,
+        items=[],
+        page=_work_package_page(0, 9111, offset=40),
         notices=[],
     ),
     # saved queries (#54): a page of a list with a notice, and an empty list; a run with groups and sums, one cut in manual order, and one
@@ -3053,6 +3323,29 @@ SAMPLES: list[ResultModel] = [
     ),
     AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
     RemovedWatcher(work_package_id=8972, user_id=8973),
+    # meetings (#661): a page of upcoming ones with a notice, none, a page past
+    # the end; and the details above
+    MEETING_SUMMARY,
+    MEETING.agenda,
+    MEETING.agenda.sections[0],
+    MEETING.agenda.sections[0].items[0],
+    MEETING.agenda.sections[0].items[0].outcomes[0],
+    MeetingList(
+        timing="upcoming",
+        items=[MEETING_SUMMARY, BARE_MEETING_SUMMARY],
+        page=_work_package_page(2, 9030, offset=20, next_offset=22),
+        notices=[Notice(code="sample", field=None, message="A sample list notice.")],
+    ),
+    MeetingList(timing="past", items=[], page=page_of_list([]), notices=[]),
+    MeetingList(
+        timing="all",
+        items=[],
+        page=_work_package_page(0, 9031, offset=40),
+        notices=[],
+    ),
+    MEETING,
+    MEETING_WITHOUT_AGENDA,
+    MEETING_WITHOUT_OUTCOMES,
     # notifications (#55): a page with a notice and more after it, none, a page
     # past the end; some marked, one of them not; all of them
     MENTION,

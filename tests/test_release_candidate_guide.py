@@ -40,6 +40,7 @@ SEEDED = {
     "target_project_id": 4,
     "entry_id": 5,
     "wp_id": 38,
+    "meeting_id": 9,
     "dana_id": 5,
     "eli_id": 6,
     "finn_id": 7,
@@ -123,6 +124,7 @@ def test_the_seeded_numbers_are_in_the_prompts():
     text = _render("full", SEEDED)
     assert "Use list_news to list the news of project 3, 2 entries per page" in text
     assert "Use get_news to show news entry 5." in text
+    assert "Use get_meeting to show meeting 9, 2 agenda items per page." in text
     assert "<project ID>`" in text  # still named in the values table
 
 
@@ -312,11 +314,11 @@ def test_behaviour_is_tested_end_to_end_once_on_windows() -> None:
     for number in (2, 3, 4, 5):
         assert "(Windows, " in _part(text, number).split("\n", 1)[0], number
     # Every prompt, and its repeat in Cowork, is in Part 3 alone.
-    assert "Repeat **3.1 to 3.10** in Cowork" in _part(text, 3)
+    assert "Repeat **3.1 to 3.12** in Cowork" in _part(text, 3)
     smoke = _part(text, 6) + _part(text, 7)
     # No prompt of their own: they refer to prompt 1, and to no other.
     assert "```text" not in smoke
-    assert not re.search(r"\b3\.([2-9]|1[0-2])\b", smoke)
+    assert not re.search(r"\b3\.([2-9]|1[0-3])\b", smoke)
     steps = _steps(text)
     for run in ("F", "H", "C (other install)", "A", "E", "G"):
         said = _run_steps(steps, run)

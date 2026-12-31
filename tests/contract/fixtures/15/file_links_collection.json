@@ -1,0 +1,427 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/1",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/1",
+       "title": "Contract plan.pdf"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/1/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/1/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/1/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:permission:ViewAllowed",
+       "title": "View allowed"
+      },
+      "storage": {
+       "href": "/api/v3/storages/4",
+       "title": "Contract up d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:03.705Z",
+     "id": 1,
+     "originData": {
+      "createdAt": "2025-06-15T15:06:40.000Z",
+      "createdByName": "Storage Owner",
+      "id": "7101",
+      "lastModifiedAt": "2025-10-09T08:53:20.000Z",
+      "lastModifiedByName": "Storage Editor",
+      "mimeType": "application/pdf",
+      "name": "Contract plan.pdf"
+     },
+     "updatedAt": "2026-12-31T05:07:44.158Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/2",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/2",
+       "title": "Contract drawings"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/2/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/2/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/2/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:permission:ViewAllowed",
+       "title": "View allowed"
+      },
+      "storage": {
+       "href": "/api/v3/storages/4",
+       "title": "Contract up d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:03.714Z",
+     "id": 2,
+     "originData": {
+      "createdAt": "2025-06-15T15:06:40.000Z",
+      "createdByName": "Storage Owner",
+      "id": "7102",
+      "lastModifiedAt": "2025-10-09T08:53:20.000Z",
+      "lastModifiedByName": "Storage Editor",
+      "mimeType": "application/x-op-directory",
+      "name": "Contract drawings"
+     },
+     "updatedAt": "2026-12-31T05:07:44.157Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/3",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/3",
+       "title": "Contract salaries.xlsx"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/3/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/3/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/3/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:permission:ViewNotAllowed",
+       "title": "View not allowed"
+      },
+      "storage": {
+       "href": "/api/v3/storages/4",
+       "title": "Contract up d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:03.734Z",
+     "id": 3,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7103",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": "application/vnd.ms-excel",
+      "name": "Contract salaries.xlsx"
+     },
+     "updatedAt": "2026-12-31T05:07:44.156Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/4",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/4",
+       "title": "Contract draft.docx"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/4/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/4/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/4/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:NotFound",
+       "title": "Not found"
+      },
+      "storage": {
+       "href": "/api/v3/storages/4",
+       "title": "Contract up d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:03.736Z",
+     "id": 4,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7104",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": null,
+      "name": "Contract draft.docx"
+     },
+     "updatedAt": "2026-12-31T05:07:44.154Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/5",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/5",
+       "title": "Contract notes.md"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/5/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/5/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/5/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:Error",
+       "title": "Error"
+      },
+      "storage": {
+       "href": "/api/v3/storages/5",
+       "title": "Contract new d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:23.671Z",
+     "id": 5,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7201",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": "text/markdown",
+      "name": "Contract notes.md"
+     },
+     "updatedAt": "2026-12-31T05:06:23.671Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/6",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/6",
+       "title": "Contract offer.pdf"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/6/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/6/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/6/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:Error",
+       "title": "Error"
+      },
+      "storage": {
+       "href": "/api/v3/storages/6",
+       "title": "Contract expired d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:06:43.939Z",
+     "id": 6,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7301",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": "application/pdf",
+      "name": "Contract offer.pdf"
+     },
+     "updatedAt": "2026-12-31T05:06:43.939Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/7",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/7"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/7/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/7/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/7/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:Error",
+       "title": "Error"
+      },
+      "storage": {
+       "href": "/api/v3/storages/7",
+       "title": "Contract broken d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:07:04.095Z",
+     "id": 7,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7401",
+      "lastModifiedAt": null,
+      "lastModifiedByName": null,
+      "mimeType": null,
+      "name": null
+     },
+     "updatedAt": "2026-12-31T05:07:04.095Z"
+    },
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/66",
+       "title": "Contract files"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/8",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/8",
+       "title": "Contract sheet.xlsx"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/8/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/8/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/8/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:Error",
+       "title": "Error"
+      },
+      "storage": {
+       "href": "/api/v3/storages/8",
+       "title": "Contract onedrive d2d408"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:07:23.996Z",
+     "id": 8,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7601",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": "application/vnd.ms-excel",
+      "name": "Contract sheet.xlsx"
+     },
+     "updatedAt": "2026-12-31T05:07:23.996Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/work_packages/66/file_links?offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/work_packages/66/file_links?offset=%7Boffset%7D&pageSize=20",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/work_packages/66/file_links?offset=1&pageSize=20"
+   }
+  },
+  "_type": "Collection",
+  "count": 8,
+  "offset": 1,
+  "pageSize": 20,
+  "total": 8
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

@@ -1,0 +1,37 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "meeting": {
+       "href": "/api/v3/meetings/8",
+       "title": "Contract weekly"
+      },
+      "self": {
+       "href": "/api/v3/meeting_sections/14",
+       "title": "Agenda backlog"
+      }
+     },
+     "_type": "MeetingSection",
+     "backlog": true,
+     "createdAt": "2026-12-31T04:54:46.457Z",
+     "id": 14,
+     "position": 1,
+     "title": "Agenda backlog",
+     "updatedAt": "2026-12-31T04:54:46.457Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/meetings/8/sections"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "total": 1
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

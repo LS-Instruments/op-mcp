@@ -57,7 +57,9 @@ SETUP = [
 
 
 def _git(repo: Path, *args: str) -> str:
-    run = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    run = subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8"
+    )
     # git's own message in the report: a CalledProcessError shows only the
     # exit status (#584: a `git commit` that exited 128 once, under load).
     assert run.returncode == 0, f"git {' '.join(args)}: {run.returncode}\n{run.stderr}"
@@ -118,6 +120,7 @@ class Fake:
             capture_output=True,
             text=True,
             check=False,
+            encoding="utf-8",
         )
         return done.stdout.strip() if done.returncode == 0 else None
 
@@ -161,7 +164,9 @@ class Fake:
         if step in self.interrupt:
             raise KeyboardInterrupt
         real = [str(self.remote) if arg == URL else arg for arg in args]
-        done = subprocess.run(real, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            real, capture_output=True, text=True, check=False, encoding="utf-8"
+        )
         if step and f"after {step}" in self.interrupt:
             raise KeyboardInterrupt
         return done.returncode, done.stdout, done.stderr
@@ -189,7 +194,7 @@ class Fake:
                 return 1, "", "HTTP 502"
             number = 900 + len(self.issues)
             url = f"https://github.com/{REPO}/issues/{number}"
-            body = Path(args[args.index("--body-file") + 1]).read_text()
+            body = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
             milestone = (
                 args[args.index("--milestone") + 1] if "--milestone" in args else None
             )
@@ -234,7 +239,7 @@ class Fake:
                 raise KeyboardInterrupt
             if "issue comment" in self.fail:
                 return 1, "", "HTTP 502"
-            body = Path(args[args.index("--body-file") + 1]).read_text()
+            body = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
             self.comments.setdefault(args[2], []).append(body)
             return 0, f"{args[2]}#issuecomment-{len(self.comments[args[2]])}\n", ""
         if args[0] == "api" and f"repos/{REPO}/milestones" in args:
@@ -282,7 +287,9 @@ class Fake:
             found = next(a for a in args if "/issues/comments/" in a)
             (bodies,) = self.comments.values()  # one plan in these tests
             file = args[-1].removeprefix("body=@")
-            bodies[int(found.rsplit("/", 1)[1]) - 1] = Path(file).read_text()
+            bodies[int(found.rsplit("/", 1)[1]) - 1] = Path(file).read_text(
+                encoding="utf-8"
+            )
             return 0, "", ""
         prefix = f"repos/{REPO}/git/matching-refs/tags/"
         if args[0] == "api" and (wanted := [a for a in args if a.startswith(prefix)]):
@@ -355,7 +362,7 @@ class Fake:
                 return 1, "", f"tag {tag} doesn't exist"
             self.releases[tag] = "--draft" in args
             notes = Path(args[args.index("--notes-file") + 1])
-            self.release_notes[tag] = notes.read_text()
+            self.release_notes[tag] = notes.read_text(encoding="utf-8")
             if "release create" in self.fail_after:
                 return 1, "", "HTTP 502: Bad Gateway"
             return 0, "", ""
@@ -389,7 +396,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "[user]\n\tname = Test\n\temail = test@example.com\n"
         "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
         "[init]\n\tdefaultBranch = main\n"
-        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
+        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
+        encoding="utf-8",
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -402,7 +410,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", f"chore(main): release {BASE}")
     _git(root, "tag", f"v{BASE}")
-    (root / "feature.txt").write_text("new\n")
+    (root / "feature.txt").write_text("new\n", encoding="utf-8")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "feat: a new tool")
     _git(root, "push", "-q", str(remote), "main", f"v{BASE}")
@@ -478,9 +486,11 @@ def test_prepare_makes_the_commit_the_manual_steps_make(world, tmp_path: Path):
         ],
         ["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}", "-R", REPO],
     ]
-    state = json.loads((root / ".release" / RC / "state.json").read_text())
+    state = json.loads(
+        (root / ".release" / RC / "state.json").read_text(encoding="utf-8")
+    )
     assert state == {"version": RC, "base": base, "commit": commit}
-    notes = (root / ".release" / RC / "notes.md").read_text()
+    notes = (root / ".release" / RC / "notes.md").read_text(encoding="utf-8")
     assert "MCP_PROTOCOL_NEGOTIATION=auto" in notes
     assert f"## What changed since v{BASE}" in notes
     assert "- feat: a new tool (" in notes
@@ -491,18 +501,18 @@ def test_prepare_keeps_notes_already_written(world):
     root, fake = world
     notes = root / ".release" / RC / "notes.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("Mine.\n")
+    notes.write_text("Mine.\n", encoding="utf-8")
     assert _prepare(fake) == 0
-    assert notes.read_text() == "Mine.\n"
+    assert notes.read_text(encoding="utf-8") == "Mine.\n"
 
 
 @pytest.mark.parametrize("change", ["modified", "untracked"])
 def test_prepare_refuses_a_dirty_tree(world, change: str, capsys):
     root, fake = world
     if change == "modified":
-        (root / "feature.txt").write_text("changed\n")
+        (root / "feature.txt").write_text("changed\n", encoding="utf-8")
     else:
-        (root / "stray.txt").write_text("stray\n")
+        (root / "stray.txt").write_text("stray\n", encoding="utf-8")
     assert _prepare(fake) == 1
     assert "working tree has changes" in capsys.readouterr().err
     assert fake.writes() == []
@@ -541,7 +551,7 @@ def test_prepare_refuses_an_rc_branch_left_on_github(prepared, runs, capsys):
     read the branch), and otherwise only once nothing uses it."""
     root, fake = prepared
     first = _git(root, "rev-parse", "HEAD")
-    state = (root / ".release" / RC / "state.json").read_text()
+    state = (root / ".release" / RC / "state.json").read_text(encoding="utf-8")
     if runs == "in_progress":
         fake.runs[-1]["status"], fake.runs[-1]["conclusion"] = "in_progress", ""
     elif runs == "none":
@@ -564,7 +574,7 @@ def test_prepare_refuses_an_rc_branch_left_on_github(prepared, runs, capsys):
         assert ("couldn't be listed" in err) == (runs == "unlisted")
         caveat = err.index("Only if nothing uses that branch any more")
         assert caveat < err.index(delete)
-    assert (root / ".release" / RC / "state.json").read_text() == state
+    assert (root / ".release" / RC / "state.json").read_text(encoding="utf-8") == state
     assert ["uv", "run", "--locked", "pytest"] not in fake.log
     assert fake.writes() == []
     assert fake.remote_has(f"refs/heads/rc/{RC}") == first
@@ -879,6 +889,7 @@ def _on_branch(root: Path) -> str:
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
     ).stdout.strip()
 
 
@@ -942,10 +953,10 @@ def test_ctrl_c_before_the_push_keeps_notes_already_written(world):
     root, fake = world
     notes = root / ".release" / RC / "notes.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("Mine.\n")
+    notes.write_text("Mine.\n", encoding="utf-8")
     fake.interrupt.add("after commit")
     assert _prepare(fake) == 130
-    assert notes.read_text() == "Mine.\n"
+    assert notes.read_text(encoding="utf-8") == "Mine.\n"
     assert not (root / ".release" / RC / "state.json").exists()
 
 
@@ -988,7 +999,9 @@ def test_a_failed_undo_still_names_a_versioned_file_holding_the_version(
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
-    fake.meanwhile["tests"] = lambda: readme.write_text(readme.read_text() + "Mine.\n")
+    fake.meanwhile["tests"] = lambda: readme.write_text(
+        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+    )
     if stop == "failed":
         fake.fail.add("restore")
     else:
@@ -1020,13 +1033,15 @@ def test_an_edit_made_while_prepare_runs_stays(world, step, capsys):
     """It is never committed into the version commit, nor discarded."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
-    fake.meanwhile[step] = lambda: (root / "feature.txt").write_text("my work\n")
+    fake.meanwhile[step] = lambda: (root / "feature.txt").write_text(
+        "my work\n", encoding="utf-8"
+    )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert "besides the version: feature.txt" in err
     assert "Left as they are" in err
     _version_undone(root, base, err)
-    assert (root / "feature.txt").read_text() == "my work\n"
+    assert (root / "feature.txt").read_text(encoding="utf-8") == "my work\n"
     assert _git(root, "status", "--porcelain") == "M feature.txt"
     assert fake.writes() == []
 
@@ -1037,7 +1052,9 @@ def test_an_untracked_file_made_while_prepare_runs_stays(world, step, capsys):
     and the undo still works."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
-    fake.meanwhile[step] = lambda: (root / "editor.swp").write_text("swap\n")
+    fake.meanwhile[step] = lambda: (root / "editor.swp").write_text(
+        "swap\n", encoding="utf-8"
+    )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert "besides the version: editor.swp" in err
@@ -1053,7 +1070,9 @@ def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
-    fake.meanwhile["tests"] = lambda: readme.write_text(readme.read_text() + "Mine.\n")
+    fake.meanwhile["tests"] = lambda: readme.write_text(
+        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+    )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert "changed while the tests ran besides the version: README.md" in err
@@ -1066,8 +1085,8 @@ def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
     assert "Take the version back out of it before you commit it" in err
     assert f"  git diff {base[:12]} -- README.md" in err
     assert "Left as they are" not in err  # named once, as holding the version
-    assert f"op-mcp=={RC}" in readme.read_text()
-    assert readme.read_text().endswith("Mine.\n")
+    assert f"op-mcp=={RC}" in readme.read_text(encoding="utf-8")
+    assert readme.read_text(encoding="utf-8").endswith("Mine.\n")
     assert _git(root, "status", "--porcelain") == "M README.md"
     assert fake.writes() == []
 
@@ -1084,7 +1103,9 @@ def test_two_versioned_files_edited_during_the_tests_are_named_as_two(world, cap
 
     def edit() -> None:
         for name in names:
-            (root / name).write_text((root / name).read_text() + "Mine.\n")
+            (root / name).write_text(
+                (root / name).read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+            )
 
     fake.meanwhile["tests"] = edit
     assert _prepare(fake) == 1
@@ -1111,14 +1132,16 @@ def test_an_edit_saved_while_prepare_checks_github_is_refused_first(
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
-    before = readme.read_text()
-    fake.meanwhile["rc lookup"] = lambda: readme.write_text(before + "Mine.\n")
+    before = readme.read_text(encoding="utf-8")
+    fake.meanwhile["rc lookup"] = lambda: readme.write_text(
+        before + "Mine.\n", encoding="utf-8"
+    )
     assert script.main(["prepare", version], _ctx(fake)) == 1
     err = capsys.readouterr().err
     assert "The working tree changed while prepare checked GitHub" in err
     assert "README.md" in err
     assert "undone" not in err
-    assert readme.read_text() == before + "Mine.\n"
+    assert readme.read_text(encoding="utf-8") == before + "Mine.\n"
     assert _git(root, "status", "--porcelain") == "M README.md"
     assert _git(root, "rev-parse", "HEAD") == base
     assert _on_branch(root) == "main"
@@ -1139,7 +1162,10 @@ def test_a_head_moved_while_prepare_checks_github_is_refused_first(
 
     def commit() -> None:
         path = root / touched
-        path.write_text((path.read_text() if path.exists() else "") + "More.\n")
+        path.write_text(
+            (path.read_text(encoding="utf-8") if path.exists() else "") + "More.\n",
+            encoding="utf-8",
+        )
         _git(root, "add", touched)
         _git(root, "commit", "-q", "-m", "docs: more")
 
@@ -1169,7 +1195,7 @@ def test_a_commit_made_while_prepare_runs_is_refused_and_kept(world, step, capsy
     base = _git(root, "rev-parse", "HEAD")
 
     def commit() -> None:
-        (root / "other.txt").write_text("mine\n")
+        (root / "other.txt").write_text("mine\n", encoding="utf-8")
         _git(root, "add", "other.txt")
         _git(root, "commit", "-q", "-m", "docs: mine", "--", "other.txt")
 
@@ -1208,7 +1234,7 @@ def test_a_commit_a_during_the_tests_is_named_holding_the_version(world, capsys)
     base = _git(root, "rev-parse", "HEAD")
 
     def commit_all() -> None:
-        (root / "feature.txt").write_text("typo fixed\n")
+        (root / "feature.txt").write_text("typo fixed\n", encoding="utf-8")
         _git(root, "commit", "-qam", "docs: fix a typo")
 
     fake.meanwhile["tests"] = commit_all
@@ -1266,14 +1292,16 @@ def test_a_branch_moved_under_the_version_commit_is_named(world, capsys):
 def test_an_edit_then_ctrl_c_during_set_version_stays(world, capsys):
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
-    fake.meanwhile["set_version"] = lambda: (root / "feature.txt").write_text("x\n")
+    fake.meanwhile["set_version"] = lambda: (root / "feature.txt").write_text(
+        "x\n", encoding="utf-8"
+    )
     fake.interrupt.add("set_version")
     assert _prepare(fake) == 130
     err = capsys.readouterr().err
     assert "prepare changed nothing and pushed nothing" in err
     assert "Left as they are" in err
     assert "feature.txt" in err
-    assert (root / "feature.txt").read_text() == "x\n"
+    assert (root / "feature.txt").read_text(encoding="utf-8") == "x\n"
     assert _git(root, "rev-parse", "HEAD") == base
 
 
@@ -1291,7 +1319,9 @@ def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
 
     def interrupt(*args):
         for name in names:
-            (root / name).write_text((root / name).read_text() + "Mine.\n")
+            (root / name).write_text(
+                (root / name).read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+            )
         raise KeyboardInterrupt
 
     monkeypatch.setattr(script, "_notes", interrupt)
@@ -1306,7 +1336,7 @@ def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
     ) in err
     assert "  git switch --quiet main" in err
     for name in names:
-        assert (root / name).read_text().endswith("Mine.\n")
+        assert (root / name).read_text(encoding="utf-8").endswith("Mine.\n")
     assert fake.writes() == []
 
 
@@ -1328,7 +1358,9 @@ def test_ctrl_c_from_the_push_on_keeps_the_prepared_commit(world, step, check, c
     err = capsys.readouterr().err
     commit = _git(root, "rev-parse", "HEAD")
     assert _git(root, "rev-parse", "HEAD^") == base
-    state = json.loads((root / ".release" / RC / "state.json").read_text())
+    state = json.loads(
+        (root / ".release" / RC / "state.json").read_text(encoding="utf-8")
+    )
     assert state["commit"] == commit
     assert "undone" not in err
     assert "stays prepared in this checkout" in err
@@ -1428,7 +1460,7 @@ def planned(world):
     root, fake = world
     template = root / PLAN
     template.parent.mkdir(parents=True)
-    template.write_text((ROOT / PLAN).read_text())
+    template.write_text((ROOT / PLAN).read_text(encoding="utf-8"), encoding="utf-8")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "docs: the test plan")
     _git(root, "push", "-q", str(fake.remote), "main")
@@ -1466,8 +1498,8 @@ def test_prepare_opens_the_test_plan_from_the_template(planned, capsys):
     assert "link it from the release pull request" in out
     # The body and the issue are kept with the candidate's state, git-ignored.
     state = root / ".release" / RC
-    assert (state / "test-plan.md").read_text() == body
-    assert (state / "test-plan.url").read_text() == issue["url"] + "\n"
+    assert (state / "test-plan.md").read_text(encoding="utf-8") == body
+    assert (state / "test-plan.url").read_text(encoding="utf-8") == issue["url"] + "\n"
 
 
 def test_a_second_run_reuses_the_issue_it_opened(planned):
@@ -1605,14 +1637,14 @@ def test_the_template_fills_every_placeholder():
 
 
 def test_the_template_labels_what_prepare_labels():
-    front = (ROOT / PLAN).read_text().split("---")[1]
+    front = (ROOT / PLAN).read_text(encoding="utf-8").split("---")[1]
     assert f"labels: {script.PLAN_LABEL}" in front
 
 
 def test_the_project_ids_are_claude_mds():
     """The ids CLAUDE.md ("Tracking work") gives for the roadmap project and
     the issue statuses: if one is recreated, both change together."""
-    claude = (ROOT / "CLAUDE.md").read_text()
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     for value in (
         script.PROJECT_ID,
         script.STATUS_FIELD,
@@ -1660,7 +1692,7 @@ def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
 
     def commit() -> None:
         if change == "other":
-            (root / "feature.txt").write_text("mine\n")
+            (root / "feature.txt").write_text("mine\n", encoding="utf-8")
             _git(root, "commit", "-q", "-m", "mine", "--", "feature.txt")
         elif change == "versioned":
             _git(root, "commit", "-q", "-m", "mine", "--", "README.md")
@@ -1690,7 +1722,9 @@ def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
     assert fake.writes() == []
     assert _git(root, "rev-parse", "main") == base
     assert _git(root, "symbolic-ref", "--short", "HEAD") == "main"
-    assert f'version = "{RC}"' not in (root / "pyproject.toml").read_text()
+    assert f'version = "{RC}"' not in (root / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_a_commit_on_main_just_before_the_detach_is_caught(world, capsys):
@@ -1779,7 +1813,7 @@ def _wip(root: Path) -> str:
     """A branch of the user's, wip, one commit past the base; HEAD stays on
     main. Returns wip's commit."""
     _git(root, "switch", "-q", "-c", "wip")
-    (root / "wip.txt").write_text("wip\n")
+    (root / "wip.txt").write_text("wip\n", encoding="utf-8")
     _git(root, "add", "wip.txt")
     _git(root, "commit", "-q", "-m", "wip: my branch")
     wip = _git(root, "rev-parse", "HEAD")
@@ -1854,7 +1888,9 @@ def test_a_switch_to_a_branch_before_the_version_commit_is_named(world, case, ca
     _git(root, "reset", "-q", "--keep", f"{commit[:12]}^")
     assert _git(root, "rev-parse", target) == before
     assert _git(root, "status", "--porcelain") == ""
-    assert f'version = "{RC}"' not in (root / "pyproject.toml").read_text()
+    assert f'version = "{RC}"' not in (root / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_a_switch_to_a_branch_after_the_detach_is_caught(world, capsys):
@@ -1940,15 +1976,20 @@ def test_a_commit_of_only_my_readme_change_is_not_taken_for_the_version(world, c
 
     def commit_my_hunk() -> None:
         readme = root / "README.md"
-        readme.write_text(readme.read_text() + "More.\n")
-        blob = subprocess.run(
-            ["git", "hash-object", "-w", "--stdin"],
-            cwd=root,
-            input=mine,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
+        readme.write_text(
+            readme.read_text(encoding="utf-8") + "More.\n", encoding="utf-8"
+        )
+        blob = (
+            subprocess.run(
+                ["git", "hash-object", "-w", "--stdin"],
+                cwd=root,
+                input=mine.encode(),  # as text, Windows would send CRLF
+                capture_output=True,
+                check=True,
+            )
+            .stdout.decode()
+            .strip()
+        )
         _git(root, "update-index", "--cacheinfo", f"100644,{blob},README.md")
         _git(root, "commit", "-q", "-m", "docs: more")
 
@@ -2112,7 +2153,7 @@ def _refused(fake: Fake, capsys, message: str) -> None:
 
 def test_publish_refuses_a_dirty_tree(prepared, capsys):
     root, fake = prepared
-    (root / "feature.txt").write_text("changed\n")
+    (root / "feature.txt").write_text("changed\n", encoding="utf-8")
     _refused(fake, capsys, "working tree has changes")
 
 
@@ -2124,12 +2165,12 @@ def test_publish_refuses_another_head(prepared, capsys):
 
 def test_publish_refuses_a_commit_that_is_more_than_its_version(prepared, capsys):
     root, fake = prepared
-    (root / "feature.txt").write_text("changed\n")
+    (root / "feature.txt").write_text("changed\n", encoding="utf-8")
     _git(root, "commit", "-q", "--amend", "-a", "--no-edit")
     state = root / ".release" / RC / "state.json"
-    data = json.loads(state.read_text())
+    data = json.loads(state.read_text(encoding="utf-8"))
     data["commit"] = _git(root, "rev-parse", "HEAD")
-    state.write_text(json.dumps(data))
+    state.write_text(json.dumps(data), encoding="utf-8")
     base = data["base"]
     _refused(fake, capsys, f"not the base {base[:12]} plus scripts/set_version.py")
 
@@ -2244,7 +2285,7 @@ def test_publish_checks_again_after_the_answer(prepared, capsys):
 
 def test_the_release_gets_the_notes_shown(prepared, capsys):
     root, fake = prepared
-    notes = (root / ".release" / RC / "notes.md").read_text()
+    notes = (root / ".release" / RC / "notes.md").read_text(encoding="utf-8")
     assert _publish(fake) == 0
     assert fake.release_notes == {TAG: notes}
     out = capsys.readouterr().out
@@ -2256,7 +2297,9 @@ def test_notes_edited_while_asked_stop_the_publish(prepared, capsys):
     root, fake = prepared
 
     def ask(prompt: str) -> str:
-        (root / ".release" / RC / "notes.md").write_text("Never shown.\n")
+        (root / ".release" / RC / "notes.md").write_text(
+            "Never shown.\n", encoding="utf-8"
+        )
         return RC
 
     ctx = _ctx(fake)
@@ -2270,7 +2313,10 @@ def test_notes_edited_while_asked_stop_the_publish(prepared, capsys):
 def test_publish_refuses_the_drafts_placeholders(prepared, placeholder, capsys):
     root, fake = prepared
     notes = root / ".release" / RC / "notes.md"
-    notes.write_text(f"{notes.read_text()}\n- ({placeholder} ...)\n")
+    notes.write_text(
+        f"{notes.read_text(encoding='utf-8')}\n- ({placeholder} ...)\n",
+        encoding="utf-8",
+    )
     _refused(fake, capsys, "still hold the draft's placeholder")
 
 
@@ -2279,7 +2325,9 @@ def test_the_draft_says_its_placeholders(world):
     root, fake = world
     _git(root, "tag", "-d", f"v{BASE}")
     assert _prepare(fake) == 0
-    assert script.NOT_IN_CLONE in (root / ".release" / RC / "notes.md").read_text()
+    assert script.NOT_IN_CLONE in (root / ".release" / RC / "notes.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_a_failed_tag_push_leaves_nothing_behind(prepared, capsys):
@@ -2923,8 +2971,9 @@ def test_pushes_send_only_their_ref_and_the_tag_stays_lightweight(world, monkeyp
     _git(root, "tag", "-a", "-m", "stray", "stray-head", "HEAD")
     config = Path(os.environ["GIT_CONFIG_GLOBAL"])
     config.write_text(
-        config.read_text().replace("[tag]\n\tgpgsign = false\n", "")
-        + "[push]\n\tfollowTags = true\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n"
+        config.read_text(encoding="utf-8").replace("[tag]\n\tgpgsign = false\n", "")
+        + "[push]\n\tfollowTags = true\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n",
+        encoding="utf-8",
     )
     monkeypatch.setenv("GIT_EDITOR", "false")
     before = set(_git(fake.remote, "for-each-ref", "--format=%(refname)").split())
@@ -2950,7 +2999,7 @@ def test_the_state_is_git_ignored():
 
 
 def test_the_script_names_the_repository_by_its_url():
-    text = (ROOT / "scripts" / "release_candidate.py").read_text()
+    text = (ROOT / "scripts" / "release_candidate.py").read_text(encoding="utf-8")
     assert script.REPO_URL == URL
     assert not re.search(r'"(?:origin|fork|upstream)"', text)
 
@@ -2980,8 +3029,8 @@ def test_prepare_posts_the_guide_on_the_plan(planned, capsys):
     assert f"The guide (full): {issue['url']}#issuecomment-1" in out
     assert "Its Part 4, the checks of what changed, isn't written" in out
     state = root / ".release" / RC
-    assert "not written" in (state / "what-changed.md").read_text()
-    assert (state / "guide.url").read_text().startswith(issue["url"])
+    assert "not written" in (state / "what-changed.md").read_text(encoding="utf-8")
+    assert (state / "guide.url").read_text(encoding="utf-8").startswith(issue["url"])
 
 
 def test_a_second_run_posts_no_second_guide(planned):
@@ -3084,14 +3133,14 @@ def test_the_guide_posted_from_the_command_line_names_no_network_address(
     root, fake = planned
     assert _prepare(fake) == 0
     folder = root / ".release" / RC
-    (folder / "client-check.json").write_text(json.dumps(SEEDED))
+    (folder / "client-check.json").write_text(json.dumps(SEEDED), encoding="utf-8")
     assert _guide(fake, "--post") == 0
     (issue,) = fake.issues
     marker = f"<!-- op-mcp-rc-guide {RC} -->"
     posted = "".join(b for b in fake.comments[issue["url"]] if b.startswith(marker))
     assert LAN not in posted and "http://<address>:8080" in posted
     assert "news of project 3" in posted  # the numbers themselves are shown
-    assert LAN in (folder / "guide.md").read_text()
+    assert LAN in (folder / "guide.md").read_text(encoding="utf-8")
 
 
 def test_without_the_tag_the_guide_takes_the_prepared_commit(planned, capsys):

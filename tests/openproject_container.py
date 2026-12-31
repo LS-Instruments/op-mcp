@@ -25,7 +25,6 @@ import atexit
 import base64
 import collections
 import contextlib
-import fcntl
 import json
 import os
 import queue
@@ -44,6 +43,8 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import file_lock
 
 DEFAULT_IMAGE = "openproject/openproject:18.0.3"
 LABEL = "op-mcp-test=1"
@@ -460,7 +461,11 @@ def _docker(
 ) -> subprocess.CompletedProcess:
     try:
         result = subprocess.run(
-            ["docker", *args], capture_output=True, text=True, timeout=timeout
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            encoding="utf-8",
         )
     except FileNotFoundError as exc:
         raise OpenProjectHarnessError("docker CLI not found") from exc
@@ -819,6 +824,8 @@ def _cache_dir() -> Path:
     path = Path(base) / "op-mcp-test"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
+    if sys.platform == "win32":  # no owner or mode bits; the profile is private
+        return path
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise OpenProjectHarnessError(
             f"{path} must be a directory owned by this user, "
@@ -833,7 +840,7 @@ def _cache_dir() -> Path:
 def _exclusive(
     lock: Path, waiting: str, progress: Callable[[str], None]
 ) -> Iterator[None]:
-    """Hold an exclusive ``flock`` on the file ``lock`` (created 0600), which
+    """Hold an exclusive lock on the file ``lock`` (created 0600), which
     other processes and threads wait for; reports ``waiting`` when one does.
 
     Each lock needs a file of its own: the lock belongs to the open file, so
@@ -842,11 +849,9 @@ def _exclusive(
     """
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not file_lock.try_lock(fd):
             progress(waiting)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            file_lock.lock(fd)
         yield
     finally:
         os.close(fd)  # releases the lock
@@ -922,7 +927,7 @@ def kept_api_token(
         progress,
     ):
         try:
-            stored = token_file.read_text().split()
+            stored = token_file.read_text(encoding="utf-8").split()
         except FileNotFoundError:
             stored = []
         if len(stored) == 2 and stored[0] == container_id:

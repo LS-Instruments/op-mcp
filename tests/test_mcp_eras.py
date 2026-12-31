@@ -41,7 +41,7 @@ async def test_tools_list_is_the_snapshot(mcp_session):
     """The same listing in both eras: the one tests/snapshots/tools_list.json
     pins (tests/test_tools_list_snapshot.py)."""
     async with mcp_session() as client:
-        assert render(await client.list_tools()) == SNAPSHOT.read_text()
+        assert render(await client.list_tools()) == SNAPSHOT.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(("mcp_era", "other"), [("auto", "legacy"), ("legacy", "auto")])

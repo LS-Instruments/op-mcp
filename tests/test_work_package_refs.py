@@ -183,7 +183,7 @@ def _arguments(others, tmp_path):
     arguments = dict(others)
     if arguments.get("file_path") == "FILE":
         path = tmp_path / "f.txt"
-        path.write_text("content")
+        path.write_text("content", encoding="utf-8")
         arguments["file_path"] = str(path)
     return arguments
 

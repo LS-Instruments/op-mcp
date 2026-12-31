@@ -26,8 +26,10 @@ def copy(root: Path, names: list[str], set_version: ModuleType) -> None:
     """Copy names from this checkout under root, at BASE. In a release
     candidate's own build this checkout is at X.Y.ZrcN: back to the
     manifest's version first."""
-    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    released = json.loads((ROOT / MANIFEST).read_text())["."]
+    current = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
+    released = json.loads((ROOT / MANIFEST).read_text(encoding="utf-8"))["."]
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         text = (ROOT / name).read_bytes().decode()
@@ -66,7 +68,10 @@ def _rebase(root: Path, names: list[str], set_version: ModuleType, old: str) -> 
         path.write_bytes(text.encode())
     if MANIFEST in names:
         manifest = root / MANIFEST
-        data = json.loads(manifest.read_text())
+        data = json.loads(manifest.read_text(encoding="utf-8"))
         manifest.write_text(
-            manifest.read_text().replace(json.dumps(data["."]), json.dumps(BASE), 1)
+            manifest.read_text(encoding="utf-8").replace(
+                json.dumps(data["."]), json.dumps(BASE), 1
+            ),
+            encoding="utf-8",
         )

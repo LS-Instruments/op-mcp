@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 from fastmcp import Client
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp import cli, deps, settings
@@ -163,7 +164,7 @@ def _set(env, tmp_path, source: str, values: dict[str, str]) -> None:
             env.setenv(name, value)
     else:
         lines = "".join(f"{name}={value}\n" for name, value in values.items())
-        (tmp_path / ".env").write_text(lines)
+        (tmp_path / ".env").write_text(lines, encoding="utf-8")
 
 
 def _python(code: str, cwd: Path, **variables: str) -> subprocess.CompletedProcess:
@@ -172,6 +173,7 @@ def _python(code: str, cwd: Path, **variables: str) -> subprocess.CompletedProce
         [sys.executable, "-c", code],
         cwd=cwd,
         env={
+            **SYSTEM_ENV,
             "PATH": os.environ.get("PATH", ""),
             "PYTHONPATH": str(ROOT),
             **variables,
@@ -180,6 +182,7 @@ def _python(code: str, cwd: Path, **variables: str) -> subprocess.CompletedProce
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
 
 
@@ -576,7 +579,7 @@ async def test_today_a_files_dir_removed_after_the_start_fails_per_call(
         files.mkdir()  # back: used from the next call on
         error = await _upload_error(session, "x.txt")
     assert error.startswith("Not found: Failed to upload attachment: no file at ")
-    assert str(files.resolve() / "x.txt") in error
+    assert repr(str(files.resolve() / "x.txt")) in error
 
 
 async def test_today_a_relative_files_dir_is_resolved_at_start_up(
@@ -592,7 +595,7 @@ async def test_today_a_relative_files_dir_is_resolved_at_start_up(
     async with Client(runs.servers[-1]) as session:
         env.chdir(tmp_path / "b")
         error = await _upload_error(session, "x.txt")
-    assert str((tmp_path / "a" / "files" / "x.txt").resolve()) in error
+    assert repr(str((tmp_path / "a" / "files" / "x.txt").resolve())) in error
 
 
 # --- OPENPROJECT_PROXY: an http(s) URL with a host ---------------------------
@@ -648,7 +651,9 @@ def test_today_a_proxy_that_is_not_an_http_url_is_refused(runs, env, value):
 async def test_today_an_empty_proxy_variable_hides_the_files_proxy(
     runs, env, started, tmp_path
 ):
-    (tmp_path / ".env").write_text("OPENPROJECT_PROXY=http://file-proxy.example:3128\n")
+    (tmp_path / ".env").write_text(
+        "OPENPROJECT_PROXY=http://file-proxy.example:3128\n", encoding="utf-8"
+    )
     env.setenv("OPENPROJECT_PROXY", "")
     assert cli.main([]) == 0
     assert (await _served(runs.servers[-1]))["proxy"] is None
@@ -677,11 +682,11 @@ def test_today_op_mcp_does_not_copy_the_settings_file_into_the_environment(
     lines = "".join(f"{name}={value}\n" for name, value in THIRD_PARTY.items())
     lines += f"SSL_CERT_DIR={tmp_path}\nMCP_API_KEYS=k1:Alice\n"
     if chosen == "./.env":
-        (tmp_path / ".env").write_text(lines)
+        (tmp_path / ".env").write_text(lines, encoding="utf-8")
         args = []
     else:
-        (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\n")
-        (tmp_path / "other.env").write_text(lines)
+        (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\n", encoding="utf-8")
+        (tmp_path / "other.env").write_text(lines, encoding="utf-8")
         args = ["--env-file", "other.env"]
     with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
         assert cli.main(["--transport", transport, *args]) == 0
@@ -714,7 +719,8 @@ def test_today_the_entry_point_does_not_copy_the_current_directorys_env_file(
         f"SSL_CERT_DIR={tmp_path}\n"
         "WEB_CONCURRENCY=4\n"
         "MCP_ALLOW_UNAUTHENTICATED=1\n"
-        "OP_MCP_FILES_DIR=files\n"
+        "OP_MCP_FILES_DIR=files\n",
+        encoding="utf-8",
     )
     (tmp_path / "files").mkdir()  # it must exist (#279)
     probe = (
@@ -805,7 +811,7 @@ def test_today_op_mcp_reads_log_level_from_the_env_file_in_any_case(
     """A known level in any case is taken ("debug" reaches the start, which
     then refuses for want of keys); an unknown one stops op-mcp with one line
     (both were tracebacks before #279)."""
-    (tmp_path / ".env").write_text(f"LOG_LEVEL={value}\n")
+    (tmp_path / ".env").write_text(f"LOG_LEVEL={value}\n", encoding="utf-8")
     result = _python(
         "from openproject_mcp.cli import main; main(['--transport', 'http'])",
         tmp_path,

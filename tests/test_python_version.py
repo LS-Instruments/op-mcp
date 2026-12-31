@@ -21,7 +21,7 @@ import ast
 import copy
 import functools
 import json
-import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -1096,7 +1096,12 @@ def _repo_files(root: Path) -> list[Path]:
 
     def git(*arguments: str) -> str:
         return subprocess.run(
-            ["git", *arguments], cwd=root, capture_output=True, check=True, text=True
+            ["git", *arguments],
+            cwd=root,
+            capture_output=True,
+            check=True,
+            text=True,
+            encoding="utf-8",
         ).stdout
 
     try:
@@ -1145,7 +1150,7 @@ def _named_scripts(
     found = set()
     for token in re.findall(r"[\w./-]+", text):
         for base in bases:
-            name = os.path.normpath(os.path.join(base, token.lstrip("/")))
+            name = posixpath.normpath(posixpath.join(base, token.lstrip("/")))
             if name in scripts:
                 found.add(scripts[name])
     for module in re.findall(

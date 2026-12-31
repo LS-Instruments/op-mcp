@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fastmcp import Client
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
@@ -57,7 +58,8 @@ def test_reads_environment(clean_env):
 def test_reads_dotenv_file_and_environment_wins(clean_env, tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "OPENPROJECT_URL=https://from-file.example\nOPENPROJECT_API_KEY=file-key\n"
+        "OPENPROJECT_URL=https://from-file.example\nOPENPROJECT_API_KEY=file-key\n",
+        encoding="utf-8",
     )
     assert (
         load_settings(Settings, env_file=env_file).openproject_url
@@ -361,6 +363,7 @@ def test_importing_the_server_needs_no_configuration(tmp_path):
         env={**env, "PYTHONPATH": str(root)},
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().endswith("True")
@@ -437,10 +440,11 @@ def test_importing_the_server_builds_no_server(tmp_path):
             "import openproject_mcp.server as s; print('mcp' in vars(s))",
         ],
         cwd=tmp_path,
-        env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)},
+        env={**SYSTEM_ENV, "PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)},
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().endswith("False")
@@ -701,7 +705,7 @@ def test_names_are_matched_exactly(clean_env, tmp_path, name):
     environment or the file (#279)."""
     clean_env.setenv(name, "junk value")
     env_file = tmp_path / ".env"
-    env_file.write_text(f"{name.lower()}=junk value\n")
+    env_file.write_text(f"{name.lower()}=junk value\n", encoding="utf-8")
     loaded = load_settings(ServerSettings, env_file=env_file)
     assert loaded == ServerSettings(_env_file=None)
 
@@ -779,7 +783,8 @@ def test_the_warning_names_other_variables_never_values(tmp_path, caplog):
         + 'export SSL_CERT_FILE="/etc/ssl/corp-ca.pem"\n'
         "openproject_api_key=lower-case-secret\n"
         "FASTMCP_CHECK_FOR_UPDATES=off\n"
-        "EMPTY_ONE=\n"
+        "EMPTY_ONE=\n",
+        encoding="utf-8",
     )
     with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
         warn_about_other_variables(env_file)
@@ -804,7 +809,9 @@ def test_the_warning_leaves_fastmcp_names_to_fastmcp_in_its_env_file(
     from openproject_mcp.settings import warn_about_other_variables
 
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("FASTMCP_CHECK_FOR_UPDATES=off\nLOG_LEVEL=INFO\n")
+    (tmp_path / ".env").write_text(
+        "FASTMCP_CHECK_FOR_UPDATES=off\nLOG_LEVEL=INFO\n", encoding="utf-8"
+    )
     with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
         warn_about_other_variables(Path(".env"))
         warn_about_other_variables(None)

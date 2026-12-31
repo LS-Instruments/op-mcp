@@ -36,6 +36,7 @@ import fastmcp
 import pytest
 from starlette.testclient import TestClient
 from starlette.types import ASGIApp, Receive, Scope, Send
+from system_env import SYSTEM_ENV
 
 import openproject_mcp.server as server
 from openproject_mcp import cli
@@ -516,6 +517,7 @@ async def test_a_request_without_a_server_address_is_checked_by_name():
 
 def _env(**extra: str) -> dict[str, str]:
     return {
+        **SYSTEM_ENV,
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(ROOT),
         "OPENPROJECT_URL": "http://127.0.0.1:9",  # never called: no tool runs
@@ -574,13 +576,13 @@ def test_op_mcp_checks_host_and_origin_whatever_fastmcp_says(tmp_path):
     try:
         deadline = time.monotonic() + 60
         while True:
-            assert process.poll() is None, log.read_text()
+            assert process.poll() is None, log.read_text(encoding="utf-8")
             try:
                 if _send(port, "GET", "/health", own) == 200:
                     break
             except OSError:
                 pass
-            assert time.monotonic() < deadline, log.read_text()
+            assert time.monotonic() < deadline, log.read_text(encoding="utf-8")
             time.sleep(0.2)
         answers = {}
         for era, (body, era_headers) in ERAS.items():
@@ -601,7 +603,7 @@ def test_op_mcp_checks_host_and_origin_whatever_fastmcp_says(tmp_path):
         process.wait(timeout=30)
     assert answers == {"2025": (421, 200), "2026": (421, 200)}
     assert health == 421
-    assert f"on 127.0.0.1:{port};" in log.read_text()
+    assert f"on 127.0.0.1:{port};" in log.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "192.0.2.10", ""])
@@ -615,6 +617,7 @@ def test_op_mcp_refuses_other_addresses_without_allowed_hosts(tmp_path, bind):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert result.returncode == 1
     (line,) = result.stderr.strip().splitlines()

@@ -219,7 +219,9 @@ Runner = Callable[[list[str], bool], tuple[int, str, str]]
 def _run(args: list[str], live: bool) -> tuple[int, str, str]:
     if live:
         return subprocess.run(args, check=False).returncode, "", ""
-    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        args, capture_output=True, text=True, check=False, encoding="utf-8"
+    )
     return done.returncode, done.stdout, done.stderr
 
 
@@ -928,9 +930,11 @@ def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
     """A draft of the candidate's notes, from NOTES_TEMPLATE: what changed
     since the last release, what to test, and Claude Code's
     MCP_PROTOCOL_NEGOTIATION=auto."""
-    manifest = json.loads((top / ".release-please-manifest.json").read_text())
+    manifest = json.loads(
+        (top / ".release-please-manifest.json").read_text(encoding="utf-8")
+    )
     last = f"v{manifest['.']}"
-    python = (top / ".python-version").read_text().strip()
+    python = (top / ".python-version").read_text(encoding="utf-8").strip()
     status, _, _ = ctx.run(["git", "rev-parse", "--verify", "--quiet", last], False)
     if status:
         changes = [
@@ -941,7 +945,7 @@ def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
             f"- {subject} ({sha[:12]})"
             for sha, subject in checks.releasable_since(last, [base])
         ] or [f"- {NO_CHANGE}"]
-    template = string.Template((HERE / NOTES_TEMPLATE).read_text())
+    template = string.Template((HERE / NOTES_TEMPLATE).read_text(encoding="utf-8"))
     return template.substitute(
         version=rc.version,
         final=rc.final,
@@ -1171,13 +1175,15 @@ def _version_commit(
     local.written.append(rc.state)
     rc.state.write_text(
         json.dumps({"version": rc.version, "base": base, "commit": commit}, indent=2)
-        + "\n"
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     if rc.notes.exists():
         print(f"Kept the notes in {rc.notes}.")
     else:
         local.written.append(rc.notes)
-        rc.notes.write_text(_notes(ctx, rc, base, top))
+        rc.notes.write_text(_notes(ctx, rc, base, top), encoding="utf-8", newline="\n")
         print(f"Wrote a draft of the notes to {rc.notes}: edit it before publishing.")
     return commit
 
@@ -1979,7 +1985,7 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
     template = _plan_template(top)
     if template is None:
         return (
-            f"No test-plan template at {PLAN_TEMPLATE}: open the plan's issue by "
+            f"No test-plan template at {PLAN_TEMPLATE.as_posix()}: open the plan's issue by "
             "hand (docs/release-candidate-testing.md).",
             None,
         )
@@ -1992,7 +1998,7 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
         "--body-file", str(body), "--label", PLAN_LABEL,
     ]  # fmt: skip
     try:
-        if opened.is_file() and (url := opened.read_text().strip()):
+        if opened.is_file() and (url := opened.read_text(encoding="utf-8").strip()):
             return f"The test plan, opened by an earlier run: {url}", url
         if found := _plan_issue(ctx, title, "open"):
             url = str(found.get("url") or "")
@@ -2015,7 +2021,7 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
             "previous_plan": previous_plan,
         }
         body.parent.mkdir(parents=True, exist_ok=True)
-        body.write_text(_fill(body_template, values), encoding="utf-8")
+        body.write_text(_fill(body_template, values), encoding="utf-8", newline="\n")
         milestone = _milestone(ctx, rc)
         if milestone:
             create += ["--milestone", milestone]
@@ -2046,7 +2052,7 @@ def _test_plan(ctx: Context, rc: Candidate, top: Path) -> tuple[str, str | None]
         )
     lines = [f"The test plan: {url}"]
     with contextlib.suppress(OSError):
-        opened.write_text(url + "\n")
+        opened.write_text(url + "\n", encoding="utf-8", newline="\n")
     if not milestone:
         lines.append(f"  No open milestone {rc.final} was found: set it by hand.")
     if missing := _on_the_roadmap(ctx, url):
@@ -2141,8 +2147,8 @@ def _post_guide(ctx: Context, rc: Candidate, url: str, commit: str) -> str:
             plan_url=url,
             folder=rc.folder,
         )
-        (rc.folder / "guide.md").write_text(text, encoding="utf-8")
-        if done.is_file() and (earlier := done.read_text().strip()):
+        (rc.folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
+        if done.is_file() and (earlier := done.read_text(encoding="utf-8").strip()):
             return f"The guide, posted by an earlier run: {earlier}"
         if guide.posted(run, url, rc.version):
             return f"The guide is on the test plan already: {url}"
@@ -2151,7 +2157,7 @@ def _post_guide(ctx: Context, rc: Candidate, url: str, commit: str) -> str:
     except (_PlanStopped, guide.GuideError, OSError, KeyboardInterrupt) as stopped:
         return f"The guide isn't posted: {_why(stopped)}. Post it with: {command}"
     with contextlib.suppress(OSError):
-        done.write_text(urls[0] + "\n")
+        done.write_text(urls[0] + "\n", encoding="utf-8", newline="\n")
     lines = [f"The guide ({variant}): {urls[0]}"]
     if guide.NOT_WRITTEN in filled["what_changed"]:
         lines.append(
@@ -2168,7 +2174,7 @@ def _plan_url(ctx: Context, rc: Candidate, top: Path, issue: int | None = None) 
     with the template's title."""
     template = _plan_template(top)
     if template is None:
-        raise Refused(f"No test-plan template at {PLAN_TEMPLATE}.")
+        raise Refused(f"No test-plan template at {PLAN_TEMPLATE.as_posix()}.")
     title = _fill(template[0], {"version": rc.version, "final": rc.final})
     if issue:
         status, out, err = ctx.run(
@@ -2192,7 +2198,7 @@ def _plan_url(ctx: Context, rc: Candidate, top: Path, issue: int | None = None) 
             raise Refused(f"Reading issue {issue}: gh's answer has no url.")
         return url
     opened = rc.folder / "test-plan.url"
-    if opened.is_file() and (url := opened.read_text().strip()):
+    if opened.is_file() and (url := opened.read_text(encoding="utf-8").strip()):
         return url
     try:
         found = _plan_issue(ctx, title, "all")
@@ -2223,7 +2229,7 @@ def guide_command(
         ctx.git("fetch", "--quiet", "--no-tags", REPO_URL, f"refs/tags/{rc.tag}")
     else:
         try:
-            commit = json.loads(rc.state.read_text()).get("commit")
+            commit = json.loads(rc.state.read_text(encoding="utf-8")).get("commit")
         except OSError, ValueError, AttributeError:
             commit = None
         if not commit:
@@ -2235,7 +2241,7 @@ def guide_command(
     seeded = None
     values_file = rc.folder / "client-check.json"
     if values_file.is_file():
-        seeded = json.loads(values_file.read_text())
+        seeded = json.loads(values_file.read_text(encoding="utf-8"))
     try:
         previous, previous_commit = _previous(ctx, rc)
     except _PlanStopped as stopped:
@@ -2257,7 +2263,7 @@ def guide_command(
             variant=variant,
         )
         path = rc.folder / "guide.md"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         print(f"The guide ({chosen}): {path}")
         if post:
             shown = guide.public(seeded) if seeded else None
@@ -2306,7 +2312,7 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
     fails. Changes nothing."""
     _require_clean(ctx)
     try:
-        state = json.loads(rc.state.read_text())
+        state = json.loads(rc.state.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise Refused(
             f"{rc.state} is missing: prepare {rc.version} in this checkout first."
@@ -2325,7 +2331,7 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
     if checks.single_parent("HEAD") != base:
         raise Refused(f"The prepared commit's parent is not its base {base[:12]}.")
     _require_version_commit(ctx, rc, base)
-    notes = rc.notes.read_text() if rc.notes.is_file() else ""
+    notes = rc.notes.read_text(encoding="utf-8") if rc.notes.is_file() else ""
     if not notes.strip():
         raise Refused(f"The notes, {rc.notes}, are missing or empty.")
     if NO_CHANGE in notes or NOT_IN_CLONE in notes:
@@ -2504,7 +2510,7 @@ def publish(version: str, ctx: Context, top: Path) -> int:
     # Right before the irreversible steps: everything again, as it is now.
     if check_publish(ctx, rc) != plan:
         raise Refused("Something changed while you were asked: run publish again.")
-    rc.published_notes.write_text(plan.notes)
+    rc.published_notes.write_text(plan.notes, encoding="utf-8", newline="\n")
 
     # From here on, whatever stops the script (a failure, Ctrl-C) names what
     # remains: the step it was in may have happened.

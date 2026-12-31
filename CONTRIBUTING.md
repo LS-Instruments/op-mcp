@@ -212,14 +212,17 @@ that. When nothing moved, say "no change" and still give the times.
    checked it.
 5. **Keep it up to date** by merging `main` into your branch. Don't rebase or
    force-push a branch others have pulled.
-6. **CI must pass**: lint, format, types, unit tests, the Docker image checks,
-   and, when the PR touches `openproject_mcp/` or the dependencies, the
+6. **CI must pass**: lint, format, types, unit tests (on Linux in both
+   protocol eras, on Windows in one), the Docker image checks, and, when the PR touches `openproject_mcp/` or the dependencies, the
    integration tests against every supported OpenProject version. When it
    changes the dependencies or the supported Python, the clean-install test
    on Windows, macOS and Linux runs too; when it changes the dependencies, the
    Dockerfile or the workflows, the audit does (see "Dependency updates and
    audits"). The ruleset on `main` requires these checks (see "Repository
-   settings"), so a pull request merges only when they pass.
+   settings"), so a pull request merges only when they pass. It doesn't
+   require the Windows tests (*Windows tests* workflow, #507): whoever merges
+   checks that they passed too. A test of something only macOS and Linux have
+   skips itself on Windows with `posix_only` (`tests/system_env.py`).
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
    `.git-blame-ignore-revs` keeps pointing at the right commits). The merge

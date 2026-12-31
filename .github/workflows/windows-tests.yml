@@ -1,0 +1,77 @@
+name: Windows tests
+
+# The unit tests on Windows (#507), where most users of Claude Desktop, and
+# maybe a maintainer, are: file encodings, line endings, file locks and path
+# errors differ there. One protocol era: the eras don't differ by system, and
+# ci.yml runs both on Linux. Four parts at once: Windows runners are slow. A
+# pull request that changes only docs and the site skips it, as in ci.yml.
+# What only macOS and Linux have (shell scripts as programs, file modes)
+# skips itself: posix_only in tests/system_env.py.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Windows test changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      outside: true
+      patterns: |
+        ^docs/
+        ^landing/
+        \.md$
+        ^tests/test_(build_site|docs_links)\.py$
+
+  test:
+    name: Unit tests on Windows (${{ matrix.part }}/4)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"
+    steps:
+      # Git for Windows' default; .gitattributes must keep LF all the same.
+      - name: Check out as Git for Windows does
+        run: git config --global core.autocrlf true
+
+      # The tags: tests read the last release's files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      # Every fourth test file; a new one joins a part by itself.
+      - name: Unit tests
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          mapfile -t files < <(printf '%s\n' tests/test_*.py | awk -v part="$PART" 'NR % 4 == part % 4')
+          echo "${#files[@]} files"
+          uv run pytest -n auto -q --durations=10 "${files[@]}"

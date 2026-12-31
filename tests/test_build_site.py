@@ -377,14 +377,16 @@ def test_every_listing_opens_with_the_pitch(facts):
     assert labels == [searched]
     assert site.description(facts).startswith(lead)
     listings = {
-        "the extension": json.loads((ROOT / "bundle" / "manifest.json").read_text())[
-            "description"
-        ],
+        "the extension": json.loads(
+            (ROOT / "bundle" / "manifest.json").read_text(encoding="utf-8")
+        )["description"],
         "the plugin": json.loads(
-            (ROOT / "plugins" / "op-mcp" / ".claude-plugin" / "plugin.json").read_text()
+            (ROOT / "plugins" / "op-mcp" / ".claude-plugin" / "plugin.json").read_text(
+                encoding="utf-8"
+            )
         )["description"],
         "the marketplace": json.loads(
-            (ROOT / ".claude-plugin" / "marketplace.json").read_text()
+            (ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
         )["plugins"][0]["description"],
     }
     for name, text in listings.items():
@@ -693,10 +695,13 @@ def test_lighthouse_checks_only_the_categories_a_run_asked_for():
 def test_lighthouse_main_reports_and_fails(tmp_path, capsys):
     good = tmp_path / "good.json"
     good.write_text(
-        json.dumps(_report(performance=1, accessibility=1, best_practices=1, seo=1))
+        json.dumps(_report(performance=1, accessibility=1, best_practices=1, seo=1)),
+        encoding="utf-8",
     )
     dark = tmp_path / "dark.json"
-    dark.write_text(json.dumps(_report(only=["accessibility"], accessibility=0.9)))
+    dark.write_text(
+        json.dumps(_report(only=["accessibility"], accessibility=0.9)), encoding="utf-8"
+    )
     assert lighthouse.main([str(good)]) == 0
     assert "| seo | 100 | 100 |" in capsys.readouterr().out
     assert lighthouse.main([str(good), str(dark)]) == 1

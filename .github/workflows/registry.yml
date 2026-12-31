@@ -1,0 +1,156 @@
+name: MCP registry
+
+# op-mcp's entry in the official MCP registry (#705),
+# https://registry.modelcontextprotocol.io, which clients and directories read.
+#
+# A maintainer runs it by hand, on main, once a final release is public
+# (CONTRIBUTING.md, "Releasing", step 9):
+#   gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z
+# Nothing starts it by itself: the registry is public and a version published
+# there can't be changed, so a person decides. The release doesn't depend on
+# it, so a failure here is fixed on main and run again.
+#
+# On pull requests that change the entry, it is built and checked, and nothing
+# is published.
+#
+# The registry trusts this repository through GitHub's OIDC token, so there is
+# no secret. Only the publish job can ask for that token, and it runs no code
+# of this repository: the entry and the publisher come from the first job.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The released version, X.Y.Z"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - "ci/registry/**"
+      - "scripts/registry_entry.py"
+      - ".github/workflows/registry.yml"
+
+permissions: {}
+
+# One at a time, never cancelled half-way; pull requests on their own.
+concurrency:
+  group: registry-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The registry's own publisher, pinned by version and checksum. Nothing
+  # updates it by itself: raise both together, the checksum from the release's
+  # registry_X.Y.Z_checksums.txt.
+  PUBLISHER_VERSION: "1.8.63"
+  PUBLISHER_SHA256: f941fe70294f400d98705b584c889d68172409eca22b392cc1e0a59eaf2ae043
+
+jobs:
+  entry:
+    name: Build and check the entry
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Before anything of the version is used: main, a final version, and the
+      # one that is GitHub's latest release. The registry's latest version is
+      # what clients install, so an older one is never published after it.
+      - name: The version is the latest release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow on main, not on $GITHUB_REF."
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version is not a final version X.Y.Z."
+            exit 1
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "v$VERSION" ]; then
+            echo "::error::v$VERSION is not the latest release, $latest is."
+            exit 1
+          fi
+
+      # The registry looks for this line on PyPI to know the package is ours.
+      # A version without it (2.2.0 and older) can't be listed.
+      - name: PyPI has the version, with the registry's name in it
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          curl -fsSL --retry 3 "https://pypi.org/pypi/op-mcp/$VERSION/json" -o "$RUNNER_TEMP/pypi.json"
+          if ! jq -e '.info.description | contains("mcp-name: io.github.LS-Instruments/op-mcp")' "$RUNNER_TEMP/pypi.json" >/dev/null; then
+            echo "::error::op-mcp $VERSION on PyPI doesn't carry the registry's name (README.md, mcp-name)."
+            exit 1
+          fi
+
+      # The entry of the release, not of main: main can already support
+      # another Python version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/v{0}', inputs.version) || '' }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+
+      # A pull request has no release: its entry is of a made-up version.
+      - name: Write the entry
+        env:
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '9.9.9' }}
+        run: |
+          mkdir "$RUNNER_TEMP/registry"
+          uv run --no-project scripts/registry_entry.py "$VERSION" > "$RUNNER_TEMP/registry/server.json"
+          cat "$RUNNER_TEMP/registry/server.json"
+
+      - name: Download the publisher, check its checksum
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v$PUBLISHER_VERSION/$file"
+          echo "$PUBLISHER_SHA256  $RUNNER_TEMP/$file" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/registry" mcp-publisher
+
+      - name: The entry is valid
+        working-directory: ${{ runner.temp }}/registry
+        run: ./mcp-publisher validate server.json --offline
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: registry
+          path: ${{ runner.temp }}/registry/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the entry
+    needs: entry
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write  # prove to the registry which repository this is; nothing else
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: registry
+          path: registry/
+
+      # --skip-existing: a run repeated after the entry was published passes
+      # when the entry is the same, and still fails when it differs.
+      - name: Publish
+        working-directory: registry
+        run: |
+          chmod +x mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing server.json
+
+      - name: Forget the login
+        if: always()
+        working-directory: registry
+        run: ./mcp-publisher logout

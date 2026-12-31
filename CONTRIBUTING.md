@@ -1301,6 +1301,17 @@ on their own.
      curl -s https://ls-instruments.github.io/op-mcp/ | grep -o 'Release <strong>[^<]*'
      ```
 
+   - the official MCP registry lists the version, from 2.3.0 on (#705).
+     Nothing publishes it there by itself, since a published version can't be
+     changed: a maintainer reads the text in `ci/registry/server.json` and
+     runs the first command. Once its run has passed, the second prints the
+     version:
+
+     ```bash
+     gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z
+     curl -s 'https://registry.modelcontextprotocol.io/v0/servers?search=io.github.LS-Instruments/op-mcp&version=latest' | jq -r '.servers[].server.version'
+     ```
+
    - no release candidate's draft is left: the command below prints
      nothing. A candidate that won't be published leaves no draft behind
      (release-please reads the releases); delete one with

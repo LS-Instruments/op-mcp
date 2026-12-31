@@ -398,6 +398,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "[init]\n\tdefaultBranch = main\n"
         "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
         encoding="utf-8",
+        newline="\n",
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -410,7 +411,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", f"chore(main): release {BASE}")
     _git(root, "tag", f"v{BASE}")
-    (root / "feature.txt").write_text("new\n", encoding="utf-8")
+    (root / "feature.txt").write_text("new\n", encoding="utf-8", newline="\n")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "feat: a new tool")
     _git(root, "push", "-q", str(remote), "main", f"v{BASE}")
@@ -501,7 +502,7 @@ def test_prepare_keeps_notes_already_written(world):
     root, fake = world
     notes = root / ".release" / RC / "notes.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("Mine.\n", encoding="utf-8")
+    notes.write_text("Mine.\n", encoding="utf-8", newline="\n")
     assert _prepare(fake) == 0
     assert notes.read_text(encoding="utf-8") == "Mine.\n"
 
@@ -510,9 +511,9 @@ def test_prepare_keeps_notes_already_written(world):
 def test_prepare_refuses_a_dirty_tree(world, change: str, capsys):
     root, fake = world
     if change == "modified":
-        (root / "feature.txt").write_text("changed\n", encoding="utf-8")
+        (root / "feature.txt").write_text("changed\n", encoding="utf-8", newline="\n")
     else:
-        (root / "stray.txt").write_text("stray\n", encoding="utf-8")
+        (root / "stray.txt").write_text("stray\n", encoding="utf-8", newline="\n")
     assert _prepare(fake) == 1
     assert "working tree has changes" in capsys.readouterr().err
     assert fake.writes() == []
@@ -953,7 +954,7 @@ def test_ctrl_c_before_the_push_keeps_notes_already_written(world):
     root, fake = world
     notes = root / ".release" / RC / "notes.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("Mine.\n", encoding="utf-8")
+    notes.write_text("Mine.\n", encoding="utf-8", newline="\n")
     fake.interrupt.add("after commit")
     assert _prepare(fake) == 130
     assert notes.read_text(encoding="utf-8") == "Mine.\n"
@@ -1000,7 +1001,7 @@ def test_a_failed_undo_still_names_a_versioned_file_holding_the_version(
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
     fake.meanwhile["tests"] = lambda: readme.write_text(
-        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8", newline="\n"
     )
     if stop == "failed":
         fake.fail.add("restore")
@@ -1034,7 +1035,7 @@ def test_an_edit_made_while_prepare_runs_stays(world, step, capsys):
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     fake.meanwhile[step] = lambda: (root / "feature.txt").write_text(
-        "my work\n", encoding="utf-8"
+        "my work\n", encoding="utf-8", newline="\n"
     )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
@@ -1053,7 +1054,7 @@ def test_an_untracked_file_made_while_prepare_runs_stays(world, step, capsys):
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     fake.meanwhile[step] = lambda: (root / "editor.swp").write_text(
-        "swap\n", encoding="utf-8"
+        "swap\n", encoding="utf-8", newline="\n"
     )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
@@ -1071,7 +1072,7 @@ def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
     fake.meanwhile["tests"] = lambda: readme.write_text(
-        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+        readme.read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8", newline="\n"
     )
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
@@ -1104,7 +1105,9 @@ def test_two_versioned_files_edited_during_the_tests_are_named_as_two(world, cap
     def edit() -> None:
         for name in names:
             (root / name).write_text(
-                (root / name).read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+                (root / name).read_text(encoding="utf-8") + "Mine.\n",
+                encoding="utf-8",
+                newline="\n",
             )
 
     fake.meanwhile["tests"] = edit
@@ -1134,7 +1137,7 @@ def test_an_edit_saved_while_prepare_checks_github_is_refused_first(
     readme = root / "README.md"
     before = readme.read_text(encoding="utf-8")
     fake.meanwhile["rc lookup"] = lambda: readme.write_text(
-        before + "Mine.\n", encoding="utf-8"
+        before + "Mine.\n", encoding="utf-8", newline="\n"
     )
     assert script.main(["prepare", version], _ctx(fake)) == 1
     err = capsys.readouterr().err
@@ -1165,6 +1168,7 @@ def test_a_head_moved_while_prepare_checks_github_is_refused_first(
         path.write_text(
             (path.read_text(encoding="utf-8") if path.exists() else "") + "More.\n",
             encoding="utf-8",
+            newline="\n",
         )
         _git(root, "add", touched)
         _git(root, "commit", "-q", "-m", "docs: more")
@@ -1195,7 +1199,7 @@ def test_a_commit_made_while_prepare_runs_is_refused_and_kept(world, step, capsy
     base = _git(root, "rev-parse", "HEAD")
 
     def commit() -> None:
-        (root / "other.txt").write_text("mine\n", encoding="utf-8")
+        (root / "other.txt").write_text("mine\n", encoding="utf-8", newline="\n")
         _git(root, "add", "other.txt")
         _git(root, "commit", "-q", "-m", "docs: mine", "--", "other.txt")
 
@@ -1234,7 +1238,9 @@ def test_a_commit_a_during_the_tests_is_named_holding_the_version(world, capsys)
     base = _git(root, "rev-parse", "HEAD")
 
     def commit_all() -> None:
-        (root / "feature.txt").write_text("typo fixed\n", encoding="utf-8")
+        (root / "feature.txt").write_text(
+            "typo fixed\n", encoding="utf-8", newline="\n"
+        )
         _git(root, "commit", "-qam", "docs: fix a typo")
 
     fake.meanwhile["tests"] = commit_all
@@ -1293,7 +1299,7 @@ def test_an_edit_then_ctrl_c_during_set_version_stays(world, capsys):
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     fake.meanwhile["set_version"] = lambda: (root / "feature.txt").write_text(
-        "x\n", encoding="utf-8"
+        "x\n", encoding="utf-8", newline="\n"
     )
     fake.interrupt.add("set_version")
     assert _prepare(fake) == 130
@@ -1320,7 +1326,9 @@ def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
     def interrupt(*args):
         for name in names:
             (root / name).write_text(
-                (root / name).read_text(encoding="utf-8") + "Mine.\n", encoding="utf-8"
+                (root / name).read_text(encoding="utf-8") + "Mine.\n",
+                encoding="utf-8",
+                newline="\n",
             )
         raise KeyboardInterrupt
 
@@ -1460,7 +1468,9 @@ def planned(world):
     root, fake = world
     template = root / PLAN
     template.parent.mkdir(parents=True)
-    template.write_text((ROOT / PLAN).read_text(encoding="utf-8"), encoding="utf-8")
+    template.write_text(
+        (ROOT / PLAN).read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
+    )
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "docs: the test plan")
     _git(root, "push", "-q", str(fake.remote), "main")
@@ -1692,7 +1702,7 @@ def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
 
     def commit() -> None:
         if change == "other":
-            (root / "feature.txt").write_text("mine\n", encoding="utf-8")
+            (root / "feature.txt").write_text("mine\n", encoding="utf-8", newline="\n")
             _git(root, "commit", "-q", "-m", "mine", "--", "feature.txt")
         elif change == "versioned":
             _git(root, "commit", "-q", "-m", "mine", "--", "README.md")
@@ -1813,7 +1823,7 @@ def _wip(root: Path) -> str:
     """A branch of the user's, wip, one commit past the base; HEAD stays on
     main. Returns wip's commit."""
     _git(root, "switch", "-q", "-c", "wip")
-    (root / "wip.txt").write_text("wip\n", encoding="utf-8")
+    (root / "wip.txt").write_text("wip\n", encoding="utf-8", newline="\n")
     _git(root, "add", "wip.txt")
     _git(root, "commit", "-q", "-m", "wip: my branch")
     wip = _git(root, "rev-parse", "HEAD")
@@ -1977,7 +1987,9 @@ def test_a_commit_of_only_my_readme_change_is_not_taken_for_the_version(world, c
     def commit_my_hunk() -> None:
         readme = root / "README.md"
         readme.write_text(
-            readme.read_text(encoding="utf-8") + "More.\n", encoding="utf-8"
+            readme.read_text(encoding="utf-8") + "More.\n",
+            encoding="utf-8",
+            newline="\n",
         )
         blob = (
             subprocess.run(
@@ -2153,7 +2165,7 @@ def _refused(fake: Fake, capsys, message: str) -> None:
 
 def test_publish_refuses_a_dirty_tree(prepared, capsys):
     root, fake = prepared
-    (root / "feature.txt").write_text("changed\n", encoding="utf-8")
+    (root / "feature.txt").write_text("changed\n", encoding="utf-8", newline="\n")
     _refused(fake, capsys, "working tree has changes")
 
 
@@ -2165,12 +2177,12 @@ def test_publish_refuses_another_head(prepared, capsys):
 
 def test_publish_refuses_a_commit_that_is_more_than_its_version(prepared, capsys):
     root, fake = prepared
-    (root / "feature.txt").write_text("changed\n", encoding="utf-8")
+    (root / "feature.txt").write_text("changed\n", encoding="utf-8", newline="\n")
     _git(root, "commit", "-q", "--amend", "-a", "--no-edit")
     state = root / ".release" / RC / "state.json"
     data = json.loads(state.read_text(encoding="utf-8"))
     data["commit"] = _git(root, "rev-parse", "HEAD")
-    state.write_text(json.dumps(data), encoding="utf-8")
+    state.write_text(json.dumps(data), encoding="utf-8", newline="\n")
     base = data["base"]
     _refused(fake, capsys, f"not the base {base[:12]} plus scripts/set_version.py")
 
@@ -2298,7 +2310,7 @@ def test_notes_edited_while_asked_stop_the_publish(prepared, capsys):
 
     def ask(prompt: str) -> str:
         (root / ".release" / RC / "notes.md").write_text(
-            "Never shown.\n", encoding="utf-8"
+            "Never shown.\n", encoding="utf-8", newline="\n"
         )
         return RC
 
@@ -2316,6 +2328,7 @@ def test_publish_refuses_the_drafts_placeholders(prepared, placeholder, capsys):
     notes.write_text(
         f"{notes.read_text(encoding='utf-8')}\n- ({placeholder} ...)\n",
         encoding="utf-8",
+        newline="\n",
     )
     _refused(fake, capsys, "still hold the draft's placeholder")
 
@@ -2974,6 +2987,7 @@ def test_pushes_send_only_their_ref_and_the_tag_stays_lightweight(world, monkeyp
         config.read_text(encoding="utf-8").replace("[tag]\n\tgpgsign = false\n", "")
         + "[push]\n\tfollowTags = true\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n",
         encoding="utf-8",
+        newline="\n",
     )
     monkeypatch.setenv("GIT_EDITOR", "false")
     before = set(_git(fake.remote, "for-each-ref", "--format=%(refname)").split())
@@ -3133,7 +3147,9 @@ def test_the_guide_posted_from_the_command_line_names_no_network_address(
     root, fake = planned
     assert _prepare(fake) == 0
     folder = root / ".release" / RC
-    (folder / "client-check.json").write_text(json.dumps(SEEDED), encoding="utf-8")
+    (folder / "client-check.json").write_text(
+        json.dumps(SEEDED), encoding="utf-8", newline="\n"
+    )
     assert _guide(fake, "--post") == 0
     (issue,) = fake.issues
     marker = f"<!-- op-mcp-rc-guide {RC} -->"

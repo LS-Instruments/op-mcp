@@ -74,4 +74,5 @@ def _rebase(root: Path, names: list[str], set_version: ModuleType, old: str) -> 
                 json.dumps(data["."]), json.dumps(BASE), 1
             ),
             encoding="utf-8",
+            newline="\n",
         )

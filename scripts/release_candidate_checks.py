@@ -2348,13 +2348,23 @@ def _post_values(s: Session, seeded: dict[str, object], checks: list[Check]) -> 
             s.version,
             guide.heading(variant) + ", with the test OpenProject's numbers",
         )
-        posted = guide.post(run, url, bodies, s.folder)
-        checks.append(Check("Posted on the test plan", PASS, posted[0]))
-        for line in guide.retire(run, url, s.version, posted, s.folder):
-            done = line.startswith(guide.RETIRED)
-            checks.append(
-                Check("Earlier copies marked as replaced", PASS if done else LOOK, line)
-            )
+        try:
+            guide.keep_part_4(run, url, s.version, bodies)
+        except guide.GuideError as error:
+            # The test OpenProject is up: the checks and values that say so stay.
+            checks.append(Check("Posted on the test plan", FAIL, str(error)))
+        else:
+            posted = guide.post(run, url, bodies, s.folder)
+            checks.append(Check("Posted on the test plan", PASS, posted[0]))
+            for line in guide.retire(run, url, s.version, posted, s.folder):
+                done = line.startswith(guide.RETIRED)
+                checks.append(
+                    Check(
+                        "Earlier copies marked as replaced",
+                        PASS if done else LOOK,
+                        line,
+                    )
+                )
     table = "\n".join(f"| {k} | {v} |" for k, v in _shown(s, seeded).items())
     return Outcome("client-check", checks, 0, f"| Value | |\n|---|---|\n{table}")
 

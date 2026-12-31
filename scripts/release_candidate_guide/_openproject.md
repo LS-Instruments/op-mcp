@@ -5,6 +5,18 @@ the Windows computer, with made-up data: two private projects, three news
 entries, three users and a work package. You then create your own API
 token in it, on Windows.
 
+**Only a Windows computer, no Mac?** Set it up as
+[With one Windows computer only](https://github.com/LS-Instruments/op-mcp/blob/main/docs/release-candidate-testing.md#with-one-windows-computer-only)
+says, and start the test OpenProject with the command there. Then:
+
+- Skip steps 1.1 to 1.3. Open `http://127.0.0.1:8080` in a browser on Windows
+  and go on with step 1.4. In Ubuntu, in the clone,
+  `cat {{password_file}}` shows the password.
+- Run what a later step sends to Claude Code about the test OpenProject, its
+  removal at the end above all, in that same clone in Ubuntu.
+- Do Part 4 from the guide on {{plan}}, with your own numbers from step 1.6.
+- Skip everything on the Mac, and write "not run: no Mac" in the results.
+
 ### 1.1 Choose an address both computers reach
 
 1. On the Mac, open **Terminal** and run:

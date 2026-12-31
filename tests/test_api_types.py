@@ -148,6 +148,12 @@ def test_recorded_responses_fit_the_declared_types(major, name, hint):
         ("meeting_sections", t.Collection[t.MeetingSection]),
         ("meeting_series_template", t.Meeting),
         ("meeting_in_series", t.Meeting),
+        ("meeting_created", t.Meeting),
+        ("meeting_updated", t.Meeting),
+        ("meeting_section_created", t.MeetingSection),
+        ("meeting_agenda_item_created", t.MeetingAgendaItem),
+        ("meeting_agenda_item", t.MeetingAgendaItem),
+        ("meeting_outcome_created", t.MeetingOutcome),
     ],
 )
 def test_recorded_meeting_agendas_fit_the_declared_types(major, name, hint):

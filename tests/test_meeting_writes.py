@@ -7,11 +7,13 @@ reads as not done; and OpenProject's refusals say what to do.
 """
 
 import copy
+import json
 
 import pytest
 from fastmcp.exceptions import ToolError
 from fixtures.hal import collection
 from pydantic import ValidationError
+from result_cases import FIXTURES
 from test_meetings import SERIES, _item, _link, _meeting, _section
 from tool_args import validate_args
 
@@ -800,3 +802,62 @@ async def test_openprojects_own_refusal_is_passed_on(error):
         "delete_meeting_agenda_item", server, meeting_id=7, agenda_item_id=5
     )
     assert "has no agenda item #5" in text
+
+
+# --- what OpenProject answered, recorded ----------------------------------------
+
+
+def _recorded(version, name):
+    path = FIXTURES / version / f"{name}.json"
+    recorded = json.loads(path.read_text(encoding="utf-8"))
+    return recorded["status"], recorded["body"]
+
+
+def _people(meeting):
+    return [link["href"] for link in meeting["_links"]["participants"]]
+
+
+@pytest.mark.parametrize("version", ["17", "18"])
+def test_a_recorded_write_does_what_the_tools_say(version):
+    status, new = _recorded(version, "meeting_created")
+    assert (status, new["state"], new["notify"]) == (201, "draft", False)
+    assert len(_people(new)) == 1  # nobody was given: the API key's user
+    _, both = _recorded(version, "meeting_updated")
+    _, one = _recorded(version, "meeting_updated_participants_replaced")
+    assert len(_people(both)) == 2 and _people(one) == _people(both)[1:]
+    assert (one["state"], one["notify"]) == ("open", False)
+    assert _recorded(version, "meeting_deleted")[0] == 204
+    assert _recorded(version, "error_404_meeting_deleted")[0] == 404
+
+
+@pytest.mark.parametrize("version", ["17", "18"])
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("error_409_meeting", 409),
+        ("error_meeting_closed", 422),
+        ("error_meeting_closed_agenda", 422),
+        ("error_meeting_outcome_not_in_progress", 422),
+        ("error_meeting_create_no_permission", 403),
+        ("error_meeting_create_module_off", 403),
+        # Before 17.6 this is the path that works (compat.create_meeting_*).
+        ("error_404_meeting_agenda_item_nested", 404),
+        ("error_404_meeting_agenda_item", 404),
+    ],
+)
+def test_recorded_refusals_are_the_ones_the_tools_expect(version, name, status):
+    assert _recorded(version, name)[0] == status
+
+
+@pytest.mark.parametrize("version", ["15", "16"])
+async def test_15_and_16_cannot_create_a_meeting(error, version):
+    status, body = _recorded(version, "error_meeting_create")
+    refused = OpenProjectAPIError(status, body["message"])
+    known = {"coreVersion": f"{version}.1.0"}
+    server = _Server(create_meeting=refused, test_connection=known)
+    text = await error("create_meeting", server, **NEW)
+    assert text.startswith("Unavailable: ") and "17.4" in text
+    # A key that can't read the version is told the same.
+    server = _Server(create_meeting=refused, test_connection={}, get_api_spec={})
+    text = await error("create_meeting", server, **NEW)
+    assert text.startswith("Unavailable: ") and "17.4" in text

@@ -3,7 +3,7 @@
 - **Each prompt starts a new conversation**, unless the step says *same
   conversation*.
 - **When Desktop asks to allow a tool call,** allow the ones that only read
-  (List news, Get news, and so on), and the write the step names. Deny any
+  (List news, Get news, Get meeting, and so on), and the write the step names. Deny any
   other write, and note it.
 - Check in the tool-call panel that each call goes to **op-mcp** (in runs G
   and H: **openproject**). A call to another server voids the run.

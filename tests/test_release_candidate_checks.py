@@ -914,6 +914,15 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
         "Holiday schedule",
         "Build server maintenance",
     ]
+    # A meeting whose agenda needs a second page of two, and no invitations.
+    (meeting,) = [b for m, p, b in seeding.bodies if (m, p) == ("POST", "/meetings")]
+    assert meeting["notify"] is False
+    topics = [b for m, p, b in seeding.bodies if p == "/meeting_agenda_items"]
+    assert [topic["title"] for topic in topics] == [
+        "Pump test",
+        "Supplier choice",
+        "Next steps",
+    ]
     for name in ("client-check-token", "client-check-password"):
         assert (folder / name).stat().st_mode & 0o777 == 0o600
     report = _report(seeding)
@@ -926,10 +935,19 @@ def test_client_check_seeds_private_projects_and_keeps_its_secrets(tmp_path, box
     guide_text = (folder / "guide.md").read_text(encoding="utf-8")
     assert f"news of project {seeded['project_id']}, 2 entries" in guide_text
     assert f"| {seeded['entry_id']} |" in guide_text
+    assert f"| {seeded['meeting_id']} |" in guide_text
     # Bound to the address asked for, never every interface.
     run = next(c for c in seeding.log if c[:3] == ["docker", "run", "-d"])
     assert "127.0.0.1:8080:80" in run
     assert _writes(seeding) == []
+
+
+@pytest.mark.parametrize(
+    "version, given",
+    [("17.3.1", False), ("17.4.0", True), ("18.0.2", True), ("?", True)],
+)
+def test_a_meeting_is_seeded_where_the_api_has_agendas(version, given):
+    assert checks._has_agendas(version) is given
 
 
 # --- the second review's findings (#566, PR #607) -----------------------------

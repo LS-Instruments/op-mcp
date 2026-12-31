@@ -1,0 +1,8 @@
+{
+ "body": {
+  "body": "{\"_type\":\"Error\",\"errorIdentifier\":\"urn:openproject-org:api:v3:errors:InternalServerError\",\"message\":\"Authorization failed. No user access token found.\"}",
+  "location": null
+ },
+ "coreVersion": "15.5.1",
+ "status": 500
+}

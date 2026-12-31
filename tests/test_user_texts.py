@@ -46,6 +46,13 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"list_project_storages"}),
     ),
     (
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        frozenset({"list_work_package_file_links"}),
+    ),
+    (
         "what was spent on each budget",
         "what was spent on each budget",
         frozenset({"list_budgets"}),

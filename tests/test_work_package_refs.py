@@ -24,6 +24,7 @@ from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.tools import (
     attachments,
+    file_links,
     hierarchy,
     relations,
     time_entries,
@@ -99,6 +100,7 @@ PARAMETERS = [
     ),
     (watchers, "list_work_package_watchers", "work_package_id", {}),
     (watchers, "list_available_watchers", "work_package_id", {}),
+    (file_links, "list_work_package_file_links", "work_package_id", {}),
     (watchers, "add_work_package_watcher", "work_package_id", {"user_id": 9}),
     (watchers, "remove_work_package_watcher", "work_package_id", {"user_id": 9}),
     (
@@ -121,7 +123,10 @@ EMPTY = {"_embedded": {"elements": []}, "total": 0, "count": 0}
 
 
 def _work_package(wp_id):
-    return hal.work_package(wp_id, f"WP {wp_id}", displayId=str(wp_id))
+    body = hal.work_package(wp_id, f"WP {wp_id}", displayId=str(wp_id))
+    # Without it an empty list of linked files is refused (#707).
+    body["_links"]["fileLinks"] = {"href": f"/api/v3/work_packages/{wp_id}/file_links"}
+    return body
 
 
 class FakeClient:

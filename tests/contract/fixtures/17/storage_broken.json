@@ -1,0 +1,78 @@
+{
+ "body": {
+  "_embedded": {
+   "oauthClientCredentials": {
+    "_links": {
+     "integration": {
+      "href": "/api/v3/storages/7",
+      "title": "Contract broken ed43a1"
+     },
+     "self": {
+      "href": "/api/v3/oauth_client_credentials/4"
+     }
+    },
+    "_type": "OAuthClientCredentials",
+    "clientId": "made-up-broken-ed43a1",
+    "confidential": true,
+    "createdAt": "2026-12-31T05:06:34.495Z",
+    "id": 4,
+    "updatedAt": "2026-12-31T05:06:34.495Z"
+   }
+  },
+  "_links": {
+   "authenticationMethod": {
+    "href": "urn:openproject-org:api:v3:storages:authenticationMethod:TwoWayOAuth2"
+   },
+   "authorizationState": {
+    "href": "urn:openproject-org:api:v3:storages:authorization:Error",
+    "title": "Error"
+   },
+   "oauthApplication": {
+    "href": null
+   },
+   "oauthClientCredentials": {
+    "href": "/api/v3/oauth_client_credentials/4"
+   },
+   "open": {
+    "href": "/api/v3/storages/7/open"
+   },
+   "origin": {
+    "href": "http://127.0.0.1:21592/broken-ed43a1/"
+   },
+   "prepareUpload": [
+    {
+     "href": "/api/v3/storages/7/files/prepare_upload",
+     "method": "post",
+     "payload": {
+      "fileName": "{fileName}",
+      "parent": "{parent}",
+      "projectId": 26
+     },
+     "templated": true,
+     "title": "Upload file"
+    }
+   ],
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22storageId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+   },
+   "self": {
+    "href": "/api/v3/storages/7",
+    "title": "Contract broken ed43a1"
+   },
+   "type": {
+    "href": "urn:openproject-org:api:v3:storages:Nextcloud",
+    "title": "Nextcloud"
+   }
+  },
+  "_type": "Storage",
+  "configured": false,
+  "createdAt": "2026-12-31T05:06:34.478Z",
+  "forbiddenFileNameCharacters": "<>:\"\\/|?*",
+  "hasApplicationPassword": false,
+  "id": 7,
+  "name": "Contract broken ed43a1",
+  "updatedAt": "2026-12-31T05:06:34.530Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

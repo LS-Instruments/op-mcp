@@ -94,6 +94,13 @@ SERVICE_CALLS = {
     },
     # The activities' users are read by ID for their names (#355).
     "user_queries": {"names": {"get_user"}},
+    # Why a file's state is unknown, its address, and the count that explains
+    # a list that failed (#707).
+    "file_link_queries": {
+        "storages_in_doubt": {"get_storage"},
+        "addresses": {"get_file_link_address"},
+        "why_no_list": {"count_file_links"},
+    },
 }
 
 _INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
@@ -110,6 +117,12 @@ NOTES = {
         "Enterprise plan or the permission to add internal comments in the "
         "project, and from 17.1 on where the project has internal comments "
         "switched off."
+    ),
+    "list_work_package_file_links": (
+        "OpenProject offers OneDrive and SharePoint storages with its "
+        "Enterprise edition only, and SharePoint as a kind of its own from 16 "
+        "on. The redirect of `/file_links/{id}/open` is read, never followed: "
+        "nothing is sent to the storage."
     ),
     "list_time_entries": (
         "The work package filter differs (OpenProject 15 vs. 16+); "

@@ -161,6 +161,46 @@ class ProjectStorage(TypedDict, total=False):
     _links: Links
 
 
+class OriginData(TypedDict, total=False):
+    """What OpenProject last knew of a linked file (``FileLink.originData``).
+    Everything but ``id``, the file's ID in the storage, may be null."""
+
+    id: str
+    name: str | None
+    mimeType: str | None
+    createdAt: str | None
+    lastModifiedAt: str | None
+    createdByName: str | None
+    lastModifiedByName: str | None
+
+
+class FileLink(TypedDict, total=False):
+    """A file of a file storage linked to a work package (GET
+    /work_packages/{id}/file_links; 15-18). ``_links.status`` is a URN that
+    says whether the API key's user may open it."""
+
+    _type: str
+    id: int
+    originData: OriginData
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class Storage(TypedDict, total=False):
+    """A file storage (GET /storages/{id}; 15-18). ``_links.type`` is a URN
+    for its kind, ``_links.authorizationState`` one for how the sign-in of the
+    API key's user stands."""
+
+    _type: str
+    id: int
+    name: str
+    configured: bool
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
 class Budget(TypedDict, total=False):
     """A project's budget (GET /projects/{id}/budgets, /budgets/{id}). The
     API gives its ID and subject only, not the planned amounts (15-18)."""

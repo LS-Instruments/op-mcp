@@ -1,0 +1,8 @@
+{
+ "body": {
+  "body": "{\"_type\":\"Error\",\"errorIdentifier\":\"urn:openproject-org:api:v3:errors:InternalServerError\",\"message\":\"missing_token\"}",
+  "location": null
+ },
+ "coreVersion": "18.0.3",
+ "status": 500
+}

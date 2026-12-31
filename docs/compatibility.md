@@ -149,6 +149,12 @@ where the server offers it; older versions get the one it replaces.
 | `list_attachments` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 | `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/wiki_pages/{id}/attachments`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 
+## File links
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_work_package_file_links` | all (15+) | `/api/v3`, `/api/v3/file_links/{id}/open`, `/api/v3/spec.json`, `/api/v3/storages/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/file_links` | OpenProject offers OneDrive and SharePoint storages with its Enterprise edition only, and SharePoint as a kind of its own from 16 on. The redirect of `/file_links/{id}/open` is read, never followed: nothing is sent to the storage. |
+
 ## Sprints and backlog (OpenProject 17.3+)
 
 | Tool | OpenProject | API endpoints | Notes |
@@ -188,6 +194,7 @@ parent's from 17.5 on, where OpenProject sends them.
 | `list_time_entry_activities` | `work_package_id` |
 | `list_work_package_activities` | `work_package_id` |
 | `list_work_package_children` | `work_package_id` |
+| `list_work_package_file_links` | `work_package_id` |
 | `list_work_package_relations` | `work_package_id` |
 | `list_work_package_watchers` | `work_package_id` |
 | `list_work_packages` | `parent_id` |

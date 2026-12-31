@@ -1,0 +1,30 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": []
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/work_packages/66/file_links?offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/work_packages/66/file_links?offset=%7Boffset%7D&pageSize=0",
+    "templated": true
+   },
+   "nextByOffset": {
+    "href": "/api/v3/work_packages/66/file_links?offset=2&pageSize=0"
+   },
+   "self": {
+    "href": "/api/v3/work_packages/66/file_links?offset=1&pageSize=0"
+   }
+  },
+  "_type": "Collection",
+  "count": 0,
+  "offset": 1,
+  "pageSize": 0,
+  "total": 8
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

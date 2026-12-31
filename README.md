@@ -8,7 +8,7 @@ op-mcp is for teams who run their projects in OpenProject and use Claude: projec
 
 It has two parts, built and tested together:
 
-- **The connector** gives Claude 71 tools for your OpenProject. It runs on your own computer and acts as you, with your API key. In Claude Desktop it installs as an extension; technically, it is an MCP server.
+- **The connector** gives Claude 72 tools for your OpenProject. It runs on your own computer and acts as you, with your API key. In Claude Desktop it installs as an extension; technically, it is an MCP server.
 - **The skill** gives Claude the working method: change sets before writes, checks after them, and the order of steps that keeps dates right.
 
 In Claude Code, a plugin installs both. op-mcp supports OpenProject 15–18 (the last four major versions) and is tested against each on every code change and nightly. Its tool interface follows [semantic versioning](https://semver.org) (see [Compatibility](#compatibility)).
@@ -50,16 +50,17 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 - **Report:** weekly status, stand-ups, sprint reviews and one-page summaries from the work packages and logged time, with what was spent on each budget, posted as project news if you ask.
 - **Track time:** log, correct and list time entries.
 - **Keep people in the loop:** see who watches a work package, and add or remove watchers, so OpenProject notifies the right people. Correct a comment already posted: Claude shows you the old text next to the new one.
+- **Find the documents:** see which files in SharePoint, OneDrive or Nextcloud are linked to a work package, who changed them last, and the link to open each. Claude reads what is in them through that storage's own connector, if you have one.
 - **Work the backlog and sprints** (OpenProject 17.3 or later): re-prioritise, re-assign, move work between versions.
 - **Restructure and clean up:** re-parent work, change dependencies, remove what is no longer needed, archive a finished project (only an administrator can bring one back), with every side effect listed before and after.
 
-Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, watchers, time tracking, budgets, memberships, versions, news, attachments, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
+Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, relations, watchers, time tracking, budgets, memberships, versions, news, attachments, linked files, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
 
 ## op-mcp and OpenProject's own MCP server
 
 Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth. op-mcp is a companion to it, not a replacement. What op-mcp adds:
 
-- wider coverage: creating, copying, changing, archiving and deleting projects; deleting work packages; editing comments; listing children and filtering by parent; watchers, memberships, versions, categories, news, attachments, wiki pages, a project's file storages, what was spent on its budgets, sprints and backlog; richer work-package filters (71 tools);
+- wider coverage: creating, copying, changing, archiving and deleting projects; deleting work packages; editing comments; listing children and filtering by parent; watchers, memberships, versions, categories, news, attachments, wiki pages, a project's file storages and the files linked to a work package, what was spent on its budgets, sprints and backlog; richer work-package filters (72 tools);
 - answers that list the work packages OpenProject rescheduled after a write;
 - lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
 - failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;

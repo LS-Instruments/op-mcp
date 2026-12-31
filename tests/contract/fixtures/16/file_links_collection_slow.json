@@ -1,0 +1,78 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "container": {
+       "href": "/api/v3/work_packages/68",
+       "title": "Contract slow"
+      },
+      "creator": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "delete": {
+       "href": "/api/v3/file_links/9",
+       "method": "delete"
+      },
+      "self": {
+       "href": "/api/v3/file_links/9",
+       "title": "Contract film.mp4"
+      },
+      "staticOriginDownload": {
+       "href": "/api/v3/file_links/9/download"
+      },
+      "staticOriginOpen": {
+       "href": "/api/v3/file_links/9/open"
+      },
+      "staticOriginOpenLocation": {
+       "href": "/api/v3/file_links/9/open?location=true"
+      },
+      "status": {
+       "href": "urn:openproject-org:api:v3:file-links:Error",
+       "title": "Error"
+      },
+      "storage": {
+       "href": "/api/v3/storages/9",
+       "title": "Contract slow 289db6"
+      }
+     },
+     "_type": "FileLink",
+     "createdAt": "2026-12-31T05:19:57.751Z",
+     "id": 9,
+     "originData": {
+      "createdAt": null,
+      "createdByName": null,
+      "id": "7501",
+      "lastModifiedAt": "2025-06-02T09:30:00.000Z",
+      "lastModifiedByName": "Known Editor",
+      "mimeType": "video/mp4",
+      "name": "Contract film.mp4"
+     },
+     "updatedAt": "2026-12-31T05:19:57.751Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/work_packages/68/file_links?offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/work_packages/68/file_links?offset=%7Boffset%7D&pageSize=30",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/work_packages/68/file_links?offset=1&pageSize=30"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 30,
+  "total": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

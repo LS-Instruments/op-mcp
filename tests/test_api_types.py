@@ -114,6 +114,8 @@ CASES = [
     ("watchers_collection", t.Collection[t.User]),
     ("available_watchers_collection", t.Collection[t.User]),
     ("watcher_added", t.User),
+    ("file_links_collection", t.Collection[t.FileLink]),
+    ("storage_new", t.Storage),
     ("activity_comment", t.Activity),
     ("activity_comment_updated", t.Activity),
 ]

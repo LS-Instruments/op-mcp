@@ -1944,6 +1944,21 @@ names = %w[work_package_tracking news costs time_tracking].map(&:to_sym) &
 end
 puts "MODULES=#{{names.join(',')}}"
 """
+# A file of a made-up storage, linked to the work package, for the prompt on
+# links (#707): the API can't make either. Nobody is signed in to the storage,
+# so OpenProject never calls it.
+FILE_RUBY = """
+admin = User.find_by!(login: "admin"); User.current = admin
+work = WorkPackage.find({work_package})
+storage = Storages::NextcloudStorage.new(name: "Made-up storage", host: "https://files.example.test/", creator: admin)
+storage.save!(validate: false)
+OAuthClient.create!(client_id: "made-up", client_secret: "made-up", integration: storage)
+Storages::ProjectStorage.new(project: work.project, storage: storage, creator: admin, project_folder_mode: "inactive").save!(validate: false)
+Storages::FileLink.create!(storage: storage, creator: admin, container: work, origin_id: "4711",
+  origin_name: "Bench drawing.pdf", origin_mime_type: "application/pdf",
+  origin_last_modified_by_name: "Dana Example", origin_updated_at: Time.utc(2026, 11, 30, 9, 15))
+puts "FILE=linked"
+"""
 TOKEN_RUBY = (
     'user = User.find_by!(login: "admin"); token = Token::API.create!(user: user); '
     'puts "TOKEN=#{token.plain_value}"'
@@ -2195,6 +2210,8 @@ def client_check(s: Session) -> Outcome:
         },
     )
     seeded["wp_id"] = wp["id"]
+    if "FILE=linked" not in _rails(s, FILE_RUBY.format(work_package=int(wp["id"]))):
+        raise Stop("Couldn't link the made-up file to the work package.")
     for title, summary in NEWS:
         entry = api(
             "POST",
@@ -2218,7 +2235,7 @@ def client_check(s: Session) -> Outcome:
         ),
         Check(
             "Two private projects with their types and modules on, three users, "
-            "two memberships, a work package, three news entries",
+            "two memberships, a work package with a linked file, three news entries",
             PASS,
             f"modules: {modules[1] if modules else '?'}",
         ),

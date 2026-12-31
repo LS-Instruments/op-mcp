@@ -1,0 +1,82 @@
+{
+ "body": {
+  "_embedded": {
+   "oauthClientCredentials": {
+    "_links": {
+     "integration": {
+      "href": "/api/v3/storages/6",
+      "title": "Contract expired 534bfb"
+     },
+     "self": {
+      "href": "/api/v3/oauth_client_credentials/3"
+     }
+    },
+    "_type": "OAuthClientCredentials",
+    "clientId": "made-up-expired-534bfb",
+    "confidential": true,
+    "createdAt": "2026-12-31T05:14:15.728Z",
+    "id": 3,
+    "updatedAt": "2026-12-31T05:14:15.728Z"
+   }
+  },
+  "_links": {
+   "authenticationMethod": {
+    "href": "urn:openproject-org:api:v3:storages:authenticationMethod:TwoWayOAuth2"
+   },
+   "authorizationState": {
+    "href": "urn:openproject-org:api:v3:storages:authorization:FailedAuthorization",
+    "title": "Authorization failed"
+   },
+   "authorize": {
+    "href": "http://127.0.0.1:22206/expired-534bfb/index.php/apps/oauth2/authorize?client_id=made-up-expired-534bfb&redirect_uri=http%3A%2F%2F127.0.0.1%3A40397%2Foauth_clients%2Fmade-up-expired-534bfb%2Fcallback&response_type=code",
+    "title": "Authorize"
+   },
+   "oauthApplication": {
+    "href": null
+   },
+   "oauthClientCredentials": {
+    "href": "/api/v3/oauth_client_credentials/3"
+   },
+   "open": {
+    "href": "/api/v3/storages/6/open"
+   },
+   "origin": {
+    "href": "http://127.0.0.1:22206/expired-534bfb/"
+   },
+   "prepareUpload": [
+    {
+     "href": "/api/v3/storages/6/files/prepare_upload",
+     "method": "post",
+     "payload": {
+      "fileName": "{fileName}",
+      "parent": "{parent}",
+      "projectId": 26
+     },
+     "templated": true,
+     "title": "Upload file"
+    }
+   ],
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22storageId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D"
+   },
+   "self": {
+    "href": "/api/v3/storages/6",
+    "title": "Contract expired 534bfb"
+   },
+   "type": {
+    "href": "urn:openproject-org:api:v3:storages:Nextcloud",
+    "title": "Nextcloud"
+   }
+  },
+  "_type": "Storage",
+  "configured": false,
+  "createdAt": "2026-12-31T05:14:15.709Z",
+  "forbiddenFileNameCharacters": "<>:\"\\/|?*",
+  "hasApplicationPassword": false,
+  "id": 6,
+  "name": "Contract expired 534bfb",
+  "updatedAt": "2026-12-31T05:14:15.769Z"
+ },
+ "coreVersion": "18.0.3",
+ "status": 200
+}

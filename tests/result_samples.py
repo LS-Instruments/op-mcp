@@ -34,6 +34,7 @@ from openproject_mcp.results.attachments import (
 )
 from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.file_links import FileLink, FileLinkList
 from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.memberships import (
     CreatedMembership,
@@ -644,6 +645,43 @@ BARE_CANDIDATE = RelationCandidate(
 # watchers (#53): one whose name could read as list syntax.
 WATCHER = Watcher(id=8961, name="Mara Lindqvist")
 SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
+
+
+# files linked to a work package (#707): one with everything, and one that
+# OpenProject never read, in a storage whose name could read as list syntax.
+FILE_LINK = FileLink(
+    id=8981,
+    name="Bench drawing (rev 4).pdf",
+    mime_type="application/pdf",
+    last_modified_by="Mara Lindqvist",
+    last_modified_at=datetime(2026, 11, 28, 14, 5, 6, 789000, tzinfo=UTC),
+    storage=Ref(id=8982, name="Team drawings"),
+    access="allowed",
+    storage_url="https://files.example.test/index.php/f/8983?openfile=1",
+    openproject_url="https://op.example.test/api/v3/file_links/8981/open",
+)
+BARE_FILE_LINK = FileLink(
+    id=8984,
+    name=None,
+    mime_type=None,
+    last_modified_by=None,
+    last_modified_at=None,
+    storage=Ref(id=8985, name="Line one\nline **two** (ID: 3)"),
+    access="unknown",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/8984/open",
+)
+FOLDER_LINK = FileLink(
+    id=8986,
+    name="Site photos",
+    mime_type="application/x-op-directory",
+    last_modified_by="Line one\nline **three** (ID: 4)",
+    last_modified_at=datetime(2026, 11, 29, 15, 6, 7, 891000, tzinfo=UTC),
+    storage=None,
+    access="not_allowed",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/8986/open",
+)
 
 
 def _work_package_page(count: int, total: int, **fields: object) -> Page:
@@ -2920,6 +2958,24 @@ SAMPLES: list[ResultModel] = [
         work_package_id=8968,
         items=[],
         page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    # linked files (#707): a page with more after it and a notice, none, and a
+    # page past the end
+    FILE_LINK,
+    FileLinkList(
+        work_package_id=8987,
+        items=[FILE_LINK, BARE_FILE_LINK, FOLDER_LINK],
+        page=_work_package_page(3, 8988, offset=20, next_offset=23),
+        notices=[
+            Notice(code="sample", field="access", message="A sample file notice.")
+        ],
+    ),
+    FileLinkList(work_package_id=8989, items=[], page=page_of_list([]), notices=[]),
+    FileLinkList(
+        work_package_id=8990,
+        items=[],
+        page=_work_package_page(0, 8991, offset=40),
         notices=[],
     ),
     AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),

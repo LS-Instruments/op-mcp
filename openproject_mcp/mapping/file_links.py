@@ -1,0 +1,135 @@
+"""The files linked to a work package (``api.types.FileLink``) as
+list_work_package_file_links' result (#707).
+
+OpenProject 15-18 always send a link's ID, its ``originData`` and its storage;
+every value of ``originData`` but the file's ID may be null (checked live: a
+link whose file OpenProject never read). The state of a file is one word for
+several causes, "Error" when the user never signed in to the storage as when
+the storage is down, so the notices tell them apart from the storages.
+"""
+
+from collections.abc import Mapping
+from typing import Any
+
+from openproject_mcp.api.types import Collection, FileLink, Storage
+from openproject_mcp.mapping.base import page_of_window, ref_of_link, timestamp_of
+from openproject_mcp.results import Notice
+from openproject_mcp.results.file_links import FileLink as FileLinkResult
+from openproject_mcp.results.file_links import FileLinkList
+
+UNKNOWN = "unknown"
+# The ends of the status URNs of OpenProject 15-18; "Error" and any other is
+# unknown.
+_ACCESS = {
+    "ViewAllowed": "allowed",
+    "ViewNotAllowed": "not_allowed",
+    "NotFound": "not_found",
+}
+
+_LAST_KNOWN = (
+    "The names, people and dates of its files are the last ones OpenProject knew."
+)
+_FILES_TAB = "on the Files tab of a work package in OpenProject"
+
+
+def _urn_end(links: Mapping[str, Any], name: str) -> str:
+    return str((links.get(name) or {}).get("href") or "").rsplit(":", 1)[-1]
+
+
+def _file_link(
+    item: FileLink, address: str | None, openproject_url: str
+) -> FileLinkResult:
+    data, links = item["originData"], item["_links"]
+    return FileLinkResult(
+        id=item["id"],
+        name=data.get("name") or None,
+        mime_type=data.get("mimeType") or None,
+        last_modified_by=data.get("lastModifiedByName") or None,
+        last_modified_at=timestamp_of(data.get("lastModifiedAt")),
+        storage=ref_of_link(links.get("storage")),
+        access=_ACCESS.get(_urn_end(links, "status"), UNKNOWN),
+        storage_url=address,
+        openproject_url=f"{openproject_url}/api/v3/file_links/{item['id']}/open",
+    )
+
+
+def _doubt(storage_id: int, storage: Storage | None) -> Notice:
+    """Why the state of a storage's files is unknown, and what to do."""
+    named = f"storage #{storage_id}"
+    state = _urn_end((storage or {}).get("_links") or {}, "authorizationState")
+    if state in ("NotConnected", "FailedAuthorization"):
+        why = (
+            f"The API key's user isn't signed in to {named}"
+            if state == "NotConnected"
+            else f"The sign-in of the API key's user to {named} is no longer valid"
+        )
+        return Notice(
+            code="storage_sign_in_needed",
+            field="access",
+            message=f"{why}, so OpenProject can't say whether they may open its "
+            f"files. {_LAST_KNOWN} To fix it, that user signs in to the storage "
+            f"{_FILES_TAB}; then list the files again.",
+        )
+    if state == "Connected":
+        return Notice(
+            code="storage_answer_failed",
+            field="access",
+            message=f"The API key's user is signed in to {named}, but OpenProject "
+            f"got an error for its files. {_LAST_KNOWN} List them again in a "
+            "moment.",
+        )
+    why = (
+        f"OpenProject got no usable answer from {named}"
+        if state == "Error"
+        else f"OpenProject got no state for the files of {named}, and didn't say why"
+    )
+    return Notice(
+        code="storage_not_answering",
+        field="access",
+        message=f"{why}: it may be down or slow, set up wrongly, or the sign-in of "
+        f"the API key's user has expired. {_LAST_KNOWN} Try again later; if it "
+        f"lasts, that user signs in to the storage again {_FILES_TAB}, or an "
+        "administrator checks the storage in OpenProject's administration.",
+    )
+
+
+def _no_address(missing: int) -> Notice:
+    """Addresses that OpenProject may give on another try."""
+    those = "1 file's address" if missing == 1 else f"The addresses of {missing} files"
+    return Notice(
+        code="storage_address_not_read",
+        field="storage_url",
+        message=f"{those} in the storage couldn't be read: OpenProject gave an "
+        "error or didn't answer in time. List the files again, fewer at a time "
+        "when there are many.",
+    )
+
+
+def file_link_list(
+    result: Collection[FileLink],
+    offset: int,
+    *,
+    work_package_id: int,
+    openproject_url: str,
+    storages: Mapping[int, Storage | None],
+    addresses: Mapping[int, str | None],
+) -> FileLinkList:
+    """The page of linked files read from ``offset`` (``fetch_window``).
+
+    ``storages`` holds the storages of the files whose state is unknown
+    (None: it couldn't be read), ``addresses`` the files' own addresses, by
+    file link ID (None: asked for, but not read); ``openproject_url`` is OpenProject's own address."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    notices = [_doubt(storage_id, storage) for storage_id, storage in storages.items()]
+    missing = sum(address is None for address in addresses.values())
+    if missing:
+        notices.append(_no_address(missing))
+    return FileLinkList(
+        work_package_id=work_package_id,
+        items=[
+            _file_link(item, addresses.get(item["id"]), openproject_url)
+            for item in elements
+        ],
+        page=page_of_window(result, offset),
+        notices=notices,
+    )

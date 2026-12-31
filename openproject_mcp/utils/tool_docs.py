@@ -38,6 +38,7 @@ DOCS_ORDER = (
     "versions",
     "news",
     "attachments",
+    "file_links",
     "sprints",
 )
 

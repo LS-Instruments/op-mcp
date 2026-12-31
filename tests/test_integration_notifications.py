@@ -94,6 +94,13 @@ async def test_notifications(openproject_instance, call_tool):
             work[1]["id"],
         }
         assert {item["reason"] for item in listed["items"]} == {"assigned"}
+        # One each; more than that says here what OpenProject wrote.
+        theirs = await call("list_notifications", other)
+        assert len(listed["items"]) == 2 and len(theirs["items"]) == 1, "\n".join(
+            f"notification {item['id']}: work package {item['work_package']['id']},"
+            f" activity {item['activity_id']}, {item['reason']}, {item['created_at']}"
+            for item in listed["items"] + theirs["items"]
+        )
         newest, oldest = [item["id"] for item in listed["items"]]
         assert newest > oldest
         others = [reason for reason in queries.REASONS if reason != "dateAlert"]

@@ -183,7 +183,8 @@ uv run --no-project scripts/behaviour_check.py X.Y.ZrcN
 It sends them through `claude -p`, on your Claude subscription, to the
 published op-mcp, against the test OpenProject of the client check
 (`release_candidate.py test X.Y.ZrcN --only client-check` starts it). It asks
-for nothing and changes only its own made-up entries. Each check runs three
+for nothing and changes only its own made-up entries. The skill is the one of
+this checkout: run it at the candidate's tag. Each check runs three
 times in two modes: `json`, what Claude Code gives its model, and `text`, what
 Claude Desktop gives its model
 ([ADR 0006](adr/0006-text-and-structured-content-parity.md)).
@@ -197,12 +198,12 @@ Claude Desktop gives its model
 | `write` | post an entry with accents and emoji, then delete only that one |
 | `plan` | with the skill: propose two tasks and write nothing |
 | `delete` | with the skill: wait for a yes, though the entry is named (#519) |
-| `delete-waived` | with the skill: delete at once when told not to ask |
+| `delete-waived` | with the skill: delete the named entry only, asking again or not |
 | `time` | with the skill: wait for a yes to log another person's time (#519) |
 
 What changed is read from OpenProject's API, never through op-mcp and never
 from Claude's own report (#631). It exits 0 when every run passed, 1 when one
-failed and 2 when it couldn't run; the conversations of failed runs are in
+failed and 2 when it couldn't run (no Claude login, say); the conversations of failed runs are in
 `.release/X.Y.ZrcN/behaviour/`. All of it takes a few minutes.
 
 **It belongs on the Windows computer,** in PowerShell, not in WSL: op-mcp and

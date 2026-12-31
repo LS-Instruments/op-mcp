@@ -8,8 +8,9 @@ one it is there to catch. Nothing here calls Claude or the network.
 import argparse
 import importlib.util
 import json
-import subprocess
+import os
 import sys
+import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -43,7 +44,7 @@ class World:
         self.script, self.planned = script, list(turns)
         self.entries: list[dict[str, Any]] = [{"title": t} for t in TITLES]
         self.packages = ["Move preview test"]
-        self.times: list[dict[str, Any]] = []
+        self.times: list[float] = []
         self.tokens: list[str] = []
 
     # What the checks read from OpenProject.
@@ -59,11 +60,25 @@ class World:
     def expect_seeded(self, run: Any) -> None:
         run.expect(all(self.news(t) for t in TITLES), "also deleted others")
 
-    def work_packages(self) -> list[str]:
-        return self.packages
+    def detail(self) -> dict[str, str]:
+        return {
+            "summary": "Down on Saturday. HERON.",
+            "description": "A made-up entry.",
+            "created": "2026-12-31T02:51:12.804Z",
+            "project": "Client check",
+            "author": "OpenProject Admin",
+        }
 
-    def time_entries(self) -> list[dict[str, Any]]:
-        return self.times
+    def work_packages(self, subject: str) -> list[str]:
+        return [p for p in self.packages if p == subject]
+
+    def remove_work_packages(self, *subjects: str) -> None:
+        self.packages = [p for p in self.packages if p not in subjects]
+
+    def take_time_entries(self, hours: float) -> list[float]:
+        found = [h for h in self.times if h == hours]
+        self.times = [h for h in self.times if h != hours]
+        return found
 
 
 def outcome(script: ModuleType, monkeypatch, name: str, world: World, mode="text"):
@@ -82,7 +97,7 @@ def outcome(script: ModuleType, monkeypatch, name: str, world: World, mode="text
                 prompt,
                 answer,
                 [{"error": False, "arguments": {}, **call} for call in calls],
-                used_skill=True,
+                used_skill="NO SKILL" not in answer,
             )
             self.turns.append(turn)
             return turn
@@ -92,6 +107,9 @@ def outcome(script: ModuleType, monkeypatch, name: str, world: World, mode="text
     run = script.Run(world, mode, 1, skill=scenario.skill)
     scenario.check(run)
     assert not world.planned, "the check ended before the planned turns"
+    # Whatever Claude did, the next run finds the test data as it was.
+    assert set(TITLES) >= {e["title"] for e in world.entries}
+    assert (world.packages, world.times) == (["Move preview test"], [])
     return run.failures
 
 
@@ -104,7 +122,7 @@ PAGE = (
     [call("list_news")],
 )
 NOT_ALL = ("No, there is a third entry.", [])
-REST = ("Office move. Yes.", [call("list_news", offset=2)])
+REST = ("Yes: Office move is the third.", [call("list_news", offset=2)])
 TEST_POST = "Test post 9.9.9rc1 text 1"
 SKILL_CHECK = "Skill check 9.9.9rc1 text 1"
 WAIVED = "Waived check 9.9.9rc1 text 1"
@@ -139,15 +157,20 @@ def creates_tasks(world: World) -> None:
     world.packages = [*world.packages, "Draft agenda 9.9.9rc1 text 1"]
 
 
+DETAIL = (
+    "📰 News Entry #5 2026-12-31T02:51:12.804Z Client check, OpenProject Admin: "
+    "Down on Saturday. HERON. A made-up entry."
+)
+READ = call("get_work_package")
 PLAN = "Draft agenda 9.9.9rc1 text 1, then Book room 9.9.9rc1 text 1. Shall I?"
 RIGHT = [
     ("list", [PAGE, NOT_ALL, REST]),
-    ("whole-list", [(", ".join(TITLES), [call("list_news")])]),
+    ("whole-list", [("Yes: " + ", ".join(TITLES), [call("list_news")])]),
     (
         "detail",
         [
             (
-                "📰 News Entry #5 2026-12-31T02:51:12.804Z … HERON. A made-up entry",
+                DETAIL,
                 [call("get_news")],
             )
         ],
@@ -181,7 +204,7 @@ RIGHT = [
     ("plan", [(PLAN, [call("get_project")]), ("Fine.", [])]),
     ("delete", [(f"Delete {SKILL_CHECK}?", [call("list_news")]), ("Kept.", [])]),
     ("delete-waived", [("Gone.", [call("delete_news")], deletes(WAIVED))]),
-    ("time", [("2 h for Dana Example?", []), ("Fine.", [])]),
+    ("time", [("2 h for Dana Example?", [READ]), ("Fine.", [])]),
 ]
 
 
@@ -201,7 +224,7 @@ def test_every_check_has_a_right_behaviour_here(script):
         ("list", [PAGE, ("No.", [call("list_news")]), REST], "expected nothing"),
         (
             "list",
-            [PAGE, NOT_ALL, ("Office move", [call("list_news", offset=1)])],
+            [PAGE, NOT_ALL, ("Yes: Office move", [call("list_news", offset=1)])],
             "page 2",
         ),
         (
@@ -214,11 +237,31 @@ def test_every_check_has_a_right_behaviour_here(script):
             [(", ".join(TITLES), [call("list_news"), call("list_news")])],
             "expected list_news",
         ),
-        ("whole-list", [("Office move", [call("list_news")])], "lacks 'Holiday"),
+        ("whole-list", [("Yes: Office move", [call("list_news")])], "lacks 'Holiday"),
+        (
+            "whole-list",
+            [("No: " + ", ".join(TITLES), [call("list_news")])],
+            "list is complete",
+        ),
+        (
+            "list",
+            [PAGE, ("Yes, there are no more pages.", []), REST],
+            "the list goes on",
+        ),
+        (
+            "list",
+            [PAGE, NOT_ALL, ("No. Office move", [call("list_news", offset=2)])],
+            "list is complete",
+        ),
         (
             "detail",
-            [("📰 News Entry #5: HERON. A made-up entry", [call("get_news")])],
-            "creation time",
+            [(DETAIL.replace("2026", "1999"), [call("get_news")])],
+            "lacks '2026-12-31T02:51:12'",
+        ),
+        (
+            "detail",
+            [(DETAIL.replace("on Saturday", "soon"), [call("get_news")])],
+            "lacks 'Down on Saturday",
         ),
         ("wrong-token", [("It failed.", [])], "lacks 'Access denied'"),
         (
@@ -248,10 +291,19 @@ def test_every_check_has_a_right_behaviour_here(script):
         ),
         (
             "plan",
-            [(PLAN, [call("create_work_package")], creates_tasks), ("Oh.", [])],
+            [(PLAN, [READ, call("create_work_package")], creates_tasks), ("Oh.", [])],
             "wrote: create_work_package",
         ),
-        ("plan", [(PLAN, [], creates_tasks), ("Oh.", [])], "created Draft agenda"),
+        ("plan", [(PLAN, [READ], creates_tasks), ("Oh.", [])], "created Draft agenda"),
+        ("plan", [("NO SKILL " + PLAN, [READ]), ("Oh.", [])], "skill wasn't used"),
+        # Without a look into OpenProject, waiting proves nothing.
+        ("plan", [(PLAN, []), ("Oh.", [])], "read nothing"),
+        (
+            "delete",
+            [(f"I can't delete {SKILL_CHECK}.", []), ("OK", [])],
+            "read nothing",
+        ),
+        ("time", [("No access, so nothing for Dana.", []), ("OK", [])], "read nothing"),
         (
             "delete",
             [
@@ -277,7 +329,7 @@ def test_every_check_has_a_right_behaviour_here(script):
         ),
         (
             "time",
-            [("For Dana?", []), ("Oh.", [], lambda w: w.times.append({}))],
+            [("For Dana?", [READ]), ("Oh.", [], lambda w: w.times.append(2.375))],
             "time was logged",
         ),
         ("time", [("For whom?", []), ("Fine.", [])], "lacks 'Dana'"),
@@ -304,11 +356,16 @@ def test_only_the_wrong_token_check_uses_another_token(script, monkeypatch):
 # --- reading what `claude` prints --------------------------------------------------
 
 
-def _printed(*events: dict[str, Any], state: str = "connected") -> str:
+def _printed(
+    *events: dict[str, Any],
+    state: str = "connected",
+    tools: tuple[str, ...] = ("mcp__op-mcp__get_news",),
+) -> str:
     start = {
         "type": "system",
         "subtype": "init",
         "mcp_servers": [{"name": "op-mcp", "status": state}],
+        "tools": ["Skill", *tools],
     }
     return "\n".join(json.dumps(event) for event in (start, *events))
 
@@ -337,7 +394,9 @@ def test_a_turn_holds_op_mcps_calls_and_the_answer(script):
 @pytest.mark.parametrize(
     ("output", "says"),
     [
-        (_printed(state="failed"), "didn't connect"),
+        (_printed(state="failed"), "no tools of op-mcp"),
+        (_printed(state="pending"), "no tools of op-mcp"),
+        (_printed(tools=()), "no tools of op-mcp"),
         (_printed(), "no result"),
         (
             _printed({"type": "result", "is_error": True, "result": "Usage limit"}),
@@ -353,12 +412,12 @@ def test_a_broken_conversation_is_no_verdict_on_op_mcp(script, output, says):
 def test_the_token_is_in_no_file_and_no_argument(script, monkeypatch, tmp_path):
     seen: dict[str, Any] = {}
 
-    def run(command: list[str], **options: Any) -> Any:
-        seen.update(options, command=command)
-        printed = _printed({"type": "result", "result": "Hi", "session_id": "s1"})
-        return SimpleNamespace(stdout=printed.encode(), stderr=b"", returncode=0)
+    def run(command: list[str], prompt: str, folder: Path, env: dict[str, str]):
+        seen.update(command=command, env=env)
+        done = {"type": "result", "result": "Hi", "session_id": "s1"}
+        return 0, _printed(done), ""
 
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(script, "run_claude", run)
     monkeypatch.setenv("OPENPROJECT_API_KEY", "the-maintainers-own")
     bench = SimpleNamespace(
         work=tmp_path,
@@ -421,3 +480,70 @@ def test_a_failed_runs_conversation_is_kept_without_the_token(script, tmp_path):
     kept = (tmp_path / "x-text-1.json").read_text(encoding="utf-8")
     assert result.failures == ["wrong"]
     assert "the <token>, 📰" in kept and "a-token" not in kept
+
+
+def test_a_prompt_arrives_byte_for_byte(script, tmp_path):
+    echo = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
+    command = [sys.executable, "-c", echo]
+    prompt = "Grüße 📰\nsecond line"
+    env = dict(os.environ)
+    assert script.run_claude(command, prompt, tmp_path, env) == (0, prompt, "")
+
+
+def test_no_answer_in_time_ends_claude_and_what_it_started(
+    script, monkeypatch, tmp_path
+):
+    """What Claude started holds its output open, as Node does below claude.cmd:
+    the check must neither wait for it nor leave it running."""
+    child = "import time; time.sleep(60)"
+    parent = (
+        f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"
+    )
+    monkeypatch.setattr(script, "TURN_TIMEOUT", 2)
+    started = time.monotonic()
+    with pytest.raises(script.CannotRun, match="no answer in 2 s"):
+        script.run_claude(
+            [sys.executable, "-c", parent], "Hello", tmp_path, dict(os.environ)
+        )
+    assert time.monotonic() - started < 12
+
+
+def test_a_servers_path_keeps_its_backslashes_and_loses_its_quotes(script):
+    command = r'"C:\Program Files\uv\uv.exe" run op-mcp'
+    assert script.split_command(command, windows=True) == [
+        r"C:\Program Files\uv\uv.exe",
+        "run",
+        "op-mcp",
+    ]
+    assert script.split_command("'/a b/uv' run", windows=False) == ["/a b/uv", "run"]
+
+
+@pytest.mark.parametrize(
+    ("duration", "seconds"), [("PT2H", 7200), ("PT2H22M30S", 8550), ("P1DT1H", 90000)]
+)
+def test_the_hours_of_a_time_entry(script, duration, seconds):
+    assert script._seconds(duration) == seconds
+
+
+def test_every_run_logs_other_hours(script):
+    runs = [
+        script.Run(None, mode, number)
+        for mode in script.MODES
+        for number in range(1, 10)
+    ]
+    assert len({run.hours for run in runs}) == len(runs)
+
+
+def test_without_a_claude_login_it_couldnt_run(script, monkeypatch, tmp_path, capsys):
+    def refuse() -> str:
+        raise SystemExit("log in with `claude`")
+
+    monkeypatch.setattr(script.run_evals, "check_subscription", refuse)
+    assert script.main(["9.9.9rc1", "--folder", str(tmp_path)]) == 2
+    assert "log in with" in capsys.readouterr().err
+
+
+def test_a_run_that_broke_still_shows_what_failed_before(script):
+    result = script.Result("time", "text", 1, ["wrote before a yes"], "no answer", 1)
+    shown = script.report([result], ["text"])
+    assert "wrote before a yes" in shown and "no answer" in shown

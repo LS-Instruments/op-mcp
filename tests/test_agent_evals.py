@@ -1016,11 +1016,13 @@ def test_the_runner_wants_a_claude_ai_subscription(
     private = {"email": "someone@example.test", "orgName": "Example org"}
 
     def fake_run(command, **kwargs):
-        assert command == ["claude", "auth", "status", "--json"]
+        assert command == ["claude.cmd", "auth", "status", "--json"]
         assert "ANTHROPIC_API_KEY" not in kwargs["env"]
         text = "not json" if status is None else json.dumps({**status, **private})
         return subprocess.CompletedProcess(command, 0, stdout=text)
 
+    # npm's name on Windows, where a plain "claude" isn't found.
+    monkeypatch.setattr(runner.shutil, "which", lambda name: f"{name}.cmd")
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-key")
     if accepted:

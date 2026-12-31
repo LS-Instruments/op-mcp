@@ -244,7 +244,8 @@ def check_subscription() -> str:
     are read; the status also holds the account's email and organisation.
     """
     done = subprocess.run(
-        ["claude", "auth", "status", "--json"],
+        # which: npm installs claude.cmd on Windows, found only by its full name
+        [shutil.which("claude") or "claude", "auth", "status", "--json"],
         env=claude_env(),
         capture_output=True,
         text=True,

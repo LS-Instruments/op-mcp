@@ -34,7 +34,28 @@ from openproject_mcp.results.attachments import (
 )
 from openproject_mcp.results.budgets import BudgetItem, BudgetList
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.file_links import FileLink, FileLinkList
 from openproject_mcp.results.hierarchy import WorkPackageChildList
+from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    AddedMeetingSection,
+    Agenda,
+    AgendaItem,
+    AgendaSection,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
+    Meeting,
+    MeetingList,
+    MeetingOutcome,
+    MeetingSummary,
+    PlacedAgendaItem,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
+    WrittenMeeting,
+)
 from openproject_mcp.results.memberships import (
     CreatedMembership,
     DeletedMembership,
@@ -51,6 +72,12 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.notifications import (
+    DateAlert,
+    MarkedNotifications,
+    Notification,
+    NotificationList,
+)
 from openproject_mcp.results.projects import (
     ArchivedProject,
     CopyPart,
@@ -64,6 +91,15 @@ from openproject_mcp.results.projects import (
     ProjectStorageList,
     UnarchivedProject,
     UpdatedProject,
+)
+from openproject_mcp.results.queries import (
+    QueryFilter,
+    QueryGroup,
+    QueryRun,
+    QuerySums,
+    SavedQuery,
+    SavedQueryItem,
+    SavedQueryList,
 )
 from openproject_mcp.results.relations import (
     CreatedRelation,
@@ -104,10 +140,19 @@ from openproject_mcp.results.versions import (
     Version,
     VersionList,
 )
+from openproject_mcp.results.watchers import (
+    AddedWatcher,
+    AvailableWatcherList,
+    RemovedWatcher,
+    Watcher,
+    WatcherList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -119,6 +164,7 @@ from openproject_mcp.results.work_packages import (
     ProjectRef,
     RemovedRelation,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
@@ -633,6 +679,168 @@ BARE_CANDIDATE = RelationCandidate(
 )
 
 
+# list_custom_fields (#56): a field of any value; a list with several values,
+# cut, one of them hidden; one whose values couldn't be read, read-only, with
+# a name that could read as list syntax.
+QUANTITY_FIELD = CustomField(
+    key="customField8981",
+    name="Quantity",
+    kind="integer",
+    multiple=False,
+    required=True,
+    writable=True,
+    restricted=False,
+    allowed_values=[],
+    allowed_total=None,
+)
+CUSTOM_FIELDS = CustomFieldList(
+    project_id=8982,
+    type=Ref(id=8983, name="Purchase **request**"),
+    field=None,
+    value_contains="ano **8981**",
+    items=[
+        QUANTITY_FIELD,
+        CustomField(
+            key="customField8984",
+            name="Finish",
+            kind="list",
+            multiple=True,
+            required=False,
+            writable=True,
+            restricted=True,
+            allowed_values=[
+                Ref(id=8985, name="Anodised"),
+                Ref(id=8986, name="Raw\n**x** (ID: 3)"),
+            ],
+            allowed_total=8987,
+        ),
+        CustomField(
+            key="customField8988",
+            name="Reviewer\n**two** (ID: 4)",
+            kind="user",
+            multiple=False,
+            required=False,
+            writable=False,
+            restricted=True,
+            allowed_values=[],
+            allowed_total=None,
+        ),
+    ],
+    page=page_of_list(range(3)),
+    notices=[
+        Notice(code="values_cut", field="items", message="A sample cut notice."),
+        Notice(
+            code="values_unavailable", field="items", message="A sample values notice."
+        ),
+    ],
+)
+
+# watchers (#53): one whose name could read as list syntax.
+WATCHER = Watcher(id=8961, name="Mara Lindqvist")
+SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
+
+
+# files linked to a work package (#707): one with everything, and one that
+# OpenProject never read, in a storage whose name could read as list syntax.
+FILE_LINK = FileLink(
+    id=9101,
+    name="Bench drawing (rev 4).pdf",
+    mime_type="application/pdf",
+    last_modified_by="Mara Lindqvist",
+    last_modified_at=datetime(2026, 11, 28, 14, 5, 6, 789000, tzinfo=UTC),
+    storage=Ref(id=9102, name="Team drawings"),
+    access="allowed",
+    storage_url="https://files.example.test/index.php/f/9103?openfile=1",
+    openproject_url="https://op.example.test/api/v3/file_links/9101/open",
+)
+BARE_FILE_LINK = FileLink(
+    id=9104,
+    name=None,
+    mime_type=None,
+    last_modified_by=None,
+    last_modified_at=None,
+    storage=Ref(id=9105, name="Line one\nline **two** (ID: 3)"),
+    access="unknown",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/9104/open",
+)
+FOLDER_LINK = FileLink(
+    id=9106,
+    name="Site photos",
+    mime_type="application/x-op-directory",
+    last_modified_by="Line one\nline **three** (ID: 4)",
+    last_modified_at=datetime(2026, 11, 29, 15, 6, 7, 891000, tzinfo=UTC),
+    storage=None,
+    access="not_allowed",
+    storage_url=None,
+    openproject_url="https://op.example.test/api/v3/file_links/9106/open",
+)
+
+
+# saved queries (#54): one with everything, whose name and values could read as
+# list syntax, and one saved outside any project, with nothing else.
+QUERY_FIELDS = {
+    "id": 8981,
+    "name": "Line one\nline **two** (ID: 3)",
+    "project": Ref(id=8982, name="Optics lab"),
+    "public": True,
+    "owner": Ref(id=8983, name="Mara Lindqvist"),
+    "group_by": "Assignee",
+    "filters": [
+        QueryFilter(name="Status", operator="open", values=[]),
+        QueryFilter(
+            name="Target versions", operator="is (OR)", values=["1.0\nbeta", "**2.0**"]
+        ),
+    ],
+}
+BARE_QUERY_FIELDS = {
+    "id": 8984,
+    "name": "Everything",
+    "project": None,
+    "public": False,
+    "owner": None,
+    "group_by": None,
+    "filters": [],
+}
+QUERY_SUMS = QuerySums(estimated_hours=898.25, remaining_hours=897.5, story_points=8985)
+NO_QUERY_SUMS = QuerySums(estimated_hours=None, remaining_hours=None, story_points=None)
+HIDDEN_QUERY = SavedQueryItem(
+    **BARE_QUERY_FIELDS
+    | {"project": Ref(id=None, name=None), "owner": Ref(id=None, name=None)},
+    kind=None,
+)
+
+
+# notifications (#55): a mention with everything set, whose names could read as
+# list syntax, and a date alert, which nobody caused, about a date since removed.
+MENTION = Notification(
+    id=8981,
+    read=False,
+    reason="mentioned",
+    work_package=Ref(id=8982, name="Line one\nline **two** (ID: 3)"),
+    project=Ref(id=8983, name="Optics lab"),
+    actor=Ref(id=8984, name="Mara Lindqvist"),
+    activity_id=8985,
+    date_alert=None,
+    created_at=datetime(2026, 11, 30, 21, 8, 11, 501000, tzinfo=UTC),
+)
+DATE_ALERT = DateAlert(field="due_date", value=date(2027, 3, 5))
+ALERT = Notification(
+    id=8986,
+    read=True,
+    reason="dateAlert",
+    work_package=Ref(id=8987, name="Calibrate the detector"),
+    project=Ref(id=8983, name="Optics lab"),
+    actor=None,
+    activity_id=None,
+    date_alert=DATE_ALERT,
+    created_at=datetime(2026, 12, 1, 5, 0, 0, tzinfo=UTC),
+)
+REMOVED_DATE_ALERT = ALERT.model_copy(
+    update={"id": 8988, "date_alert": DateAlert(field="start_date", value=None)}
+)
+
+
 def _work_package_page(count: int, total: int, **fields: object) -> Page:
     return Page(
         **{
@@ -646,6 +854,165 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
         }
     )
 
+
+# meetings (#661). One with everything: names that could read as list syntax,
+# notes and an outcome of several lines, a work package and a participant the
+# API key can't see, a deleted work package, the backlog, and a page of a long
+# agenda. Then one from a version that gives no agenda, and one from a
+# version that gives no outcomes, with a section OpenProject didn't list.
+MEETING_SUMMARY = MeetingSummary(
+    id=9001,
+    title="Steering **group**\nQ1",
+    starts_at=datetime(2027, 2, 4, 13, 30, 0, tzinfo=UTC),
+    duration_hours=101.25,
+    location="Room 4\nfirst floor",
+    state="in_progress",
+    project=Ref(id=9002, name="Pump redesign"),
+    series=Ref(id=9003, name=None),
+)
+BARE_MEETING_SUMMARY = MeetingSummary(
+    id=9004,
+    title="Kick-off",
+    starts_at=None,
+    duration_hours=None,
+    location=None,
+    state=None,
+    project=Ref(id=None, name=None),
+    series=None,
+)
+MEETING_NOTES = "Compare:\n\n- labour\n- parts\n\n```\n  total = 3\n```"
+MEETING = Meeting(
+    **MEETING_SUMMARY.model_dump(),
+    author=Ref(id=9005, name="Ann Lee"),
+    participants=[
+        Ref(id=9006, name="Sam Doe"),
+        Ref(id=9007, name="Kim\n**Roe**"),
+        Ref(id=None, name=None),
+    ],
+    attachments=[ATTACHMENT],
+    agenda=Agenda(
+        sections=[
+            AgendaSection(
+                id=9010,
+                title="Status `now`",
+                backlog=False,
+                total_items=104,
+                items=[
+                    AgendaItem(
+                        id=9011,
+                        kind="simple",
+                        title="Budget (ID: 5)",
+                        work_package=None,
+                        notes=MEETING_NOTES,
+                        duration_hours=100.25,
+                        presenter=Ref(id=9012, name="Lou Fox"),
+                        outcomes=[
+                            MeetingOutcome(
+                                id=9013,
+                                kind="decision",
+                                notes="Buy two pumps:\none now, one in May",
+                                work_package=None,
+                            ),
+                            MeetingOutcome(
+                                id=9014,
+                                kind="work_package",
+                                notes=None,
+                                work_package=Ref(id=9015, name="Order the pumps"),
+                            ),
+                            MeetingOutcome(
+                                id=9016,
+                                kind="work_package",
+                                notes=None,
+                                work_package=None,
+                            ),
+                        ],
+                    ),
+                    AgendaItem(
+                        id=9017,
+                        kind="work_package",
+                        title=None,
+                        work_package=Ref(id=None, name=None),
+                        notes=None,
+                        duration_hours=None,
+                        presenter=None,
+                        outcomes=[],
+                    ),
+                ],
+            ),
+            AgendaSection(id=9018, title=None, backlog=True, total_items=105, items=[]),
+        ],
+        total_items=209,
+        offset=102,
+        next_offset=134,
+    ),
+    created_at=datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 12, 15, 9, 10, 11, tzinfo=UTC),
+    notices=[Notice(code="sample", field=None, message="A sample meeting notice.")],
+)
+assert MEETING.agenda is not None
+AGENDA_ITEMS = MEETING.agenda.sections[0].items
+WRITTEN_MEETING = {
+    **dict(MEETING_SUMMARY),
+    "participants": [
+        Ref(id=9101, name="Sam Doe"),
+        Ref(id=9102, name="Kim\n**Roe**"),
+        Ref(id=None, name=None),
+    ],
+    "notify": True,
+    "notices": [
+        Notice(code="sample", field="notify", message="A sample write notice.")
+    ],
+}
+PLACED_ITEM = {
+    **dict(AGENDA_ITEMS[0]),
+    "section": Ref(id=9104, name="Status `now`"),
+    "meeting": Ref(id=9105, name="Kick-off"),
+}
+PLACED_BARE_ITEM = {
+    **dict(AGENDA_ITEMS[1]),
+    "section": Ref(id=9106, name=None),
+    "meeting": Ref(id=9107, name=None),
+}
+MEETING_WITHOUT_AGENDA = Meeting(
+    **BARE_MEETING_SUMMARY.model_dump(),
+    author=None,
+    participants=None,
+    attachments=[],
+    agenda=None,
+    created_at=datetime(2026, 11, 3, 8, 0, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 4, 9, 10, 11, tzinfo=UTC),
+    notices=[],
+)
+MEETING_WITHOUT_OUTCOMES = MEETING.model_copy(
+    update={
+        "id": 9020,
+        "agenda": Agenda(
+            sections=[
+                AgendaSection(
+                    id=9021,
+                    title="Agenda backlog",
+                    backlog=None,
+                    total_items=101,
+                    items=[
+                        AgendaItem(
+                            id=9022,
+                            kind="simple",
+                            title="Later topic",
+                            work_package=None,
+                            notes=None,
+                            duration_hours=None,
+                            presenter=None,
+                            outcomes=None,
+                        )
+                    ],
+                )
+            ],
+            total_items=101,
+            offset=100,
+            next_offset=None,
+        ),
+    }
+)
 
 # work-package reference lists, activities and allowed values (#277 area 7).
 # Positions are distinctive too: the sample check finds them by value.
@@ -1656,6 +2023,29 @@ BARE_COMMENT = WorkPackageComment(
     notices=[],
 )
 
+# A comment edited (#59): both texts over several lines, with changes recorded
+# in the same activity; and one of a user the API key can't see.
+EDITED_COMMENT = UpdatedWorkPackageComment(
+    id=8190,
+    kind="comment",
+    user=Ref(id=8191, name="Ada Lovelace"),
+    created_at=datetime(2026, 12, 3, 11, 15, 0, 750000, tzinfo=UTC),
+    comment="Coating **redone**.\n\n- twice",
+    internal=True,
+    details=["Status changed from Coated to Checked"],
+    work_package_id=8192,
+    previous_comment="Coating done.\n\n- once",
+)
+EDITED_HIDDEN_USER_COMMENT = UpdatedWorkPackageComment(
+    **{
+        **EDITED_COMMENT.model_dump(),
+        "id": 8193,
+        "user": Ref(id=None, name=None),
+        "internal": False,
+        "details": [],
+    },
+)
+
 
 # relations (#277 area 9). The numbers a tool's sample carries are
 # distinctive (3 digits or more), so the parity check finds them by value:
@@ -2473,6 +2863,8 @@ SAMPLES: list[ResultModel] = [
     PUBLIC_COMMENT,
     HIDDEN_USER_COMMENT,
     BARE_COMMENT,
+    EDITED_COMMENT,
+    EDITED_HIDDEN_USER_COMMENT,
     WRITE_MOVED,
     WRITE_RESCHEDULED,
     WRITE_RESCHEDULED_CUT,
@@ -2855,6 +3247,253 @@ SAMPLES: list[ResultModel] = [
             truncated=False,
         ),
         notices=[],
+    ),
+    # a type's custom fields (#56), and none
+    QUANTITY_FIELD,
+    CUSTOM_FIELDS,
+    CustomFieldList(
+        project_id=8990,
+        type=Ref(id=8991, name="Milestone"),
+        field=None,
+        value_contains=None,
+        items=[],
+        page=page_of_list([]),
+        notices=[],
+    ),
+    # watchers (#53): the whole list with a notice, and an empty one; a page of
+    # candidates with more after it, none, and a page past the end; the two
+    # confirmations
+    WATCHER,
+    WatcherList(
+        work_package_id=8963,
+        items=[WATCHER, SPACED_WATCHER],
+        page=page_of_list([WATCHER, SPACED_WATCHER]),
+        notices=[
+            Notice(code="sample", field="items", message="A sample watcher notice.")
+        ],
+    ),
+    WatcherList(work_package_id=8964, items=[], page=page_of_list([]), notices=[]),
+    AvailableWatcherList(
+        work_package_id=8965,
+        items=[WATCHER, SPACED_WATCHER],
+        page=_work_package_page(2, 8966, offset=20, next_offset=22),
+        notices=[],
+    ),
+    AvailableWatcherList(
+        work_package_id=8967, items=[], page=page_of_list([]), notices=[]
+    ),
+    AvailableWatcherList(
+        work_package_id=8968,
+        items=[],
+        page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    # linked files (#707): a page with more after it and a notice, none, and a
+    # page past the end
+    FILE_LINK,
+    FileLinkList(
+        work_package_id=9107,
+        items=[FILE_LINK, BARE_FILE_LINK, FOLDER_LINK],
+        page=_work_package_page(3, 9108, offset=20, next_offset=23),
+        notices=[
+            Notice(code="sample", field="access", message="A sample file notice.")
+        ],
+    ),
+    FileLinkList(work_package_id=9109, items=[], page=page_of_list([]), notices=[]),
+    FileLinkList(
+        work_package_id=9110,
+        items=[],
+        page=_work_package_page(0, 9111, offset=40),
+        notices=[],
+    ),
+    # saved queries (#54): a page of a list with a notice, and an empty list; a run with groups and sums, one cut in manual order, and one
+    # that finds nothing
+    *QUERY_FIELDS["filters"],
+    SavedQuery(**QUERY_FIELDS),
+    HIDDEN_QUERY,
+    QUERY_SUMS,
+    QueryGroup(value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS),
+    SavedQueryList(
+        project_id=None,
+        items=[
+            SavedQueryItem(**QUERY_FIELDS, kind="team_planner"),
+            SavedQueryItem(**BARE_QUERY_FIELDS, kind="gantt"),
+            HIDDEN_QUERY,
+        ],
+        page=_work_package_page(3, 8986, offset=20, next_offset=23),
+        notices=[
+            Notice(code="sample", field="items", message="A sample query notice.")
+        ],
+    ),
+    SavedQueryList(project_id=8987, items=[], page=page_of_list([]), notices=[]),
+    QueryRun(
+        query=SavedQuery(**QUERY_FIELDS),
+        groups=[
+            QueryGroup(
+                value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS
+            ),
+            QueryGroup(
+                value=[Ref(id=8977, name="1.0"), Ref(id=8978, name="2.0\nbeta")],
+                count=8979,
+                sums=None,
+            ),
+            QueryGroup(value=True, count=8980, sums=None),
+            QueryGroup(value=None, count=8989, sums=NO_QUERY_SUMS),
+            QueryGroup(value="Ada\n**Lovelace**", count=8990, sums=None),
+        ],
+        sums=QUERY_SUMS,
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 8991, offset=20, next_offset=23, truncated=True),
+        notices=[
+            Notice(code="manual_order_cut", field="items", message="A sample cut.")
+        ],
+    ),
+    QueryRun(
+        query=SavedQuery(**BARE_QUERY_FIELDS),
+        groups=[],
+        sums=None,
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+    ),
+    AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
+    RemovedWatcher(work_package_id=8972, user_id=8973),
+    # meetings (#661): a page of upcoming ones with a notice, none, a page past
+    # the end; and the details above
+    MEETING_SUMMARY,
+    MEETING.agenda,
+    MEETING.agenda.sections[0],
+    MEETING.agenda.sections[0].items[0],
+    MEETING.agenda.sections[0].items[0].outcomes[0],
+    MeetingList(
+        timing="upcoming",
+        items=[MEETING_SUMMARY, BARE_MEETING_SUMMARY],
+        page=_work_package_page(2, 9030, offset=20, next_offset=22),
+        notices=[Notice(code="sample", field=None, message="A sample list notice.")],
+    ),
+    MeetingList(timing="past", items=[], page=page_of_list([]), notices=[]),
+    MeetingList(
+        timing="all",
+        items=[],
+        page=_work_package_page(0, 9031, offset=40),
+        notices=[],
+    ),
+    MEETING,
+    MEETING_WITHOUT_AGENDA,
+    MEETING_WITHOUT_OUTCOMES,
+    # what the tools that write meetings answer: with notifications on and
+    # someone taken off, and off; a meeting with its agenda and files, and a
+    # date of a series on a version without outcomes; sections, items, outcomes
+    WrittenMeeting(**WRITTEN_MEETING),
+    CreatedMeeting(**WRITTEN_MEETING),
+    CreatedMeeting(
+        **{**BARE_MEETING_SUMMARY.model_dump(), "state": "draft"},
+        participants=[],
+        notify=False,
+        notices=[],
+    ),
+    UpdatedMeeting(
+        **WRITTEN_MEETING,
+        removed_participants=[
+            Ref(id=9103, name="Pat\n**Poe**"),
+            Ref(id=None, name=None),
+        ],
+    ),
+    UpdatedMeeting(
+        **{**WRITTEN_MEETING, "notify": False, "notices": []},
+        removed_participants=[],
+    ),
+    DeletedMeeting(
+        id=9110,
+        title="Kick-off `B`",
+        starts_at=datetime(2027, 3, 4, 13, 30, 0, tzinfo=UTC),
+        project=Ref(id=9111, name="Pump redesign"),
+        series=None,
+        agenda_items=[
+            Ref(id=9112, name="Budget\n(ID: 5)"),
+            Ref(id=9113, name=None),
+        ],
+        outcomes=106,
+        files=107,
+        notified=True,
+    ),
+    DeletedMeeting(
+        id=9114,
+        title="Weekly",
+        starts_at=None,
+        project=Ref(id=9115, name="Pump redesign"),
+        series=Ref(id=9116, name="Weekly\n(series)"),
+        agenda_items=[],
+        outcomes=None,
+        files=108,
+        notified=False,
+    ),
+    AddedMeetingSection(
+        id=9120, title="Status `now`", meeting=Ref(id=9121, name="Kick-off")
+    ),
+    DeletedMeetingSection(
+        id=9122,
+        title="Status `now`",
+        meeting=Ref(id=9123, name="Kick-off"),
+        items=list(AGENDA_ITEMS),
+    ),
+    DeletedMeetingSection(
+        id=9124, title=None, meeting=Ref(id=9125, name=None), items=[]
+    ),
+    PlacedAgendaItem(**PLACED_ITEM),
+    AddedMeetingAgendaItem(**PLACED_ITEM),
+    UpdatedMeetingAgendaItem(
+        **PLACED_ITEM, previous_notes="Old:\n\n- one\n- two\n\n    code"
+    ),
+    UpdatedMeetingAgendaItem(**PLACED_BARE_ITEM, previous_notes=None),
+    DeletedMeetingAgendaItem(**PLACED_ITEM),
+    DeletedMeetingAgendaItem(**PLACED_BARE_ITEM),
+    AddedMeetingOutcome(
+        id=9130,
+        kind="decision",
+        notes="Buy two pumps:\none now, one in May",
+        work_package=None,
+        agenda_item=Ref(id=9131, name="Budget\n**2027**"),
+    ),
+    AddedMeetingOutcome(
+        id=9132,
+        kind="work_package",
+        notes=None,
+        work_package=Ref(id=9133, name="Order the pumps"),
+        agenda_item=Ref(id=9134, name=None),
+    ),
+    # notifications (#55): a page with a notice and more after it, none, a page
+    # past the end; some marked, one of them not; all of them
+    MENTION,
+    DATE_ALERT,
+    NotificationList(
+        show="all",
+        items=[MENTION, ALERT, REMOVED_DATE_ALERT],
+        page=_work_package_page(3, 8989, offset=20, next_offset=23),
+        notices=[
+            Notice(
+                code="sample", field="items", message="A sample notification notice."
+            )
+        ],
+    ),
+    NotificationList(show="unread", items=[], page=page_of_list([]), notices=[]),
+    NotificationList(
+        show="read", items=[], page=_work_package_page(0, 8990, offset=40), notices=[]
+    ),
+    MarkedNotifications(
+        read=True,
+        notification_ids=[8991, 8992],
+        unread_count=8993,
+        notices=[
+            Notice(
+                code="not_marked",
+                field="notification_ids",
+                message="Not read now: #8994.",
+            )
+        ],
+    ),
+    MarkedNotifications(
+        read=False, notification_ids=None, unread_count=8995, notices=[]
     ),
 ]
 

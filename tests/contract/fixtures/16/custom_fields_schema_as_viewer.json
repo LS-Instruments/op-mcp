@@ -1,0 +1,491 @@
+{
+ "body": {
+  "_attributeGroups": [
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "assignee",
+     "responsible"
+    ],
+    "name": "People"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "estimatedTime",
+     "remainingTime",
+     "percentageDone",
+     "spentTime"
+    ],
+    "name": "Estimates and progress"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "priority",
+     "version",
+     "category",
+     "projectPhase",
+     "date"
+    ],
+    "name": "Details"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "customField5",
+     "customField6",
+     "customField7",
+     "customField8",
+     "customField9",
+     "customField10",
+     "customField11",
+     "customField12",
+     "customField4",
+     "customField3",
+     "customField2",
+     "customField1"
+    ],
+    "name": "Other"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "costsByType",
+     "laborCosts",
+     "materialCosts",
+     "overallCosts"
+    ],
+    "name": "Costs"
+   }
+  ],
+  "_dependencies": [],
+  "_links": {
+   "attachments": {
+    "href": null
+   },
+   "self": {
+    "href": "/api/v3/work_packages/schemas/22-1"
+   }
+  },
+  "_type": "Schema",
+  "assignee": {
+   "_links": {},
+   "attributeGroup": "People",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Assignee",
+   "required": false,
+   "type": "User",
+   "writable": false
+  },
+  "author": {
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Author",
+   "options": {},
+   "required": true,
+   "type": "User",
+   "writable": false
+  },
+  "category": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Category",
+   "required": false,
+   "type": "Category",
+   "writable": false
+  },
+  "costsByType": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Spent units",
+   "options": {},
+   "required": false,
+   "type": "Collection",
+   "writable": false
+  },
+  "createdAt": {
+   "hasDefault": false,
+   "name": "Created on",
+   "options": {},
+   "required": true,
+   "type": "DateTime",
+   "writable": false
+  },
+  "customField1": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract text 805d1b",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "customField10": {
+   "_links": {},
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Contract options",
+   "required": false,
+   "type": "[]CustomOption",
+   "writable": false
+  },
+  "customField11": {
+   "_links": {},
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Contract reviewer",
+   "required": false,
+   "type": "User",
+   "writable": false
+  },
+  "customField12": {
+   "_links": {},
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Contract release",
+   "required": false,
+   "type": "Version",
+   "writable": false
+  },
+  "customField2": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract serial",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "customField3": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract remarks",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "Formattable",
+   "writable": false
+  },
+  "customField4": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract quantity",
+   "options": {
+    "rtl": null
+   },
+   "required": true,
+   "type": "Integer",
+   "writable": false
+  },
+  "customField5": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract weight",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "Float",
+   "writable": false
+  },
+  "customField6": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract delivery",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "Date",
+   "writable": false
+  },
+  "customField7": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract approved",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "Boolean",
+   "writable": false
+  },
+  "customField8": {
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "name": "Contract datasheet",
+   "options": {
+    "rtl": null
+   },
+   "required": false,
+   "type": "Link",
+   "writable": false
+  },
+  "customField9": {
+   "_links": {},
+   "attributeGroup": "Other",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Contract finish",
+   "required": false,
+   "type": "CustomOption",
+   "writable": false
+  },
+  "derivedDueDate": {
+   "hasDefault": false,
+   "name": "Derived finish date",
+   "options": {},
+   "required": false,
+   "type": "Date",
+   "writable": false
+  },
+  "derivedEstimatedTime": {
+   "hasDefault": false,
+   "name": "Total work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "derivedPercentageDone": {
+   "hasDefault": false,
+   "name": "Total % complete",
+   "options": {},
+   "required": false,
+   "type": "Integer",
+   "writable": false
+  },
+  "derivedRemainingTime": {
+   "hasDefault": false,
+   "name": "Total remaining work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "derivedStartDate": {
+   "hasDefault": false,
+   "name": "Derived start date",
+   "options": {},
+   "required": false,
+   "type": "Date",
+   "writable": false
+  },
+  "description": {
+   "hasDefault": false,
+   "name": "Description",
+   "options": {},
+   "required": false,
+   "type": "Formattable",
+   "writable": false
+  },
+  "dueDate": {
+   "hasDefault": false,
+   "name": "Finish date",
+   "options": {},
+   "required": false,
+   "type": "Date",
+   "writable": false
+  },
+  "duration": {
+   "hasDefault": false,
+   "name": "Duration",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "estimatedTime": {
+   "attributeGroup": "Estimates and progress",
+   "hasDefault": false,
+   "name": "Work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "id": {
+   "hasDefault": false,
+   "name": "ID",
+   "options": {},
+   "required": true,
+   "type": "Integer",
+   "writable": false
+  },
+  "ignoreNonWorkingDays": {
+   "hasDefault": false,
+   "name": "Ignore non working days",
+   "options": {},
+   "required": false,
+   "type": "Boolean",
+   "writable": false
+  },
+  "laborCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Labor costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "lockVersion": {
+   "hasDefault": false,
+   "name": "Lock version",
+   "options": {},
+   "required": true,
+   "type": "Integer",
+   "writable": false
+  },
+  "materialCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Unit costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "overallCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Overall costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "parent": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Parent",
+   "required": false,
+   "type": "WorkPackage",
+   "writable": true
+  },
+  "percentageDone": {
+   "attributeGroup": "Estimates and progress",
+   "hasDefault": false,
+   "name": "% Complete",
+   "options": {},
+   "required": false,
+   "type": "Integer",
+   "writable": false
+  },
+  "priority": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": true,
+   "location": "_links",
+   "name": "Priority",
+   "required": true,
+   "type": "Priority",
+   "writable": false
+  },
+  "project": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Project",
+   "required": true,
+   "type": "Project",
+   "writable": false
+  },
+  "remainingTime": {
+   "attributeGroup": "Estimates and progress",
+   "hasDefault": false,
+   "name": "Remaining work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": true
+  },
+  "responsible": {
+   "_links": {},
+   "attributeGroup": "People",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Accountable",
+   "required": false,
+   "type": "User",
+   "writable": false
+  },
+  "scheduleManually": {
+   "hasDefault": true,
+   "name": "Manual scheduling",
+   "options": {},
+   "required": false,
+   "type": "Boolean",
+   "writable": false
+  },
+  "startDate": {
+   "hasDefault": false,
+   "name": "Start date",
+   "options": {},
+   "required": false,
+   "type": "Date",
+   "writable": false
+  },
+  "status": {
+   "_links": {},
+   "hasDefault": true,
+   "location": "_links",
+   "name": "Status",
+   "required": true,
+   "type": "Status",
+   "writable": false
+  },
+  "subject": {
+   "hasDefault": false,
+   "maxLength": 255,
+   "minLength": 1,
+   "name": "Subject",
+   "options": {},
+   "required": true,
+   "type": "String",
+   "writable": false
+  },
+  "type": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Type",
+   "required": true,
+   "type": "Type",
+   "writable": false
+  },
+  "updatedAt": {
+   "hasDefault": false,
+   "name": "Updated on",
+   "options": {},
+   "required": true,
+   "type": "DateTime",
+   "writable": false
+  },
+  "version": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Version",
+   "required": false,
+   "type": "Version",
+   "writable": false
+  }
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

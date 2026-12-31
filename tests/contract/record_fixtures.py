@@ -30,10 +30,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 
 import openproject_container as oc  # noqa: E402
+from fake_storage import FakeStorage  # noqa: E402
 
 from openproject_mcp import compat  # noqa: E402
+from openproject_mcp.services import meetings as meeting_queries  # noqa: E402
 from openproject_mcp.services import news as news_queries  # noqa: E402
+from openproject_mcp.services import notifications as notification_queries  # noqa: E402
 from openproject_mcp.services import projects as project_queries  # noqa: E402
+from openproject_mcp.services import queries as query_services  # noqa: E402
 from openproject_mcp.services import relations as relation_queries  # noqa: E402
 from openproject_mcp.services import rescheduling  # noqa: E402
 from openproject_mcp.services import sprints as sprint_queries  # noqa: E402
@@ -152,7 +156,8 @@ def saver(instance):
                 sort_keys=True,
                 ensure_ascii=False,
             )
-            + "\n"
+            + "\n",
+            encoding="utf-8",
         )
         print(f"  {name}: HTTP {status}", flush=True)
         return body
@@ -274,6 +279,13 @@ def record(image: str) -> Path:
         areas.run("projects", record_projects, instance, save, pid, member)
         record_2_1_areas(areas, instance, save, pid, links, scope)
         record_2_2_areas(areas, instance, save)
+        areas.run("watchers", record_watchers, instance, save)
+        areas.run("custom fields", record_custom_fields, instance, save, scope)
+        areas.run("saved queries", record_queries, instance, save)
+        areas.run("notifications", record_notifications, instance, save)
+        areas.run("comment edits", record_comment_edits, instance, save)
+        areas.run("file links", record_file_links, instance, save)
+        areas.run("meetings", record_meetings, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -1761,7 +1773,9 @@ puts 'JSON=' + {{kept: kept.id, dropped: dropped.id, cf: cf.id}}.to_json
     save("work_package_moved_dropping", *move(dropped))
 
 
-def _send_no_redirect(instance, method: str, path: str, body: dict[str, Any]):
+def _send_no_redirect(
+    instance, method: str, path: str, body: dict[str, Any] | None = None
+):
     """(status, Location, body text) of an API call, without following a
     redirect: the copy answers 303 to its job status."""
 
@@ -1770,7 +1784,9 @@ def _send_no_redirect(instance, method: str, path: str, body: dict[str, Any]):
             return None
 
     req = urllib.request.Request(
-        f"{instance.url}/api/v3{path}", data=json.dumps(body).encode(), method=method
+        f"{instance.url}/api/v3{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
     )
     token = base64.b64encode(f"apikey:{instance.api_key}".encode()).decode()
     req.add_header("Authorization", f"Basic {token}")
@@ -2066,6 +2082,982 @@ def record_archiving(instance, save) -> None:
     )
     assert status == 200, planned
     save("error_422_project_archive_version_in_use", *active(False, owner["id"]))
+
+
+def record_watchers(instance, save) -> None:
+    """A work package's watchers (#53), as the watcher tools receive them: the
+    candidates, a page at a time; adding one, also a second time; the list,
+    with a watcher and with none; removing one, also one who isn't watching.
+    And the refusals: a user who can't see the work package and one who
+    doesn't exist, a work package that doesn't exist, and a member whose role
+    may not see the watchers."""
+    project = instance.create_scratch_project(prefix="contract-watchers")
+    pid = project["id"]
+    watcher, reader, outsider = (instance.create_user_with_token() for _ in range(3))
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, watcher, pid, member)
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract reader {secrets.token_hex(3)}', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, reader, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract watched",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    path = f"/work_packages/{work['id']}"
+
+    def add(user_id: int, work_package: str = path):
+        # The payload add_work_package_watcher's client method sends.
+        return instance.call(
+            "POST",
+            f"{work_package}/watchers",
+            {"user": {"href": f"/api/v3/users/{user_id}"}},
+        )
+
+    def remove(user_id: int, work_package: str = path):
+        return instance.call("DELETE", f"{work_package}/watchers/{user_id}")
+
+    # Whoever creates a work package may watch it: start from none.
+    for user in instance.request("GET", f"{path}/watchers")["_embedded"]["elements"]:
+        remove(user["id"])
+    save("watchers_collection_empty", *instance.call("GET", f"{path}/watchers"))
+    save(
+        "available_watchers_collection",
+        *instance.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+    status, added = add(watcher["id"])
+    save("watcher_added", status, added)
+    assert status == 201, added
+    save("watcher_added_again", *add(watcher["id"]))
+    save("watchers_collection", *instance.call("GET", f"{path}/watchers"))
+
+    missing = 99_999_999
+    save("error_watcher_outsider", *add(outsider["id"]))
+    save("error_watcher_unknown_user", *add(missing))
+    save(
+        "error_watcher_unknown_work_package",
+        *add(watcher["id"], f"/work_packages/{missing}"),
+    )
+    as_reader = as_user(instance, reader)
+    save("error_403_watchers", *as_reader.call("GET", f"{path}/watchers"))
+    save(
+        "error_403_available_watchers",
+        *as_reader.call("GET", f"{path}/available_watchers?offset=1&pageSize=20"),
+    )
+
+    save("watcher_removed", *remove(watcher["id"]))
+    save("watcher_removed_again", *remove(watcher["id"]))
+    save("error_watcher_removed_unknown_user", *remove(missing))
+
+    # An outsider again, for a member's key, which can't see them; and a
+    # locked account.
+    adder = instance.create_user_with_token()
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract adder {secrets.token_hex(3)}', permissions: %i[view_work_packages add_work_package_watchers])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, adder, pid, made["role"])
+    save(
+        "error_watcher_outsider_as_member",
+        *as_user(instance, adder).call(
+            "POST",
+            f"{path}/watchers",
+            {"user": {"href": f"/api/v3/users/{outsider['id']}"}},
+        ),
+    )
+    status, locked = instance.call("POST", f"/users/{watcher['id']}/lock")
+    assert status == 200, locked
+    save("error_watcher_locked", *add(watcher["id"]))
+
+
+# The custom fields record_custom_fields makes: name -> format. Hierarchy and
+# weighted item list fields need OpenProject's Enterprise plan.
+CUSTOM_FIELD_FORMATS = {
+    "Contract serial": "string",
+    "Contract remarks": "text",
+    "Contract quantity": "int",
+    "Contract weight": "float",
+    "Contract delivery": "date",
+    "Contract approved": "bool",
+    "Contract datasheet": "link",
+    "Contract finish": "list",
+    "Contract options": "list",
+    "Contract reviewer": "user",
+    "Contract release": "version",
+}
+
+
+def record_custom_fields(instance, save, scope: str) -> None:
+    """What list_custom_fields reads (#56): the project's types; the schema of
+    a type with a custom field of each format, and of one without any; the
+    form for a new work package, which gives the allowed values, and the
+    collection it links for a user field. And the refusals: a member who may
+    not create work packages, a type and a project that don't exist. The
+    schema of a type the project doesn't use is no refusal, which is why the
+    tool reads the project's types."""
+    project = instance.create_scratch_project(prefix="contract-fields")
+    pid, type_id = project["id"], instance.type_id(project["id"])
+    seeded = rails_json(
+        instance,
+        RUBY_ENABLE_CUSTOM_FIELD
+        + f"""
+project = Project.find({pid})
+type = Type.find({type_id})
+Version.create!(project: project, name: 'Contract version')
+JSON.parse({json.dumps(json.dumps(CUSTOM_FIELD_FORMATS))}).each do |name, format|
+  cf = WorkPackageCustomField.new(name: name, field_format: format, is_for_all: false)
+  cf.is_required = true if format == 'int'
+  cf.multi_value = true if name == 'Contract options'
+  %w[Anodised Painted Raw].each {{ |value| cf.custom_options.build(value: value) }} if format == 'list'
+  cf.save!
+  enable_custom_field(project, cf, type)
+end
+role = ProjectRole.create!(name: 'Contract viewer', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    reader = instance.create_user_with_token()
+    membership(instance, reader, pid, seeded["role"])
+
+    status, types = instance.call("GET", f"/{scope}/{pid}/types")
+    save("custom_fields_types", status, types)
+    used = {t["id"] for t in types["_embedded"]["elements"]}
+    every = instance.request("GET", "/types")["_embedded"]["elements"]
+
+    def schema(name: str, caller, type_: int) -> Any:
+        return save(name, *caller.call("GET", f"/work_packages/schemas/{pid}-{type_}"))
+
+    def form(name: str, caller) -> Any:
+        body = {"_links": {"type": {"href": f"/api/v3/types/{type_id}"}}}
+        return save(
+            name, *caller.call("POST", f"/{scope}/{pid}/work_packages/form", body)
+        )
+
+    schema("custom_fields_schema", instance, type_id)
+    schema("custom_fields_schema_none", instance, min(used - {type_id}))
+    schema(
+        "custom_fields_schema_type_not_in_project",
+        instance,
+        min(t["id"] for t in every if t["id"] not in used),
+    )
+    schema("error_404_custom_fields_unknown_type", instance, 99_999_999)
+    save(
+        "error_404_custom_fields_unknown_project",
+        *instance.call("GET", f"/{scope}/99999999/types"),
+    )
+    fields = form("custom_fields_form", instance)["_embedded"]["schema"]
+    href = next(
+        field["_links"]["allowedValues"]["href"]
+        for field in fields.values()
+        if isinstance(field, dict) and field.get("name") == "Contract reviewer"
+    )
+    path = href.split("/api/v3", 1)[1]
+    save(
+        "custom_fields_users",
+        *instance.call("GET", f"{path}&pageSize={ALLOWED_VALUES_LIMIT}"),
+    )
+    as_reader = as_user(instance, reader)
+    schema("custom_fields_schema_as_viewer", as_reader, type_id)
+    form("error_403_custom_fields_form", as_reader)
+    # On 15-17 a new project takes over the custom fields of its types: the
+    # required one would refuse the work packages of the areas after this one.
+    rails_json(
+        instance,
+        "WorkPackageCustomField.where(name: 'Contract quantity')"
+        ".update_all(is_required: false); puts 'JSON={}'",
+    )
+
+
+def record_queries(instance, save) -> None:
+    """Saved queries (#54), as the saved-query tools receive them: a project's,
+    of every sort the tools tell apart (filtered, grouped with sums, in manual
+    order, without a view), and their views; running them, a page at a time;
+    and as another member: someone's public query, and someone's private one,
+    which reads as missing."""
+    project = instance.create_scratch_project(prefix="contract-queries")
+    pid = project["id"]
+    owner, reader = (instance.create_user_with_token() for _ in range(2))
+    admin = seeded_role(instance, user_queries.project_role_filters(), "Project admin")
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, owner, pid, admin)
+    membership(instance, reader, pid, member)
+    as_owner = as_user(instance, owner)
+
+    def href(path: str) -> dict[str, str]:
+        return {"href": f"/api/v3/{path}"}
+
+    for number, assigned in ((1, True), (2, True), (3, False)):
+        links = {
+            "project": href(f"projects/{pid}"),
+            "type": href(f"types/{instance.type_id(pid)}"),
+        }
+        if assigned:
+            links["assignee"] = href(f"users/{owner['id']}")
+        instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": f"Contract queried {number}",
+                "estimatedTime": f"PT{number}H30M",
+                "dueDate": f"2027-01-1{number}",
+                "_links": links,
+            },
+        )
+    version = instance.request(
+        "POST",
+        "/versions",
+        {
+            "name": "Contract queried version",
+            "_links": {"definingProject": href(f"projects/{pid}")},
+        },
+    )
+
+    def condition(name: str, operator: str, values: list[str], linked: str = ""):
+        links: dict[str, Any] = {
+            "filter": href(f"queries/filters/{name}"),
+            "operator": href(f"queries/operators/{quote(operator, safe='')}"),
+        }
+        if linked:
+            links["values"] = [href(f"{linked}/{value}") for value in values]
+            return {"_links": links}
+        return {"values": values, "_links": links}
+
+    def query(name: str, view: str | None, *filters: Any, **fields: Any) -> int:
+        links = {"project": href(f"projects/{pid}")} | fields.pop("links", {})
+        made = as_owner.request(
+            "POST",
+            "/queries",
+            {"name": name, "public": True, "filters": filters, "_links": links}
+            | fields,
+        )
+        if view:
+            shown = {"_links": {"query": href(f"queries/{made['id']}")}}
+            as_owner.request("POST", f"/views/{view}", shown)
+        return made["id"]
+
+    def run(query_id: int, page: int = 1, size: int = 20, api=as_owner):
+        # The request run_query's client method sends.
+        return api.call("GET", f"/queries/{query_id}?offset={page}&pageSize={size}")
+
+    table = "work_packages_table"
+    grouped = query(
+        "Contract grouped",
+        "gantt",
+        condition("status", "o", []),
+        condition("dueDate", "<>d", ["2027-01-01", "2027-01-31"]),
+        sums=True,
+        links={"groupBy": href("queries/group_bys/assignee")},
+    )
+    by_hand = query(
+        "Contract by hand",
+        table,
+        links={"sortBy": [href("queries/sort_bys/manualSorting-asc")]},
+    )
+    private = query("Contract same name", table, public=False)
+    public = query(
+        "Contract same name",
+        table,
+        condition("assignee", "=", [owner["id"]], "users"),
+    )
+    query("Contract without a view", None)
+    filters = quote(encode(query_services.project_filters(pid)) or "")
+    save("queries_collection", *as_owner.call("GET", f"/queries?filters={filters}"))
+    save(
+        "views_collection",
+        *as_owner.call("GET", f"/views?filters={filters}&offset=1&pageSize=100"),
+    )
+    empty = instance.create_scratch_project(prefix="contract-no-queries")
+    none = quote(encode(query_services.project_filters(empty["id"])) or "")
+    save("queries_collection_empty", *instance.call("GET", f"/queries?filters={none}"))
+
+    save("query_run_grouped", *run(grouped, 1, 2))
+    # The second page asked for: OpenProject answers with all of them.
+    status, whole = run(by_hand, 2, 2)
+    save("query_run_by_hand", status, whole)
+    assert whole["_embedded"]["results"]["count"] == 3, whole
+    save("query_run_public", *run(public, api=as_user(instance, reader)))
+    save("error_404_query_private", *run(private, api=as_user(instance, reader)))
+
+    # A filter that no longer holds is dropped, and the query finds more.
+    doomed = query(
+        "Contract deleted version",
+        table,
+        condition("version", "=", [version["id"]], "versions"),
+    )
+    assert run(doomed)[1]["_embedded"]["results"]["total"] == 0
+    instance.call("DELETE", f"/versions/{version['id']}")
+    save("query_run_dropped_filter", *run(doomed))
+
+
+def record_comment_edits(instance, save) -> None:
+    """Editing a comment (#59), as update_work_package_comment receives it:
+    the activity it reads first, a comment and one that only records changes;
+    an author's edit of their own comment and an administrator's of another
+    person's. And what OpenProject refuses, or does that the tool prevents: a
+    member's edit of another person's comment, a text on an activity that
+    only records changes, an empty text, and activities that don't exist or
+    aren't a work package's."""
+    project = instance.create_scratch_project(prefix="contract-comments")
+    pid = project["id"]
+    author, other = (instance.create_user_with_token() for _ in range(2))
+    # OpenProject 15 calls the permission edit_own_work_package_notes.
+    made = rails_json(
+        instance,
+        f"""
+known = OpenProject::AccessControl.permissions.map(&:name)
+wanted = %i[view_work_packages add_work_package_comments add_work_package_notes
+            edit_own_work_package_comments edit_own_work_package_notes]
+role = ProjectRole.create!(name: 'Contract author {secrets.token_hex(3)}', permissions: wanted & known)
+journal = Journal.where(journable_type: 'Project', journable_id: {int(pid)}).last
+puts 'JSON=' + {{role: role.id, project_activity: journal.id}}.to_json
+""",
+    )
+    membership(instance, author, pid, made["role"])
+    membership(instance, other, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract commented",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    activities = f"/work_packages/{work['id']}/activities"
+    as_author, as_other = as_user(instance, author), as_user(instance, other)
+
+    def edit(who, activity_id: int, text: str):
+        # The payload update_work_package_comment's client method sends.
+        return who.call("PATCH", f"/activities/{activity_id}", {"comment": text})
+
+    comment = as_author.request(
+        "POST", activities, {"comment": {"raw": "Contract *first* text"}}
+    )["id"]
+    save("activity_comment", *as_author.call("GET", f"/activities/{comment}"))
+    save(
+        "error_403_comment_update",
+        *edit(as_other, comment, "Contract text of another member"),
+    )
+    status, updated = edit(as_author, comment, "Contract **second** text\n\n- one")
+    save("activity_comment_updated", status, updated)
+    assert status == 200, updated
+    status, updated = edit(instance, comment, "Contract text of an administrator")
+    save("activity_comment_updated_by_admin", status, updated)
+    assert status == 200, updated
+    save("activity_comment_emptied", *edit(as_author, comment, ""))
+
+    created = instance.request("GET", activities)["_embedded"]["elements"][0]["id"]
+    save("activity_changes", *instance.call("GET", f"/activities/{created}"))
+    save(
+        "error_403_changes_update",
+        *edit(as_author, created, "Contract text on another's changes"),
+    )
+    save(
+        "activity_changes_updated",
+        *edit(instance, created, "Contract text on one's own changes"),
+    )
+    save("error_404_activity", *instance.call("GET", "/activities/99999999"))
+    save(
+        "error_500_project_activity",
+        *instance.call("GET", f"/activities/{made['project_activity']}"),
+    )
+
+
+def record_file_links(instance, save) -> None:
+    """The files linked to a work package (#707), as list_work_package_file_links
+    receives them, from made-up storages (tests/fake_storage.py): a list with
+    every state a file can have, the count alone (pageSize=0), no files, and
+    what a member without the permission to see them gets, for the list (empty,
+    not refused) and for the work package (no fileLinks link). The storages, by
+    how the sign-in to each stands, and where OpenProject forwards to for a
+    file: an address, or an error without a sign-in."""
+    project = instance.create_scratch_project(prefix="contract-files")
+    pid = project["id"]
+    type_id = instance.type_id(pid)
+
+    def work_package(subject: str) -> int:
+        return instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": subject,
+                "_links": {
+                    "project": {"href": f"/api/v3/projects/{pid}"},
+                    "type": {"href": f"/api/v3/types/{type_id}"},
+                },
+            },
+        )["id"]
+
+    work, none, slow = (
+        work_package(f"Contract {name}") for name in ("files", "no files", "slow")
+    )
+    reader = instance.create_user_with_token()
+    made = rails_json(
+        instance,
+        f"""
+role = ProjectRole.create!(name: 'Contract no files {secrets.token_hex(3)}', permissions: [:view_work_packages])
+puts 'JSON=' + {{role: role.id}}.to_json
+""",
+    )
+    membership(instance, reader, pid, made["role"])
+    storage = FakeStorage(instance.container)
+    try:
+        kinds = ("up", "new", "expired", "broken", "onedrive")
+        links = storage.link(pid, dict.fromkeys(kinds, work) | {"slow": slow})
+        path = f"/work_packages/{work}/file_links"
+        status, listed = instance.call("GET", f"{path}?offset=1&pageSize=20")
+        save("file_links_collection", status, listed)
+        save("file_links_count", *instance.call("GET", f"{path}?pageSize=0"))
+        save(
+            "file_links_collection_empty",
+            *instance.call(
+                "GET", f"/work_packages/{none}/file_links?offset=1&pageSize=20"
+            ),
+        )
+        as_reader = as_user(instance, reader)
+        save(
+            "file_links_collection_hidden",
+            *as_reader.call("GET", f"{path}?offset=1&pageSize=20"),
+        )
+        save(
+            "work_package_files_hidden",
+            *as_reader.call("GET", f"/work_packages/{work}"),
+        )
+        save(
+            "work_package_files_visible",
+            *instance.call("GET", f"/work_packages/{none}"),
+        )
+        for key in kinds:
+            save(
+                f"storage_{key}",
+                *instance.call("GET", f"/storages/{storage.storages[key]}"),
+            )
+        for name, link in (("", links["7101"]), ("_onedrive", links["7601"])):
+            status, location, text = _send_no_redirect(
+                instance, "GET", f"/file_links/{link}/open"
+            )
+            save(f"file_link_open{name}", status, {"location": location, "body": text})
+        started = time.monotonic()
+        answer = instance.call("GET", f"/work_packages/{slow}/file_links")
+        print(f"  slow storage: {time.monotonic() - started:.1f}s", flush=True)
+        save("file_links_collection_slow", *answer)
+    finally:
+        storage.close()
+    states = {
+        link["_links"]["status"]["title"] for link in listed["_embedded"]["elements"]
+    }
+    assert states == {"View allowed", "View not allowed", "Not found", "Error"}, states
+
+
+def record_meetings(instance, save) -> None:
+    """Meetings (#661), as list_meetings and get_meeting receive them: a past
+    and an upcoming one, with a place, participants and a file; from 17.4 on
+    an agenda (two sections and the backlog; items with notes, a duration and
+    a presenter, for a work package, for a deleted one and for one the reader
+    can't see), its outcomes and a meeting of a series; and the refusals: a
+    cancelled meeting, no permission, the module off, and the time filter in
+    the other versions' form. Then what the writing tools get
+    (``record_meeting_writes``).
+
+    The meetings are made in the container (15 and 16 can't create one through
+    the API), with the backlog OpenProject gives a new one; notifications
+    stay off, so nothing is sent."""
+    project = instance.create_scratch_project(prefix="contract-meetings")
+    hidden_project = instance.create_scratch_project(prefix="contract-hidden")
+    pid = project["id"]
+    reader, outsider = (instance.create_user_with_token() for _ in range(2))
+    tag = secrets.token_hex(3)
+    made = rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)}); admin = User.find_by(login: 'admin'); User.current = admin
+reader = User.find({int(reader["id"])}); outsider = User.find({int(outsider["id"])})
+project.enabled_module_names = (project.enabled_module_names + ['meetings']).uniq
+project.save!
+{{reader => %i[view_meetings view_work_packages], outsider => %i[view_work_packages]}}.each do |user, permissions|
+  role = ProjectRole.create!(name: "Contract meetings {tag} #{{user.id}}", permissions: permissions)
+  Member.create!(project: project, principal: user, roles: [role])
+end
+hour = Time.current.beginning_of_hour
+ids = {{past: ['Contract kick-off', hour - 2.days, :closed], weekly: ['Contract weekly', hour + 2.days, :in_progress],
+       cancelled: ['Contract cancelled', hour + 3.days, :cancelled]}}.to_h do |key, (title, start, state)|
+  meeting = Meeting.new(project: project, author: admin, title: title, start_time: start, duration: 1.5, state: state,
+                        location: 'Room 4, first floor')
+  meeting.notify = false if meeting.respond_to?(:notify=)
+  [admin, reader].each {{ |user| meeting.participants.build(user: user, invited: true) }}
+  meeting.save!(validate: false)
+  MeetingSection.new(meeting: meeting, backlog: true, title: 'Agenda backlog').save!(validate: false) if {major(instance)} >= 17
+  [key, meeting.id]
+end
+puts 'JSON=' + ids.to_json
+""",
+    )
+    weekly = f"/meetings/{made['weekly']}"
+    status, attachment = upload_attachment(
+        instance,
+        made["weekly"],
+        "contract-minutes.txt",
+        ATTACHMENT_TEXT,
+        description=ATTACHMENT_DESCRIPTION,
+        container="meetings",
+    )
+    assert status == 201, attachment
+
+    def listed(api, timing: str, project_id: int, variant: str | None = None):
+        filters: list[dict[str, Any]] = list(meeting_queries.list_filters(project_id))
+        if variant:
+            filters.append(compat._meeting_time_filter(variant, timing))
+        return api.call(
+            "GET",
+            f"/meetings?filters={quote(json.dumps(filters))}"
+            f"&sortBy={quote(meeting_queries.order(timing))}&offset=1&pageSize=20",
+        )
+
+    as_reader, as_outsider = as_user(instance, reader), as_user(instance, outsider)
+    if major(instance) >= 17:
+        record_meeting_agenda(instance, save, as_reader, pid, hidden_project, weekly)
+        record_meeting_series(instance, save, pid)
+
+    save("meeting", *instance.call("GET", weekly))
+    save("meetings_collection", *listed(instance, "all", pid))
+    # The form of the time filter this version takes, and what it answers to
+    # the other one.
+    for timing in ("upcoming", "past"):
+        answers = [listed(instance, timing, pid, v) for v in ("operator", "value")]
+        accepted = [answer for answer in answers if answer[0] == 200]
+        refused = [answer for answer in answers if answer[0] != 200]
+        assert len(accepted) == 1, answers
+        save(f"meetings_collection_{timing}", *accepted[0])
+        save(f"error_meetings_time_filter_{timing}", *refused[0])
+    save("meetings_collection_unknown_project", *listed(instance, "all", 99_999_999))
+    save("meetings_collection_no_permission", *listed(as_outsider, "all", pid))
+
+    save("error_404_meeting", *instance.call("GET", "/meetings/99999999"))
+    save("error_404_meeting_no_permission", *as_outsider.call("GET", weekly))
+    # 15 and 16 still give a cancelled meeting, 17.4 and later don't.
+    save("meeting_cancelled", *instance.call("GET", f"/meetings/{made['cancelled']}"))
+    new = {
+        "title": "Contract new meeting",
+        "startTime": f"{date.today() + timedelta(days=9)}T09:00:00+01:00",
+        "duration": "PT90M",
+        "location": "Room 5",
+        "notify": False,
+        "_links": {"project": {"href": f"/api/v3/projects/{pid}"}},
+    }
+    if major(instance) >= 17:
+        record_meeting_writes(instance, save, new, reader["id"], weekly)
+        save(
+            "error_meeting_create_no_permission",
+            *as_reader.call("POST", "/meetings", new),
+        )
+    else:
+        # 15 and 16 have no such endpoint.
+        save("error_meeting_create", *instance.call("POST", "/meetings", new))
+    rails_json(
+        instance,
+        f"""
+project = Project.find({int(pid)})
+project.enabled_module_names = project.enabled_module_names - ['meetings']
+project.save!
+puts 'JSON={{}}'
+""",
+    )
+    save("error_404_meeting_module_off", *instance.call("GET", weekly))
+    if major(instance) >= 17:
+        save(
+            "error_meeting_create_module_off", *instance.call("POST", "/meetings", new)
+        )
+    save("meetings_collection_module_off", *listed(instance, "all", pid))
+
+
+def record_meeting_agenda(
+    instance, save, as_reader, pid: int, hidden_project: dict, weekly: str
+) -> None:
+    """The agenda of a meeting in progress (17.4+), empty and filled, for an
+    administrator and for a reader who can't see one of its work packages."""
+    save("meeting_agenda_items_empty", *instance.call("GET", f"{weekly}/agenda_items"))
+    save("meeting_sections_empty", *instance.call("GET", f"{weekly}/sections"))
+    meeting = {"meeting": {"href": f"/api/v3{weekly}"}}
+
+    def made(path: str, body: dict[str, Any], **links: str) -> dict[str, Any]:
+        body["_links"] = {name: {"href": href} for name, href in links.items()}
+        if path != "/meeting_outcomes" and path != "/work_packages":
+            body["_links"] |= meeting
+        status, answer = instance.call("POST", path, body)
+        assert status == 201, answer
+        return answer
+
+    def work_package(subject: str, project_id: int) -> str:
+        work = made(
+            "/work_packages",
+            {"subject": subject},
+            project=f"/api/v3/projects/{project_id}",
+            type=f"/api/v3/types/{instance.type_id(project_id)}",
+        )
+        return f"/api/v3/work_packages/{work['id']}"
+
+    shown = work_package("Contract pump test", pid)
+    hidden = work_package("Contract hidden work", hidden_project["id"])
+    doomed = work_package("Contract deleted work", pid)
+    sections = [
+        f"/api/v3/meeting_sections/{made('/meeting_sections', {'title': title})['id']}"
+        for title in ("Contract status", "Contract any other business")
+    ]
+    admin = instance.request("GET", "/users/me")["id"]
+    budget = made(
+        "/meeting_agenda_items",
+        {
+            "title": "Contract budget",
+            "notes": {"raw": "Contract **notes**:\n\n- labour\n- parts"},
+            "durationInMinutes": 15,
+        },
+        section=sections[0],
+        presenter=f"/api/v3/users/{admin}",
+    )
+    for href in (shown, hidden, doomed):
+        made(
+            "/meeting_agenda_items",
+            {"itemType": "work_package"},
+            section=sections[0],
+            workPackage=href,
+        )
+    instance.call("DELETE", api_path(doomed))
+    item = f"/api/v3/meeting_agenda_items/{budget['id']}"
+    decision = {"kind": "decision", "notes": {"raw": "Contract decision:\nbuy two"}}
+    made("/meeting_outcomes", decision, agendaItem=item)
+    for href in (shown, hidden):
+        made(
+            "/meeting_outcomes",
+            {"kind": "work_package"},
+            agendaItem=item,
+            workPackage=href,
+        )
+    backlog = next(
+        section
+        for section in instance.request("GET", f"{weekly}/sections")["_embedded"][
+            "elements"
+        ]
+        if section.get("backlog")
+    )
+    made(
+        "/meeting_agenda_items",
+        {"title": "Contract later topic"},
+        section=f"/api/v3/meeting_sections/{backlog['id']}",
+    )
+    save("meeting_agenda_items", *instance.call("GET", f"{weekly}/agenda_items"))
+    save("meeting_sections", *instance.call("GET", f"{weekly}/sections"))
+    save(
+        "meeting_agenda_items_as_reader",
+        *as_reader.call("GET", f"{weekly}/agenda_items"),
+    )
+
+
+def record_meeting_writes(
+    instance, save, new: dict[str, Any], reader: int, weekly: str
+) -> None:
+    """Creating and changing a meeting and its agenda (17.4+), as the writing
+    tools do it, and the refusals: a stale lock version, a closed meeting, an
+    outcome before the meeting is in progress, and the agenda's path before
+    17.6. Notifications stay off, so nothing is sent."""
+    admin = instance.request("GET", "/users/me")["id"]
+
+    def users(*ids: int) -> dict[str, Any]:
+        return {"participants": [{"href": f"/api/v3/users/{number}"} for number in ids]}
+
+    def patch(path: str, body: dict[str, Any], read: str = "") -> tuple[int, Any]:
+        lock = instance.request("GET", read or path)["lockVersion"]
+        return instance.call("PATCH", path, {"lockVersion": lock, **body})
+
+    status, meeting = instance.call("POST", "/meetings", new)
+    save("meeting_created", status, meeting)
+    assert status == 201, meeting
+    path = f"/meetings/{meeting['id']}"
+    own = {"meeting": {"href": f"/api/v3{path}"}}
+    both = {"location": "Room 6", "_links": users(admin, reader)}
+    save("meeting_updated", *patch(path, both))
+    one = {"state": "open", "_links": users(reader)}
+    save("meeting_updated_participants_replaced", *patch(path, one))
+    stale = {"lockVersion": 0, "title": "Contract stale"}
+    save("error_409_meeting", *instance.call("PATCH", path, stale))
+    status, item = instance.call(
+        "POST", "/meeting_agenda_items", {"title": "Contract first", "_links": own}
+    )
+    save("meeting_agenda_item_created_without_section", status, item)
+    assert status == 201, item
+    early = {
+        "kind": "information",
+        "notes": {"raw": "Contract early"},
+        "_links": {
+            "agendaItem": {"href": f"/api/v3/meeting_agenda_items/{item['id']}"}
+        },
+    }
+    save(
+        "error_meeting_outcome_not_in_progress",
+        *instance.call("POST", "/meeting_outcomes", early),
+    )
+    save(
+        "error_404_meeting_agenda_item_nested",
+        *instance.call("POST", f"{path}/agenda_items", {"title": "Contract nested"}),
+    )
+    save("meeting_updated_closed", *patch(path, {"state": "closed"}))
+    save("error_meeting_closed", *patch(path, {"title": "Contract closed"}))
+    late = {"title": "Contract late", "_links": own}
+    save(
+        "error_meeting_closed_agenda",
+        *instance.call("POST", "/meeting_agenda_items", late),
+    )
+    save("meeting_deleted", *instance.call("DELETE", path))
+    save("error_404_meeting_deleted", *instance.call("GET", path))
+
+    # The rest in the meeting in progress, whose agenda is recorded.
+    in_weekly = {"meeting": {"href": f"/api/v3{weekly}"}}
+    status, section = instance.call(
+        "POST", "/meeting_sections", {"title": "Contract actions", "_links": in_weekly}
+    )
+    save("meeting_section_created", status, section)
+    assert status == 201, section
+    save("meeting_section", *instance.call("GET", f"{weekly}/sections/{section['id']}"))
+    here = in_weekly | {"section": {"href": section["_links"]["self"]["href"]}}
+    presenter = {"presenter": {"href": f"/api/v3/users/{admin}"}}
+    status, item = instance.call(
+        "POST",
+        "/meeting_agenda_items",
+        {
+            "itemType": "simple",
+            "title": "Contract order",
+            "notes": {"raw": "Contract *old* notes:\n\n- one"},
+            "durationInMinutes": 10,
+            "_links": here | presenter,
+        },
+    )
+    save("meeting_agenda_item_created", status, item)
+    assert status == 201, item
+    read = f"{weekly}/agenda_items/{item['id']}"
+    save("meeting_agenda_item_before_update", *instance.call("GET", read))
+    change = {"title": "Contract new order", "notes": {"raw": "Contract new notes"}}
+    save(
+        "meeting_agenda_item_updated",
+        *patch(f"/meeting_agenda_items/{item['id']}", change, read),
+    )
+    on_item = {"agendaItem": {"href": f"/api/v3/meeting_agenda_items/{item['id']}"}}
+    decision = {"kind": "decision", "notes": {"raw": "Contract yes:\nbuy two"}}
+    status, outcome = instance.call(
+        "POST", "/meeting_outcomes", decision | {"_links": on_item}
+    )
+    save("meeting_outcome_created", status, outcome)
+    assert status == 201, outcome
+    shown = next(
+        listed["_links"]["workPackage"]
+        for listed in instance.request("GET", f"{weekly}/agenda_items")["_embedded"][
+            "elements"
+        ]
+        if (listed["_links"].get("workPackage") or {}).get("title")
+        == "Contract pump test"
+    )
+    linked = {"workPackage": {"href": shown["href"]}}
+    save(
+        "meeting_outcome_created_work_package",
+        *instance.call(
+            "POST",
+            "/meeting_outcomes",
+            {"kind": "work_package", "_links": on_item | linked},
+        ),
+    )
+    save(
+        "meeting_agenda_item_created_work_package",
+        *instance.call(
+            "POST",
+            "/meeting_agenda_items",
+            {"itemType": "work_package", "_links": here | linked},
+        ),
+    )
+    save("meeting_agenda_item", *instance.call("GET", read))
+    save(
+        "meeting_agenda_items_of_section",
+        *instance.call("GET", f"{weekly}/agenda_items"),
+    )
+    save(
+        "error_404_meeting_agenda_item",
+        *instance.call("GET", f"{weekly}/agenda_items/99999999"),
+    )
+
+
+def record_meeting_series(instance, save, pid: int) -> None:
+    """A series' template and its first meeting (17.4+), as get_meeting reads
+    them, with the series' own backlog."""
+    status, series = instance.call(
+        "POST",
+        "/recurring_meetings",
+        {
+            "title": "Contract series",
+            "startTime": f"{date.today() + timedelta(days=7)}T09:00:00Z",
+            "duration": 0.5,
+            "frequency": "weekly",
+            "interval": 1,
+            "endAfter": "iterations",
+            "iterations": 3,
+            "notify": False,
+            "_links": {"project": {"href": f"/api/v3/projects/{pid}"}},
+        },
+    )
+    assert status == 201, series
+    path = f"/recurring_meetings/{series['id']}"
+    template = api_path(series["_links"]["template"]["href"])
+    save("meeting_series_template", *instance.call("GET", template))
+    # This opens the series' first date: it becomes a meeting.
+    status, answer = instance.call(
+        "POST", f"{path}/template_completed", {"notify": False}
+    )
+    assert status == 200, answer
+    occurrences = instance.request("GET", f"{path}/occurrences/upcoming")["_embedded"][
+        "elements"
+    ]
+    meeting = api_path(occurrences[0]["_links"]["meeting"]["href"])
+    save("meeting_in_series", *instance.call("GET", meeting))
+    save(
+        "meeting_in_series_agenda_items",
+        *instance.call("GET", f"{meeting}/agenda_items"),
+    )
+    save("meeting_in_series_sections", *instance.call("GET", f"{meeting}/sections"))
+
+
+def record_notifications(instance, save) -> None:
+    """A user's notifications (#55), as the notification tools ask for them:
+    one of every reason, made in the container, since most take a setting or
+    a night job; the unread, the read and all of them; marking one, one
+    again, and all of them read, and one unread; and the refusals: a reason
+    OpenProject doesn't know, a notification of someone else, by the filter
+    (400) and alone (404), and dateAlert, which 15-17.8 refuse without the
+    Enterprise plan.
+
+    One notification is for email only (its read state is null): it is never
+    listed, and marking all must not bring it up."""
+    project = instance.create_scratch_project(prefix="contract-notifications")
+    pid = project["id"]
+    user, actor = (instance.create_user_with_token() for _ in range(2))
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, user, pid, member)
+    membership(instance, actor, pid, member)
+
+    def work(subject: str, type_id: int, **fields) -> int:
+        links = {
+            "project": {"href": f"/api/v3/projects/{pid}"},
+            "type": {"href": f"/api/v3/types/{type_id}"},
+        }
+        body = {"subject": subject, "_links": links, **fields}
+        return int(instance.request("POST", "/work_packages", body)["id"])
+
+    dates = {"startDate": "2027-03-01", "dueDate": "2027-03-05"}
+    task = work("Contract notified", instance.type_id(pid), **dates)
+    milestone = work(
+        "Contract milestone", milestone_type_id(instance, pid), date="2027-03-08"
+    )
+    undated = work("Contract undated", instance.type_id(pid))
+    made = rails_json(
+        instance,
+        f"""
+user = User.find({int(user["id"])}); actor = User.find({int(actor["id"])})
+task, milestone, undated = [{task}, {milestone}, {undated}].map {{ |id| WorkPackage.find(id) }}
+note = lambda do |recipient, wp, reason, by: actor, read: false|
+  Notification.create!(recipient: recipient, actor: by, journal: by && wp.journals.last, resource: wp, reason: reason, read_ian: read).id
+end
+ids = Notification::REASONS.keys.map do |reason|
+  by = reason.to_s.match?(/date_alert|reminder/) ? nil : actor
+  [reason, note.call(user, task, reason, by: by)]
+end.to_h
+ids[:milestone] = note.call(user, milestone, :date_alert_start_date, by: nil)
+ids[:undated] = note.call(user, undated, :date_alert_due_date, by: nil)
+ids[:email_only] = note.call(user, task, :watched, read: nil)
+ids[:foreign] = note.call(actor, task, :watched, by: user)
+puts 'JSON=' + ids.to_json
+""",
+    )
+    as_recipient = as_user(instance, user)
+
+    def listed(filters, page_size: int = 20):
+        # The query list_notifications sends.
+        selected = f"filters={quote(encode(filters) or '')}&" if filters else ""
+        return as_recipient.call(
+            "GET",
+            f"/notifications?{selected}sortBy={quote(notification_queries.NEWEST_FIRST)}"
+            f"&offset=1&pageSize={page_size}",
+        )
+
+    def mark(ids, read: bool):
+        # The request mark_notifications_read's client method sends.
+        action = "read_ian" if read else "unread_ian"
+        filters = encode(notification_queries.to_mark(ids, read)) or ""
+        return as_recipient.call(
+            "POST", f"/notifications/{action}?filters={quote(filters)}"
+        )
+
+    unread = notification_queries.list_filters(read=False)
+    status, everything = listed(unread)
+    save("notifications_collection", status, everything)
+    count = len(made) - 2  # not the email-only one, nor the other user's
+    assert everything["total"] == count, everything["total"]
+    save(
+        "notifications_collection_empty",
+        *listed(notification_queries.list_filters(read=True)),
+    )
+    # Every reason the tool offers, dateAlert apart, in one filter.
+    others = [r for r in notification_queries.REASONS if r != "dateAlert"]
+    status, by_reason = listed(
+        notification_queries.list_filters(reasons=others, project_id=pid)
+    )
+    save("notifications_collection_reasons", status, by_reason)
+    assert {n["reason"] for n in by_reason["_embedded"]["elements"]} == set(others)
+    save(
+        "notifications_date_alert_filter",
+        *listed(notification_queries.list_filters(reasons=["dateAlert"])),
+    )
+    save(
+        "error_notifications_unknown_reason",
+        *listed(notification_queries.list_filters(reasons=["overdue"])),
+    )
+
+    one = [made["mentioned"], made["assigned"]]
+    save("notifications_marked_read", *mark(one, True))
+    save("notifications_marked_read_again", *mark(one, True))
+    save(
+        "notifications_marked_collection",
+        *listed(notification_queries.marked(one, True), 100),
+    )
+    save("notifications_unread_count", *listed(unread, 1))
+    save("notifications_collection_all", *listed(notification_queries.list_filters()))
+    save("notifications_marked_unread", *mark(one[:1], False))
+    save(
+        "notifications_unmarked_collection",
+        *listed(notification_queries.marked(one[:1], False), 100),
+    )
+
+    save("error_notifications_foreign_id", *mark([one[0], made["foreign"]], True))
+    save(
+        "error_notification_foreign",
+        *as_recipient.call("POST", f"/notifications/{made['foreign']}/read_ian"),
+    )
+    save("notifications_all_marked_read", *mark([], True))
+    status, left = listed(unread, 1)
+    save("notifications_unread_count_none", status, left)
+    assert left["total"] == 0, left
+    save("notifications_all_marked_unread", *mark([], False))
+    assert listed(notification_queries.list_filters())[1]["total"] == count
 
 
 if __name__ == "__main__":

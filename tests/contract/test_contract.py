@@ -46,7 +46,7 @@ def load(version: str, name: str):
     path = FIXTURES / version / f"{name}.json"
     if not path.exists():
         pytest.skip(f"{name} not recorded for OpenProject {version}")
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(params=VERSIONS)
@@ -87,7 +87,7 @@ def test_every_recorded_time_is_printed_as_sent(version):
     sent = [
         value
         for path in sorted((FIXTURES / version).glob("*.json"))
-        for value in _timestamps(json.loads(path.read_text()))
+        for value in _timestamps(json.loads(path.read_text(encoding="utf-8")))
     ]
     assert sent
     for value in sent:

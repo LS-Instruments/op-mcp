@@ -161,6 +161,46 @@ class ProjectStorage(TypedDict, total=False):
     _links: Links
 
 
+class OriginData(TypedDict, total=False):
+    """What OpenProject last knew of a linked file (``FileLink.originData``).
+    Everything but ``id``, the file's ID in the storage, may be null."""
+
+    id: str
+    name: str | None
+    mimeType: str | None
+    createdAt: str | None
+    lastModifiedAt: str | None
+    createdByName: str | None
+    lastModifiedByName: str | None
+
+
+class FileLink(TypedDict, total=False):
+    """A file of a file storage linked to a work package (GET
+    /work_packages/{id}/file_links; 15-18). ``_links.status`` is a URN that
+    says whether the API key's user may open it."""
+
+    _type: str
+    id: int
+    originData: OriginData
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class Storage(TypedDict, total=False):
+    """A file storage (GET /storages/{id}; 15-18). ``_links.type`` is a URN
+    for its kind, ``_links.authorizationState`` one for how the sign-in of the
+    API key's user stands."""
+
+    _type: str
+    id: int
+    name: str
+    configured: bool
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
 class Budget(TypedDict, total=False):
     """A project's budget (GET /projects/{id}/budgets, /budgets/{id}). The
     API gives its ID and subject only, not the planned amounts (15-18)."""
@@ -185,6 +225,78 @@ class SummedWorkPackages(Collection[dict[str, Any]], total=False):
     """A list of work packages with its sums (showSums=true)."""
 
     totalSums: CostSums
+
+
+class WorkSums(TypedDict, total=False):
+    """The sums of a saved query's results or of one of their groups, sent
+    when the query shows sums. Also the costs, which count what the API key
+    may not see as zero (``CostSums``), and the summed custom fields."""
+
+    estimatedTime: str | None
+    remainingTime: str | None
+    storyPoints: int | None
+
+
+class QueryGroup(TypedDict, total=False):
+    """A group of a saved query's results. ``value`` is null for the work
+    packages without one."""
+
+    value: Any
+    count: int
+    sums: WorkSums
+    _links: Links
+
+
+class QueryResults(TypedDict, total=False):
+    """The work packages a saved query finds: one page of them, but the
+    groups and the sums of all."""
+
+    total: int
+    count: int
+    pageSize: int
+    offset: int
+    _embedded: CollectionEmbedded[WorkPackage]
+    groups: list[QueryGroup]
+    totalSums: WorkSums
+
+
+class QueryEmbedded(TypedDict, total=False):
+    results: QueryResults
+
+
+class QueryFilter(TypedDict, total=False):
+    """A filter of a saved query. Plain values are in ``values``, linked ones
+    (users, versions, ...) in ``_links.values``."""
+
+    _type: str
+    name: str
+    values: list[Any]
+    _links: Links
+
+
+class Query(TypedDict, total=False):
+    """A saved query (GET /queries, /queries/{id}). ``hidden`` is true for one
+    without a view, such as a board's column. Only a single one embeds its
+    results."""
+
+    _type: str
+    id: int
+    name: str
+    filters: list[QueryFilter]
+    public: bool
+    hidden: bool
+    _embedded: QueryEmbedded
+    _links: Links
+
+
+class View(TypedDict, total=False):
+    """How OpenProject shows a saved query (GET /views): the kind is in
+    ``_type`` ("Views::Gantt"), the query in ``_links.query``."""
+
+    _type: str
+    id: int
+    name: str
+    _links: Links
 
 
 class Activity(TypedDict, total=False):
@@ -377,6 +489,78 @@ class WikiPage(TypedDict, total=False):
     _links: Links
 
 
+class MeetingEmbedded(TypedDict, total=False):
+    attachments: Collection[Attachment]
+
+
+class Meeting(TypedDict, total=False):
+    """A meeting (``GET /meetings/{id}``). ``duration`` is a number of hours
+    before OpenProject 17.4 and an ISO 8601 duration from then on. ``state``,
+    ``template`` and the participants, recurringMeeting, agendaItems and
+    sections links came with 17.4 too. A list embeds nothing."""
+
+    _type: str
+    id: int
+    title: str
+    location: str | None
+    lockVersion: int
+    startTime: str | None
+    endTime: str | None
+    duration: str | float | None
+    state: str
+    template: bool
+    notify: bool
+    createdAt: str
+    updatedAt: str
+    _embedded: MeetingEmbedded
+    _links: Links
+
+
+class MeetingSection(TypedDict, total=False):
+    """A section of a meeting's agenda (17.4+). ``title`` is "" for an
+    untitled one; ``backlog`` is sent from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    position: int
+    backlog: bool
+    _links: Links
+
+
+class MeetingOutcome(TypedDict, total=False):
+    """An outcome of an agenda item (17.6+). ``kind`` is information, decision
+    or work_package; ``notes.raw`` is "" when it has none."""
+
+    _type: str
+    id: int
+    kind: str
+    notes: Formattable
+    _links: Links
+
+
+class MeetingAgendaItemEmbedded(TypedDict, total=False):
+    section: MeetingSection
+    outcomes: list[MeetingOutcome]
+
+
+class MeetingAgendaItem(TypedDict, total=False):
+    """An item of a meeting's agenda (17.4+). ``title`` is left out for an
+    item that is a work package, ``durationInMinutes`` when it isn't set. The
+    outcomes are linked and embedded from 17.6 on."""
+
+    _type: str
+    id: int
+    title: str | None
+    notes: Formattable
+    position: int
+    durationInMinutes: int | None
+    itemType: str
+    lockVersion: int
+    _embedded: MeetingAgendaItemEmbedded
+    _links: Links
+
+
 class AttachmentContent(TypedDict):
     """A downloaded attachment (``AttachmentsGateway.download_attachment``):
     its bytes, and the file name and content type of its metadata."""
@@ -411,4 +595,34 @@ class Sprint(TypedDict, total=False):
     finishDate: str | None
     createdAt: str
     updatedAt: str
+    _links: Links
+
+
+class NotificationDetail(TypedDict, total=False):
+    """What a date alert is about (15-18): the work package's date by its API
+    name (startDate, dueDate, or date for a milestone) and its value now."""
+
+    _type: str
+    property: str
+    value: str | None
+    _links: Links
+
+
+class NotificationEmbedded(TypedDict, total=False):
+    details: list[NotificationDetail]
+
+
+class Notification(TypedDict, total=False):
+    """An in-app notification of the API key's user (15-18). Its links are the
+    work package (``resource``), the ``project``, who caused it (``actor``)
+    and the ``activity``; a date alert and a reminder have neither of the last
+    two."""
+
+    _type: str
+    id: int
+    readIAN: bool
+    reason: str
+    createdAt: str
+    updatedAt: str
+    _embedded: NotificationEmbedded
     _links: Links

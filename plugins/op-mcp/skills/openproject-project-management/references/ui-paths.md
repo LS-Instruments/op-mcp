@@ -15,7 +15,7 @@ here: see "What the connector already does" at the end.
    the last entry of the project's menu on the left. Mention who may do it
    when the row says so.
 3. **Name the issue** when the row has one: "This is tracked in op-mcp's
-   issue #53: https://github.com/LS-Instruments/op-mcp/issues/53. You can
+   issue #64: https://github.com/LS-Instruments/op-mcp/issues/64. You can
    follow it, or upvote it with a thumbs-up." For a step that isn't in the
    API, say that it depends on OpenProject, not on the connector.
 4. **Read it back** once the user says it's done, with the row's tool, and
@@ -162,14 +162,6 @@ compatibility page.
 OpenProject's API offers these, but op-mcp has no tool for them yet. When a
 tool ships, its row goes.
 
-### Adding or removing a watcher
-
-- **Where** (from OpenProject's user guide): open the work package → tab
-  **Watchers** → pick the person from the list, or type their name. To
-  remove one: point at the name → the cross icon.
-- **Read back**: no read-back yet.
-- **Issue**: #53.
-
 ### Creating a user account
 
 - **Where** (from OpenProject's user guide), for an administrator only: the
@@ -179,6 +171,28 @@ tool ships, its row goes.
   change set.
 - **Read back**: `list_users(name=...)` finds the new account and its status.
 - **Issue**: #64.
+
+### Changing or deleting a meeting's outcome
+
+- **Where** (from OpenProject's user guide): project menu → **Meetings** →
+  the meeting, while it is in progress → the outcome's **More** menu (three
+  dots) → **Edit outcome** or **Remove outcome**. An outcome that is a work
+  package can only be removed.
+- **Read back**: `get_meeting(meeting_id)` shows the outcomes of each item.
+- **Issue**: #661.
+
+### Creating or changing a meeting series
+
+- **Where** (from OpenProject's user guide): project menu → **Meetings** →
+  **+ Meeting** → **Recurring** → the title, the first date, the frequency
+  and when it ends → **Create meeting series** → fill the template's agenda →
+  **Open first meeting**, where OpenProject asks whether to e-mail the
+  participants. To change it later: the series in the menu on the left →
+  **Edit template**, or its **More** menu.
+- **Read back**: `list_meetings(project_id)` lists the dates OpenProject has
+  opened, with their series. One date is changed with `update_meeting` and
+  cancelled with `delete_meeting`.
+- **Issue**: #661.
 
 ## What the connector already does
 
@@ -191,5 +205,14 @@ and run them.
   [projects.md](projects.md)).
 - Create, rename, share, lock, close or delete a version, and put work in
   it: [versions.md](versions.md).
+- Add or remove a watcher: `add_work_package_watcher`,
+  `remove_work_package_watcher` (see [requests.md](requests.md)).
+- Edit a comment: `update_work_package_comment` (see
+  [requests.md](requests.md)).
+- Create, open, change or cancel a single meeting, fill its agenda and
+  record outcomes: `create_meeting`, `update_meeting`, `delete_meeting` and
+  the agenda tools (see [requests.md](requests.md), "Meetings").
+- See which files of a storage are linked to a work package, and open them:
+  `list_work_package_file_links` (see [requests.md](requests.md)).
 - File work under an existing category: `category_id`.
 - Attach a file to a wiki page: `upload_attachment` with `wiki_page_id`.

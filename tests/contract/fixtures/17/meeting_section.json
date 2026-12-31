@@ -1,0 +1,92 @@
+{
+ "body": {
+  "_embedded": {
+   "meeting": {
+    "_links": {
+     "addAttachment": {
+      "href": "/api/v3/meetings/8/attachments",
+      "method": "post"
+     },
+     "agendaItems": {
+      "href": "/api/v3/meetings/8/agenda_items"
+     },
+     "attachments": {
+      "href": "/api/v3/meetings/8/attachments"
+     },
+     "author": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "delete": {
+      "href": "/api/v3/meetings/8",
+      "method": "delete"
+     },
+     "participants": [
+      {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      {
+       "href": "/api/v3/users/20",
+       "title": "MCP Test User"
+      }
+     ],
+     "project": {
+      "href": "/api/v3/projects/30",
+      "title": "contract-meetings-b98cba0e"
+     },
+     "schema": {
+      "href": "/api/v3/meetings/schema"
+     },
+     "sections": {
+      "href": "/api/v3/meetings/8/sections"
+     },
+     "self": {
+      "href": "/api/v3/meetings/8",
+      "title": "Contract weekly"
+     },
+     "update": {
+      "href": "/api/v3/meetings/8/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/meetings/8",
+      "method": "patch"
+     }
+    },
+    "_type": "Meeting",
+    "createdAt": "2026-12-31T07:07:00.233Z",
+    "duration": "PT1H30M",
+    "endTime": "2027-01-02T08:30:00.000Z",
+    "id": 8,
+    "location": "Room 4, first floor",
+    "lockVersion": 0,
+    "notify": false,
+    "startTime": "2027-01-02T07:00:00.000Z",
+    "state": "in_progress",
+    "template": false,
+    "title": "Contract weekly",
+    "updatedAt": "2026-12-31T07:07:01.479Z"
+   }
+  },
+  "_links": {
+   "meeting": {
+    "href": "/api/v3/meetings/8",
+    "title": "Contract weekly"
+   },
+   "self": {
+    "href": "/api/v3/meeting_sections/22",
+    "title": "Contract actions"
+   }
+  },
+  "_type": "MeetingSection",
+  "backlog": false,
+  "createdAt": "2026-12-31T07:07:02.265Z",
+  "id": 22,
+  "position": 3,
+  "title": "Contract actions",
+  "updatedAt": "2026-12-31T07:07:02.265Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

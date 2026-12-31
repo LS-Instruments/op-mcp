@@ -13,6 +13,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from fastmcp.server.http import _current_http_request
 from starlette.requests import Request
+from system_env import posix_only
 
 from openproject_mcp import local_files
 from openproject_mcp.arguments import InvalidArgument
@@ -71,7 +72,7 @@ def files_dir(tmp_path, monkeypatch):
 @pytest.fixture
 def secret(tmp_path):
     path = tmp_path / ".env"
-    path.write_text("OPENPROJECT_API_KEY=do-not-leak\n")
+    path.write_text("OPENPROJECT_API_KEY=do-not-leak\n", encoding="utf-8")
     return path
 
 
@@ -154,11 +155,11 @@ async def test_downloads_never_write_through_a_symlink(
     client, tool_text, network, files_dir, secret
 ):
     target = files_dir / "inside.txt"
-    target.write_text("keep")
+    target.write_text("keep", encoding="utf-8")
     (files_dir / "report.txt").symlink_to(target)
     with pytest.raises(ToolError, match=r"^Access denied: "):
         await tool_text("download_attachment", client, attachment_id=1, save_path=".")
-    assert target.read_text() == "keep"
+    assert target.read_text(encoding="utf-8") == "keep"
 
 
 @pytest.mark.parametrize("name", ["../../.bashrc", "..", "/etc/passwd", "a\\..\\b"])
@@ -241,13 +242,13 @@ async def test_a_symlink_named_as_save_path_is_refused(
     client, tool_text, network, files_dir, tmp_path
 ):
     target = tmp_path / "victim.txt"
-    target.write_text("keep")
+    target.write_text("keep", encoding="utf-8")
     (files_dir / "named.txt").symlink_to(target)
     with pytest.raises(ToolError, match=r"^Access denied: "):
         await tool_text(
             "download_attachment", client, attachment_id=1, save_path="named.txt"
         )
-    assert target.read_text() == "keep"
+    assert target.read_text(encoding="utf-8") == "keep"
 
 
 async def test_a_hard_link_inside_is_replaced_not_written_through(
@@ -256,12 +257,12 @@ async def test_a_hard_link_inside_is_replaced_not_written_through(
     """A hard link someone planted in the dir must not carry a download to the
     file outside it: the download replaces the name instead."""
     outside = tmp_path / "hard-target.txt"
-    outside.write_text("keep")
+    outside.write_text("keep", encoding="utf-8")
     os.link(outside, files_dir / "hard.txt")
     await tool_text(
         "download_attachment", client, attachment_id=1, save_path="hard.txt"
     )
-    assert outside.read_text() == "keep"
+    assert outside.read_text(encoding="utf-8") == "keep"
     assert (files_dir / "hard.txt").read_bytes() == b"secret-free content"
 
 
@@ -412,6 +413,7 @@ def stdio_here(tmp_path, monkeypatch):
 
 @pytest.fixture
 def unprivileged():
+    posix_only("chmod that forbids access")
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         pytest.skip("root reads and writes whatever the permissions say")
 
@@ -594,7 +596,7 @@ async def test_over_http_a_path_outside_the_files_dir(
         f"Access denied: {lead}: '../.env' is outside the allowed directory; "
         "pass a path inside it"
     )
-    assert secret.read_text() == "OPENPROJECT_API_KEY=do-not-leak\n"
+    assert secret.read_text(encoding="utf-8") == "OPENPROJECT_API_KEY=do-not-leak\n"
 
 
 async def test_over_stdio_a_path_outside_the_files_dir(

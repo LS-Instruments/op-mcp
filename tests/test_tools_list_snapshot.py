@@ -30,8 +30,8 @@ async def test_tools_list_is_unchanged(mcp_session):
         text = render(await client.list_tools())
     if os.getenv("UPDATE_SNAPSHOTS") == "1":
         SNAPSHOT.parent.mkdir(exist_ok=True)
-        SNAPSHOT.write_text(text)
-    assert SNAPSHOT.read_text() == text, (
+        SNAPSHOT.write_text(text, encoding="utf-8")
+    assert SNAPSHOT.read_text(encoding="utf-8") == text, (
         "tools/list changed; if on purpose, rerun with UPDATE_SNAPSHOTS=1 "
         "and commit tests/snapshots/tools_list.json"
     )

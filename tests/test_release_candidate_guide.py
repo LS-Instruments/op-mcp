@@ -40,6 +40,7 @@ SEEDED = {
     "target_project_id": 4,
     "entry_id": 5,
     "wp_id": 38,
+    "meeting_id": 9,
     "dana_id": 5,
     "eli_id": 6,
     "finn_id": 7,
@@ -60,7 +61,7 @@ def _render(
         python="3.14",
         tools="55",
         variant_reason=reason,
-        changed=changed or (guide.TEMPLATES / guide.STUB).read_text(),
+        changed=changed or (guide.TEMPLATES / guide.STUB).read_text(encoding="utf-8"),
         seeded=seeded,
         variant=variant,
         desktop_floor=floor or guide.desktop_floor(MANIFEST.read_text("utf-8")),
@@ -123,6 +124,7 @@ def test_the_seeded_numbers_are_in_the_prompts():
     text = _render("full", SEEDED)
     assert "Use list_news to list the news of project 3, 2 entries per page" in text
     assert "Use get_news to show news entry 5." in text
+    assert "Use get_meeting to show meeting 9, 2 agenda items per page." in text
     assert "<project ID>`" in text  # still named in the values table
 
 
@@ -312,11 +314,11 @@ def test_behaviour_is_tested_end_to_end_once_on_windows() -> None:
     for number in (2, 3, 4, 5):
         assert "(Windows, " in _part(text, number).split("\n", 1)[0], number
     # Every prompt, and its repeat in Cowork, is in Part 3 alone.
-    assert "Repeat **3.1 to 3.10** in Cowork" in _part(text, 3)
+    assert "Repeat **3.1 to 3.12** in Cowork" in _part(text, 3)
     smoke = _part(text, 6) + _part(text, 7)
     # No prompt of their own: they refer to prompt 1, and to no other.
     assert "```text" not in smoke
-    assert not re.search(r"\b3\.([2-9]|1[0-2])\b", smoke)
+    assert not re.search(r"\b3\.([2-9]|1[0-3])\b", smoke)
     steps = _steps(text)
     for run in ("F", "H", "C (other install)", "A", "E", "G"):
         said = _run_steps(steps, run)
@@ -574,7 +576,7 @@ def test_the_guide_is_posted_on_a_plan_of_this_repository_only(tmp_path, issue):
 def test_the_stub_is_copied_once_for_whoever_writes_part_4(tmp_path):
     first = guide.what_changed(tmp_path)
     assert guide.NOT_WRITTEN in first
-    (tmp_path / guide.STUB).write_text("### 4.1 Written")
+    (tmp_path / guide.STUB).write_text("### 4.1 Written", encoding="utf-8")
     assert guide.what_changed(tmp_path) == "### 4.1 Written"
 
 
@@ -585,6 +587,7 @@ def _git(top: Path, *args: str) -> str:
         capture_output=True,
         text=True,
         check=True,
+        encoding="utf-8",
     )
     return done.stdout.strip()
 
@@ -597,21 +600,24 @@ def test_only_version_lines_leave_the_extension_unchanged(tmp_path, line, same):
     """With the git this machine has: Apple's git reads no ``\\s`` in ``-I``."""
     skill = tmp_path / "plugins" / "op-mcp" / "skills" / "SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_text('---\nname: x\n  version: "2.1.0"\n---\nbody\n')
+    skill.write_text('---\nname: x\n  version: "2.1.0"\n---\nbody\n', encoding="utf-8")
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "previous")
     previous = _git(tmp_path, "rev-parse", "HEAD")
-    text = skill.read_text()
+    text = skill.read_text(encoding="utf-8")
     skill.write_text(
         text.replace('  version: "2.1.0"', line)
         if line.lstrip().startswith(("version", '"version'))
-        else text + line + "\n"
+        else text + line + "\n",
+        encoding="utf-8",
     )
     _git(tmp_path, "commit", "-qam", "candidate")
 
     def run(args: list[str]) -> tuple[int, str, str]:
-        done = subprocess.run(args, cwd=tmp_path, capture_output=True, text=True)
+        done = subprocess.run(
+            args, cwd=tmp_path, capture_output=True, text=True, encoding="utf-8"
+        )
         return done.returncode, done.stdout, done.stderr
 
     assert guide.unchanged(run, previous, "HEAD") is same
@@ -679,7 +685,7 @@ def test_an_earlier_guide_is_marked_as_replaced(tmp_path) -> None:
     assert said == [f"Marked as replaced: {PLAN}#issuecomment-10"]
     (call,) = calls
     assert "repos/LS-Instruments/op-mcp/issues/comments/10" in call
-    body = Path(call[-1].removeprefix("body=@")).read_text()
+    body = Path(call[-1].removeprefix("body=@")).read_text(encoding="utf-8")
     assert NEW in body and "- [x] Pass / Fail: pass" in body
     # No guide any more: neither retired again nor taken for the posted one.
     assert guide.marker(RC) not in body

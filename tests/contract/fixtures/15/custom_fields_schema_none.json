@@ -1,0 +1,308 @@
+{
+ "body": {
+  "_attributeGroups": [
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "assignee",
+     "responsible"
+    ],
+    "name": "People"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "priority",
+     "date",
+     "category",
+     "version"
+    ],
+    "name": "Details"
+   },
+   {
+    "_type": "WorkPackageFormAttributeGroup",
+    "attributes": [
+     "costsByType",
+     "laborCosts",
+     "materialCosts",
+     "overallCosts"
+    ],
+    "name": "Costs"
+   }
+  ],
+  "_dependencies": [],
+  "_links": {
+   "attachments": {
+    "href": null
+   },
+   "self": {
+    "href": "/api/v3/work_packages/schemas/22-2"
+   }
+  },
+  "_type": "Schema",
+  "assignee": {
+   "_links": {},
+   "attributeGroup": "People",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Assignee",
+   "required": false,
+   "type": "User",
+   "writable": true
+  },
+  "author": {
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Author",
+   "options": {},
+   "required": true,
+   "type": "User",
+   "writable": false
+  },
+  "category": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Category",
+   "required": false,
+   "type": "Category",
+   "writable": true
+  },
+  "costsByType": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Spent units",
+   "options": {},
+   "required": false,
+   "type": "Collection",
+   "writable": false
+  },
+  "createdAt": {
+   "hasDefault": false,
+   "name": "Created on",
+   "options": {},
+   "required": true,
+   "type": "DateTime",
+   "writable": false
+  },
+  "date": {
+   "attributeGroup": "Details",
+   "hasDefault": false,
+   "name": "Date",
+   "options": {},
+   "required": false,
+   "type": "Date",
+   "writable": true
+  },
+  "derivedEstimatedTime": {
+   "hasDefault": false,
+   "name": "Total work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "derivedPercentageDone": {
+   "hasDefault": false,
+   "name": "Total % complete",
+   "options": {},
+   "required": false,
+   "type": "Integer",
+   "writable": false
+  },
+  "derivedRemainingTime": {
+   "hasDefault": false,
+   "name": "Total remaining work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "description": {
+   "hasDefault": false,
+   "name": "Description",
+   "options": {},
+   "required": false,
+   "type": "Formattable",
+   "writable": true
+  },
+  "estimatedTime": {
+   "hasDefault": false,
+   "name": "Work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": true
+  },
+  "id": {
+   "hasDefault": false,
+   "name": "ID",
+   "options": {},
+   "required": true,
+   "type": "Integer",
+   "writable": false
+  },
+  "ignoreNonWorkingDays": {
+   "hasDefault": false,
+   "name": "Ignore non working days",
+   "options": {},
+   "required": false,
+   "type": "Boolean",
+   "writable": true
+  },
+  "laborCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Labor costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "lockVersion": {
+   "hasDefault": false,
+   "name": "Lock version",
+   "options": {},
+   "required": true,
+   "type": "Integer",
+   "writable": false
+  },
+  "materialCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Unit costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "overallCosts": {
+   "attributeGroup": "Costs",
+   "hasDefault": false,
+   "name": "Overall costs",
+   "options": {},
+   "required": false,
+   "type": "String",
+   "writable": false
+  },
+  "parent": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Parent",
+   "required": false,
+   "type": "WorkPackage",
+   "writable": true
+  },
+  "percentageDone": {
+   "hasDefault": false,
+   "name": "% Complete",
+   "options": {},
+   "required": false,
+   "type": "Integer",
+   "writable": true
+  },
+  "priority": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": true,
+   "location": "_links",
+   "name": "Priority",
+   "required": true,
+   "type": "Priority",
+   "writable": true
+  },
+  "project": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Project",
+   "required": true,
+   "type": "Project",
+   "writable": true
+  },
+  "remainingTime": {
+   "hasDefault": false,
+   "name": "Remaining work",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": true
+  },
+  "responsible": {
+   "_links": {},
+   "attributeGroup": "People",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Accountable",
+   "required": false,
+   "type": "User",
+   "writable": true
+  },
+  "scheduleManually": {
+   "hasDefault": true,
+   "name": "Manual scheduling",
+   "options": {},
+   "required": false,
+   "type": "Boolean",
+   "writable": true
+  },
+  "spentTime": {
+   "hasDefault": false,
+   "name": "Spent time",
+   "options": {},
+   "required": false,
+   "type": "Duration",
+   "writable": false
+  },
+  "status": {
+   "_links": {},
+   "hasDefault": true,
+   "location": "_links",
+   "name": "Status",
+   "required": true,
+   "type": "Status",
+   "writable": true
+  },
+  "subject": {
+   "hasDefault": false,
+   "maxLength": 255,
+   "minLength": 1,
+   "name": "Subject",
+   "options": {},
+   "required": true,
+   "type": "String",
+   "writable": true
+  },
+  "type": {
+   "_links": {},
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Type",
+   "required": true,
+   "type": "Type",
+   "writable": true
+  },
+  "updatedAt": {
+   "hasDefault": false,
+   "name": "Updated on",
+   "options": {},
+   "required": true,
+   "type": "DateTime",
+   "writable": false
+  },
+  "version": {
+   "_links": {},
+   "attributeGroup": "Details",
+   "hasDefault": false,
+   "location": "_links",
+   "name": "Version",
+   "required": false,
+   "type": "Version",
+   "writable": true
+  }
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

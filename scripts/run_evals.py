@@ -142,7 +142,9 @@ def setup(pool_size: int) -> None:
     """
     STATE.mkdir(mode=0o700, exist_ok=True)
     env_path = STATE / "env.json"
-    previous = json.loads(env_path.read_text()) if env_path.is_file() else None
+    previous = (
+        json.loads(env_path.read_text(encoding="utf-8")) if env_path.is_file() else None
+    )
     recorded = (previous or {}).get("container")
     container = _container(recorded)
     if previous is not None and recorded != container:
@@ -162,7 +164,9 @@ def setup(pool_size: int) -> None:
 
     pool_path = STATE / "pool.json"
     slots: list[dict[str, Any]] = (
-        list(json.loads(pool_path.read_text())["slots"]) if pool_path.is_file() else []
+        list(json.loads(pool_path.read_text(encoding="utf-8"))["slots"])
+        if pool_path.is_file()
+        else []
     )
     import secrets
 
@@ -240,10 +244,12 @@ def check_subscription() -> str:
     are read; the status also holds the account's email and organisation.
     """
     done = subprocess.run(
-        ["claude", "auth", "status", "--json"],
+        # which: npm installs claude.cmd on Windows, found only by its full name
+        [shutil.which("claude") or "claude", "auth", "status", "--json"],
         env=claude_env(),
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     try:
         status = json.loads(done.stdout)
@@ -294,17 +300,26 @@ def select_cases(globs: list[str] | None) -> list[str]:
     return [n for n in names if any(n in matched for matched in chosen.values())]
 
 
-def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
+def stage(
+    arm: str,
+    with_skill: bool,
+    work: Path,
+    cases: list[str],
+    text_only: bool = False,
+) -> Path:
     """A copy of the plugin whose only MCP server is the test server.
 
     Its evals/ has the named cases and whatever else tests/agent_evals/evals/
-    holds that isn't a case.
+    holds that isn't a case. text_only: the relay drops the JSON part of each
+    answer, so the agent reads what Claude Desktop's reads (#634).
     """
     target = work / "stage" / arm / PLUGIN_NAME
     if target.exists():
         shutil.rmtree(target)
     (target / ".claude-plugin").mkdir(parents=True)
-    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    manifest = json.loads(
+        (PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
     uv = shutil.which("uv") or "uv"
     staged = {
         "name": PLUGIN_NAME,
@@ -322,6 +337,7 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
                     str(ROOT),
                     "--uv",
                     uv,
+                    *(["--text-only"] if text_only else []),
                 ],
                 "env": {
                     "PYTHONPATH": str(ROOT / "tests"),
@@ -331,7 +347,9 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
             }
         },
     }
-    (target / ".claude-plugin" / "plugin.json").write_text(json.dumps(staged, indent=2))
+    (target / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps(staged, indent=2), encoding="utf-8"
+    )
     if with_skill:
         shutil.copytree(PLUGIN / "skills", target / "skills")
     # The cases don't ship with the plugin: only the staged copy has them.
@@ -350,7 +368,7 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
 
 def _uv_dir(*args: str) -> str:
     return subprocess.run(
-        ["uv", *args], capture_output=True, text=True, check=True
+        ["uv", *args], capture_output=True, text=True, check=True, encoding="utf-8"
     ).stdout.strip()
 
 
@@ -412,7 +430,7 @@ def run_suite(
     _progress(f"{arm}: exit {code} after {time.monotonic() - started:.0f}s")
     if not result.is_file():
         return None
-    data: dict[str, Any] = json.loads(result.read_text())
+    data: dict[str, Any] = json.loads(result.read_text(encoding="utf-8"))
     return data
 
 
@@ -443,7 +461,7 @@ def _trace_facts(trace: Path) -> dict[str, Any]:
     if not trace.is_file():
         return facts
     foreign = set()
-    for line in trace.read_text().splitlines():
+    for line in trace.read_text(encoding="utf-8").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
@@ -625,7 +643,7 @@ def failed_checks(results: dict[str, dict[str, Any]], out: Path) -> list[str]:
                         continue
                     lines += [
                         f"- {name} / {_arm_dir(label, arm)} / run-{n}: {line}"
-                        for line in path.read_text().splitlines()
+                        for line in path.read_text(encoding="utf-8").splitlines()
                         if line.startswith("FAIL ")
                     ]
     return lines
@@ -731,7 +749,7 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> tuple[str, bool]
             "",
         ]
     text = "\n".join(lines)
-    (out / "summary.md").write_text(text)
+    (out / "summary.md").write_text(text, encoding="utf-8")
     return text, all_isolated
 
 
@@ -747,7 +765,7 @@ def cleanup_projects(first_line: int, env: dict[str, str]) -> None:
         return
     records = [
         json.loads(line)
-        for line in path.read_text().splitlines()[first_line:]
+        for line in path.read_text(encoding="utf-8").splitlines()[first_line:]
         if line.strip()
     ]
     admin = Api(env["url"], env["admin_api_key"])
@@ -856,7 +874,7 @@ def remove_tree(root: Path) -> None:
 
 def _project_lines() -> int:
     path = STATE / "projects.jsonl"
-    return len(path.read_text().splitlines()) if path.is_file() else 0
+    return len(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -888,6 +906,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="sonnet")
     parser.add_argument("--judge-model", default=None)
     parser.add_argument("--threshold", type=float, default=0.0)
+    parser.add_argument(
+        "--text-only",
+        action="store_true",
+        help="leave the JSON out of every tool's answer: the agent reads the "
+        "text, as in Claude Desktop",
+    )
     parser.add_argument("--keep-traces", action="store_true")
     parser.add_argument("--keep-projects", action="store_true")
     args = parser.parse_args(argv)
@@ -925,7 +949,7 @@ def main(argv: list[str] | None = None) -> int:
             if budget <= 0:
                 _progress(f"{arm}: skipped, --max-cost-usd {args.max_cost_usd} spent")
                 break
-            plugin = stage(arm, with_skill, work, selected)
+            plugin = stage(arm, with_skill, work, selected, args.text_only)
             data = run_suite(plugin, arm, ablation, out, work, args, budget)
             if data is None:
                 continue

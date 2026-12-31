@@ -31,7 +31,7 @@ def _problems(message: str) -> list[str]:
 
 def test_the_types_are_release_pleases_and_contributings():
     """CONTRIBUTING.md, "Workflow" 3, lists the types release-please knows."""
-    text = (ROOT / "CONTRIBUTING.md").read_text()
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     listed = re.search(r"Types used here:(.*?)\. The type decides", text, re.S)
     assert listed, "CONTRIBUTING.md no longer lists the commit types"
     assert sorted(re.findall(r"`(\w+)`", listed[1])) == sorted(TYPES)
@@ -127,6 +127,7 @@ def _git(repo: Path, *args: str) -> str:
         capture_output=True,
         text=True,
         check=True,
+        encoding="utf-8",
     )
     return done.stdout.strip()
 

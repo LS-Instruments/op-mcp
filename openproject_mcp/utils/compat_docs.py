@@ -50,6 +50,16 @@ RECORDED_EVIDENCE = {
     "/attachments/{}/content": ("attachment_content", "matchesUpload", True),
     # A project copy's background job (#61, #571).
     "/job_statuses/{}": ("job_status_ended", "_type", "JobStatus"),
+    # The specs of 15 and 16 leave the list of meetings out (#661).
+    "/meetings": ("meetings_collection", "_type", "Collection"),
+}
+
+# Endpoints requested only where the server links them, for a part of the
+# answer: endpoint -> the first version that has it. A tool works on an older
+# server too, and says there what that version doesn't give.
+LINKED_ONLY = {
+    f"/meetings/{{}}/{part}": compat.MEETING_AGENDAS
+    for part in ("agenda_items", "sections")
 }
 
 # Endpoints a client method requests instead of another where the server
@@ -77,6 +87,15 @@ COMPAT_CALLS = {
     "require": {"test_connection", "get_api_spec"},
     "explain_unavailable": {"test_connection"},
     "require_internal_comments": {"test_connection", "get_api_spec"},
+    "get_meetings": {"get_meetings"},
+    "server_name": {"test_connection"},
+    "replaces_participants": {"get_api_spec", "test_connection"},
+    "sends_invitations": {"test_connection"},
+    "create_meeting_section": {"create_meeting_section"},
+    "delete_meeting_section": {"delete_meeting_section"},
+    "create_meeting_agenda_item": {"create_meeting_agenda_item"},
+    "update_meeting_agenda_item": {"update_meeting_agenda_item"},
+    "delete_meeting_agenda_item": {"delete_meeting_agenda_item"},
 }
 
 # What Area.tool(requires=...) calls before and after the tool's body
@@ -94,9 +113,20 @@ SERVICE_CALLS = {
     },
     # The activities' users are read by ID for their names (#355).
     "user_queries": {"names": {"get_user"}},
+    # Why a file's state is unknown, its address, and the count that explains
+    # a list that failed (#707).
+    "file_link_queries": {
+        "storages_in_doubt": {"get_storage"},
+        "addresses": {"get_file_link_address"},
+        "why_no_list": {"count_file_links"},
+    },
+    # The saved queries' kinds, and what one finds (#54).
+    "query_services": {"view_types": {"list_views"}, "run": {"run_query"}},
 }
 
 _INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
+_MEETING_AGENDAS = ".".join(map(str, compat.MEETING_AGENDAS))
+_MEETING_OUTCOMES = ".".join(map(str, compat.MEETING_OUTCOMES))
 
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
@@ -110,6 +140,12 @@ NOTES = {
         "Enterprise plan or the permission to add internal comments in the "
         "project, and from 17.1 on where the project has internal comments "
         "switched off."
+    ),
+    "list_work_package_file_links": (
+        "OpenProject offers OneDrive and SharePoint storages with its "
+        "Enterprise edition only, and SharePoint as a kind of its own from 16 "
+        "on. The redirect of `/file_links/{id}/open` is read, never followed: "
+        "nothing is sent to the storage."
     ),
     "list_time_entries": (
         "The work package filter differs (OpenProject 15 vs. 16+); "
@@ -131,13 +167,53 @@ NOTES = {
         "`available_assignees` (under `/workspaces` on 17+), since the form "
         "links the current project's."
     ),
+    "list_custom_fields": (
+        "Also follows the allowed-values links in the form, as "
+        "`get_work_package_allowed_values` does (`/api/v3/principals` for a "
+        "user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On "
+        "18 the fields follow the form variant the project uses for the type. "
+        "The allowed values need the permission to create work packages in "
+        "the project."
+    ),
     "download_attachment": (
         "Follows a redirect to external storage when the server sends one."
+    ),
+    "list_notifications": (
+        "Before 17.9, OpenProject filters by the reason `dateAlert` only with "
+        "its Enterprise plan; it knows the reason `reminder` from 15.2 on. "
+        "Before 17.0, OpenProject can write two notifications for one new work "
+        "package: both are listed, and marking one leaves the other."
     ),
     "copy_project": (
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "
         "depend on the version: `phases` from 16, `sprints` and "
         "`backlog_buckets` from 17."
+    ),
+    "list_meetings": (
+        f"A meeting's state and series need OpenProject {_MEETING_AGENDAS}+; "
+        "older versions list the rest. The time filter differs (up to 17.5 "
+        "vs. 17.6+); openproject_mcp/compat.py picks the right one."
+    ),
+    "get_meeting": (
+        "The agenda, state, participants and series need OpenProject "
+        f"{_MEETING_AGENDAS}+, the outcomes {_MEETING_OUTCOMES}+. An older "
+        "version gives the rest, and the answer says which parts are missing. "
+        "17.4 and 17.5 don't give a series' backlog with its meetings."
+    ),
+    "update_meeting": (
+        "17.4 and 17.5 only add participants through the API: taking someone "
+        "off is refused there, before anything is changed. Before 17.8, "
+        "OpenProject sends no invitations for a meeting changed through its "
+        "API, only e-mails about a new title, time or place: the answer says so."
+    ),
+    "delete_meeting": (
+        "Before 17.6 the answer can't say how many outcomes went with the meeting."
+    ),
+    "run_query": (
+        "For a query in an order set by hand, OpenProject answers with its "
+        "first work packages (250 by default, its setting "
+        "`forced_single_page_size`), whatever page is asked for; op-mcp pages "
+        "those, and says when there are more."
     ),
     "list_sprints": "Needs the Backlogs module in the project.",
     "get_sprint": "Needs the Backlogs module in the project.",
@@ -252,7 +328,7 @@ def _gateway_methods() -> dict[str, _Method]:
     """Client method name -> the endpoints it requests and methods it calls."""
     methods: dict[str, _Method] = {}
     for path in sorted(API_DIR.glob("*.py")):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
             for fn in cls.body:
                 if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -383,7 +459,7 @@ def tool_code() -> dict[str, ToolCode]:
     """Tool name -> its body and the same-module helpers it reaches."""
     code: dict[str, ToolCode] = {}
     for module in compat_order_modules():
-        tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text())
+        tree = ast.parse((TOOLS_DIR / f"{module}.py").read_text(encoding="utf-8"))
         functions: dict[str, ast.AST] = {
             fn.name: fn
             for fn in tree.body
@@ -467,7 +543,7 @@ def recorded_specs() -> dict[int, tuple[str, set[str]]]:
         spec_file = directory / "api_spec_paths.json"
         if not spec_file.exists():
             continue
-        recorded = json.loads(spec_file.read_text())
+        recorded = json.loads(spec_file.read_text(encoding="utf-8"))
         paths = {p[len("/api/v3") :] for p in recorded["body"]["paths"]}
         specs[int(directory.name)] = (recorded["coreVersion"], paths)
     return specs
@@ -486,7 +562,7 @@ def _recorded_ok(major: int, evidence: tuple[str, str, object]) -> bool:
     path = FIXTURES / str(major) / f"{fixture}.json"
     if not path.exists():
         return False
-    recorded = json.loads(path.read_text())
+    recorded = json.loads(path.read_text(encoding="utf-8"))
     return bool(recorded["status"] == 200 and recorded["body"].get(key) == value)
 
 
@@ -505,8 +581,11 @@ def offered(endpoint: str, paths: Iterable[str], major: int | None = None) -> bo
 
 def available(endpoint: str, paths: Iterable[str], major: int | None = None) -> bool:
     """Whether a tool requesting ``endpoint`` works on such a server: it is
-    offered, or its older alternative is (ALTERNATIVES)."""
+    offered, or its older alternative is (ALTERNATIVES), or the server is older
+    than an endpoint the tool does without there (LINKED_ONLY)."""
     paths = set(paths)
+    if major is not None and major < LINKED_ONLY.get(endpoint, (0, 0))[0]:
+        return True
     return offered(endpoint, paths, major) or (
         endpoint in ALTERNATIVES and offered(ALTERNATIVES[endpoint], paths, major)
     )
@@ -579,6 +658,8 @@ def _api_paths(endpoints: list[str], specs: dict[int, tuple[str, set[str]]]) -> 
                 m for m, (_, paths) in specs.items() if offered(endpoint, paths, m)
             )
             text += f" ({first}+; before: {_api_path(ALTERNATIVES[endpoint])})"
+        if endpoint in LINKED_ONLY:
+            text += f" ({'.'.join(map(str, LINKED_ONLY[endpoint]))}+)"
         shown.append(text)
     return ", ".join(shown) or "none"
 
@@ -616,7 +697,9 @@ def render() -> str:
         '"all" means every supported version. On an older server, a version-gated',
         "tool says it isn't available there instead of failing with a raw error.",
         'An endpoint marked "(17+; before: ...)" is requested from that version on,',
-        "where the server offers it; older versions get the one it replaces.",
+        "where the server offers it; older versions get the one it replaces. One",
+        'marked "(17.4+)" is requested only from that version on: on an older one the',
+        "tool works without it, and its answer says what is missing.",
         "",
     ]
     by_module: dict[str, list[ToolVersion]] = {}
@@ -678,14 +761,14 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     text = render()
     if "--check" in argv:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             print(
                 f"{OUTPUT} is out of date; run: uv run python -m openproject_mcp.utils.compat_docs"
             )
             return 1
         print(f"{OUTPUT} is up to date")
         return 0
-    OUTPUT.write_text(text)
+    OUTPUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {OUTPUT} ({len(tool_versions())} tools)")
     return 0
 

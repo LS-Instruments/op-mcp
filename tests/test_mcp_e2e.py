@@ -44,7 +44,7 @@ MEMBERSHIPS = [
 
 
 def _body(name):
-    return json.loads((FIXTURES / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))["body"]
 
 
 class _RecordedOpenProject:
@@ -124,7 +124,9 @@ def call(call_tool, recorded):
 @pytest.fixture
 def tools_reference():
     """docs/tools.md, read outside the event loop (ruff ASYNC240)."""
-    return (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text()
+    return (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text(
+        encoding="utf-8"
+    )
 
 
 async def test_tool_list_matches_the_reference(mcp_session, tools_reference):

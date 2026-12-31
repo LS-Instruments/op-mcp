@@ -29,12 +29,14 @@ def smoke() -> ModuleType:
     return module
 
 
-def _run(*args: str) -> subprocess.CompletedProcess[str]:
+def _run(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
         timeout=180,
+        encoding="utf-8",
+        env={**os.environ, **env},
     )
 
 
@@ -43,6 +45,8 @@ def test_completes_the_handshake_with_the_installed_server():
     assert out.returncode == 0, out.stdout + out.stderr
     assert f"server: op-mcp {__version__}" in out.stdout
     assert "tools/list:" in out.stdout
+    assert "encoding of a tool's text: ok" in out.stdout
+    assert "encoding of the log: ok" in out.stdout
     assert out.stdout.rstrip().endswith("ok")
 
 
@@ -124,3 +128,47 @@ def test_test_connection_needs_the_settings(smoke, monkeypatch):
     monkeypatch.delenv("OPENPROJECT_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="OPENPROJECT_URL and OPENPROJECT_API_KEY"):
         smoke.openproject_settings(True)
+
+
+@pytest.mark.parametrize(
+    ("log", "why"),
+    [
+        (b"", "empty"),
+        ("client ready für x".encode("cp1252"), "isn't UTF-8"),
+        (rb"\u2705 client ready", r"shows \\u2705"),
+        (rb"\U0001f680 starting", r"shows \\U0001f680"),
+    ],
+    ids=["empty", "windows-encoding", "escape", "long-escape"],
+)
+def test_a_log_that_isnt_plain_utf_8_fails(smoke, log, why):
+    with pytest.raises(SystemExit, match=why):
+        smoke.check_log(log)
+
+
+def test_a_utf_8_log_with_a_windows_path_passes(smoke):
+    smoke.check_log("client ready ✅ C:\\users\\Ünal".encode())
+
+
+class _Garbling:
+    """A client whose server reads UTF-8 as Windows' own encoding."""
+
+    async def call_tool(self, name, arguments, raise_on_error):
+        text = arguments["file_path"].encode().decode("cp1252", "replace")
+        part = type("Part", (), {"text": f"no file at '{text}'"})()
+        return type("Result", (), {"content": [part]})()
+
+
+async def test_garbled_text_fails(smoke):
+    with pytest.raises(SystemExit, match="came back changed"):
+        await smoke.check_encoding(_Garbling())
+
+
+def test_a_server_that_doesnt_start_says_why():
+    code = "import sys; print('no settings \u2705', file=sys.stderr); print('why'); sys.exit(1)"
+    # A Windows console's encoding, on every system: it has no emoji.
+    out = _run(
+        "--", sys.executable, "-X", "utf8", "-c", code, PYTHONIOENCODING="cp1252"
+    )
+    assert out.returncode != 0
+    assert "print('no settings \\u2705'" in out.stdout
+    assert "no settings \\u2705\n" in out.stderr

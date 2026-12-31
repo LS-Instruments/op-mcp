@@ -108,7 +108,7 @@ def _container(attachment: Attachment, *, listed: bool = False) -> str:
     return " ".join(part for part in parts if part is not None)
 
 
-def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
+def attachment_entry(attachment: Attachment, *, listed: bool = False) -> str:
     """An attachment as a list item, as list_attachments and get_attachment
     show it; ``listed``, in a list, with its description and author name on
     one line (#423)."""
@@ -143,13 +143,13 @@ def _(result: AttachmentList) -> str:
         f"({len(result.items)}):**\n\n"
     )
     text += truncation_warning(result.page, NOUN)
-    text += "".join(_attachment(item, listed=True) for item in result.items)
+    text += "".join(attachment_entry(item, listed=True) for item in result.items)
     return text + footer + notices_block(result.notices)
 
 
 @render.register
 def _(result: Attachment) -> str:
-    return f"✅ **Attachment #{result.id}**\n\n" + _attachment(result)
+    return f"✅ **Attachment #{result.id}**\n\n" + attachment_entry(result)
 
 
 @render.register
@@ -163,7 +163,7 @@ def _(result: WikiPage) -> str:
     # A bullet list, as list_attachments prints one: a line break in a
     # description can't start another item (#423).
     text += f"\n\n**Attachments ({len(result.attachments)}):**\n\n"
-    items = (_attachment(item, listed=True) for item in result.attachments)
+    items = (attachment_entry(item, listed=True) for item in result.attachments)
     return text + "".join(items)
 
 

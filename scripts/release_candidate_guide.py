@@ -323,6 +323,7 @@ def values(
         "target_project_id": "<target project ID>",
         "entry_id": "<entry ID>",
         "wp_id": "<WP ID>",
+        "meeting_id": "<meeting ID>",
         "dana_id": "<Dana's user ID>",
         "eli_id": "<Eli's user ID>",
         "finn_id": "<Finn's user ID>",
@@ -493,6 +494,27 @@ def retire(
             else f"{RETIRED} {url}"
         )
     return said
+
+
+def keep_part_4(run: Run, issue: str, version: str, bodies: list[str]) -> None:
+    """Refuses to replace a posted guide that has its Part 4 by one that
+    hasn't: another clone has only the stub in its folder (#694). An older
+    guide without one may still be there, by someone else: it doesn't count."""
+    if not any(NOT_WRITTEN in body for body in bodies):
+        return
+    _require_plan(issue)
+    current = [
+        str(comment.get("body", ""))
+        for comment in _comments(run, issue)
+        if str(comment.get("body", "")).startswith(marker(version))
+    ]
+    if any("\n## Part 4" in body and NOT_WRITTEN not in body for body in current):
+        raise GuideError(
+            "Nothing posted: the plan's guide has its Part 4, and "
+            f".release/{version}/{STUB} here still has the line {NOT_WRITTEN}. "
+            "Delete that line if Part 4 is written; else use guide.md there, "
+            "and the plan's guide for Part 4."
+        )
 
 
 def post(run: Run, issue: str, bodies: list[str], folder: Path) -> list[str]:

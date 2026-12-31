@@ -16,14 +16,18 @@ Environment variables:
                               (see ``kept_api_token``)
     OPENPROJECT_DOCKER_BOOT_TIMEOUT  seconds to wait for the API (default 900)
     OPENPROJECT_TEST_INSTANCE_SETTINGS  "1" lets tests change instance-wide
-                              settings on a kept container too (see ``owned``)
+                              settings on a kept container too (see ``owned``),
+                              and keeps one Rails process in it for every
+                              ``rails_runner`` (see ``RailsProcess``)
 """
 
+import atexit
 import base64
+import collections
 import contextlib
-import fcntl
 import json
 import os
+import queue
 import re
 import secrets
 import socket
@@ -31,6 +35,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +43,8 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import file_lock
 
 DEFAULT_IMAGE = "openproject/openproject:18.0.3"
 LABEL = "op-mcp-test=1"
@@ -76,6 +83,11 @@ class OpenProjectHarnessError(RuntimeError):
     """The disposable instance could not be started or prepared."""
 
 
+def _unshared() -> bool:
+    """Whether no other session uses the container, a kept one included."""
+    return os.getenv("OPENPROJECT_TEST_INSTANCE_SETTINGS") == "1"
+
+
 @dataclass
 class OpenProjectInstance:
     """A running OpenProject reachable at ``url`` with an admin ``api_key``."""
@@ -96,9 +108,7 @@ class OpenProjectInstance:
         """Whether a test may change an instance-wide setting (and restore it):
         on a container this session owns, or when
         OPENPROJECT_TEST_INSTANCE_SETTINGS=1 says the kept one isn't shared."""
-        return bool(self.container) and (
-            self.owned or os.getenv("OPENPROJECT_TEST_INSTANCE_SETTINGS") == "1"
-        )
+        return bool(self.container) and (self.owned or _unshared())
 
     def request(
         self, method: str, path: str, body: dict | None = None
@@ -451,7 +461,11 @@ def _docker(
 ) -> subprocess.CompletedProcess:
     try:
         result = subprocess.run(
-            ["docker", *args], capture_output=True, text=True, timeout=timeout
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            encoding="utf-8",
         )
     except FileNotFoundError as exc:
         raise OpenProjectHarnessError("docker CLI not found") from exc
@@ -550,6 +564,158 @@ def wait_until_ready(
     )
 
 
+# What the kept Rails process runs: one JSON line in ({"ruby"}), one out,
+# after a mark that no other output has. Each script gets a binding of its own
+# and reads the database afresh, as in a new process: no query cache, and none
+# of OpenProject's per-request caches (settings, the current user).
+RAILS_LOOP = """
+require "json"
+require "stringio"
+answers = STDOUT.dup
+answers.sync = true
+answers.puts "MARK" + JSON.generate(pid: Process.pid)
+while (line = STDIN.gets)
+  out, err, status = StringIO.new, StringIO.new, 0
+  $stdout, $stderr = out, err
+  begin
+    RequestStore.clear! if defined?(RequestStore)
+    ActiveSupport::CurrentAttributes.clear_all if defined?(ActiveSupport::CurrentAttributes)
+    ActiveRecord::Base.connection.clear_query_cache
+    ActiveRecord::Base.uncached do
+      eval(JSON.parse(line)["ruby"], TOPLEVEL_BINDING.dup)
+    end
+  rescue SystemExit => e
+    status = e.status
+  rescue Exception => e
+    status = 1
+    err.puts e.full_message(highlight: false)
+  ensure
+    $stdout, $stderr = STDOUT, STDERR
+  end
+  texts = [out, err].map { |io| io.string.dup.force_encoding("UTF-8").scrub }
+  answers.puts "MARK" + JSON.generate(status: status, out: texts[0], err: texts[1])
+end
+"""
+
+
+class RailsProcess:
+    """One Rails process in a container, for every script of this session.
+
+    ``rails runner`` boots Rails for each script: 25 to 30 seconds on
+    OpenProject 18 in CI, most of the live tests' time (#588). This one boots
+    once. It holds about 450 MB until the session ends, so it is only for a
+    container no other session uses (``_unshared``).
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.mark = f"op-mcp-{secrets.token_hex(8)} "
+        self.pid: int | None = None
+        self.other_output: collections.deque[str] = collections.deque(maxlen=20)
+        self._answers: queue.Queue[str | None] = queue.Queue()
+        command = ["docker", "exec", "-i", "-u", "app", "-w", "/app", name]
+        command += ["bundle", "exec", "rails", "runner"]
+        try:
+            self.process = subprocess.Popen(
+                [*command, RAILS_LOOP.replace("MARK", self.mark)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except FileNotFoundError as exc:
+            raise OpenProjectHarnessError("docker CLI not found") from exc
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            _, mark, answer = line.partition(self.mark)
+            if mark:
+                self._answers.put(answer)
+            else:
+                self.other_output.append(line)
+        self._answers.put(None)  # the process ended
+
+    def alive(self) -> bool:
+        return self.process.poll() is None
+
+    def _answer(self, deadline: float, timeout: int) -> dict[str, Any]:
+        try:
+            answer = self._answers.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            self.stop()
+            raise OpenProjectHarnessError(
+                f"rails runner in container {self.name} was stopped: it timed "
+                f"out after {timeout}s"
+            ) from None
+        if answer is None:
+            self.stop()
+            raise OpenProjectHarnessError(
+                f"the Rails process in container {self.name} ended: "
+                f"{''.join(self.other_output).strip()[-500:]}; is the container "
+                "short of memory?"
+            )
+        return json.loads(answer)
+
+    def run(self, ruby: str, timeout: int) -> subprocess.CompletedProcess:
+        deadline = time.monotonic() + timeout
+        if self.pid is None:
+            self.pid = int(self._answer(deadline, timeout)["pid"])
+        assert self.process.stdin is not None
+        try:
+            # A process that just ended: _answer says so, with its last output.
+            with contextlib.suppress(BrokenPipeError):
+                self.process.stdin.write(json.dumps({"ruby": ruby}) + "\n")
+                self.process.stdin.flush()
+            answer = self._answer(deadline, timeout)
+        except BaseException:
+            # Interrupted (Ctrl-C): the next script must not read this answer.
+            self.stop()
+            raise
+        return subprocess.CompletedProcess(
+            ["rails", "runner", ruby], answer["status"], answer["out"], answer["err"]
+        )
+
+    def stop(self) -> None:
+        """End it, inside the container too: stopping ``docker exec`` on the
+        host leaves a script that hangs running there (#366). By its ID, or,
+        while Rails still boots, by the mark on its command line. Through the
+        shell, whose ``kill`` needs no program in the image."""
+        if self.alive():
+            find = f"pkill -9 -f {self.mark.strip()}"
+            command = find if self.pid is None else f"kill -9 {self.pid}"
+            with contextlib.suppress(OpenProjectHarnessError):
+                _docker(
+                    "exec", self.name, "sh", "-c", command,
+                    check=False, timeout=30,
+                )  # fmt: skip
+        self.process.kill()
+        self.process.wait()
+        if self.process.stdin is not None:
+            with contextlib.suppress(OSError):
+                self.process.stdin.close()
+
+
+_rails_processes: dict[str, RailsProcess] = {}
+
+
+def _rails_process(name: str) -> RailsProcess:
+    """The container's Rails process, started when there is none or it ended."""
+    process = _rails_processes.get(name)
+    if process is None or not process.alive():
+        process = _rails_processes[name] = RailsProcess(name)
+    return process
+
+
+@atexit.register
+def stop_rails_processes() -> None:
+    while _rails_processes:
+        _rails_processes.popitem()[1].stop()
+
+
 def rails_runner(
     name: str,
     ruby: str,
@@ -559,36 +725,42 @@ def rails_runner(
     """Run Ruby with ``rails runner`` inside the container, for ``timeout``
     seconds at most.
 
-    Each runner boots Rails (about 450 MB), and test sessions sharing a kept
+    A runner boots Rails (about 450 MB), and test sessions sharing a kept
     container that each started some at once have run it out of memory. So
     the runners of one container take turns, across processes: a host-side
     lock per container name (``<name>.runner.lock``) lets one run at a time.
     One that hangs is stopped inside the container by coreutils' ``timeout``:
     stopping ``docker exec`` on the host would leave it running there (#366).
+
+    With OPENPROJECT_TEST_INSTANCE_SETTINGS=1, one Rails process runs them all
+    (``RailsProcess``).
     """
     with _exclusive(
         _cache_dir() / f"{name}.runner.lock",
         f"waiting for another session's rails runner in {name}",
         progress,
     ):
-        result = _docker(
-            "exec",
-            "-u",
-            "app",
-            "-w",
-            "/app",
-            name,
-            "timeout",
-            "--kill-after=10",
-            str(timeout),
-            "bundle",
-            "exec",
-            "rails",
-            "runner",
-            ruby,
-            check=False,
-            timeout=timeout + 30,
-        )
+        if _unshared():
+            result = _rails_process(name).run(ruby, timeout)
+        else:
+            result = _docker(
+                "exec",
+                "-u",
+                "app",
+                "-w",
+                "/app",
+                name,
+                "timeout",
+                "--kill-after=10",
+                str(timeout),
+                "bundle",
+                "exec",
+                "rails",
+                "runner",
+                ruby,
+                check=False,
+                timeout=timeout + 30,
+            )
     if result.returncode in TIMED_OUT_STATUSES:
         raise OpenProjectHarnessError(
             f"rails runner in container {name} was stopped: it timed out after "
@@ -652,6 +824,8 @@ def _cache_dir() -> Path:
     path = Path(base) / "op-mcp-test"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
+    if sys.platform == "win32":  # no owner or mode bits; the profile is private
+        return path
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise OpenProjectHarnessError(
             f"{path} must be a directory owned by this user, "
@@ -666,7 +840,7 @@ def _cache_dir() -> Path:
 def _exclusive(
     lock: Path, waiting: str, progress: Callable[[str], None]
 ) -> Iterator[None]:
-    """Hold an exclusive ``flock`` on the file ``lock`` (created 0600), which
+    """Hold an exclusive lock on the file ``lock`` (created 0600), which
     other processes and threads wait for; reports ``waiting`` when one does.
 
     Each lock needs a file of its own: the lock belongs to the open file, so
@@ -675,11 +849,9 @@ def _exclusive(
     """
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not file_lock.try_lock(fd):
             progress(waiting)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            file_lock.lock(fd)
         yield
     finally:
         os.close(fd)  # releases the lock
@@ -716,7 +888,9 @@ def _write_private(path: Path, text: str) -> None:
     """Replace ``path`` with ``text``, readable by this user only (0600)."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:
-        with os.fdopen(fd, "w") as fh:  # mkstemp creates it with mode 0600
+        with os.fdopen(
+            fd, "w", encoding="utf-8"
+        ) as fh:  # mkstemp creates it with mode 0600
             fh.write(text)
         os.replace(tmp, path)
     except BaseException:
@@ -755,7 +929,7 @@ def kept_api_token(
         progress,
     ):
         try:
-            stored = token_file.read_text().split()
+            stored = token_file.read_text(encoding="utf-8").split()
         except FileNotFoundError:
             stored = []
         if len(stored) == 2 and stored[0] == container_id:
@@ -822,6 +996,10 @@ def start(
             f"OPENPROJECT_SEED__ADMIN__USER__PASSWORD={secrets.token_urlsafe(16)}",
             "-e",
             "OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false",
+            # OpenProject refuses to call a private address (SSRF protection):
+            # let it reach the made-up storage inside it (tests/fake_storage.py).
+            "-e",
+            "OPENPROJECT_SSRF__PROTECTION__IP__ALLOWLIST=127.0.0.1",
             image,
         )
     if not port:

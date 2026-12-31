@@ -1,0 +1,81 @@
+{
+ "body": {
+  "_embedded": {
+   "oauthClientCredentials": {
+    "_links": {
+     "integration": {
+      "href": "/api/v3/storages/5",
+      "title": "Contract new 289db6"
+     },
+     "self": {
+      "href": "/api/v3/oauth_client_credentials/2"
+     }
+    },
+    "_type": "OAuthClientCredentials",
+    "clientId": "made-up-new-289db6",
+    "confidential": true,
+    "createdAt": "2026-12-31T05:18:09.413Z",
+    "id": 2,
+    "updatedAt": "2026-12-31T05:18:09.413Z"
+   }
+  },
+  "_links": {
+   "authenticationMethod": {
+    "href": "urn:openproject-org:api:v3:storages:authenticationMethod:TwoWayOAuth2"
+   },
+   "authorizationState": {
+    "href": "urn:openproject-org:api:v3:storages:authorization:NotConnected",
+    "title": "Not connected"
+   },
+   "authorize": {
+    "href": "http://127.0.0.1:23095/new-289db6/index.php/apps/oauth2/authorize?client_id=made-up-new-289db6&redirect_uri=http%3A%2F%2F127.0.0.1%3A45413%2Foauth_clients%2Fmade-up-new-289db6%2Fcallback&response_type=code",
+    "title": "Authorize"
+   },
+   "oauthApplication": {
+    "href": null
+   },
+   "oauthClientCredentials": {
+    "href": "/api/v3/oauth_client_credentials/2"
+   },
+   "open": {
+    "href": "/api/v3/storages/5/open"
+   },
+   "origin": {
+    "href": "http://127.0.0.1:23095/new-289db6/"
+   },
+   "prepareUpload": [
+    {
+     "href": "/api/v3/storages/5/files/prepare_upload",
+     "method": "post",
+     "payload": {
+      "fileName": "{fileName}",
+      "parent": "{parent}",
+      "projectId": 23
+     },
+     "templated": true,
+     "title": "Upload file"
+    }
+   ],
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22storageId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+   },
+   "self": {
+    "href": "/api/v3/storages/5",
+    "title": "Contract new 289db6"
+   },
+   "type": {
+    "href": "urn:openproject-org:api:v3:storages:Nextcloud",
+    "title": "Nextcloud"
+   }
+  },
+  "_type": "Storage",
+  "configured": false,
+  "createdAt": "2026-12-31T05:18:09.390Z",
+  "hasApplicationPassword": false,
+  "id": 5,
+  "name": "Contract new 289db6",
+  "updatedAt": "2026-12-31T05:18:09.432Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

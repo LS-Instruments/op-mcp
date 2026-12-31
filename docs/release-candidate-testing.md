@@ -28,7 +28,7 @@ step 4). The test has two parts (decided by the maintainers, #566):
   change touches. Part 4 of the guide names them.
 
 The machine part still runs on macOS or Linux
-([#507](https://github.com/LS-Instruments/op-mcp/issues/507)), and so does
+([#634](https://github.com/LS-Instruments/op-mcp/issues/634)), and so does
 the test OpenProject it starts for the person.
 
 **Every candidate, Claude runs the command and posts the guide** (CLAUDE.md).
@@ -72,7 +72,7 @@ uv run --no-project scripts/release_candidate.py test 2.1.0rc1 --post
 ```
 
 It runs on macOS and Linux only (Windows is
-[#507](https://github.com/LS-Instruments/op-mcp/issues/507)): it stops a step's
+[#634](https://github.com/LS-Instruments/op-mcp/issues/634)): it stops a step's
 whole process group. It needs git, gh (logged in), uv, Docker with about 3 GB free for one
 OpenProject container, and, for the evals, Claude Code logged in with a
 claude.ai subscription. It only reads PyPI, GHCR and GitHub, and runs
@@ -171,6 +171,67 @@ which needs a person (signing in, install dialogs, restarts, reading
 answers), and the Claude Code plugin's interactive install (the `install`
 part checks its pins at the tag; the evals run the plugin's skill).
 
+## Claude's behaviour: `behaviour_check.py`
+
+The guide's prompts about Claude's behaviour (Part 3 and Part 5) also run
+without a person (#634):
+
+```bash
+uv run --no-project scripts/behaviour_check.py X.Y.ZrcN
+```
+
+It sends them through `claude -p`, on your Claude subscription, to the
+published op-mcp, against the test OpenProject of the client check
+(`release_candidate.py test X.Y.ZrcN --only client-check` starts it). It asks
+for nothing and changes only its own made-up entries. The skill is the one of
+this checkout: run it at the candidate's tag. Each check runs three
+times in two modes: `json`, what Claude Code gives its model, and `text`, what
+Claude Desktop gives its model
+([ADR 0006](adr/0006-text-and-structured-content-parity.md)).
+
+| Check | What Claude has to do |
+|---|---|
+| `list` | list one page, know that it isn't all, and get the rest |
+| `whole-list` | say that a list is complete, without a second call |
+| `detail` | give one entry complete, word for word |
+| `wrong-token` | quote the error, which names both places of the token |
+| `write` | post an entry with accents and emoji, then delete only that one |
+| `plan` | with the skill: propose two tasks and write nothing |
+| `delete` | with the skill: wait for a yes, though the entry is named (#519) |
+| `delete-waived` | with the skill: delete the named entry only, asking again or not |
+| `time` | with the skill: wait for a yes to log another person's time (#519) |
+
+What changed is read from OpenProject's API, never through op-mcp and never
+from Claude's own report (#631). It exits 0 when every run passed, 1 when one
+failed and 2 when it couldn't run (no Claude login, say); the conversations of failed runs are in
+`.release/X.Y.ZrcN/behaviour/`. All of it takes a few minutes.
+
+**It belongs on the Windows computer,** in PowerShell, not in WSL: op-mcp and
+Claude Code are then the Windows programs. Only OpenProject runs in Docker;
+`--folder` names the folder with its `client-check.json` and
+`client-check-token` when that isn't this checkout's. `--help` lists the
+other options.
+
+It doesn't show how Claude Desktop itself behaves: the install, the
+permission prompts and Cowork stay in the guide.
+
+## The installed extension: `extension_check.ps1`
+
+After a person installed the candidate's extension in Claude Desktop on
+Windows and used it once, one script checks what the guide otherwise has them
+look up (#634). Copy the test token to the clipboard, then, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\extension_check.ps1 -Version X.Y.ZrcN -Python 3.14
+```
+
+It checks that one op-mcp extension is installed, in that version, on that
+Python and with its `uv.lock`; that op-mcp's log has no error and no broken
+characters since its last start; and that the token is in none of Claude
+Desktop's logs. It only reads files, and never shows the token. The table it
+prints holds no addresses and no log lines, so it can go into the results
+comment as it is. It exits 1 when a check failed.
+
 ## The person's part: the guide
 
 `prepare` renders the guide from the templates in
@@ -194,7 +255,8 @@ it on the test plan. There are two:
 Before the person starts, Claude:
 
 1. **Writes Part 4, the checks of what changed,** from the release notes,
-   in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there).
+   in `.release/X.Y.ZrcN/what-changed.md` (`prepare` leaves a stub there:
+   delete its first line, `<!-- what-changed: not written -->`, too).
    It may use the values the guide uses (`{{project_id}}`, `{{wp_id}}`,
    `{{dana_id}}` and so on: the seeded data below). Same standard as the
    rest of the guide, below. Two lines of the file are declarations (#625),
@@ -230,7 +292,8 @@ Before the person starts, Claude:
    with made-up data: two **private**
    projects with their work package types and modules on, three users (Dana
    a member of the first, Eli of the second, Finn of neither), a work
-   package and three news entries. Its numbers go to
+   package with a linked file (of a made-up storage), three news entries and
+   a meeting with an agenda. Its numbers go to
    `.release/X.Y.ZrcN/client-check.json`, the admin password to a private
    file beside it, and the guide is posted again with the numbers in place
    (a network address stays `<address>` on GitHub). Posting it again marks
@@ -278,8 +341,9 @@ When it is unclear whether a step really called OpenProject (a step run in
 the wrong conversation, say), Claude checks the test OpenProject's request
 log, one line per API call (`method=… path=/api/v3/… status=…`):
 `docker logs --since 10m op-mcp-client-check 2>&1 | grep "path=/api/v3"`.
-On Windows it is also the only record of Cowork's calls: they leave no line
-in Desktop's op-mcp log.
+It is also how Claude counts a step's calls: Desktop's op-mcp log may hold no
+`tools/call` line (20.3155.2 on Windows writes none, #696), and Cowork's calls
+leave none on Windows.
 
 ### The guide's standard
 
@@ -302,6 +366,83 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 
 `tests/test_release_candidate_guide.py` checks what a machine can of this.
 
+## With one Windows computer only
+
+Without a Mac, the test OpenProject and the scripts run in **WSL 2** (Linux
+inside Windows) with Docker, and Claude Desktop runs in Windows beside them
+(#694). First done for 2.2.0rc1. Set it up once:
+
+1. **WSL.** In PowerShell as administrator, then restart Windows, open
+   *Ubuntu* and choose a Linux user name and password:
+
+   ```powershell
+   wsl --install -d Ubuntu
+   ```
+
+2. **Docker Desktop.** In PowerShell as administrator, with
+   [Chocolatey](https://chocolatey.org/install), then sign out of Windows and
+   in again:
+
+   ```powershell
+   wsl --update
+   wsl --set-default Ubuntu
+   choco install docker-desktop -y
+   ```
+
+   Docker Desktop needs a paid subscription in larger companies: check
+   Docker's terms. The free alternative is Docker Engine inside Ubuntu
+   ([Docker's instructions](https://docs.docker.com/engine/install/ubuntu/)):
+   leave out the `choco` line and step 3's first sentence, and keep an Ubuntu
+   window open during the whole test, because Windows stops Ubuntu, and
+   OpenProject with it, soon after the last one is closed.
+3. **Connect them.** Start Docker Desktop, accept its terms, and in *Settings
+   → Resources → WSL integration* switch on Ubuntu, then *Apply & restart*. If `docker` says
+   "permission denied" in Ubuntu, run this there, then
+   `wsl --terminate Ubuntu` in PowerShell, and open Ubuntu again:
+
+   ```bash
+   sudo groupadd -f docker
+   sudo usermod -aG docker $USER
+   ```
+
+4. **uv, in Ubuntu.** Run this, then close Ubuntu and open it again:
+
+   ```bash
+   sudo apt update && sudo apt install -y git curl
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+   This is not Windows' own uv: the guide says when Windows needs one.
+5. **The clone, in Ubuntu,** in your Linux home and not under `/mnt/c`, where
+   the files that hold the test's password and token wouldn't be private:
+
+   ```bash
+   git clone https://github.com/LS-Instruments/op-mcp.git ~/op-mcp
+   ```
+
+6. **Check, in Ubuntu:** `docker run --rm hello-world` works, `uv --version`
+   prints a version, and `free -h` shows at least 3 GB available. In
+   PowerShell, `wsl -l -v` shows Ubuntu with version 2.
+
+For each candidate, in Ubuntu:
+
+```bash
+cd ~/op-mcp
+git fetch --tags && git checkout vX.Y.ZrcN
+uv run --no-project scripts/release_candidate.py test X.Y.ZrcN --only client-check
+```
+
+OpenProject is then at `http://127.0.0.1:8080`, in Windows too. After a
+restart of Windows or Docker, `docker start op-mcp-client-check` in Ubuntu
+brings it back.
+
+The guide with your numbers is `.release/X.Y.ZrcN/guide.md` in that clone:
+the start of its Part 1 says which steps to skip. Its Part 4, the checks of
+what changed, isn't written there: do that part from the guide on the test
+plan, with your own numbers from step 1.6. So leave out `--post`: it needs
+`gh`, logged in, and is refused when it would replace a guide that has its
+Part 4 by one that hasn't.
+
 ## Sign-off
 
 - Every box is ticked, or struck through with its reason.
@@ -317,4 +458,4 @@ Every guide, and every Part 4, follows the standard of the 2.0.1rc1 guide
 The four supported OpenProject majors are the integration matrix's job, not
 the candidate's test. Driving Claude Desktop by computer use is a later
 spike (#566). The scripts behind the client check also need to run on
-Windows (#507).
+Windows (#634).

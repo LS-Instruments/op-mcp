@@ -135,6 +135,20 @@ date unless `sort_by` says otherwise. `sort_by` also takes `due_date`,
 `updated_at` and `priority`; a leading `-` reverses the order (`-priority` =
 highest priority first).
 
+### Saved views
+
+```text
+Which views are saved in project 3?
+Run the view "Overdue by person" and tell me who has the most
+```
+
+Tools: `list_queries` (`project_id: 3`), `run_query`.
+
+**Expected:** the list gives each view's project, owner, kind and filters, and
+says whether it is public or private; two views of the same name can be told
+apart. The run shows the same work packages, in the same order, as the view
+does in OpenProject. Someone else's private view is not listed.
+
 ### Reading and changing one work package
 
 ```text
@@ -145,21 +159,28 @@ Assign work package #456 to user 7
 Unassign work package #456
 Add a comment to #456: "Waiting for the supplier's answer"
 Show the activity history of #456
+Correct my last comment on #456: "Waiting for the supplier's offer"
 ```
 
 Tools: `get_work_package`, `get_work_package_allowed_values`,
 `update_work_package` (`status_id`, `percentage_done`; `assignee_id: 7` to
 assign; `clear: ["assignee"]` to unassign), `add_work_package_comment`,
-`list_work_package_activities`.
+`list_work_package_activities`, `update_work_package_comment`.
+
+**Expected:** before correcting the comment, Claude shows its old and new
+text and waits for a yes; the answer gives the old text, which OpenProject
+doesn't keep.
 
 ### Creating
 
 ```text
 What types can I use in project 3?
+Which custom fields does a Task have in project 3, and what do they accept?
 Create a Task "Update the installation guide" in project 3, due 2026-12-15, assigned to user 7
 ```
 
-Tools: `list_types`, `create_work_package` (`type_id` is required).
+Tools: `list_types`, `list_custom_fields`, `create_work_package` (`type_id`
+is required).
 
 ### Moving to another project
 
@@ -178,12 +199,20 @@ List the children of #456
 Remove the parent of #457
 #456 must finish before #458 starts, with 2 days of lag
 List the relations of #456
+Who watches #456, and who else could?
+Add user 9 as a watcher of #456, then remove them again
+What's new for me? Who mentioned me?
+Mark the first one as read, then as unread again
 ```
 
 Tools: `update_work_package` (`parent_id: 456` to set the parent;
 `clear: ["parent"]` to remove it), `list_work_package_children`,
 `create_work_package_relation` (type `precedes`, `lag`),
-`list_work_package_relations`.
+`list_work_package_relations`, `list_work_package_watchers`,
+`list_available_watchers`, `add_work_package_watcher`,
+`remove_work_package_watcher`, `list_notifications`,
+`mark_notifications_read` (`notification_ids`; `mark_all` only when you ask
+for all of them).
 
 **Expected:** when a relation or a date change moves other work packages
 (automatic scheduling), the answer lists the ones OpenProject moved. The
@@ -245,7 +274,7 @@ Tools: `list_sprints` (status `in_planning`, `active` or `completed`),
 
 The server has no tools to create sprints or move work into a sprint.
 
-## 8. Attachments and news
+## 8. Attachments, news and meetings
 
 ```text
 List the attachments of #456
@@ -253,16 +282,40 @@ Download attachment 88 to /Users/me/Downloads
 Upload /path/to/spec.pdf to #456
 Show wiki page 12 and its files
 Attach /path/to/round-report.md to wiki page 12
+Which SharePoint, OneDrive or Nextcloud files are linked to #456, and may I open them?
 List the news of project 3
 Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
+Which meetings are coming up in project 3?
+What is on the agenda of the next one, and what was decided in the last one?
+Create a meeting in project 3 tomorrow at 10:00 with two agenda items; invite nobody
+Start it, record a decision for the first item, then cancel the meeting
 ```
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
 file path), `upload_attachment` (`file_path`, and `work_package_id` or
-`wiki_page_id`), `get_wiki_page`, `list_news`, `create_news` (`title`,
-`summary` and `description` are all required). A wiki page's ID is in the
+`wiki_page_id`), `get_wiki_page`, `list_work_package_file_links`,
+`list_news`, `create_news` (`title`, `summary` and `description` are all
+required). A wiki page's ID is in the
 link of the *Watch* item of the page's ⋯ menu (`/wiki_pages/<id>/watch`);
-the uploaded Markdown file reads `text/plain`.
+the uploaded Markdown file reads `text/plain`. For the meetings:
+`list_meetings` (`project_id`; `timing`: `upcoming`, `past` or `all`) and
+`get_meeting` (`meeting_id`; `offset` for a long agenda); then
+`create_meeting`, `add_meeting_agenda_item`, `update_meeting`
+(`state="in_progress"`), `add_meeting_outcome` and `delete_meeting`. Use a test
+project, with yourself as the only participant.
+
+**Expected:** a meeting's agenda comes in its sections, with the notes and
+outcomes of each item on their own lines. On OpenProject older than 17.4 the
+answer says that it doesn't give the agenda, on 17.4 and 17.5 that it doesn't
+give the outcomes: never that there are none. Creating a meeting says that
+nobody was e-mailed, and works from 17.4 on; an older version answers
+"Unavailable" and names 17.4.
+
+**Expected** for the linked files (they need a file storage in OpenProject):
+each file with its storage and its address there. Before you have signed in to
+the storage in OpenProject, the files are listed with access *unknown*, and
+the answer says where to sign in. A user whose role lacks *View file links*
+gets "Access denied", never "no files".
 
 The two file paths behave differently by transport:
 

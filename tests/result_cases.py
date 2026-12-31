@@ -33,10 +33,12 @@ import shutil
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, get_args
 from urllib.parse import parse_qs, urlsplit
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
@@ -64,7 +66,7 @@ def load(version: str, fixture: str) -> Any | None:
         path = FIXTURES / version / f"{name}.json"
         if not path.exists():
             continue
-        recorded = json.loads(path.read_text())
+        recorded = json.loads(path.read_text(encoding="utf-8"))
         if len(names) > 1 and recorded["status"] not in (200, 201):
             continue
         assert recorded["status"] in (200, 201), (version, name, recorded["status"])
@@ -108,14 +110,28 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_memberships": _all_pages,
     "get_all_projects": _all_pages,
     "list_work_package_relations": _all_pages,
+    "list_file_links": _all_pages,
     "get_all_work_packages": _all_pages,
+    "list_views": _all_pages,
 }
+
+
+def json_copy(value: Any) -> Any:
+    """A copy of a JSON value, as ``copy.deepcopy`` makes it, in half the
+    time: the parity check copies a response for each of its tool runs."""
+    if isinstance(value, dict):
+        return {key: json_copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_copy(item) for item in value]
+    return value
 
 
 class FakeClient:
     """An OpenProject client whose methods return the given bodies: a fresh
     copy on each call, a collection normalized as the gateways do, and a
     body some gateway reads into something else (``VIEWS``) as it does."""
+
+    base_url = "https://op.example.test"
 
     def __init__(
         self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
@@ -132,7 +148,7 @@ class FakeClient:
                 if callable(value):
                     value = value(self._bodies, *args, **kwargs)
                 return copy.deepcopy(value)
-            body = copy.deepcopy(self._bodies[name])
+            body = json_copy(self._bodies[name])
             if name in VIEWS:
                 return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body
@@ -646,6 +662,38 @@ def _categories_of(bodies: Bodies) -> dict[str, Any]:
     return {"project_id": id_of_href(first["_links"]["project"]["href"])}
 
 
+def _custom_fields_of(bodies: Bodies) -> dict[str, Any]:
+    """The project and type of the recorded schema, from its self link
+    (".../work_packages/schemas/<project>-<type>")."""
+    href = bodies["get_work_package_schema"]["_links"]["self"]["href"]
+    project, type_id = href.rsplit("/", 1)[1].split("-")
+    return {"project_id": int(project), "type_id": int(type_id)}
+
+
+# The types of the recorded project (custom_fields_types: Task, Milestone,
+# Summary task), the only ones the tool accepts. The first of them is the one
+# the calls ask for, so its ID can't change alone; the user field's values,
+# whose IDs have the same path, can. The call for a type without custom fields
+# asks for the second: the other IDs can change to it.
+_CUSTOM_FIELD_TYPES = {"argument type_id": (1, 2, 3)}
+_CUSTOM_FIELD_IDS = {**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (1,)}
+
+
+def _custom_field_searched(bodies: Bodies) -> dict[str, Any]:
+    """One field, and part of the name of one of its values (Raw)."""
+    schema = bodies["get_work_package_schema"]
+    key = next(
+        k for k, v in schema.items() if k[-1:].isdigit() and v["name"][9:] == "finish"
+    )
+    return {**_custom_fields_of(bodies), "field": key, "value_contains": "aw"}
+
+
+def _form_refused(*args: Any, **kwargs: Any) -> Any:
+    """The create form for a key that may not create work packages, as
+    recorded (error_403_custom_fields_form)."""
+    raise OpenProjectAPIError(403, "You are not authorized to access this resource.")
+
+
 def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
     """The recorded list's project, its first page of 5, and ``given``: the
     filters of the case, each a value or a function of the bodies."""
@@ -860,6 +908,16 @@ def _comment_of(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _edited_comment(bodies: Bodies) -> dict[str, Any]:
+    """The recorded edit: the comment read before it, and the text sent."""
+    before = bodies["get_activity"]
+    return {
+        "work_package_id": id_of_href(before["_links"]["workPackage"]["href"]),
+        "activity_id": before["id"],
+        "comment": bodies["update_work_package_comment"]["comment"]["raw"],
+    }
+
+
 # --- relations (#277 area 9) -------------------------------------------------------
 #
 # Recorded on 15-18 (tests/contract/record_fixtures.py): a follows relation
@@ -984,6 +1042,179 @@ def _relation_candidates(*, query: bool) -> Callable[[Bodies], dict[str, Any]]:
             "offset": 0,
             "page_size": 20,
         }
+
+    return arguments
+
+
+# --- watchers ----------------------------------------------------------------------
+
+
+def _watched(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's work package, from its self href
+    (/api/v3/work_packages/<id>/watchers)."""
+    href = bodies["list_work_package_watchers"]["_links"]["self"]["href"]
+    return {"work_package_id": id_of_href(href.removesuffix("/watchers"))}
+
+
+def _listed_meetings(timing: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The first page of the ``timing`` meetings of the recorded project."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        elements = bodies["get_meetings"]["_embedded"]["elements"]
+        links = elements[0]["_links"] if elements else {"project": {"href": "/7421"}}
+        return {
+            "project_id": id_of_href(links["project"]["href"]),
+            "timing": timing,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
+def _meeting_page(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {
+        "meeting_id": bodies["get_meeting"]["id"],
+        "offset": offset,
+        "page_size": page_size,
+    }
+
+
+def _created_meeting(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that created the recorded meeting."""
+    meeting = bodies["create_meeting"]
+    return {
+        "project_id": id_of_href(meeting["_links"]["project"]["href"]),
+        "title": meeting["title"],
+        "starts_at": datetime.fromisoformat(meeting["startTime"]),
+        "duration_hours": 1.5,
+        "location": meeting["location"],
+    }
+
+
+def _updated_meeting(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that opened the recorded meeting and replaced its
+    participants."""
+    meeting = bodies["update_meeting"]
+    people = meeting["_links"]["participants"]
+    return {
+        "meeting_id": meeting["id"],
+        "state": "open",
+        "participant_ids": [id_of_href(person["href"]) for person in people],
+    }
+
+
+def _written_item(method: str, **arguments: Any) -> Callable[[Bodies], dict[str, Any]]:
+    """An agenda tool's arguments for the recorded item of ``method``."""
+
+    def given(bodies: Bodies) -> dict[str, Any]:
+        found = {"meeting_id": bodies["get_meeting"]["id"], **arguments}
+        if method != "create_meeting_agenda_item":
+            found["agenda_item_id"] = bodies[method]["id"]
+        return found
+
+    return given
+
+
+_EMPTY: Mapping[str, Any] = {"_embedded": {"elements": []}}
+_MEETING_KINDS = {
+    "_embedded.elements[].itemType": ("simple", "work_package"),
+    "_embedded.elements[]._embedded.outcomes[].kind": (
+        "information",
+        "decision",
+        "work_package",
+    ),
+}
+_MEETING_ITEM_KINDS = {
+    "itemType": ("simple", "work_package"),
+    "_embedded.outcomes[].kind": ("information", "decision", "work_package"),
+}
+
+
+def _available_watchers(bodies: Bodies) -> dict[str, Any]:
+    """The recorded call's page, from the collection's self href, which names
+    the users OpenProject filtered, not the work package."""
+    href = bodies["list_available_watchers"]["_links"]["self"]["href"]
+    query = parse_qs(urlsplit(href).query)
+    page_size = int(query["pageSize"][0])
+    offset = (int(query["offset"][0]) - 1) * page_size
+    return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
+
+
+# --- file links -------------------------------------------------------------------
+
+_FILE_STATES = tuple(
+    f"urn:openproject-org:api:v3:file-links:{state}"
+    for state in (
+        "permission:ViewAllowed",
+        "permission:ViewNotAllowed",
+        "NotFound",
+        "Error",
+    )
+)
+_SIGN_INS = tuple(
+    f"urn:openproject-org:api:v3:storages:authorization:{state}"
+    for state in ("NotConnected", "FailedAuthorization", "Connected", "Error")
+)
+
+
+def _linked_files(bodies: Bodies) -> dict[str, Any]:
+    return {"work_package_id": 7411, "offset": 0, "page_size": 20}
+
+
+def _file_address(bodies: Bodies, file_link_id: int) -> str:
+    return f"https://files.example.test/index.php/f/{file_link_id}?openfile=1"
+
+
+# --- saved queries -----------------------------------------------------------------
+
+
+def _listed_queries(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's project, from the filter in its self href."""
+    href = bodies["list_queries"]["_links"]["self"]["href"]
+    filters = json.loads(parse_qs(urlsplit(href).query)["filters"][0])
+    return {
+        "project_id": int(filters[0]["project_id"]["values"][0]),
+        "offset": 1,
+        "page_size": 2,
+    }
+
+
+def _query_run(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
+    return lambda bodies: {
+        "query_id": bodies["run_query"]["id"],
+        "offset": offset,
+        "page_size": page_size,
+    }
+
+
+# --- notifications -----------------------------------------------------------------
+
+
+def _listed_notifications(show: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded call's page. The reason and the project only narrow it."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        return {
+            "show": show,
+            "reasons": None,
+            "project_id": None,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
+MARKS = {"mark_notifications_read": True, "mark_notifications_unread": True}
+
+
+def _marked(read: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The notifications the recording read back."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        elements = bodies["get_notifications"]["_embedded"]["elements"]
+        return {"notification_ids": [n["id"] for n in elements], "read": read}
 
     return arguments
 
@@ -1510,6 +1741,35 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         fixed={"list_work_package_children": EMPTY_WORK_PACKAGES},
         label="no children",
     ),
+    # saved queries (#54): a project's, and none; what one finds, grouped with
+    # sums, in manual order (which op-mcp pages itself), someone else's public
+    # one, and one without filters
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection", "list_views": "views_collection"},
+        _listed_queries,
+    ),
+    ResultCase(
+        "list_queries",
+        {"list_queries": "queries_collection_empty"},
+        lambda bodies: {"project_id": 7421, "offset": 0, "page_size": 50},
+        label="none",
+    ),
+    *(
+        ResultCase(
+            "run_query",
+            {"run_query": fixture, "get_statuses": "statuses_collection"},
+            _query_run(*page),
+            label=label,
+            values={"_embedded.results._embedded.elements[].percentageDone": _PROGRESS},
+        )
+        for label, fixture, page in (
+            ("grouped", "query_run_grouped", (0, 2)),
+            ("by hand", "query_run_by_hand", (1, 2)),
+            ("public", "query_run_public", (0, 20)),
+            ("no filters", "query_run_dropped_filter", (0, 20)),
+        )
+    ),
     # work-package reference lists, activities and allowed values (#277 area
     # 7): every type and one project's (17+: also under /workspaces), the
     # statuses, the priorities; a work package's activities, and none; an
@@ -1539,6 +1799,55 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         arguments=lambda bodies: {"project_id": 3},
         fixed={"get_categories": EMPTY_COLLECTION},
         label="no categories",
+    ),
+    # a type's custom fields (#56): with the values they accept, for a key
+    # that may not create work packages and so can't read them, and none
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+            "get_by_href": "custom_fields_users",
+        },
+        _custom_fields_of,
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema",
+            "get_create_form": "custom_fields_form",
+        },
+        _custom_field_searched,
+        label="searched",
+        # The multi-value list and the date field, on every recorded major.
+        values={
+            **_CUSTOM_FIELD_IDS,
+            "argument field": ("customField10", "customField6"),
+        },
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_as_viewer",
+        },
+        _custom_fields_of,
+        fixed={"get_create_form": _form_refused},
+        label="as a viewer",
+        values=_CUSTOM_FIELD_IDS,
+    ),
+    ResultCase(
+        "list_custom_fields",
+        {
+            "get_types": "custom_fields_types",
+            "get_work_package_schema": "custom_fields_schema_none",
+        },
+        _custom_fields_of,
+        label="no custom fields",
+        values={**_CUSTOM_FIELD_TYPES, "_embedded.elements[].id": (2,)},
     ),
     ResultCase("list_statuses", {"get_statuses": "statuses_collection"}),
     ResultCase("list_priorities", {"get_priorities": "priorities_collection"}),
@@ -1716,6 +2025,16 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "get_user": "users_me",
         },
         _comment_of,
+    ),
+    # a comment edited by its author (#59)
+    ResultCase(
+        "update_work_package_comment",
+        {
+            "get_activity": "activity_comment",
+            "update_work_package_comment": "activity_comment_updated",
+            "get_user": "users_me",
+        },
+        _edited_comment,
     ),
     ResultCase(
         "delete_work_package",
@@ -1968,6 +2287,271 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"list_work_package_relations": "relations_collection"},
         _listed_relations,
         values={"_embedded.elements[].type": RELATION_TYPES},
+    ),
+    # watchers: a work package with one, and with none; the candidates; the
+    # answer is the user when they are added (201) and when they watched it
+    # already (200)
+    *(
+        ResultCase(
+            "list_work_package_watchers",
+            {"list_work_package_watchers": fixture},
+            _watched,
+            label=label,
+        )
+        for label, fixture in (
+            ("watched", "watchers_collection"),
+            ("nobody", "watchers_collection_empty"),
+        )
+    ),
+    ResultCase(
+        "list_available_watchers",
+        {"list_available_watchers": "available_watchers_collection"},
+        _available_watchers,
+    ),
+    *(
+        ResultCase(
+            "add_work_package_watcher",
+            {"add_work_package_watcher": fixture},
+            lambda bodies: {
+                "work_package_id": 7411,
+                "user_id": bodies["add_work_package_watcher"]["id"],
+            },
+            label=label,
+        )
+        for label, fixture in (
+            ("added", "watcher_added"),
+            ("already watching", "watcher_added_again"),
+        )
+    ),
+    # file links: files in every state, a storage nobody signed in to behind
+    # the unknown ones; and none, where the work package says that the key's
+    # user would see them
+    ResultCase(
+        "list_work_package_file_links",
+        {"list_file_links": "file_links_collection", "get_storage": "storage_new"},
+        _linked_files,
+        fixed={"get_file_link_address": _file_address},
+        values={
+            "_embedded.elements[]._links.status.href": _FILE_STATES,
+            "_links.authorizationState.href": _SIGN_INS,
+        },
+    ),
+    ResultCase(
+        "list_work_package_file_links",
+        {
+            "list_file_links": "file_links_collection_empty",
+            "get_work_package": "work_package_files_visible",
+        },
+        _linked_files,
+        # No file to ask for: the tool only names them.
+        fixed={"get_storage": {}, "get_file_link_address": _file_address},
+        label="none",
+    ),
+    ResultCase(
+        "remove_work_package_watcher",
+        arguments=lambda bodies: {"work_package_id": 7411, "user_id": 7412},
+        fixed={"remove_work_package_watcher": True},
+    ),
+    # meetings (#661): the project's, by time, and none; a meeting as every
+    # version sends it, with an agenda without sections; and from 17 on its
+    # agenda, whole, one page of it, and as someone reads it who can't see one
+    # of its work packages, and a meeting of a series
+    *(
+        ResultCase(
+            "list_meetings",
+            {"get_meetings": f"meetings_collection{fixture}"},
+            _listed_meetings(timing),
+            fixed={
+                "get_project": {"id": 7421},
+                "test_connection": {"coreVersion": "16.6.10"},
+            },
+            label=label,
+        )
+        for label, fixture, timing in (
+            ("all", "", "all"),
+            ("upcoming", "_upcoming", "upcoming"),
+            ("past", "_past", "past"),
+            ("none", "_no_permission", "upcoming"),
+        )
+    ),
+    ResultCase(
+        "get_meeting",
+        {"get_meeting": "meeting"},
+        _meeting_page(0, 50),
+        fixed={
+            "get_meeting_agenda_items": _EMPTY,
+            "get_meeting_sections": _EMPTY,
+            "test_connection": {"coreVersion": "16.6.10"},
+        },
+        label="without agenda",
+    ),
+    *(
+        ResultCase(
+            "get_meeting",
+            {
+                "get_meeting": meeting,
+                "get_meeting_agenda_items": f"{agenda}agenda_items{reader}",
+                "get_meeting_sections": f"{agenda}sections",
+            },
+            _meeting_page(offset, page_size),
+            fixed={"test_connection": {"coreVersion": "17.5.1"}},
+            label=label,
+            values=_MEETING_KINDS,
+        )
+        for label, meeting, agenda, reader, offset, page_size in (
+            ("agenda", "meeting", "meeting_", "", 0, 50),
+            ("page of the agenda", "meeting", "meeting_", "", 1, 2),
+            ("as a reader", "meeting", "meeting_", "_as_reader", 0, 50),
+            ("series", "meeting_in_series", "meeting_in_series_", "", 0, 50),
+        )
+    ),
+    # and what the tools that write meetings answer: a new one, one opened with
+    # other participants, one deleted with its agenda, a date of a series
+    # cancelled; a section and items added, changed and deleted; outcomes
+    ResultCase(
+        "create_meeting",
+        {"create_meeting": "meeting_created"},
+        _created_meeting,
+        fixed={"get_project": {"id": 7423}},
+    ),
+    ResultCase(
+        "update_meeting",
+        {
+            "get_meeting": "meeting_updated",
+            "update_meeting": "meeting_updated_participants_replaced",
+            "get_meeting_sections": "meeting_sections",
+        },
+        _updated_meeting,
+        fixed={"test_connection": {"coreVersion": "18.0.3"}},
+    ),
+    *(
+        ResultCase(
+            "delete_meeting",
+            {
+                "get_meeting": meeting,
+                "get_meeting_agenda_items": f"{meeting}_agenda_items",
+                "get_meeting_sections": f"{meeting}_sections",
+            },
+            lambda bodies: {"meeting_id": bodies["get_meeting"]["id"]},
+            fixed={"get_meeting_series": {"notify": False}, "delete_meeting": True},
+            label=label,
+            values=_MEETING_KINDS,
+        )
+        for label, meeting in (("single", "meeting"), ("series", "meeting_in_series"))
+    ),
+    ResultCase(
+        "add_meeting_section",
+        {"get_meeting": "meeting", "create_meeting_section": "meeting_section_created"},
+        lambda bodies: {
+            "meeting_id": bodies["get_meeting"]["id"],
+            "title": bodies["create_meeting_section"]["title"],
+        },
+    ),
+    ResultCase(
+        "delete_meeting_section",
+        {
+            "get_meeting": "meeting",
+            "get_meeting_section": "meeting_section",
+            "get_meeting_agenda_items": "meeting_agenda_items_of_section",
+        },
+        lambda bodies: {
+            "meeting_id": bodies["get_meeting"]["id"],
+            "section_id": bodies["get_meeting_section"]["id"],
+        },
+        fixed={"delete_meeting_section": True},
+        values=_MEETING_KINDS,
+    ),
+    *(
+        ResultCase(
+            "add_meeting_agenda_item",
+            {
+                "get_meeting": "meeting",
+                "create_meeting_agenda_item": f"meeting_agenda_item_created{kind}",
+            },
+            _written_item("create_meeting_agenda_item", **arguments),
+            label=label,
+            values=_MEETING_ITEM_KINDS,
+        )
+        for label, kind, arguments in (
+            ("topic", "", {"title": "Contract order"}),
+            ("work package", "_work_package", {"work_package_id": 7424}),
+        )
+    ),
+    ResultCase(
+        "update_meeting_agenda_item",
+        {
+            "get_meeting": "meeting",
+            "get_meeting_agenda_item": "meeting_agenda_item_before_update",
+            "update_meeting_agenda_item": "meeting_agenda_item_updated",
+        },
+        _written_item(
+            "update_meeting_agenda_item",
+            title="Contract new order",
+            notes="Contract new notes",
+        ),
+        values=_MEETING_ITEM_KINDS,
+    ),
+    ResultCase(
+        "delete_meeting_agenda_item",
+        {"get_meeting": "meeting", "get_meeting_agenda_item": "meeting_agenda_item"},
+        _written_item("get_meeting_agenda_item"),
+        fixed={"delete_meeting_agenda_item": True},
+        values=_MEETING_ITEM_KINDS,
+    ),
+    *(
+        ResultCase(
+            "add_meeting_outcome",
+            {
+                "get_meeting": "meeting",
+                "get_meeting_agenda_item": "meeting_agenda_item",
+                "create_meeting_outcome": f"meeting_outcome_created{kind}",
+            },
+            _written_item("get_meeting_agenda_item", **arguments),
+            label=label,
+            values={"kind": ("information", "decision", "work_package")},
+        )
+        for label, kind, arguments in (
+            ("decision", "", {"notes": "Contract yes", "kind": "decision"}),
+            ("work package", "_work_package", {"work_package_id": 7425}),
+        )
+    ),
+    # notifications: every reason, read ones among them, and none; what
+    # marking some and all of them reads back (OpenProject answers 204)
+    *(
+        ResultCase(
+            "list_notifications",
+            {"get_notifications": fixture},
+            _listed_notifications(show),
+            label=show,
+        )
+        for show, fixture in (
+            ("unread", "notifications_collection"),
+            ("read", "notifications_collection_empty"),
+            ("all", "notifications_collection_all"),
+        )
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_marked_collection"},
+        _marked(read=True),
+        fixed=MARKS,
+        label="some read",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_collection"},
+        _marked(read=False),
+        fixed=MARKS,
+        label="some unread",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_unread_count_none"},
+        lambda bodies: {"mark_all": True, "read": True},
+        fixed=MARKS,
+        label="all read",
+        # Without notification_ids, true is its only valid value.
+        values={"argument mark_all": (True,)},
     ),
     *(
         ResultCase(

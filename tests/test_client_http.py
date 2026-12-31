@@ -27,6 +27,7 @@ from aioresponses.core import normalize_url
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
+from openproject_mcp.api.errors import Conflict
 from openproject_mcp.api.transport import (
     _CREDENTIALS_IN_REDIRECT,
     NOT_FOUND_HINT,
@@ -676,6 +677,72 @@ async def test_news_query_includes_sort(client, http):
     assert _query(url) == {"sortBy": sort, "offset": "1", "pageSize": "5"}
 
 
+async def test_meetings_send_the_filters_and_the_page(client, http):
+    """GET /meetings (#661)."""
+    http.get(re.compile(rf"{API}/meetings.*"), payload={"total": 0})
+    result = await client.get_meetings("[]", sort_by="[[]]", offset=1, page_size=5)
+    assert result["_embedded"]["elements"] == []
+    ((_, url, _),) = _calls(http)
+    expected = {"filters": "[]", "sortBy": "[[]]", "offset": "1", "pageSize": "5"}
+    assert _query(url) == expected
+
+
+async def test_a_meeting_and_its_agenda_are_read(client, http):
+    http.get(f"{API}/meetings/7", payload={"id": 7})
+    assert (await client.get_meeting(7))["id"] == 7
+    for method, path in (
+        (client.get_meeting_agenda_items, "agenda_items"),
+        (client.get_meeting_sections, "sections"),
+    ):
+        http.get(f"{API}/meetings/7/{path}", payload={"total": 0, "count": 0})
+        assert (await method(7))["_embedded"]["elements"] == []
+
+
+async def test_meetings_are_written_with_the_lock_version_read(client, http):
+    """A change goes out once, with the version it was made from (#661)."""
+    http.post(f"{API}/meetings", payload={"id": 7})
+    http.patch(f"{API}/meetings/7", payload={"id": 7})
+    http.patch(f"{API}/meetings/7", status=409, payload={})
+    http.delete(f"{API}/meetings/7", status=204)
+    http.get(f"{API}/recurring_meetings/8", payload={"notify": True})
+    assert (await client.create_meeting({"title": "x"}))["id"] == 7
+    current = {"id": 7, "lockVersion": 4}
+    await client.update_meeting(current, {"title": "y"})
+    with pytest.raises(Conflict):
+        await client.update_meeting(current, {"title": "y"})
+    assert await client.delete_meeting(7) is True
+    assert await client.get_meeting_series(8) == {"notify": True}
+    calls = _calls(http)
+    assert [call[0] for call in calls] == ["POST", "PATCH", "PATCH", "DELETE", "GET"]
+    assert calls[1][2]["json"] == {"title": "y", "lockVersion": 4}
+
+
+@pytest.mark.parametrize("under", [None, 7], ids=["17.6+", "17.4"])
+async def test_an_agenda_is_written_where_the_version_takes_it(client, http, under):
+    sections = f"{API}/meetings/7/sections" if under else f"{API}/meeting_sections"
+    items = f"{API}/meetings/7/agenda_items"
+    items = items if under else f"{API}/meeting_agenda_items"
+    http.post(sections, payload={"id": 1})
+    http.delete(f"{sections}/1", status=204)
+    http.post(items, payload={"id": 2})
+    http.patch(f"{items}/2", payload={"id": 2})
+    http.delete(f"{items}/2", status=204)
+    await client.create_meeting_section({"title": "x"}, under)
+    await client.delete_meeting_section(1, under)
+    await client.create_meeting_agenda_item({"title": "x"}, under)
+    current = {"id": 2, "lockVersion": 1}
+    await client.update_meeting_agenda_item(current, {"title": "y"}, under)
+    await client.delete_meeting_agenda_item(2, under)
+    assert _calls(http)[3][2]["json"] == {"title": "y", "lockVersion": 1}
+
+    http.get(f"{API}/meetings/7/sections/1", payload={"id": 1})
+    http.get(f"{API}/meetings/7/agenda_items/2", payload={"id": 2})
+    http.post(f"{API}/meeting_outcomes", payload={"id": 3})
+    assert (await client.get_meeting_section(7, 1))["id"] == 1
+    assert (await client.get_meeting_agenda_item(7, 2))["id"] == 2
+    assert (await client.create_meeting_outcome({"kind": "decision"}))["id"] == 3
+
+
 # --- request bodies ---------------------------------------------------------------
 
 
@@ -821,6 +888,16 @@ async def test_add_comment_payload(client, http, internal):
     assert kwargs["json"] == expected
 
 
+async def test_update_comment_payload(client, http):
+    """The text as a plain string, unlike a new comment's (#59)."""
+    url = f"{API}/activities/9"
+    http.get(url, payload={"id": 9})
+    assert await client.get_activity(9) == {"id": 9}
+    http.patch(url, payload={"id": 9})
+    await client.update_work_package_comment(9, "**hi**")
+    assert _calls(http)[-1][2]["json"] == {"comment": "**hi**"}
+
+
 async def test_create_project_payload(client, http):
     http.post(f"{API}/projects", payload={"id": 1}, status=201)
     await client.create_project(
@@ -923,6 +1000,110 @@ async def test_relation_candidates_without_query_or_page(client, http):
     assert _query(url) == {"type": "relates"}
 
 
+async def test_a_work_package_schema_is_read_by_project_and_type(client, http):
+    http.get(f"{API}/work_packages/schemas/3-1", payload={"_type": "Schema"})
+    assert await client.get_work_package_schema(3, 1) == {"_type": "Schema"}
+
+
+async def test_watchers_are_a_normalized_collection(client, http):
+    """GET /work_packages/{id}/watchers (#53) has no paging."""
+    http.get(f"{API}/work_packages/7/watchers", payload={"total": 0, "count": 0})
+    result = await client.list_work_package_watchers(7)
+    assert result["_embedded"] == {"elements": []}
+
+
+async def test_file_links_are_read_whole(client, http):
+    """GET /work_packages/{id}/file_links (#707); a page size of 0 only
+    counts, without asking the storages."""
+    url = f"{API}/work_packages/7/file_links"
+    http.get(f"{url}?offset=1&pageSize=1000", payload={"total": 0, "count": 0})
+    result = await client.list_file_links(7)
+    assert result["_embedded"] == {"elements": []}
+    http.get(f"{url}?pageSize=0", payload={"total": 4, "count": 0})
+    assert await client.count_file_links(7) == 4
+    http.get(f"{API}/storages/3", payload={"id": 3, "name": "Drawings"})
+    assert (await client.get_storage(3))["name"] == "Drawings"
+
+
+@pytest.mark.parametrize(
+    "arguments, query",
+    [
+        ({"offset": 2, "page_size": 20}, {"offset": "2", "pageSize": "20"}),
+        ({}, {}),
+    ],
+)
+async def test_available_watchers_send_the_page(client, http, arguments, query):
+    path = "/work_packages/7/available_watchers"
+    http.get(re.compile(rf"{re.escape(API + path)}.*"), payload={"total": 0})
+    result = await client.list_available_watchers(7, **arguments)
+    assert result["_embedded"] == {"elements": []}
+    ((_, url, _),) = _calls(http)
+    assert urlsplit(url).path == f"/api/v3{path}"
+    assert _query(url) == query
+
+
+@pytest.mark.parametrize("filters", [None, '[{"project_id": {}}]'])
+async def test_saved_queries_and_their_views(client, http, filters):
+    """GET /queries (#54) has no paging; GET /views is read page by page."""
+    http.get(
+        re.compile(rf"{re.escape(API)}/(queries|views).*"), payload={}, repeat=True
+    )
+    assert (await client.list_queries(filters))["_embedded"] == {"elements": []}
+    assert (await client.list_views(filters))["_embedded"] == {"elements": []}
+    sent = {} if filters is None else {"filters": filters}
+    (_, queries, _), (_, views, _) = _calls(http)
+    assert _query(queries) == sent
+    assert _query(views) == sent | {"offset": "1", "pageSize": "100"}
+
+
+async def test_a_saved_query_runs_with_the_page(client, http):
+    http.get(f"{API}/queries/7?offset=2&pageSize=20", payload={"id": 7})
+    assert await client.run_query(7, offset=2, page_size=20) == {"id": 7}
+
+
+async def test_a_watcher_is_sent_as_a_user_link(client, http):
+    """The payload of the work package's addWatcher link (#53)."""
+    url = f"{API}/work_packages/7/watchers"
+    http.post(url, status=201, payload={"id": 9, "name": "Ada"})
+    assert (await client.add_work_package_watcher(7, 9))["id"] == 9
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"] == {"user": {"href": "/api/v3/users/9"}}
+
+
+async def test_notifications_send_the_query(client, http):
+    """GET /notifications (#55): the filters, the order and the page."""
+    http.get(re.compile(rf"{re.escape(API)}/notifications.*"), payload={"total": 0})
+    result = await client.get_notifications(
+        filters="[]", sort_by='[["id", "desc"]]', offset=2, page_size=20
+    )
+    assert result["_embedded"] == {"elements": []}
+    ((_, url, _),) = _calls(http)
+    assert _query(url) == {
+        "filters": "[]",
+        "sortBy": '[["id", "desc"]]',
+        "offset": "2",
+        "pageSize": "20",
+    }
+
+
+async def test_notifications_without_a_query(client, http):
+    http.get(f"{API}/notifications", payload={"total": 0})
+    assert (await client.get_notifications())["total"] == 0
+
+
+@pytest.mark.parametrize("read, action", [(True, "read_ian"), (False, "unread_ian")])
+async def test_marking_notifications_sends_the_filters(client, http, read, action):
+    """The filters say which: without them OpenProject would change them all."""
+    http.post(re.compile(rf"{re.escape(API)}/notifications/.*"), status=204)
+    mark = client.mark_notifications_read if read else client.mark_notifications_unread
+    filters = '[{"id": {"operator": "=", "values": ["5"]}}]'
+    assert await mark(filters) is True
+    ((method, url, _),) = _calls(http)
+    assert method == "POST"
+    assert urlsplit(url).path == f"/api/v3/notifications/{action}"
+    assert _query(url) == {"filters": filters}
+
+
 @pytest.mark.parametrize(
     "call,path",
     [
@@ -933,6 +1114,10 @@ async def test_relation_candidates_without_query_or_page(client, http):
         (lambda c: c.delete_work_package_relation(1), "/relations/1"),
         (lambda c: c.delete_news(1), "/news/1"),
         (lambda c: c.delete_attachment(1), "/attachments/1"),
+        (
+            lambda c: c.remove_work_package_watcher(1, 9),
+            "/work_packages/1/watchers/9",
+        ),
     ],
 )
 async def test_deletes_return_true(client, http, call, path):

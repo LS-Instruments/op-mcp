@@ -15,6 +15,7 @@ from fastmcp.exceptions import ToolError
 from fixtures import hal
 from pydantic import Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
+from test_meeting_writes import OUTCOME, _placed, _stored
 from tool_args import validate_args
 
 from openproject_mcp import compat, params
@@ -24,9 +25,12 @@ from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.tools import (
     attachments,
+    file_links,
     hierarchy,
+    meetings,
     relations,
     time_entries,
+    watchers,
     work_packages,
 )
 from openproject_mcp.utils import compat_docs
@@ -34,7 +38,11 @@ from openproject_mcp.utils import compat_docs
 SEMANTIC = "PROJ-42"
 RESOLVED = 1234
 SPEC_17 = {
-    "paths": {"/api/v3/work_packages/{id}": {}},
+    "paths": {
+        "/api/v3/work_packages/{id}": {},
+        "/api/v3/meetings/{id}/agenda_items": {},
+        "/api/v3/meeting_outcomes": {},
+    },
     "components": {
         "schemas": {
             "WorkPackageModel": {
@@ -62,6 +70,12 @@ PARAMETERS = [
     (work_packages, "delete_work_package", "work_package_id", {}),
     (work_packages, "get_work_package_allowed_values", "work_package_id", {}),
     (work_packages, "add_work_package_comment", "work_package_id", {"comment": "c"}),
+    (
+        work_packages,
+        "update_work_package_comment",
+        "work_package_id",
+        {"activity_id": 5, "comment": "c"},
+    ),
     (work_packages, "list_work_package_activities", "work_package_id", {}),
     (
         work_packages,
@@ -90,6 +104,11 @@ PARAMETERS = [
         "work_package_id",
         {"type": "relates"},
     ),
+    (watchers, "list_work_package_watchers", "work_package_id", {}),
+    (watchers, "list_available_watchers", "work_package_id", {}),
+    (file_links, "list_work_package_file_links", "work_package_id", {}),
+    (watchers, "add_work_package_watcher", "work_package_id", {"user_id": 9}),
+    (watchers, "remove_work_package_watcher", "work_package_id", {"user_id": 9}),
     (
         time_entries,
         "create_time_entry",
@@ -100,25 +119,42 @@ PARAMETERS = [
     (time_entries, "list_time_entry_activities", "work_package_id", {}),
     (attachments, "list_attachments", "work_package_id", {}),
     (attachments, "upload_attachment", "work_package_id", {"file_path": "FILE"}),
+    (meetings, "add_meeting_agenda_item", "work_package_id", {"meeting_id": 7}),
+    (
+        meetings,
+        "add_meeting_outcome",
+        "work_package_id",
+        {"meeting_id": 7, "agenda_item_id": 11},
+    ),
 ]
+# The tools that need a version of OpenProject themselves, and so read it
+# first: that version is what an older server's answer names (#661).
+GATED = {"add_meeting_agenda_item": "17.4", "add_meeting_outcome": "17.6"}
+# The tool that sends no work package: it compares the numeric ID with the
+# comment's own work package, and fails when they differ (#59).
+COMPARED = "update_work_package_comment"
 IDS = [f"{tool}.{param}" for _, tool, param, _ in PARAMETERS]
 
 EMPTY = {"_embedded": {"elements": []}, "total": 0, "count": 0}
 
 
 def _work_package(wp_id):
-    return hal.work_package(wp_id, f"WP {wp_id}", displayId=str(wp_id))
+    body = hal.work_package(wp_id, f"WP {wp_id}", displayId=str(wp_id))
+    # Without it an empty list of linked files is refused (#707).
+    body["_links"]["fileLinks"] = {"href": f"/api/v3/work_packages/{wp_id}/file_links"}
+    return body
 
 
 class FakeClient:
     """Answers every call with something plausible and records it. GET
     /work_packages/PROJ-42 is work package 1234."""
 
-    def __init__(self, version="17.9.8", spec=None, missing=None):
+    def __init__(self, version="17.9.8", spec=None, missing=None, commented=None):
         self.calls = []
         self.version = version
         self.spec = SPEC_17 if spec is None else spec
         self.missing = missing  # an exception for the semantic GET
+        self.commented = commented or RESOLVED  # the work package of the comment
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -144,12 +180,17 @@ class FakeClient:
             return _work_package(ref)
         if name in ("create_work_package", "update_work_package"):
             return _work_package(RESOLVED)
-        if name == "delete_work_package":
+        if name == "add_work_package_watcher":
+            return {"id": 9, "name": "Ada"}
+        if name in ("delete_work_package", "remove_work_package_watcher"):
             return True
         if name == "get_time_entry_activities":
             return [{"id": 1, "name": "Development", "default": True}]
         if name == "add_work_package_comment":
             return hal.comment_answer({"id": 5, "comment": {"raw": "c"}})
+        if name in ("get_activity", "update_work_package_comment"):
+            on = {"workPackage": {"href": f"/api/v3/work_packages/{self.commented}"}}
+            return hal.comment_answer({"id": 5, "comment": {"raw": "c"}, "_links": on})
         if name == "create_time_entry":
             return hal.time_entry(9, embedded=True)
         if name == "create_work_package_relation":
@@ -166,6 +207,12 @@ class FakeClient:
                 "status": "uploaded",
                 "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada"}},
             }
+        if name == "get_meeting":
+            return _stored(state="in_progress")
+        if name in ("get_meeting_agenda_item", "create_meeting_agenda_item"):
+            return _placed()
+        if name == "create_meeting_outcome":
+            return OUTCOME
         if name == "get_work_package_form":
             return {"_embedded": {"schema": {}, "payload": {}}}
         return dict(EMPTY)
@@ -183,7 +230,7 @@ def _arguments(others, tmp_path):
     arguments = dict(others)
     if arguments.get("file_path") == "FILE":
         path = tmp_path / "f.txt"
-        path.write_text("content")
+        path.write_text("content", encoding="utf-8")
         arguments["file_path"] = str(path)
     return arguments
 
@@ -349,7 +396,8 @@ async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
     assert len(gets) == 1, fake.calls  # one GET resolves it
     downstream = repr(fake.downstream())
     assert SEMANTIC not in downstream
-    if tool != "get_work_package":  # its one request is the resolving GET
+    # get_work_package's one request is the resolving GET.
+    if tool not in ("get_work_package", COMPARED):
         assert str(RESOLVED) in downstream
 
 
@@ -358,14 +406,14 @@ async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
 async def test_a_numeric_id_costs_no_extra_request(
     tool_text, tmp_path, module, tool, parameter, others, value
 ):
-    fake = FakeClient()
+    fake = FakeClient(commented=77)
     arguments = {**_arguments(others, tmp_path), parameter: value}
     await tool_text(tool, fake, **arguments)
     names = [c[0] for c in fake.calls]
     # Nor the version and spec checks a project-based ID needs (the spec may
     # still be read for the project scope).
-    assert "test_connection" not in names
-    assert "77" in repr(fake.calls)
+    assert tool in GATED or "test_connection" not in names
+    assert tool == COMPARED or "77" in repr(fake.calls)
     assert not any(
         c[0] == "get_work_package" and isinstance(c[1][0], str)
         for c in fake.calls
@@ -382,7 +430,8 @@ async def test_a_direct_call_with_a_bad_id_is_invalid_input(
     arguments = {**_arguments(others, tmp_path), parameter: "not an id"}
     with pytest.raises(ToolError, match=r"^Invalid input: .*pass a work package ID"):
         await getattr(module, tool)(**arguments, client=fake)
-    assert fake.calls == []
+    checks = {"test_connection", "get_api_spec"} if tool in GATED else set()
+    assert {call[0] for call in fake.calls} <= checks
 
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
@@ -393,6 +442,10 @@ async def test_an_older_server_says_unavailable(
     arguments = {**_arguments(others, tmp_path), parameter: SEMANTIC}
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
         await tool_text(tool, fake, **arguments)
+    if tool in GATED:
+        assert f"need OpenProject {GATED[tool]} or later" in str(caught.value)
+        assert not [c for c in fake.calls if "meeting" in c[0]]
+        return
     assert (
         "Work package IDs like 'PROJ-42' need OpenProject 17.4 or later; this "
         "server runs 16.6.10. Use the numeric work package ID."

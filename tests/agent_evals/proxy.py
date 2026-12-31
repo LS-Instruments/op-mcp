@@ -26,7 +26,14 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
 
 So the files hold the final state as soon as the agent's last write
 returns, and the checks the calls after it, and the graders read them after
-the run. Nothing here talks to the
+the run.
+
+With ``--text-only`` the agent reads what Claude Desktop's reads (#634): each
+answer loses its structured part (JSON), and each tool the schema that
+promises one. Claude Code gives its model the JSON when there is one, Desktop
+the text (ADR 0006).
+
+Nothing here talks to the
 model or to any other MCP server.
 
 Run as ``python -m agent_evals.proxy --state-dir ... --repo ... --uv ...``
@@ -45,6 +52,7 @@ from typing import IO, Any
 
 from . import cases, checks, history, plan, sandbox, snapshot
 from .opapi import Api
+from .text_only import without_json
 
 OUT = Path("op-eval")
 _WRITE_PREFIXES = ("create_", "update_", "delete_", "add_", "upload_")
@@ -53,7 +61,7 @@ _WRITE_PREFIXES = ("create_", "update_", "delete_", "add_", "upload_")
 def _write(path: Path, text: str) -> None:
     """Replace a file atomically, so a grader never reads half of it."""
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text)
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
 
 
@@ -82,7 +90,10 @@ def check_types(api: Api, project_id: int, case: str) -> None:
 
 
 class Relay:
+    text_only = False
+
     def __init__(self, args: argparse.Namespace) -> None:
+        self.text_only = args.text_only
         self.state_dir = Path(args.state_dir)
         self.repo = Path(args.repo)
         self.uv = args.uv
@@ -244,7 +255,7 @@ class Relay:
                 "error": bool("error" in msg or result.get("isError")),
             }
             self.calls.append(call)
-            with open(OUT / "calls.jsonl", "a") as f:
+            with open(OUT / "calls.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps(call) + "\n")
             if call["write"]:
                 self.refresh()
@@ -282,6 +293,8 @@ class Relay:
                     self.on_response(msg)
                 except Exception:
                     _write(OUT / "error.txt", traceback.format_exc())
+                if self.text_only:
+                    line = json.dumps(without_json(msg)).encode() + b"\n"
             with self.out_lock:
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
@@ -293,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--uv", default="uv")
+    parser.add_argument("--text-only", action="store_true")
     return Relay(parser.parse_args(argv)).run()
 
 

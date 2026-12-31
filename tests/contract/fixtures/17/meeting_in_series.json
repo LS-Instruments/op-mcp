@@ -1,0 +1,246 @@
+{
+ "body": {
+  "_embedded": {
+   "attachments": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/meetings/11/attachments"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
+   },
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/4/lock",
+      "method": "post",
+      "title": "Set lock on admin"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "showUser": {
+      "href": "/users/4",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/4",
+      "method": "patch",
+      "title": "Update admin"
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-31T04:45:45.641Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
+    "status": "active",
+    "updatedAt": "2026-12-31T04:45:45.641Z"
+   },
+   "participants": [
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/4/lock",
+       "method": "post",
+       "title": "Set lock on admin"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "showUser": {
+       "href": "/users/4",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/4",
+       "method": "patch",
+       "title": "Update admin"
+      }
+     },
+     "_type": "User",
+     "admin": true,
+     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+     "createdAt": "2026-12-31T04:45:45.641Z",
+     "email": "admin@example.net",
+     "firstName": "OpenProject",
+     "id": 4,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Admin",
+     "login": "admin",
+     "name": "OpenProject Admin",
+     "status": "active",
+     "updatedAt": "2026-12-31T04:45:45.641Z"
+    }
+   ],
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/25/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/25/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/25/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/25",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/25/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2225%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/25",
+      "title": "contract-meetings-3ae115aa"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/25/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/25/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/25",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/25/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/25/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-31T04:53:31.566Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 25,
+    "identifier": "contract-meetings-3ae115aa",
+    "name": "contract-meetings-3ae115aa",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-31T04:53:31.658Z"
+   }
+  },
+  "_links": {
+   "addAttachment": {
+    "href": "/api/v3/meetings/11/attachments",
+    "method": "post"
+   },
+   "agendaItems": {
+    "href": "/api/v3/meetings/11/agenda_items"
+   },
+   "attachments": {
+    "href": "/api/v3/meetings/11/attachments"
+   },
+   "author": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "delete": {
+    "href": "/api/v3/meetings/11",
+    "method": "delete"
+   },
+   "participants": [
+    {
+     "href": "/api/v3/users/4",
+     "title": "OpenProject Admin"
+    }
+   ],
+   "project": {
+    "href": "/api/v3/projects/25",
+    "title": "contract-meetings-3ae115aa"
+   },
+   "recurringMeeting": {
+    "href": "/api/v3/recurring_meetings/2"
+   },
+   "schema": {
+    "href": "/api/v3/meetings/schema"
+   },
+   "sections": {
+    "href": "/api/v3/meetings/11/sections"
+   },
+   "self": {
+    "href": "/api/v3/meetings/11",
+    "title": "Contract series"
+   },
+   "update": {
+    "href": "/api/v3/meetings/11/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/meetings/11",
+    "method": "patch"
+   }
+  },
+  "_type": "Meeting",
+  "createdAt": "2026-12-31T04:54:50.567Z",
+  "duration": "PT30M",
+  "endTime": "2027-01-07T09:30:00.000Z",
+  "id": 11,
+  "lockVersion": 0,
+  "notify": false,
+  "startTime": "2027-01-07T09:00:00.000Z",
+  "state": "open",
+  "template": false,
+  "title": "Contract series",
+  "updatedAt": "2026-12-31T04:54:50.567Z"
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

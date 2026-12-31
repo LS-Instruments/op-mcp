@@ -15,6 +15,9 @@ from openproject_mcp.api.errors import (
     AuthError,
     NotFound,
     OpenProjectError,
+    ServerError,
+    TransportError,
+    UnreadableAnswer,
 )
 from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
@@ -36,8 +39,10 @@ from openproject_mcp.registry import Area
 from openproject_mcp.results.work_packages import (
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomFieldList,
     DeletedWorkPackage,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackageActivityList,
     WorkPackageCategoryList,
     WorkPackageComment,
@@ -617,8 +622,10 @@ async def create_work_package(
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
-                "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}.'
+                "values are sent directly; list, user, version and hierarchy "
+                'item values use {"href": "/api/v3/..."}, several values a list '
+                "of these. list_custom_fields gives a type's fields, their keys, "
+                "the values they accept and how to write them."
             )
         ),
     ] = None,
@@ -858,8 +865,10 @@ async def update_work_package(
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
-                "values are sent directly; list/user/version-type values use "
-                '{"href": "/api/v3/..."}.'
+                "values are sent directly; list, user, version and hierarchy "
+                'item values use {"href": "/api/v3/..."}, several values a list '
+                "of these. list_custom_fields gives a type's fields, their keys, "
+                "the values they accept and how to write them."
             )
         ),
     ] = None,
@@ -1175,10 +1184,12 @@ async def _linked_allowed_values(
     return linked
 
 
-def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
+def _linked_href(field_schema: Mapping[str, Any], *, whole: bool = False) -> str | None:
     """The href of the collection of a field's allowed values, asking for
-    its first ALLOWED_VALUES_LIMIT, or None when the form gives the values
-    itself (embedded, or linked one by one) or gives none."""
+    its first ALLOWED_VALUES_LIMIT, or with ``whole`` for as many as
+    OpenProject sends at once (its links to users say pageSize=-1, 1,000 by
+    default, and a hierarchy has no pages), or None when the form gives the
+    values itself (embedded, or linked one by one) or gives none."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return None
@@ -1186,6 +1197,8 @@ def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
     if not (isinstance(linked, dict) and linked.get("href")):
         return None
     href = str(linked["href"])
+    if whole:
+        return href
     return href + ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
 
 
@@ -1240,7 +1253,8 @@ async def get_work_package_allowed_values(
     type change can reset the status, for example), the allowed values in
     that state, and the validation errors an update with these changes would
     get. Use it before update_work_package when changing type, status or
-    project.
+    project. To find a custom field's key, or every custom field of a type,
+    use list_custom_fields.
 
     Returns:
         Per field: its current value, its value after the proposed change and
@@ -1408,6 +1422,153 @@ async def list_categories(
     return wp_mapping.category_list(result)
 
 
+@AREA.tool(
+    annotations=READ_ONLY,
+    failing="list custom fields of type #{type_id} in project #{project_id}",
+)
+async def list_custom_fields(
+    project_id: Annotated[
+        int,
+        Field(gt=0, description="Project the work packages are in (see list_projects)"),
+    ],
+    type_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="Work package type, one the project uses (see list_types "
+            "with project_id)",
+        ),
+    ],
+    field: Annotated[
+        str | None,
+        Field(description="Only this field, by its key ('customField3')"),
+    ] = None,
+    value_contains: Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            description="Only the allowed values with this text in their name, in "
+            "any case: finds a value past the first 50",
+        ),
+    ] = None,
+    client: OpenProjectClient = CLIENT,
+) -> CustomFieldList:
+    """List the custom fields that work packages of one type have in a
+    project: each field's name, its key (customFieldN), the kind of value it
+    holds, whether it is required, and the values it accepts.
+
+    Use it before create_work_package, or to find the key of a field known by
+    name: custom_fields in create_work_package and update_work_package takes
+    the keys. For an existing work package, get_work_package_allowed_values
+    gives a field's value now and what it accepts in that state. Each project
+    and type has its own fields: OpenProject has no list of all of them.
+
+    Text, numbers, dates and booleans are set directly. A field that accepts
+    only certain values takes a link with the value's ID: {"href":
+    "/api/v3/custom_options/7"} for a list, "/api/v3/users/7" for a user or a
+    group, "/api/v3/versions/7" for a version,
+    "/api/v3/custom_field_items/7" for a hierarchy item; one that takes
+    several values also takes a list of such links.
+
+    At most the first 50 values of a field are listed, with how many there
+    are: pass field and value_contains to find another. OpenProject gives
+    them only to someone who may create work packages in the project: for
+    anyone else the fields are listed without them, and the answer says so.
+    Reading them creates nothing.
+    """
+    scope = await compat.project_scope(client)
+    try:
+        types = await client.get_types(project_id, scope=scope)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to list custom fields of type #{type_id} in project "
+            f"#{project_id}: the project doesn't exist, or this API key can't see "
+            "it (see list_projects).",
+        ) from e
+    # OpenProject also gives the schema of a type the project doesn't use, and
+    # its form falls back to another type for one that doesn't exist.
+    used = types["_embedded"]["elements"]
+    work_package_type = next((t for t in used if t["id"] == type_id), None)
+    if work_package_type is None:
+        names = ", ".join(f"{t['name']} (ID: {t['id']})" for t in used) or "none"
+        raise InvalidArgument(
+            f"the project doesn't use a type #{type_id}. Its types: {names}"
+        )
+    schema = await client.get_work_package_schema(project_id, type_id)
+    fields = wp_mapping.custom_fields_of(schema)
+    if field is not None and field not in fields:
+        known = ", ".join(f"{key} ({f['name']})" for key, f in fields.items())
+        raise InvalidArgument(
+            f"the type shows no field {field!r}. Its custom fields: {known or 'none'}"
+        )
+    restricted = [
+        key
+        for key, sent in fields.items()
+        if wp_mapping.is_restricted(sent) and field in (None, key)
+    ]
+    form_schema: Mapping[str, Any] = {}
+    may_create = True
+    if restricted:
+        try:
+            form = await client.get_create_form(
+                project_id, {"type_id": type_id}, scope=scope
+            )
+            form_schema = (form.get("_embedded") or {}).get("schema") or {}
+        except AuthError as e:
+            if e.status != 403:
+                raise
+            may_create = False
+    linked, refused = await _custom_field_values(
+        client, form_schema, restricted, whole=value_contains is not None
+    )
+    return wp_mapping.custom_field_list(
+        schema,
+        form_schema,
+        linked,
+        project_id=project_id,
+        work_package_type=work_package_type,
+        may_create=may_create,
+        refused=refused,
+        field=field,
+        value_contains=value_contains,
+    )
+
+
+async def _custom_field_values(
+    client: Any, form_schema: Mapping[str, Any], keys: Iterable[str], *, whole: bool
+) -> tuple[dict[str, Any], set[str]]:
+    """The collections of values the form links for the custom fields
+    ``keys``, by field: the first ALLOWED_VALUES_LIMIT of each, or, to search
+    them (``whole``), as many as OpenProject sends at once; and the fields
+    whose collection it refused (403). A field whose collection isn't there
+    (404) is in neither, so that it doesn't hide the others. Each link is read
+    once: every user field of a project has the same."""
+    read: dict[str, Any] = {}
+    linked: dict[str, Any] = {}
+    refused: set[str] = set()
+    forbidden: set[str] = set()
+    for key in keys:
+        href = _linked_href(form_schema.get(key) or {}, whole=whole)
+        if href is None:
+            continue
+        if href not in read:
+            try:
+                read[href] = await client.get_by_href(href)
+            except NotFound:
+                read[href] = None
+            except AuthError as e:
+                if e.status != 403:
+                    raise
+                read[href] = None
+                forbidden.add(href)
+        if href in forbidden:
+            refused.add(key)
+        elif read[href] is not None:
+            linked[key] = read[href]
+    return linked, refused
+
+
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")
 async def list_statuses(client: OpenProjectClient = CLIENT) -> WorkPackageStatusList:
     """List work package statuses (e.g. New, In progress, Closed) with their IDs.
@@ -1512,6 +1673,150 @@ async def add_work_package_comment(
             f"posted comment #{activity_id} on work package #{wp_id}",
             f"Look for it with list_work_package_activities (work_package_id={wp_id})",
         ) from e
+
+
+async def _comment_to_edit(
+    client: OpenProjectClient, wp_id: int, activity_id: int, doing: str
+) -> tuple[str, bool]:
+    """The text of comment ``activity_id`` of work package ``wp_id``, and
+    whether it is internal, read before an edit (#59).
+
+    OpenProject takes the edit by the activity's ID alone, and keeps no copy
+    of the text it replaces, so this refuses another work package's comment,
+    a likely slip with two IDs. It also refuses an activity that only records
+    changes: OpenProject would add the text to it, for whoever may edit it."""
+    look = f"list_work_package_activities (work_package_id={wp_id})"
+    try:
+        before = await client.get_activity(activity_id)
+    except NotFound as e:
+        raise tool_error(
+            e,
+            f"Failed to {doing}: activity #{activity_id} doesn't exist, or this "
+            f"API key can't see it. {look} lists the comments with their IDs.",
+        ) from e
+    except ServerError as e:
+        if e.status != 500:
+            raise
+        # OpenProject 15-18 fail on the activity of a project, a news entry...
+        raise tool_error(
+            e,
+            f"Failed to {doing}: {e}\n\nOpenProject answers this way for an "
+            f"activity that isn't a work package's: check the ID with {look}.",
+        ) from e
+    link = (before.get("_links") or {}).get("workPackage") or {}
+    owner = id_of_href(link.get("href"))
+    if owner != wp_id:
+        where = "another work package" if owner is None else f"work package #{owner}"
+        raise InvalidArgument(
+            f"activity #{activity_id} belongs to {where}, not "
+            f"#{wp_id}. Nothing was changed. {look} lists the comments with "
+            "their IDs."
+        )
+    entry = wp_mapping.activity(before, {})
+    if entry.kind != "comment" or entry.comment is None:
+        raise InvalidArgument(
+            f"activity #{activity_id} is not a comment: it only records changes, "
+            "and this tool edits comments only. Nothing was changed. To say "
+            "something about them, use add_work_package_comment."
+        )
+    return entry.comment, entry.internal
+
+
+@AREA.tool(
+    annotations=None,
+    failing="update comment #{activity_id} on work package #{work_package_id}",
+)
+async def update_work_package_comment(
+    work_package_id: Annotated[
+        WorkPackageRef,
+        Field(
+            description="Work package the comment is on: its ID, or a "
+            "project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
+    ],
+    activity_id: Annotated[
+        int,
+        Field(
+            gt=0,
+            description="The comment's activity ID (see list_work_package_activities)",
+        ),
+    ],
+    comment: Annotated[
+        str,
+        Field(
+            description="The whole new text (markdown): it replaces the old one. "
+            "An empty text is refused"
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
+) -> UpdatedWorkPackageComment:
+    """Replace the text of a comment on a work package.
+
+    OpenProject keeps no copy of the old text: only this answer gives it, so
+    that it can be put back. The comment keeps its author and date, also when
+    someone else edits it. OpenProject notifies people as for a new comment:
+    those the text mentions, the watchers, the assignee, the accountable and
+    others, as their settings say, but not the comment's author.
+
+    The API key's user can edit their own comments; another person's only
+    with the permission to moderate comments, which administrators have.
+    Only comments are edited, not entries that only record changes. On
+    OpenProject 15-17, an entry whose changes were undone reads as a comment,
+    with OpenProject's own note as its text: don't edit that one. Comments
+    can't be deleted: OpenProject has no delete, and emptying one is refused.
+    """
+    if not comment.strip():
+        raise InvalidArgument(
+            "the new text is empty. A comment can't be deleted, and OpenProject "
+            "would show an emptied one as retracted. Give the text it should have."
+        )
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    doing = f"update comment #{activity_id} on work package #{work_package_id}"
+    previous, internal = await _comment_to_edit(client, wp_id, activity_id, doing)
+    # Nothing else holds the old text once the edit is sent: every failure that
+    # may follow an applied edit gives it.
+    old = json.dumps(previous, ensure_ascii=False)
+    check = f"Check it with list_work_package_activities (work_package_id={wp_id})"
+    try:
+        result = await client.update_work_package_comment(activity_id, comment)
+    except AuthError as e:
+        if e.status != 403:
+            raise
+        own, others = (
+            ("Edit own internal comments", "Moderate internal comments")
+            if internal
+            else ("Edit own comments", "Moderate comments")
+        )
+        raise tool_error(
+            e,
+            f"Failed to {doing}: {e}\n\nThis needs a role permission in the work "
+            f"package's project: '{own}' for the API key's user's own comment, "
+            f"'{others}' for another person's.",
+        ) from e
+    except (TransportError, ServerError, UnreadableAnswer) as e:
+        # An unreadable answer to a write says so itself.
+        applied = (
+            ""
+            if isinstance(e, UnreadableAnswer)
+            else "OpenProject may have applied the edit all the same. "
+        )
+        raise tool_error(
+            e,
+            f"Failed to {doing}: {e}\n\n{applied}{check} before retrying. The "
+            f"text before the edit, which OpenProject doesn't keep: {old}",
+        ) from e
+    done = (
+        f"updated comment #{activity_id} on work package #{wp_id} (its text "
+        f"before: {old})"
+    )
+    require_updated(result, done, check)
+    names = await user_queries.names(client, _untitled_user_ids([result]))
+    try:
+        return wp_mapping.updated_work_package_comment(
+            result, wp_id, names, previous_comment=previous
+        )
+    except Exception as e:
+        raise after_write(e, done, check) from e
 
 
 def _untitled_user_ids(activities: Iterable[Mapping[str, Any]]) -> list[int]:

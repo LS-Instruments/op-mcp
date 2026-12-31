@@ -46,6 +46,13 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"list_project_storages"}),
     ),
     (
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        "see which files in SharePoint, OneDrive or Nextcloud are linked to a "
+        "work package",
+        frozenset({"list_work_package_file_links"}),
+    ),
+    (
         "what was spent on each budget",
         "what was spent on each budget",
         frozenset({"list_budgets"}),
@@ -60,6 +67,37 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
                 "delete_work_package_relation",
             }
         ),
+    ),
+    (
+        "see who watches a work package, and add or remove watchers",
+        "see who watches a work package, and add or remove watchers",
+        frozenset(
+            {
+                "list_work_package_watchers",
+                "add_work_package_watcher",
+                "remove_work_package_watcher",
+            }
+        ),
+    ),
+    (
+        "see which custom fields a type of work has in a project",
+        "see which custom fields a type of work has in a project",
+        frozenset({"list_custom_fields"}),
+    ),
+    (
+        "the views your team saved in OpenProject",
+        "the views your team saved in OpenProject",
+        frozenset({"list_queries", "run_query"}),
+    ),
+    (
+        "see what is new for you",
+        "see what is new for you",
+        frozenset({"list_notifications", "mark_notifications_read"}),
+    ),
+    (
+        "correct a comment already posted",
+        "correct a comment already posted",
+        frozenset({"update_work_package_comment"}),
     ),
     (
         "deleting work packages",
@@ -113,6 +151,25 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        "see which meetings are coming up, what is on the agenda, and what was decided",
+        frozenset({"list_meetings", "get_meeting"}),
+    ),
+    (
+        "create a meeting, fill its agenda and record the decisions",
+        "creates the meeting, fills its agenda and records what you decide",
+        frozenset(
+            {
+                "create_meeting",
+                "update_meeting",
+                "add_meeting_section",
+                "add_meeting_agenda_item",
+                "update_meeting_agenda_item",
+                "add_meeting_outcome",
+            }
+        ),
+    ),
+    (
         "sprints and backlog",
         "sprints and backlog",
         frozenset(
@@ -130,12 +187,16 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
 LEFT_OUT = {
     "add_work_package_comment": "OpenProject's own server does it too",
     "check_permissions": "a check of the set-up, not a use",
+    "delete_meeting": "the partner of creating a meeting",
+    "delete_meeting_agenda_item": "a step of filling an agenda",
+    "delete_meeting_section": "a step of filling an agenda",
     "get_project": "a plain read that every use includes",
     "get_role": "a plain read, a step of managing memberships",
     "get_user": "a plain read, a step of assigning work",
     "get_work_package": "a plain read that every use includes",
     "get_work_package_allowed_values": "a step of creating or changing work packages",
     "get_work_package_relation": "a plain read, a step of changing dependencies",
+    "list_available_watchers": "a step of adding a watcher",
     "list_categories": "a plain read, a step of creating work packages",
     "list_priorities": "a plain read, a step of creating work packages",
     "list_projects": "a plain read that every use includes",
@@ -247,7 +308,9 @@ def test_text_about_a_later_release_stays_off_the_page(version, shown):
 def test_a_malformed_mark_fails_the_build(tmp_path):
     template = tmp_path / "landing"
     template.mkdir()
-    (template / "index.html").write_text("{{#with list_budgets}}no end")
+    (template / "index.html").write_text(
+        "{{#with list_budgets}}no end", encoding="utf-8"
+    )
     facts = site.read_facts(site.tree_reader())
     with pytest.raises(ValueError, match="malformed"):
         site.build(tmp_path / "out", facts, template)

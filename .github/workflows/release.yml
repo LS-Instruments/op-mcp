@@ -298,7 +298,7 @@ jobs:
       - name: Run the tests
         run: |
           uv sync --locked --extra dev
-          uv run pytest --cov=openproject_mcp
+          uv run pytest -n auto --cov=openproject_mcp
 
       - name: Build the wheel and sdist
         run: uv build --out-dir dist

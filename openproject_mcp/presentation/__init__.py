@@ -15,16 +15,21 @@ registered: the helper refuses a tool whose result model has none.
 from openproject_mcp.presentation import attachments as attachments
 from openproject_mcp.presentation import budgets as budgets
 from openproject_mcp.presentation import connection as connection
+from openproject_mcp.presentation import file_links as file_links
 from openproject_mcp.presentation import hierarchy as hierarchy
+from openproject_mcp.presentation import meetings as meetings
 from openproject_mcp.presentation import memberships as memberships
 from openproject_mcp.presentation import news as news
+from openproject_mcp.presentation import notifications as notifications
 from openproject_mcp.presentation import projects as projects
+from openproject_mcp.presentation import queries as queries
 from openproject_mcp.presentation import relations as relations
 from openproject_mcp.presentation import rescheduling as rescheduling
 from openproject_mcp.presentation import sprints as sprints
 from openproject_mcp.presentation import time_entries as time_entries
 from openproject_mcp.presentation import users as users
 from openproject_mcp.presentation import versions as versions
+from openproject_mcp.presentation import watchers as watchers
 from openproject_mcp.presentation import work_packages as work_packages
 from openproject_mcp.presentation.base import has_renderer, render
 from openproject_mcp.presentation.common import (

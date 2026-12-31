@@ -66,7 +66,10 @@ so it can't read as another entry. ``sample_findings`` reads every JSON
 string in a list's text back (``quoted_values``) and finds a value there
 too, but only a value ``list_value`` quotes (``quoted_in_a_list``): any
 other must print unquoted, as before; the ellipsis check allows the closing
-quote between a value and "...".
+quote between a value and "...". A list may also keep a value's lines, each
+after a mark (``presentation.common.marked_lines``, #59), which both sample
+checks take off first (``unmarked``), also in a detail that has a list inside
+(``LISTED_PARTS``: get_meeting's agenda, #661).
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list and the notices of an empty list
@@ -114,6 +117,17 @@ from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
 from openproject_mcp.results.attachments import WikiPage
+from openproject_mcp.results.meetings import (
+    AddedMeetingAgendaItem,
+    AddedMeetingOutcome,
+    CreatedMeeting,
+    DeletedMeeting,
+    DeletedMeetingAgendaItem,
+    DeletedMeetingSection,
+    Meeting,
+    UpdatedMeeting,
+    UpdatedMeetingAgendaItem,
+)
 from openproject_mcp.results.projects import ProjectCopy
 from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
@@ -127,6 +141,7 @@ from openproject_mcp.results.work_packages import (
     CreatedWorkPackage,
     Deletion,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackageComment,
     WorkPackageList,
 )
@@ -276,7 +291,9 @@ def is_list(model: type[ResultModel]) -> bool:
 # sharing took the version from, one per line (#58). get_wiki_page lists the
 # files on the page as list_attachments does (#539). update_work_package
 # lists the custom fields a move hid or a type change removed, one per line,
-# each name as a list prints it (#568).
+# each name as a list prints it (#568). get_meeting lists a meeting's
+# participants, files and agenda, and the tools that write them print a
+# meeting's participants, an agenda item and an outcome the same way (#661).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -288,10 +305,41 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Deletion, "kept"),
         (Deletion, "kept_unchecked"),
         (WorkPackageComment, "details"),
+        (UpdatedWorkPackageComment, "details"),
         (Rescheduling, "work_packages"),
         (AllowedField, "allowed_values"),
         (UpdatedVersion, "unlinked_work_packages"),
         (WikiPage, "attachments"),
+        (Meeting, "agenda"),
+        (Meeting, "participants"),
+        (Meeting, "attachments"),
+        (CreatedMeeting, "participants"),
+        (UpdatedMeeting, "participants"),
+        (UpdatedMeeting, "removed_participants"),
+        (DeletedMeeting, "agenda_items"),
+        (DeletedMeeting, "series"),
+        (DeletedMeetingSection, "items"),
+        *(
+            (model, part)
+            for model in (
+                AddedMeetingAgendaItem,
+                UpdatedMeetingAgendaItem,
+                DeletedMeetingAgendaItem,
+            )
+            for part in (
+                "title",
+                "work_package",
+                "notes",
+                "presenter",
+                "outcomes",
+                "section",
+                "meeting",
+            )
+        ),
+        (UpdatedMeetingAgendaItem, "previous_notes"),
+        (AddedMeetingOutcome, "notes"),
+        (AddedMeetingOutcome, "work_package"),
+        (AddedMeetingOutcome, "agenda_item"),
         (ProjectCopy, "parts"),
         (ProjectCopy, "errors"),
     }
@@ -374,11 +422,15 @@ def changed_fields(before: Any, after: Any) -> set[str]:
     }
 
 
-def set_at(root: Any, path: Path_, value: Any) -> None:
-    target = root
-    for part in path[:-1]:
-        target = target[part]
-    target[path[-1]] = value
+def with_leaf(root: Any, path: Path_, value: Any) -> Any:
+    """``root`` with the leaf at ``path`` set to ``value``. Only the objects
+    and lists on the way to it are copied, the rest is shared: a run changes
+    some 100,000 leaves, and copying each response whole took much of its
+    time. So nothing may change ``root`` or the result in place."""
+    head, rest = path[0], path[1:]
+    changed = copy.copy(root)
+    changed[head] = with_leaf(root[head], rest, value) if rest else value
+    return changed
 
 
 # --- changes valid for a leaf's type --------------------------------------------
@@ -635,8 +687,7 @@ async def differential(
                     else:
                         options = changes(value, precise=precise)
                     for variant, new in options:
-                        changed = copy.deepcopy(bodies)
-                        set_at(changed[method], path, new)
+                        changed = with_leaf(bodies, (method, *path), new)
                         await base.check(
                             findings,
                             f"{method} {where}",
@@ -660,8 +711,7 @@ async def differential(
                         ("", v) for v in choices if v != value and v not in taken
                     ]
                 for variant, new in options:
-                    arguments = copy.deepcopy(base.arguments)
-                    set_at(arguments, path, new)
+                    arguments = with_leaf(base.arguments, path, new)
                     await base.check(findings, source, variant, bodies, arguments)
                     stats.runs += 1
                     stats.changed += 1
@@ -691,6 +741,12 @@ def layout(value: str) -> str:
     list, whitespace is layout (maintainers' decision of 2026-12-06 on
     #419)."""
     return " ".join(value.split())
+
+
+def unmarked(text: str) -> str:
+    """``text`` without the mark ``marked_lines`` puts before each line of a
+    value of several lines in a list (#59), so its value can be found."""
+    return re.sub(r"(?m)^    \|(?: |$)", "", text)
 
 
 def quoted_values(text: str) -> set[str]:
@@ -760,7 +816,7 @@ def sample_findings(
         if not scopes:
             continue
         rendered = render(sample)
-        joined = layout(rendered)
+        joined = layout(unmarked(rendered))
         quoted = {layout(value) for value in quoted_values(rendered)}
         for path, value in leaves(sample.model_dump(mode="json")):
             listed = listed_at(sample, path)
@@ -988,12 +1044,15 @@ def ellipsis_findings(
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        text = render(sample)
+        rendered = render(sample)
+        lists = unmarked(rendered)
         for path, value in _strings(sample):
+            text = rendered
             listed = listed_at(sample, path)
             if len(layout(value) if listed else value) < 4:
                 continue
             if listed:
+                text = lists
                 whole = r"\s+".join(map(re.escape, value.split())) + '"?'
             else:
                 whole = re.escape(value)

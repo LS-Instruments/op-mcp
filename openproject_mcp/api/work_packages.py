@@ -354,6 +354,28 @@ class WorkPackagesGateway(Transport):
             endpoint = f"/projects/{project}/work_packages/form"
         return await self._read_form(endpoint, self._build_wp_payload(changes or {}))
 
+    async def get_work_package_schema(
+        self, project_id: int, type_id: int
+    ) -> dict[str, Any]:
+        """
+        Fetch the schema of a project's work packages of one type: GET
+        /work_packages/schemas/{project}-{type} (15-18).
+
+        It has the fields the type shows in the project, each with its name,
+        type and whether it is required, but not the values a field accepts:
+        the create form has those (get_create_form). OpenProject also answers
+        for a type the project doesn't use.
+
+        Args:
+            project_id: The project ID
+            type_id: The type ID
+
+        Returns:
+            Dict: Schema resource
+        """
+        schema = f"{project_id}-{type_id}"
+        return await self._request("GET", f"/work_packages/schemas/{schema}")
+
     async def delete_work_package(self, work_package_id: int) -> bool:
         """
         Delete a work package.
@@ -407,6 +429,27 @@ class WorkPackagesGateway(Transport):
         )
 
         return cast(Collection[Activity], normalize_collection(result))
+
+    async def get_activity(self, activity_id: int) -> Activity:
+        """One entry of a work package's activity history: GET
+        /activities/{id} (15-18). 404 also for one the API key can't see, and
+        500 for the activity of anything but a work package, such as a
+        project's (recorded on 15-18)."""
+        return cast(Activity, await self._request("GET", f"/activities/{activity_id}"))
+
+    async def update_work_package_comment(
+        self, activity_id: int, comment: str
+    ) -> Activity:
+        """Replace an activity's comment: PATCH /activities/{id} (15-18),
+        with the text as a plain string, not the object a new comment takes.
+        OpenProject answers with the activity. It has no lock version, and
+        OpenProject keeps no copy of the text before."""
+        return cast(
+            Activity,
+            await self._request(
+                "PATCH", f"/activities/{activity_id}", {"comment": comment}
+            ),
+        )
 
     async def set_work_package_parent(
         self, work_package_id: int, parent_id: int

@@ -19,7 +19,7 @@ def _toml(name: str) -> dict:
 
 
 def _config() -> dict:
-    return json.loads((ROOT / "release-please-config.json").read_text())
+    return json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
 
 
 def _release(version: str) -> tuple[int, ...]:
@@ -31,7 +31,9 @@ def test_manifest_pyproject_and_lockfile_agree_on_the_version():
     (#286, scripts/set_version.py) sets X.Y.ZrcN above it and leaves the
     manifest, which is release-please's, at the last release."""
     version = _toml("pyproject.toml")["project"]["version"]
-    manifest = json.loads((ROOT / ".release-please-manifest.json").read_text())
+    manifest = json.loads(
+        (ROOT / ".release-please-manifest.json").read_text(encoding="utf-8")
+    )
     assert list(manifest) == ["."]
     released = manifest["."]
     (locked,) = [p for p in _toml("uv.lock")["package"] if p["name"] == "op-mcp"]

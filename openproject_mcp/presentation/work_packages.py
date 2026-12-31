@@ -78,6 +78,7 @@ from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     display_value,
     list_value,
+    marked_lines,
     notices_block,
     one_line,
     pagination_footer,
@@ -93,6 +94,8 @@ from openproject_mcp.results.work_packages import (
     AllowedValue,
     AllowedValuesReport,
     CreatedWorkPackage,
+    CustomField,
+    CustomFieldList,
     CustomFieldValue,
     DeletedWorkPackage,
     Deletion,
@@ -103,6 +106,7 @@ from openproject_mcp.results.work_packages import (
     ParentRef,
     RemovedRelation,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackage,
     WorkPackageActivity,
     WorkPackageActivityList,
@@ -613,15 +617,20 @@ def _by(user: Ref | None, *, listed: bool = True) -> str:
 def _activity(activity: WorkPackageActivity) -> str:
     """An activity, whole: its kind, who made it and when, its comment and
     every change. A user's name, a comment and a change's text (which quotes
-    the values, a subject included) can hold line breaks (OpenProject 15-18):
-    each is printed on one line, so its next line can't read as another
-    activity (#423); in a list, whitespace is layout (#419)."""
+    the values, a subject included) can hold line breaks (OpenProject 15-18).
+    A name and a change are printed on one line, so their next line can't
+    read as another activity (#423). A comment of several lines keeps them,
+    each marked (``marked_lines``): update_work_package_comment takes the
+    whole text back, so an agent must read its lists and code blocks as they
+    are (#59)."""
     text = f"**Activity #{activity.id}** - {activity.kind}\n"
     text += f"  By: {_by(activity.user)}\n"
     text += f"  Date: {sent_time(activity.created_at)}\n"
-    comment = one_line(activity.comment or "")
-    if comment:
-        text += f"  Comment: {comment}\n"
+    comment = activity.comment or ""
+    if len(comment.splitlines()) > 1 and comment.strip():
+        text += '  Comment (each of its lines after "| "):\n' + marked_lines(comment)
+    elif comment.strip():
+        text += f"  Comment: {comment.splitlines()[0]}\n"
     if activity.internal:
         text += "  🔒 Internal comment\n"
     changes = [line for line in map(one_line, activity.details) if line]
@@ -774,6 +783,64 @@ def _(result: AllowedValuesReport) -> str:
     elif changes:
         text += "\nNo validation errors: OpenProject would accept these changes.\n"
     return text
+
+
+# --- a type's custom fields (#56) -----------------------------------------------
+
+CUSTOM_FIELDS = "custom fields"
+CUSTOM_FIELD = "custom field"
+
+
+def _custom_field(field: CustomField, *, matching: bool) -> str:
+    """A custom field's name, key and kind on one line, then the values it
+    accepts, or with ``matching`` those the text searched for is in, worded
+    as get_work_package_allowed_values words them."""
+    facts = [
+        field.kind + (" (several values)" if field.multiple else ""),
+        "required" if field.required else "optional",
+    ]
+    if not field.writable:
+        facts.append("read-only")
+    text = f"- **{list_value(field.name)}** (`{field.key}`): {', '.join(facts)}\n"
+    total = field.allowed_total
+    if not field.restricted:
+        return text + "  Allowed: any value\n"
+    if total is None:
+        return text + "  Allowed: only certain values, not available here\n"
+    if not total:
+        return text + f"  Allowed: {'no match' if matching else 'none'}\n"
+    shown = len(field.allowed_values)
+    count = f"{shown} of {total}" if total > shown else shown
+    listed = ", ".join(_allowed_value(value) for value in field.allowed_values)
+    allowed = "Allowed, matching" if matching else "Allowed"
+    return text + f"  {allowed} ({count}): {listed}\n"
+
+
+@render.register
+def _(result: CustomFieldList) -> str:
+    where = f"{_reference(result.type, listed=True)} in project #{result.project_id}"
+    footer = pagination_footer(result.page, CUSTOM_FIELDS, singular=CUSTOM_FIELD)
+    end = footer + notices_block(result.notices)
+    if not result.items:
+        none = (
+            f"✅ No custom fields for type {where} on this page.\n"
+            if footer
+            else f"Type {where} shows no custom fields."
+        )
+        return none + end
+    text = f"✅ **Custom fields of type {where}:**\n\n"
+    if result.field is not None:
+        text += f"Only the field `{result.field}`\n"
+    if searched := result.value_contains is not None:
+        text += f"Only values containing: {list_value(result.value_contains or '')}\n"
+    if result.field is not None or searched:
+        text += "\n"
+    text += truncation_warning(result.page, CUSTOM_FIELDS, singular=CUSTOM_FIELD)
+    return (
+        text
+        + "".join(_custom_field(field, matching=searched) for field in result.items)
+        + end
+    )
 
 
 # --- the work-package writes (#277 area 8) -------------------------------------
@@ -1189,3 +1256,32 @@ def _(result: WorkPackageComment) -> str:
         text += "\n" + MERGED_CHANGES
         text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)
     return text + _other_notices(result.notices, _COMMENT_PLACED)
+
+
+# What an edited comment's confirmation says before the changes OpenProject
+# recorded in the same activity (UpdatedWorkPackageComment.details, #59).
+KEPT_CHANGES = (
+    "Changes OpenProject recorded in the same activity (the edit didn't make them):\n"
+)
+
+
+@render.register
+def _(result: UpdatedWorkPackageComment) -> str:
+    text = (
+        f"✅ Comment on work package #{result.work_package_id} updated "
+        "successfully!\n\n"
+    )
+    text += f"**Activity ID**: {result.id}\n"
+    text += f"**Kind**: {result.kind}\n"
+    text += f"**Internal**: {yes_no(result.internal)}\n"
+    text += f"**Posted by**: {_by(result.user, listed=False)}\n"
+    text += f"**Created**: {sent_time(result.created_at)}\n"
+    text += _block("**Comment**", result.comment or "none")
+    text += "\n" + _block(
+        "**Text before the edit** (OpenProject keeps no copy)",
+        result.previous_comment,
+    )
+    if result.details:
+        text += "\n" + KEPT_CHANGES
+        text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)
+    return text

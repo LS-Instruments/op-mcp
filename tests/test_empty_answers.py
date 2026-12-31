@@ -269,6 +269,15 @@ CREATES = [
         id="create_news",
     ),
     pytest.param(
+        "add_work_package_watcher",
+        {"work_package_id": 5, "user_id": 9},
+        f"{API}/work_packages/5/watchers",
+        {},
+        "OpenProject may have added user #9 as a watcher of work package #5",
+        "Check it with list_work_package_watchers (work_package_id=5)",
+        id="add_work_package_watcher",
+    ),
+    pytest.param(
         "create_membership",
         {"project_id": 4, "user_id": 9, "role_ids": [3]},
         f"{API}/memberships",
@@ -304,7 +313,7 @@ async def _create(tool_text, client, http, tmp_path, tool, arguments, url, other
         http.post(other, payload=payload)
     if tool == "upload_attachment":
         local = tmp_path / "notes.txt"
-        local.write_text("notes")
+        local.write_text("notes", encoding="utf-8")
         arguments = {**arguments, "file_path": str(local)}
     with pytest.raises(ToolError) as exc:
         await tool_text(tool, client, **arguments)
@@ -515,6 +524,24 @@ def _patches(http):
 # Every update tool: (tool, arguments, the URL it PATCHes, the reads before
 # it, what OpenProject may have done, the check).
 UPDATES = [
+    pytest.param(
+        "update_work_package_comment",
+        {"work_package_id": 5, "activity_id": 7, "comment": "New"},
+        f"{API}/activities/7",
+        {
+            f"{API}/activities/7": hal.comment_answer(
+                {
+                    "id": 7,
+                    "comment": {"raw": "Old"},
+                    "_links": {"workPackage": {"href": "/api/v3/work_packages/5"}},
+                }
+            )
+        },
+        "OpenProject may have updated comment #7 on work package #5 (its text "
+        'before: "Old")',
+        "Check it with list_work_package_activities (work_package_id=5)",
+        id="update_work_package_comment",
+    ),
     pytest.param(
         "update_work_package",
         {"work_package_id": 5, "subject": "New"},

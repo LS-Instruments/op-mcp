@@ -1,0 +1,27 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": []
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/work_packages/72/file_links?offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/work_packages/72/file_links?offset=%7Boffset%7D&pageSize=20",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/work_packages/72/file_links?offset=1&pageSize=20"
+   }
+  },
+  "_type": "Collection",
+  "count": 0,
+  "offset": 1,
+  "pageSize": 20,
+  "total": 0
+ },
+ "coreVersion": "17.9.12",
+ "status": 200
+}

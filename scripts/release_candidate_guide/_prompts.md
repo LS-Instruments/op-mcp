@@ -3,10 +3,13 @@
 - **Each prompt starts a new conversation**, unless the step says *same
   conversation*.
 - **When Desktop asks to allow a tool call,** allow the ones that only read
-  (List news, Get news, and so on), and the write the step names. Deny any
+  (List news, Get news, Get meeting, and so on), and the write the step names. Deny any
   other write, and note it.
 - Check in the tool-call panel that each call goes to **op-mcp** (in runs G
   and H: **openproject**). A call to another server voids the run.
+- **Count the calls in that panel** too. Desktop's log for op-mcp may not
+  list them. When Claude guides you, it counts them in OpenProject's request
+  log.
 - What a step changed is checked **in OpenProject**, never from the tested
   Claude's own report. **When Claude guides you,** the Claude that guides
   checks it through OpenProject's API: skip the steps that open

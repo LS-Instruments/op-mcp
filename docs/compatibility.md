@@ -11,11 +11,13 @@ Every pull request that touches the server runs the integration tests against 15
 Each tool's minimum version below is derived from the code: the API endpoints
 its client methods can request (some only for certain arguments), checked
 against the API spec recorded from every supported
-version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
+version, plus the minimum of any version-gated feature it needs (sprints: 17.3, meeting_writes: 17.4, meeting_outcomes: 17.6).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
 An endpoint marked "(17+; before: ...)" is requested from that version on,
-where the server offers it; older versions get the one it replaces.
+where the server offers it; older versions get the one it replaces. One
+marked "(17.4+)" is requested only from that version on: on an older one the
+tool works without it, and its answer says what is missing.
 
 ## Connection and permissions
 
@@ -48,6 +50,7 @@ where the server offers it; older versions get the one it replaces.
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form`, `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. To preview a move, it reads the proposed project's `available_assignees` (under `/workspaces` on 17+), since the form links the current project's. |
 | `list_categories` | all (15+) | `/api/v3/spec.json`, `/api/v3/workspaces/{id}/categories` (17+; before: `/api/v3/projects/{id}/categories`) |  |
+| `list_custom_fields` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/work_packages/schemas/{id}`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`), `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form, as `get_work_package_allowed_values` does (`/api/v3/principals` for a user field, `/api/v3/custom_fields/{id}/items` for a hierarchy). On 18 the fields follow the form variant the project uses for the type. The allowed values need the permission to create work packages in the project. |
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
 | `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
@@ -55,6 +58,14 @@ where the server offers it; older versions get the one it replaces.
 | `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). When a move hides custom fields, or a type change removes them, it reads the schema the work package had (`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for their names. A required custom field left empty is refused (422) only on 15, on any update, a move or a type change included: 15 checks every custom field, 16–18 only the values the call sets. |
+| `update_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/activities/{id}`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}` |  |
+
+## Saved queries
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_queries` | all (15+) | `/api/v3/queries`, `/api/v3/views` |  |
+| `run_query` | all (15+) | `/api/v3/queries/{id}` | For a query in an order set by hand, OpenProject answers with its first work packages (250 by default, its setting `forced_single_page_size`), whatever page is asked for; op-mcp pages those, and says when there are more. |
 
 ## Work package hierarchy
 
@@ -72,6 +83,22 @@ where the server offers it; older versions get the one it replaces.
 | `list_relation_candidates` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/available_relation_candidates` |  |
 | `list_work_package_relations` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `update_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
+
+## Watchers
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `add_work_package_watcher` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers` |  |
+| `list_available_watchers` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/available_watchers` |  |
+| `list_work_package_watchers` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers` |  |
+| `remove_work_package_watcher` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers/{id}` |  |
+
+## Notifications
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_notifications` | all (15+) | `/api/v3/notifications` | Before 17.9, OpenProject filters by the reason `dateAlert` only with its Enterprise plan; it knows the reason `reminder` from 15.2 on. Before 17.0, OpenProject can write two notifications for one new work package: both are listed, and marking one leaves the other. |
+| `mark_notifications_read` | all (15+) | `/api/v3/notifications`, `/api/v3/notifications/read_ian`, `/api/v3/notifications/unread_ian` |  |
 
 ## Time tracking
 
@@ -128,6 +155,22 @@ where the server offers it; older versions get the one it replaces.
 | `list_news` | all (15+) | `/api/v3/news` |  |
 | `update_news` | all (15+) | `/api/v3/news/{id}` |  |
 
+## Meetings
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `add_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `add_meeting_outcome` | **17.6+** | `/api/v3`, `/api/v3/meeting_outcomes`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `add_meeting_section` | **17.4+** | `/api/v3`, `/api/v3/meeting_sections`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/sections` (17.4+), `/api/v3/spec.json` |  |
+| `create_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}`, `/api/v3/spec.json` |  |
+| `delete_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+), `/api/v3/recurring_meetings/{id}`, `/api/v3/spec.json` | Before 17.6 the answer can't say how many outcomes went with the meeting. |
+| `delete_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/spec.json` |  |
+| `delete_meeting_section` | **17.4+** | `/api/v3`, `/api/v3/meeting_sections/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json` |  |
+| `get_meeting` | all (15+) | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items` (17.4+), `/api/v3/meetings/{id}/sections` (17.4+) | The agenda, state, participants and series need OpenProject 17.4+, the outcomes 17.6+. An older version gives the rest, and the answer says which parts are missing. 17.4 and 17.5 don't give a series' backlog with its meetings. |
+| `list_meetings` | all (15+) | `/api/v3`, `/api/v3/meetings`, `/api/v3/projects/{id}` | A meeting's state and series need OpenProject 17.4+; older versions list the rest. The time filter differs (up to 17.5 vs. 17.6+); openproject_mcp/compat.py picks the right one. |
+| `update_meeting` | **17.4+** | `/api/v3`, `/api/v3/meetings/{id}`, `/api/v3/recurring_meetings/{id}`, `/api/v3/spec.json` | 17.4 and 17.5 only add participants through the API: taking someone off is refused there, before anything is changed. Before 17.8, OpenProject sends no invitations for a meeting changed through its API, only e-mails about a new title, time or place: the answer says so. |
+| `update_meeting_agenda_item` | **17.4+** | `/api/v3`, `/api/v3/meeting_agenda_items/{id}`, `/api/v3/meetings/{id}`, `/api/v3/meetings/{id}/agenda_items/{id}`, `/api/v3/meetings/{id}/sections/{id}`, `/api/v3/spec.json` |  |
+
 ## Attachments
 
 | Tool | OpenProject | API endpoints | Notes |
@@ -138,6 +181,12 @@ where the server offers it; older versions get the one it replaces.
 | `get_wiki_page` | all (15+) | `/api/v3/wiki_pages/{id}` |  |
 | `list_attachments` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 | `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/wiki_pages/{id}/attachments`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
+
+## File links
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `list_work_package_file_links` | all (15+) | `/api/v3`, `/api/v3/file_links/{id}/open`, `/api/v3/spec.json`, `/api/v3/storages/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/file_links` | OpenProject offers OneDrive and SharePoint storages with its Enterprise edition only, and SharePoint as a kind of its own from 16 on. The redirect of `/file_links/{id}/open` is read, never followed: nothing is sent to the storage. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 
@@ -163,7 +212,10 @@ parent's from 17.5 on, where OpenProject sends them.
 
 | Tool | Parameters |
 |---|---|
+| `add_meeting_agenda_item` | `work_package_id` |
+| `add_meeting_outcome` | `work_package_id` |
 | `add_work_package_comment` | `work_package_id` |
+| `add_work_package_watcher` | `work_package_id` |
 | `create_time_entry` | `work_package_id` |
 | `create_work_package` | `parent_id` |
 | `create_work_package_relation` | `from_id`, `to_id` |
@@ -171,14 +223,19 @@ parent's from 17.5 on, where OpenProject sends them.
 | `get_work_package` | `work_package_id` |
 | `get_work_package_allowed_values` | `work_package_id` |
 | `list_attachments` | `work_package_id` |
+| `list_available_watchers` | `work_package_id` |
 | `list_relation_candidates` | `work_package_id` |
 | `list_time_entries` | `work_package_id` |
 | `list_time_entry_activities` | `work_package_id` |
 | `list_work_package_activities` | `work_package_id` |
 | `list_work_package_children` | `work_package_id` |
+| `list_work_package_file_links` | `work_package_id` |
 | `list_work_package_relations` | `work_package_id` |
+| `list_work_package_watchers` | `work_package_id` |
 | `list_work_packages` | `parent_id` |
+| `remove_work_package_watcher` | `work_package_id` |
 | `update_work_package` | `parent_id`, `work_package_id` |
+| `update_work_package_comment` | `work_package_id` |
 | `upload_attachment` | `work_package_id` |
 
 ## Not covered

@@ -132,7 +132,7 @@ async def test_every_parameter_takes_a_project_based_id(
         "add_work_package_comment", work_package_id=sem_a, comment="semantic comment"
     )
     upload = tmp_path / "semantic.txt"
-    upload.write_text("semantic attachment")
+    upload.write_text("semantic attachment", encoding="utf-8")
     await op_tool("upload_attachment", work_package_id=sem_a, file_path=str(upload))
 
     # list_time_entry_activities: OpenProject 17 ignores a project-based ID in

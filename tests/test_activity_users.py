@@ -26,7 +26,9 @@ ADA, ALAN, HIDDEN, GONE, SYSTEM = 3, 4, 5, 6, 1
 
 
 def _recorded(version, name):
-    return json.loads((CONTRACT / version / f"{name}.json").read_text())["body"]
+    return json.loads(
+        (CONTRACT / version / f"{name}.json").read_text(encoding="utf-8")
+    )["body"]
 
 
 def _user(user_id, name):

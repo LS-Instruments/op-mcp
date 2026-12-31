@@ -5,6 +5,18 @@ the Windows computer, with made-up data: two private projects, three news
 entries, three users and a work package. You then create your own API
 token in it, on Windows.
 
+**Only a Windows computer, no Mac?** Set it up as
+[With one Windows computer only](https://github.com/LS-Instruments/op-mcp/blob/main/docs/release-candidate-testing.md#with-one-windows-computer-only)
+says, and start the test OpenProject with the command there. Then:
+
+- Skip steps 1.1 to 1.3. Open `http://127.0.0.1:8080` in a browser on Windows
+  and go on with step 1.4. In Ubuntu, in the clone,
+  `cat {{password_file}}` shows the password.
+- Run what a later step sends to Claude Code about the test OpenProject, its
+  removal at the end above all, in that same clone in Ubuntu.
+- Do Part 4 from the guide on {{plan}}, with your own numbers from step 1.6.
+- Skip everything on the Mac, and write "not run: no Mac" in the results.
+
 ### 1.1 Choose an address both computers reach
 
 1. On the Mac, open **Terminal** and run:
@@ -107,14 +119,15 @@ use that copy:** the older one is marked as replaced.
 | `<target project ID>` (*Move target {{version}}*, private) | {{target_project_id}} |
 | `<entry ID>` (the news entry "Build server maintenance") | {{entry_id}} |
 | `<WP ID>` (the work package "Move preview test") | {{wp_id}} |
+| `<meeting ID>` (the meeting "Weekly status") | {{meeting_id}} |
 | Dana Example's user ID (a member of *Client check* only) | {{dana_id}} |
 | Eli Example's user ID (a member of *Move target* only) | {{eli_id}} |
 | Finn Example's user ID (a member of neither) | {{finn_id}} |
 
 The test data, made up: *Client check {{version}}* holds three news entries
 (*Office move*, *Holiday schedule*, then *Build server maintenance*, whose
-summary ends with the code word `HERON`) and one work package, *Move preview
-test*. The test OpenProject also has OpenProject's own demo projects: as its
+summary ends with the code word `HERON`), one work package, *Move preview
+test*, and one meeting, *Weekly status*, with three topics on its agenda. The test OpenProject also has OpenProject's own demo projects: as its
 admin you see them too.
 
 - [ ] Pass / Fail: ___

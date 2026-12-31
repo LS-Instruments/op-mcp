@@ -249,6 +249,6 @@ def test_no_banned_construct_in_the_sources():
     found = [
         f"{path.name}:{line}"
         for path in sorted(RESULTS.rglob("*.py"))
-        for line in banned_constructs(path.read_text())
+        for line in banned_constructs(path.read_text(encoding="utf-8"))
     ]
     assert found == []

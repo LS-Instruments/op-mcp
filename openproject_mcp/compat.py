@@ -19,6 +19,10 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
   and deprecate the ``/projects/{id}/...`` ones (#270); 15-16 have only the
   latter (project_scope).
 
+- Meetings (#661): 15+ list and read them, 17.4+ with their state,
+  participants, series and agenda, 17.6+ with the outcomes; the time filter
+  changed its form in 17.6 (get_meetings, sends_agenda, sends_outcomes).
+
 Work package IDs like "PROJ-42" (#283) and internal comments (#349) are
 features of an argument, not of an endpoint: ``require_semantic_ids`` and
 ``explain_semantic_id_rejection``, ``require_internal_comments``.
@@ -28,9 +32,16 @@ import contextlib
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from openproject_mcp.api.types import Collection, ProjectScope, TimeEntry
+from openproject_mcp.api.types import (
+    Collection,
+    Meeting,
+    MeetingAgendaItem,
+    MeetingSection,
+    ProjectScope,
+    TimeEntry,
+)
 from openproject_mcp.client import (
     FeatureUnavailable as FeatureUnavailable,
 )  # re-exported
@@ -50,7 +61,18 @@ NEWEST_TESTED_MAJOR = 18
 # feature -> (minimum version, label, endpoint that proves the server offers it).
 FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
     "sprints": ((17, 3), "Sprints and backlogs", "/api/v3/sprints"),
+    # Meetings are written from the version on that gives their agenda (#661).
+    "meeting_writes": (
+        (17, 4),
+        "Creating and changing meetings",
+        "/api/v3/meetings/{id}/agenda_items",
+    ),
+    "meeting_outcomes": ((17, 6), "Meeting outcomes", "/api/v3/meeting_outcomes"),
 }
+
+# The project module without which the server answers 404 to a feature it has,
+# for explain_unavailable. The meeting tools explain that 404 themselves.
+_MODULES = {"sprints": "Backlogs"}
 
 # Work package IDs like "PROJ-42" (#283): from OpenProject 17.4 on,
 # /work_packages/{id} and the endpoints under it resolve them (numeric IDs,
@@ -382,8 +404,11 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
     """
     if not isinstance(exc, NotFound):
         return None
-    minimum, label, _ = FEATURES[feature]
+    minimum, label, endpoint = FEATURES[feature]
     needed = ".".join(map(str, minimum))
+    module = _MODULES.get(feature)
+    if module is None and await has_endpoint(client, endpoint):
+        return None  # the server has it: the 404 is about the specific resource
     try:
         version = await server_version(client)
     except Exception:
@@ -396,9 +421,10 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
         if version and parsed is None
         else "Its version isn't reported to this API key"
     )
+    enabled = f" (with the {module} module enabled)" if module else ""
     return (
-        f"{label} are not available here: they need OpenProject {needed} or later "
-        "(with the Backlogs module enabled), and this server didn't provide them. "
+        f"{label} are not available here: they need OpenProject {needed} or later"
+        f"{enabled}, and this server didn't provide them. "
         f"{why}, so it couldn't be checked first."
     )
 
@@ -556,3 +582,213 @@ async def get_time_entries_for_work_packages(
         return result
     # variants is never empty, so every way here passed through the except
     raise first_error or RuntimeError("no time entry filter variant was tried")
+
+
+# Meetings (#661). OpenProject 17.4 added the agenda to the API, together with
+# a meeting's state, participants and series, and 17.6 the outcomes and the
+# backlog (meeting_representer.rb and meeting_agenda_item_representer.rb in
+# v15.5.1, v16.6.10, v17.3.0, v17.4.0, v17.5.0, v17.6.0, v17.9.12 and v18.0.2).
+MEETING_AGENDAS = (17, 4)
+MEETING_OUTCOMES = (17, 6)
+
+
+def sends_agenda(meeting: Meeting) -> bool:
+    """Whether the server gives this meeting's agenda, state, participants and
+    series (17.4+): the meeting links its agenda, for every API key that can
+    read it, whether or not there is anything on it."""
+    return "agendaItems" in (meeting.get("_links") or {})
+
+
+def sends_outcomes(item: MeetingAgendaItem) -> bool:
+    """Whether the server gives this agenda item's outcomes (17.6+): the item
+    has the list of them, empty when nothing was recorded."""
+    return "outcomes" in (item.get("_links") or {})
+
+
+def is_series_date(meeting: Meeting) -> bool:
+    """Whether the meeting is a date of a series, not the series' template."""
+    series = (meeting.get("_links") or {}).get("recurringMeeting")
+    return bool(series) and not meeting.get("template")
+
+
+def says_backlog(section: MeetingSection) -> bool:
+    """Whether the server says if this section is the backlog, and lists the
+    backlog with the others (17.6+), a series' one with each of its dates
+    (sections_by_meeting_api.rb)."""
+    return "backlog" in section
+
+
+def require_meeting_writes(meeting: Meeting) -> None:
+    """Raise FeatureUnavailable for a meeting read from a version that can't
+    write one: the meeting itself tells (``sends_agenda``), also when the
+    server hides its version from the API key."""
+    if not sends_agenda(meeting):
+        minimum, label, _ = FEATURES["meeting_writes"]
+        raise FeatureUnavailable(
+            f"{label} need OpenProject {'.'.join(map(str, minimum))} or later; this "
+            "server runs an older version."
+        )
+
+
+# From 17.6 on a PATCH of a meeting's participants replaces the list; 17.4 and
+# 17.5 only add to it, a second time those already on it
+# (meetings/set_attributes_service.rb in v17.4.0, v17.5.0, v17.7.0, v17.9.12
+# and v18.0.2).
+async def replaces_participants(client: Any) -> bool | None:
+    """Whether the server replaces a meeting's participants with those sent,
+    rather than adding them. The endpoint 17.6 added tells, which every API key
+    can read; without the API's description, the version, if known. None when
+    neither tells: guessing would drop people, or add them twice."""
+    offered = await has_endpoint(client, FEATURES["meeting_outcomes"][2])
+    if offered is not None:
+        return offered
+    _, version = await _known_version(client)
+    return None if version is None else version[:2] >= MEETING_OUTCOMES
+
+
+# Before 17.8 OpenProject e-mails the participants of a meeting changed through
+# its API about a new title, time or place and a cancellation only: no
+# invitation when it is opened or someone is added (meetings/update_service.rb
+# in v17.4.0, v17.5.0, v17.7.0, v17.8.0 and v18.0.2).
+MEETING_INVITATIONS = (17, 8)
+
+
+async def sends_invitations(client: Any) -> bool | None:
+    """Whether the server sends the invitations of a meeting changed through
+    its API; None when its version isn't known."""
+    _, version = await _known_version(client)
+    return None if version is None else version[:2] >= MEETING_INVITATIONS
+
+
+# Where an agenda's sections and items are written: under the meeting on 17.4
+# and 17.5, under a path of their own from 17.6 on, where the other answers 404
+# (agenda_items_by_meeting_api.rb and meeting_agenda_items_api.rb in v17.4.0,
+# v17.6.0 and v18.0.2). Asking the wrong one changes nothing.
+
+
+async def create_meeting_section(
+    client: Any, meeting_id: int, payload: dict[str, Any]
+) -> MeetingSection:
+    return cast(
+        MeetingSection,
+        await _created_in_meeting(client.create_meeting_section, meeting_id, payload),
+    )
+
+
+async def create_meeting_agenda_item(
+    client: Any, meeting_id: int, payload: dict[str, Any]
+) -> MeetingAgendaItem:
+    return cast(
+        MeetingAgendaItem,
+        await _created_in_meeting(
+            client.create_meeting_agenda_item, meeting_id, payload
+        ),
+    )
+
+
+async def _created_in_meeting(create: Any, meeting_id: int, payload: Any) -> Any:
+    try:
+        return await create(payload)
+    except NotFound as newer:
+        try:
+            return await create(payload, meeting_id)
+        except NotFound:
+            raise newer from None
+
+
+def _written_under(
+    meeting_id: int, part: MeetingSection | MeetingAgendaItem
+) -> int | None:
+    """The meeting to write ``part`` under, or None: its own link says."""
+    href = ((part.get("_links") or {}).get("self") or {}).get("href") or ""
+    return meeting_id if "/meetings/" in href else None
+
+
+async def delete_meeting_section(
+    client: Any, meeting_id: int, section: MeetingSection
+) -> None:
+    await client.delete_meeting_section(
+        section["id"], _written_under(meeting_id, section)
+    )
+
+
+async def update_meeting_agenda_item(
+    client: Any, meeting_id: int, item: MeetingAgendaItem, payload: dict[str, Any]
+) -> MeetingAgendaItem:
+    return cast(
+        MeetingAgendaItem,
+        await client.update_meeting_agenda_item(
+            item, payload, _written_under(meeting_id, item)
+        ),
+    )
+
+
+async def delete_meeting_agenda_item(
+    client: Any, meeting_id: int, item: MeetingAgendaItem
+) -> None:
+    await client.delete_meeting_agenda_item(
+        item["id"], _written_under(meeting_id, item)
+    )
+
+
+async def server_name(client: Any) -> str:
+    """The server for a sentence about what it doesn't offer: "OpenProject
+    16.6.10", or "this OpenProject" when its version is hidden from the API
+    key or can't be read."""
+    version, _ = await _known_version(client)
+    return f"OpenProject {version}" if version else "this OpenProject"
+
+
+def _meeting_time_filter(variant: str, timing: str) -> dict[str, Any]:
+    if variant == "operator":  # OpenProject 17.6+
+        return {"time": {"operator": timing, "values": []}}
+    value = "future" if timing == "upcoming" else "past"  # 15 to 17.5
+    return {"time": {"operator": "=", "values": [value]}}
+
+
+async def get_meetings(
+    client: Any,
+    timing: str,
+    other_filters: list[dict[str, Any]],
+    sort_by: str,
+    offset: int,
+    page_size: int,
+) -> Collection[Meeting]:
+    """One page of the ``timing`` meetings ("upcoming", "past" or "all"), with
+    whichever form of the time filter the server supports; which one is
+    remembered per client.
+
+    "upcoming" are the meetings that haven't ended, "past" those that have
+    started, on every version (time_filter.rb): a meeting going on now is
+    both.
+
+    Raises:
+        OpenProjectAPIError: the first error if no form is accepted, or any
+            non-validation error immediately.
+    """
+    if timing == "all":
+        filters = json.dumps(other_filters) if other_filters else None
+        everything: Collection[Meeting] = await client.get_meetings(
+            filters, sort_by, offset, page_size
+        )
+        return everything
+    cache = _cache(client)
+    variants = sorted(
+        ("operator", "value"), key=lambda v: v != cache.get("meeting_time_filter")
+    )
+    first_error: Exception | None = None
+    for variant in variants:
+        filters = json.dumps([*other_filters, _meeting_time_filter(variant, timing)])
+        try:
+            result: Collection[Meeting] = await client.get_meetings(
+                filters, sort_by, offset, page_size
+            )
+        except Exception as exc:
+            if not _is_rejected_query(exc):
+                raise
+            first_error = first_error or exc
+            continue
+        cache["meeting_time_filter"] = variant
+        return result
+    # variants is never empty, so every way here passed through the except
+    raise first_error or RuntimeError("no meeting time filter form was tried")

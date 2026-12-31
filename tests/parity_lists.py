@@ -25,10 +25,13 @@ from dataclasses import dataclass
 from parity import (
     ABRIDGED,
     NOT_IN_TEXT,
+    RAISES,
     Exempt,
     Gap,
     Key,
 )
+
+_WOULD_MAIL = "with notifications on, OpenProject would e-mail the participants unasked"
 
 EXEMPT: dict[Key, Exempt] = {
     # every tool
@@ -65,6 +68,63 @@ EXEMPT: dict[Key, Exempt] = {
         "(presentation/projects.py, _preview, DESCRIPTION_PREVIEW); "
         "get_project gives it whole",
     ),
+    # update_work_package_comment (#59) refuses a comment of another work
+    # package than the call's, so neither ID can change alone. That the text
+    # gives the work package's ID is checked on the samples.
+    **{
+        ("update_work_package_comment", where, RAISES): Exempt(
+            "raises",
+            "the call's work package and the comment's must be the same: the "
+            "tool refuses any other before it writes "
+            "(tests/test_comment_edits.py)",
+        )
+        for where in (
+            "argument work_package_id",
+            "get_activity _links.workPackage.href",
+        )
+    },
+    # The tools that write meetings refuse, before they write, what
+    # OpenProject would refuse or e-mail people about (#661).
+    **{
+        (tool, where, RAISES): Exempt(
+            "raises",
+            f"{why}: the tool refuses it before it writes "
+            "(tests/test_meeting_writes.py)",
+        )
+        for tool, where, why in (
+            ("update_meeting", "get_meeting notify", _WOULD_MAIL),
+            ("delete_meeting", "single: get_meeting notify", _WOULD_MAIL),
+            (
+                "delete_meeting",
+                "series: get_meeting template",
+                "a series' template goes only with the series",
+            ),
+            (
+                "delete_meeting_section",
+                "get_meeting_section backlog",
+                "the backlog can't be deleted",
+            ),
+            (
+                "update_meeting_agenda_item",
+                "get_meeting_agenda_item itemType",
+                "an item that is a work package has no title of its own",
+            ),
+            *(
+                ("add_meeting_outcome", f"{case}: {where}", why)
+                for case in ("decision", "work package")
+                for where, why in (
+                    (
+                        "get_meeting state",
+                        "outcomes are taken only while the meeting is in progress",
+                    ),
+                    (
+                        "get_meeting_agenda_item _embedded.section.backlog",
+                        "an item of the backlog takes no outcome",
+                    ),
+                )
+            ),
+        )
+    },
 }
 
 GAPS: dict[Key, Gap] = {

@@ -24,7 +24,7 @@ def tools():
 
 
 def test_committed_compatibility_page_is_current():
-    assert cd.OUTPUT.read_text() == cd.render(), (
+    assert cd.OUTPUT.read_text(encoding="utf-8") == cd.render(), (
         "docs/compatibility.md is out of date: run "
         "`uv run python -m openproject_mcp.utils.compat_docs` and commit the result"
     )
@@ -87,10 +87,19 @@ def test_version_gated_tools_get_the_feature_minimum(tools):
     sprints = {n for n, t in tools.items() if t.module == "sprints"}
     assert sprints, "the sprint tools are analysed"
     assert {tools[n].minimum for n in sprints} == {compat.FEATURES["sprints"][0]}
+    outcome = tools["add_meeting_outcome"]
+    assert outcome.minimum == compat.FEATURES["meeting_outcomes"][0]
+    writes = {n for n, t in tools.items() if t.module == "meetings"} - {
+        "list_meetings",
+        "get_meeting",
+        outcome.name,
+    }
+    assert writes, "the tools that write meetings are analysed"
+    assert {tools[n].minimum for n in writes} == {compat.FEATURES["meeting_writes"][0]}
     assert all(
         t.minimum == (compat.OLDEST_SUPPORTED_MAJOR, 0)
         for n, t in tools.items()
-        if n not in sprints
+        if n not in sprints | writes | {outcome.name}
     )
 
 
@@ -152,6 +161,16 @@ def test_unlisted_endpoints_need_a_recording():
     """The content endpoint isn't in the spec; only a recorded download counts."""
     assert cd.offered("/attachments/{}/content", set(), major=None) is False
     assert cd.offered("/spec.json", set()) is True
+
+
+def test_an_endpoint_requested_only_where_linked_is_needed_from_its_version_on():
+    """A meeting's agenda (#661): get_meeting works without it before 17.4."""
+    agenda = "/meetings/{}/agenda_items"
+    assert cd.available(agenda, set(), major=16)
+    assert not cd.available(agenda, set(), major=17)
+    assert cd.available(agenda, {"/meetings/{id}/agenda_items"}, major=17)
+    row = next(line for line in cd.render().splitlines() if "| `get_meeting` " in line)
+    assert "| all (15+) |" in row and "agenda_items` (17.4+)" in row
 
 
 # --- version gates stay in the declaration (#549) -----------------------------
@@ -253,7 +272,7 @@ def test_the_tool_modules_reach_the_gates_only_through_compat():
     would hide one from it."""
     hiding = {}
     for module in cd.compat_order_modules():
-        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text())
+        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text(encoding="utf-8"))
         if found := _hiding(tree):
             hiding[module] = found
     assert hiding == {}
@@ -324,7 +343,7 @@ async def _unused(client):
 
 
 def test_the_scan_follows_a_tool_into_its_modules_helpers(monkeypatch, tmp_path):
-    (tmp_path / "things.py").write_text(GATED_MODULE)
+    (tmp_path / "things.py").write_text(GATED_MODULE, encoding="utf-8")
     monkeypatch.setattr(cd, "TOOLS_DIR", tmp_path)
     monkeypatch.setattr(cd, "compat_order_modules", lambda: ["things"])
     assert _gate_calls_in_tools() == {

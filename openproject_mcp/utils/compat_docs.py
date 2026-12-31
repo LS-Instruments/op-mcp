@@ -147,7 +147,8 @@ NOTES = {
     ),
     "run_query": (
         "For a query in an order set by hand, OpenProject answers with its "
-        "first 250 work packages, whatever page is asked for; op-mcp pages "
+        "first work packages (250 by default, its setting "
+        "`forced_single_page_size`), whatever page is asked for; op-mcp pages "
         "those, and says when there are more."
     ),
     "list_sprints": "Needs the Backlogs module in the project.",

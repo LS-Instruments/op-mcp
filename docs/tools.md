@@ -1252,18 +1252,20 @@ can't be deleted: OpenProject has no delete, and emptying one is refused.
 ### `list_queries`
 
 List the saved queries, which OpenProject's web interface calls views:
-filters, an order and a grouping that someone saved under a name.
-run_query runs one.
+filters, an order and a grouping that someone saved under a name, a page
+at a time. run_query runs one.
 
-Lists the API key's user's own and the public ones, at most 100. Several
-can have the same name: the project, the owner, public or private, and the
-filters tell them apart. The filters are in the words of the user's
+Lists the API key's user's own and the public ones. Several can have the
+same name: the project, the owner, public or private, and the filters tell
+them apart. The filters are in the words of the user's
 language in OpenProject. A project that doesn't exist, or that the API key
 can't see, reads as one without saved queries.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only queries saved in this project (ID; see list_projects), not in its subprojects. Omit for every project, and the queries saved outside any project |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first query to show; each answer gives the offset of the next page when there is one |
+| `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Number of queries to show (1-100) |
 
 **Output** (`structuredContent`; every field is always present):
 
@@ -1337,7 +1339,9 @@ sums; costs and custom fields are not included.
 | `query.filters[].operator` | string | How it compares, such as 'is (OR)'. |
 | `query.filters[].values` | array of string | What it compares with, by name; [] when the operator needs nothing, such as 'open'. |
 | `groups` | array of object | Its groups over all pages; [] when it isn't grouped. |
-| `groups[].value` | string or null | What they have in common, such as the assignee's name; null for those without one. |
+| `groups[].value` | object or array of object or boolean or string or null | What they have in common: a reference, such as the assignee; a list of them for a field that takes several, such as target versions; true or false for a yes/no field; text for anything else, such as '50%'; null for those without a value. |
+| `groups[].value.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `groups[].value.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `groups[].count` | integer | Number of work packages in it, on all pages. |
 | `groups[].sums` | object or null | Its sums; null when the query doesn't show sums. |
 | `groups[].sums.estimated_hours` | number or null | Work (estimated time), in hours; null when none has any. |

@@ -19,12 +19,12 @@ from openproject_mcp.api.types import (
 )
 from openproject_mcp.mapping.base import (
     hours_of,
-    page_of_fetch_all,
+    id_of_href,
     page_of_window,
     ref_of_link,
 )
 from openproject_mcp.mapping.work_packages import work_package_item
-from openproject_mcp.results import Notice
+from openproject_mcp.results import Notice, Ref
 from openproject_mcp.results.queries import QueryFilter as QueryFilterResult
 from openproject_mcp.results.queries import QueryGroup as QueryGroupResult
 from openproject_mcp.results.queries import (
@@ -86,15 +86,19 @@ def _fields(query: Query) -> dict[str, Any]:
 
 def saved_query_list(
     queries: Sequence[Query],
+    offset: int,
     *,
+    total: int,
     view_types: Mapping[int, str],
     project_id: int | None,
-    limit: int,
     left_out: int,
 ) -> SavedQueryList:
-    """The first ``limit`` saved queries, with the type of each one's view, by
-    query ID; ``left_out``: how many queries aren't saved views."""
-    shown = queries[:limit]
+    """The page of saved queries from ``offset`` on, of ``total``, with the
+    type of each one's view, by query ID; ``left_out``: how many queries
+    aren't saved views."""
+    page = page_of_window(
+        {"total": total, "_embedded": {"elements": list(queries)}}, offset
+    )
     notices = []
     if left_out:
         what = (
@@ -115,9 +119,9 @@ def saved_query_list(
         project_id=project_id,
         items=[
             SavedQueryItem(**_fields(query), kind=kind(view_types.get(query["id"])))
-            for query in shown
+            for query in queries
         ],
-        page=page_of_fetch_all({"total": len(queries), "count": len(shown)}),
+        page=page,
         notices=notices,
     )
 
@@ -132,10 +136,28 @@ def _sums(sums: WorkSums | None) -> QuerySums | None:
     )
 
 
-def _group(group: QueryGroup) -> QueryGroupResult:
+def _group_value(group: QueryGroup) -> Ref | list[Ref] | bool | str | None:
+    """What a group's work packages share, as ``FieldValue`` types a value.
+
+    OpenProject 15-18 link it by ID when it is a resource. Only a field that
+    takes several values (target versions, a multi-value custom field) sends a
+    title in each link; for the others the name is the group's ``value``
+    (aggregation_group.rb)."""
     value = group["value"]
+    if value is None or isinstance(value, bool):
+        return value
+    links = (group.get("_links") or {}).get("valueLink") or []
+    links = [link for link in links if link.get("href")]
+    if not links:
+        return str(value)
+    if any("title" in link for link in links):
+        return [ref for link in links if (ref := ref_of_link(link)) is not None]
+    return Ref(id=id_of_href(links[0]["href"]), name=str(value))
+
+
+def _group(group: QueryGroup) -> QueryGroupResult:
     return QueryGroupResult(
-        value=None if value is None else str(value),
+        value=_group_value(group),
         count=group["count"],
         sums=_sums(group.get("sums")),
     )
@@ -167,10 +189,11 @@ def query_run(
             Notice(
                 code="manual_order_cut",
                 field="items",
-                message=f"This query is in an order set by hand, and OpenProject "
-                f"gives only its first {reachable} work packages. "
-                "list_work_packages, with filters like this query's, reaches "
-                "the others.",
+                message="This query is in an order set by hand, and OpenProject "
+                f"gives only its first {reachable} of {total} work packages. "
+                "list_work_packages can find others, in another order, as far "
+                "as its filters can match this query's; it leaves closed ones "
+                "out unless active_only=false.",
             )
         )
     groups = results.get("groups") or []

@@ -62,7 +62,7 @@ where the server offers it; older versions get the one it replaces.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `list_queries` | all (15+) | `/api/v3/queries`, `/api/v3/views` |  |
-| `run_query` | all (15+) | `/api/v3/queries/{id}` | For a query in an order set by hand, OpenProject answers with its first 250 work packages, whatever page is asked for; op-mcp pages those, and says when there are more. |
+| `run_query` | all (15+) | `/api/v3/queries/{id}` | For a query in an order set by hand, OpenProject answers with its first work packages (250 by default, its setting `forced_single_page_size`), whatever page is asked for; op-mcp pages those, and says when there are more. |
 
 ## Work package hierarchy
 

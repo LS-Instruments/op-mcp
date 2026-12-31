@@ -1026,7 +1026,11 @@ def _listed_queries(bodies: Bodies) -> dict[str, Any]:
     """The recorded collection's project, from the filter in its self href."""
     href = bodies["list_queries"]["_links"]["self"]["href"]
     filters = json.loads(parse_qs(urlsplit(href).query)["filters"][0])
-    return {"project_id": int(filters[0]["project_id"]["values"][0])}
+    return {
+        "project_id": int(filters[0]["project_id"]["values"][0]),
+        "offset": 1,
+        "page_size": 2,
+    }
 
 
 def _query_run(offset: int, page_size: int) -> Callable[[Bodies], dict[str, Any]]:
@@ -1601,7 +1605,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ResultCase(
         "list_queries",
         {"list_queries": "queries_collection_empty"},
-        lambda bodies: {"project_id": 7421},
+        lambda bodies: {"project_id": 7421, "offset": 0, "page_size": 50},
         label="none",
     ),
     *(

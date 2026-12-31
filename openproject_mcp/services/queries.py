@@ -67,8 +67,9 @@ async def run(client: Any, query_id: int, offset: int, page_size: int) -> Run:
     """The work packages [offset, offset + page_size) of a saved query.
 
     A query in manual order isn't paged (15-18): whatever page is asked for,
-    OpenProject answers with the first 250 work packages. The page is then
-    cut from that answer, and what is past it can't be read.
+    OpenProject answers with the first work packages, 250 by default (its
+    setting ``forced_single_page_size``). The page is then cut from that
+    answer, and what is past it can't be read.
     """
     answers: list[Query] = []
     whole: list[WorkPackage] | None = None

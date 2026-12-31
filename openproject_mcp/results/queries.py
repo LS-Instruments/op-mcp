@@ -97,9 +97,11 @@ class QuerySums(ResultModel):
 class QueryGroup(ResultModel):
     """A group of the work packages a saved query finds."""
 
-    value: str | None = Field(
-        description="What they have in common, such as the assignee's name; null "
-        "for those without one."
+    value: Ref | list[Ref] | bool | str | None = Field(
+        description="What they have in common: a reference, such as the "
+        "assignee; a list of them for a field that takes several, such as "
+        "target versions; true or false for a yes/no field; text for "
+        "anything else, such as '50%'; null for those without a value."
     )
     count: int = Field(description="Number of work packages in it, on all pages.")
     sums: QuerySums | None = Field(

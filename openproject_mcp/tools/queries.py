@@ -19,9 +19,6 @@ from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging
 
 AREA = Area("queries", "Saved queries")
 
-# The most queries a list shows: OpenProject sends every one it has.
-MAX_QUERIES = 100
-
 
 @AREA.tool(annotations=READ_ONLY)
 async def list_queries(
@@ -34,27 +31,42 @@ async def list_queries(
             "and the queries saved outside any project",
         ),
     ] = None,
+    offset: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="0-based index of the first query to show; each answer "
+            "gives the offset of the next page when there is one",
+        ),
+    ] = 0,
+    page_size: Annotated[
+        int, Field(ge=1, le=100, description="Number of queries to show (1-100)")
+    ] = 50,
     client: OpenProjectClient = CLIENT,
 ) -> SavedQueryList:
     """List the saved queries, which OpenProject's web interface calls views:
-    filters, an order and a grouping that someone saved under a name.
-    run_query runs one.
+    filters, an order and a grouping that someone saved under a name, a page
+    at a time. run_query runs one.
 
-    Lists the API key's user's own and the public ones, at most 100. Several
-    can have the same name: the project, the owner, public or private, and the
-    filters tell them apart. The filters are in the words of the user's
+    Lists the API key's user's own and the public ones. Several can have the
+    same name: the project, the owner, public or private, and the filters tell
+    them apart. The filters are in the words of the user's
     language in OpenProject. A project that doesn't exist, or that the API key
     can't see, reads as one without saved queries.
     """
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
     filters = encode(query_services.project_filters(project_id))
     found = (await client.list_queries(filters))["_embedded"]["elements"]
     saved = query_services.saved(found)
-    types = await query_services.view_types(client, filters) if saved else {}
+    # OpenProject sends every query at once: the page is cut here.
+    shown = saved[offset : offset + page_size]
+    types = await query_services.view_types(client, filters) if shown else {}
     return queries_mapping.saved_query_list(
-        saved,
+        shown,
+        offset,
+        total=len(saved),
         view_types=types,
         project_id=project_id,
-        limit=MAX_QUERIES,
         left_out=len(found) - len(saved),
     )
 

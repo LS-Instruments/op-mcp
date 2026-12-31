@@ -6328,12 +6328,25 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the saved queries, which OpenProject's web interface calls views:\nfilters, an order and a grouping that someone saved under a name.\nrun_query runs one.\n\nLists the API key's user's own and the public ones, at most 100. Several\ncan have the same name: the project, the owner, public or private, and the\nfilters tell them apart. The filters are in the words of the user's\nlanguage in OpenProject. A project that doesn't exist, or that the API key\ncan't see, reads as one without saved queries.",
+    "description": "List the saved queries, which OpenProject's web interface calls views:\nfilters, an order and a grouping that someone saved under a name, a page\nat a time. run_query runs one.\n\nLists the API key's user's own and the public ones. Several can have the\nsame name: the project, the owner, public or private, and the filters tell\nthem apart. The filters are in the words of the user's\nlanguage in OpenProject. A project that doesn't exist, or that the API key\ncan't see, reads as one without saved queries.",
     "execution": null,
     "icons": null,
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first query to show; each answer gives the offset of the next page when there is one",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 50,
+          "description": "Number of queries to show (1-100)",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "project_id": {
           "anyOf": [
             {
@@ -6737,13 +6750,83 @@
               "value": {
                 "anyOf": [
                   {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
                     "type": "string"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "description": "What they have in common, such as the assignee's name; null for those without one."
+                "description": "What they have in common: a reference, such as the assignee; a list of them for a field that takes several, such as target versions; true or false for a yes/no field; text for anything else, such as '50%'; null for those without a value."
               }
             },
             "required": [

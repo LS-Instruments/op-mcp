@@ -3001,14 +3001,13 @@ SAMPLES: list[ResultModel] = [
         page=_work_package_page(0, 8969, offset=40),
         notices=[],
     ),
-    # saved queries (#54): a list cut at op-mcp's limit with a notice, and an
-    # empty one; a run with groups and sums, one cut in manual order, and one
+    # saved queries (#54): a page of a list with a notice, and an empty list; a run with groups and sums, one cut in manual order, and one
     # that finds nothing
     *QUERY_FIELDS["filters"],
     SavedQuery(**QUERY_FIELDS),
     HIDDEN_QUERY,
     QUERY_SUMS,
-    QueryGroup(value="Mara Lindqvist", count=8988, sums=QUERY_SUMS),
+    QueryGroup(value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS),
     SavedQueryList(
         project_id=None,
         items=[
@@ -3016,7 +3015,7 @@ SAMPLES: list[ResultModel] = [
             SavedQueryItem(**BARE_QUERY_FIELDS, kind="gantt"),
             HIDDEN_QUERY,
         ],
-        page=_work_package_page(3, 8986, truncated=True),
+        page=_work_package_page(3, 8986, offset=20, next_offset=23),
         notices=[
             Notice(code="sample", field="items", message="A sample query notice.")
         ],
@@ -3025,7 +3024,15 @@ SAMPLES: list[ResultModel] = [
     QueryRun(
         query=SavedQuery(**QUERY_FIELDS),
         groups=[
-            QueryGroup(value="Mara Lindqvist", count=8988, sums=QUERY_SUMS),
+            QueryGroup(
+                value=Ref(id=8976, name="Mara Lindqvist"), count=8988, sums=QUERY_SUMS
+            ),
+            QueryGroup(
+                value=[Ref(id=8977, name="1.0"), Ref(id=8978, name="2.0\nbeta")],
+                count=8979,
+                sums=None,
+            ),
+            QueryGroup(value=True, count=8980, sums=None),
             QueryGroup(value=None, count=8989, sums=NO_QUERY_SUMS),
             QueryGroup(value="Ada\n**Lovelace**", count=8990, sums=None),
         ],

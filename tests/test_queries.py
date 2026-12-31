@@ -18,6 +18,7 @@ from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import queries as queries_mapping
+from openproject_mcp.results import Ref
 from openproject_mcp.services import queries as query_services
 from openproject_mcp.tools import queries
 
@@ -51,6 +52,10 @@ def _query(query_id, name, *, filters=(), public=True, hidden=False, **links):
             **links,
         },
     }
+
+
+def _group(value, count, *links):
+    return {"value": value, "count": count, "_links": {"valueLink": list(links)}}
 
 
 def _view(query_id, kind):
@@ -166,16 +171,44 @@ async def test_queries_without_a_view_are_counted_not_listed(call_tool):
     assert "1 query that isn't a saved view is left out" in text
 
 
-@pytest.mark.parametrize("project_id", [None, 7])
-async def test_a_long_list_is_cut_and_says_so(call_tool, project_id):
-    listed = [_query(i, f"View {i}") for i in range(1, 104)]
-    arguments = {} if project_id is None else {"project_id": project_id}
-    result = await call_tool("list_queries", arguments, _Queries(*listed))
+@pytest.mark.parametrize(
+    "offset, shown, next_offset, footer",
+    [
+        (0, (1, 50), 50, "Showing 1-50 of 103 saved queries total"),
+        (50, (51, 100), 100, "Showing 51-100 of 103 saved queries total"),
+        (100, (101, 103), None, "Showing 101-103 of 103 saved queries total"),
+    ],
+)
+async def test_a_long_list_is_paged(call_tool, offset, shown, next_offset, footer):
+    """OpenProject sends all of them at once; none is out of reach."""
+    client = _Queries(*(_query(i, f"View {i}") for i in range(1, 104)))
+    result = await call_tool("list_queries", {"offset": offset}, client)
+    ids = [item["id"] for item in result.structured_content["items"]]
+    assert (ids[0], ids[-1], len(ids)) == (*shown, shown[1] - shown[0] + 1)
     page = result.structured_content["page"]
-    assert (page["count"], page["total"], page["truncated"]) == (100, 103, True)
-    text = result.content[0].text
-    assert "Showing 100 of 103 saved queries: the list was cut" in text
-    assert ("Pass project_id" in text) is (project_id is None)
+    assert (page["total"], page["truncated"]) == (103, False)
+    assert page["next_offset"] == next_offset
+    assert footer in result.content[0].text
+
+
+async def test_a_page_past_the_end_of_the_list(call_tool):
+    client = _Queries(_query(1, "Late"))
+    result = await call_tool("list_queries", {"offset": 5}, client)
+    assert result.content[0].text == (
+        "✅ No saved queries on this page.\n"
+        "\n📄 **Pagination**: offset 5 is past the end (1 saved query total)\n"
+    )
+    assert client.calls == [("queries", None)]  # no kinds to read
+
+
+async def test_a_value_does_not_read_as_another_filter(call_tool):
+    note = _filter("Note; or, so", "is", values=["x; Assignee is (OR) Anna", 'a "b"'])
+    client = _Queries(_query(1, "Tricky", filters=[note, OPEN]))
+    result = await call_tool("list_queries", {}, client)
+    assert (
+        '  Filters: "Note; or, so" is "x; Assignee is (OR) Anna", "a \\"b\\""; '
+        "Status open\n"
+    ) in result.content[0].text
 
 
 async def test_the_list_survives_an_unread_kind(call_tool):
@@ -216,7 +249,7 @@ async def test_a_run_gives_the_query_its_groups_and_a_page(call_tool):
         _query(32, "Late", filters=[OPEN], groupBy=group),
         found=5,
         groups=[
-            {"value": "Ada Lovelace", "count": 4, "sums": sums},
+            _group("Ada Lovelace", 4, {"href": "/api/v3/users/9"}) | {"sums": sums},
             {"value": None, "count": 1, "sums": {}},
         ],
         totalSums=sums,
@@ -233,7 +266,7 @@ async def test_a_run_gives_the_query_its_groups_and_a_page(call_tool):
         "  Filters: Status open\n"
         "  Grouped by: Assignee\n"
         "\n**Groups, over all pages:**\n"
-        "- Ada Lovelace: 4 work packages; work 25.5 h, remaining work not set, "
+        "- Ada Lovelace (ID: 9): 4 work packages; work 25.5 h, remaining work not set, "
         "story points 5\n"
         "- (no value): 1 work package; work not set, remaining work not set, "
         "story points not set\n"
@@ -277,8 +310,33 @@ async def test_a_query_in_manual_order_is_paged_here(
     assert len(client.calls) == 1
 
 
-@pytest.mark.parametrize("offset, next_offset", [(0, 2), (2, None), (4, None)])
-async def test_a_long_query_in_manual_order_is_cut(call_tool, offset, next_offset):
+CUT = (
+    "\n⚠️ This query is in an order set by hand, and OpenProject gives only its "
+    "first 4 of 9 work packages. list_work_packages can find others, in another "
+    "order, as far as its filters can match this query's; it leaves closed ones "
+    "out unless active_only=false.\n"
+)
+
+
+@pytest.mark.parametrize(
+    "offset, next_offset, footer",
+    [
+        (
+            0,
+            2,
+            "Showing 1-2 of 9 work packages total\n   Use `offset=2` to see the "
+            "next page\n",
+        ),
+        (2, None, "Showing 3-4 of 9 work packages total\n"),
+        (4, None, "none of the 9 work packages can be read from offset 4 on\n"),
+        (12, None, "none of the 9 work packages can be read from offset 12 on\n"),
+    ],
+)
+async def test_a_long_query_in_manual_order_is_cut(
+    call_tool, offset, next_offset, footer
+):
+    """OpenProject cut it, not op-mcp's safety limit; and an offset it doesn't
+    reach isn't past the end."""
     client = _Queries(_query(32, "By hand", sortBy=BY_HAND), found=9, at_most=4)
     arguments = {"query_id": 32, "offset": offset, "page_size": 2}
     result = await call_tool("run_query", arguments, client)
@@ -288,11 +346,56 @@ async def test_a_long_query_in_manual_order_is_cut(call_tool, offset, next_offse
     assert [n["code"] for n in result.structured_content["notices"]] == [
         "manual_order_cut"
     ]
-    assert "gives only its first 4 work packages" in result.content[0].text
+    text = result.content[0].text
+    assert text.endswith(f"\n📄 **Pagination**: {footer}{CUT}")
+    assert "safety limit" not in text and "past the end" not in text
+    if offset >= 4:
+        assert text == (
+            "🔎 **By hand** (saved query, ID: 32)\n"
+            "  Project: Bench (ID: 7)\n"
+            "  Visible to: everyone (public)\n"
+            "  Owner: Ada Lovelace (ID: 9)\n"
+            "  Filters: none (every work package, open and closed)\n"
+            "\n✅ Found 9 work packages\n"
+            f"\n📄 **Pagination**: {footer}{CUT}"
+        )
+
+
+@pytest.mark.parametrize(
+    "group, value, line",
+    [
+        (
+            _group("Ada", 1, {"href": "/api/v3/users/9"}),
+            {"id": 9, "name": "Ada"},
+            "Ada (ID: 9)",
+        ),
+        (
+            _group(
+                "1.0, 2.0",
+                1,
+                {"href": "/api/v3/versions/4", "title": "1.0"},
+                {"href": "/api/v3/versions/5", "title": "2.0: late"},
+            ),
+            [{"id": 4, "name": "1.0"}, {"id": 5, "name": "2.0: late"}],
+            '1.0 (ID: 4), "2.0: late" (ID: 5)',
+        ),
+        (_group(True, 1, {"href": None}), True, "Yes"),
+        (_group(False, 1, {"href": None}), False, "No"),
+        (_group("50%", 1, {"href": None}), "50%", "50%"),
+        (_group("a: 7", 1, {"href": None}), "a: 7", '"a: 7"'),
+        (_group(None, 1, {"href": None}), None, "(no value)"),
+        (_group(None, 1), None, "(no value)"),
+    ],
+)
+async def test_what_a_group_shares(call_tool, group, value, line):
+    client = _Queries(_query(32, "Grouped"), found=1, groups=[group])
+    result = await call_tool("run_query", {"query_id": 32}, client)
+    assert result.structured_content["groups"][0]["value"] == value
+    assert f"\n- {line}: 1 work package\n" in result.content[0].text
 
 
 async def test_many_groups_are_cut(call_tool):
-    groups = [{"value": f"Person {i}", "count": 1} for i in range(53)]
+    groups = [_group(f"Person {i}", 1) for i in range(53)]
     client = _Queries(_query(32, "By person"), found=1, groups=groups)
     result = await call_tool("run_query", {"query_id": 32}, client)
     assert len(result.structured_content["groups"]) == queries_mapping.MAX_GROUPS
@@ -316,12 +419,17 @@ async def test_a_query_the_key_cannot_see(tool_text):
 def test_the_schema_refuses(arguments):
     with pytest.raises(ValidationError):
         validate_args(queries.run_query, **{"query_id": 5, **arguments})
+    if "query_id" not in arguments:
+        with pytest.raises(ValidationError):
+            validate_args(queries.list_queries, **arguments)
 
 
 async def test_the_page_is_checked_before_a_request():
     client = _Queries()
     with pytest.raises(ToolError, match=r"^Invalid input: Failed to run saved query"):
         await queries.run_query(query_id=5, page_size=101, client=client)
+    with pytest.raises(ToolError, match=r"^Invalid input: Failed to list queries: "):
+        await queries.list_queries(page_size=101, client=client)
     assert client.calls == []
 
 
@@ -356,7 +464,8 @@ def _run(version, name):
 def test_the_recorded_groups_and_sums(version):
     run = _run(version, "query_run_grouped")
     assert [group.count for group in run.groups] == [2, 1]
-    assert run.groups[0].value and run.groups[1].value is None
+    assert run.groups[0].value == Ref(id=13, name="MCP Test User")
+    assert run.groups[1].value is None
     assert [g.sums and g.sums.estimated_hours for g in run.groups] == [4.0, 3.5]
     assert run.sums is not None and run.sums.estimated_hours == 7.5
     assert (len(run.items), run.page.next_offset) == (2, 2)

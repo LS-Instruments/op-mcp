@@ -96,6 +96,14 @@ async def test_saved_queries(openproject_instance, call_tool):
         }
         assert without_view not in kinds
         assert [n["code"] for n in listed["notices"]] == ["unsaved_left_out"]
+        paged, offset = [], 0
+        while offset is not None:
+            part = await data(
+                "list_queries", project_id=pid, offset=offset, page_size=3
+            )
+            paged += [item["id"] for item in part["items"]]
+            offset = part["page"]["next_offset"]
+        assert paged == [item["id"] for item in listed["items"]]
 
         for query_id in (grouped, by_hand):
             seen, offset = [], 0
@@ -110,6 +118,7 @@ async def test_saved_queries(openproject_instance, call_tool):
 
         run = await data("run_query", query_id=grouped)
         assert [group["count"] for group in run["groups"]] == [3]
+        assert run["groups"][0]["value"]["id"] and run["groups"][0]["value"]["name"]
         assert run["sums"]["estimated_hours"] == 7.5
 
         run = await data("run_query", query_id=doomed)

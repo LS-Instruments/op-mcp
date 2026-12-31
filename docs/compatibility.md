@@ -73,6 +73,15 @@ where the server offers it; older versions get the one it replaces.
 | `list_work_package_relations` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `update_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
 
+## Watchers
+
+| Tool | OpenProject | API endpoints | Notes |
+|---|---|---|---|
+| `add_work_package_watcher` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers` |  |
+| `list_available_watchers` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/available_watchers` |  |
+| `list_work_package_watchers` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers` |  |
+| `remove_work_package_watcher` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/watchers/{id}` |  |
+
 ## Time tracking
 
 | Tool | OpenProject | API endpoints | Notes |
@@ -164,6 +173,7 @@ parent's from 17.5 on, where OpenProject sends them.
 | Tool | Parameters |
 |---|---|
 | `add_work_package_comment` | `work_package_id` |
+| `add_work_package_watcher` | `work_package_id` |
 | `create_time_entry` | `work_package_id` |
 | `create_work_package` | `parent_id` |
 | `create_work_package_relation` | `from_id`, `to_id` |
@@ -171,13 +181,16 @@ parent's from 17.5 on, where OpenProject sends them.
 | `get_work_package` | `work_package_id` |
 | `get_work_package_allowed_values` | `work_package_id` |
 | `list_attachments` | `work_package_id` |
+| `list_available_watchers` | `work_package_id` |
 | `list_relation_candidates` | `work_package_id` |
 | `list_time_entries` | `work_package_id` |
 | `list_time_entry_activities` | `work_package_id` |
 | `list_work_package_activities` | `work_package_id` |
 | `list_work_package_children` | `work_package_id` |
 | `list_work_package_relations` | `work_package_id` |
+| `list_work_package_watchers` | `work_package_id` |
 | `list_work_packages` | `parent_id` |
+| `remove_work_package_watcher` | `work_package_id` |
 | `update_work_package` | `parent_id`, `work_package_id` |
 | `upload_attachment` | `work_package_id` |
 

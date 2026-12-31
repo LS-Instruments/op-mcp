@@ -104,6 +104,13 @@ from openproject_mcp.results.versions import (
     Version,
     VersionList,
 )
+from openproject_mcp.results.watchers import (
+    AddedWatcher,
+    AvailableWatcherList,
+    RemovedWatcher,
+    Watcher,
+    WatcherList,
+)
 from openproject_mcp.results.work_packages import (
     AllowedField,
     AllowedValuesReport,
@@ -631,6 +638,11 @@ BARE_CANDIDATE = RelationCandidate(
     status=Ref(id=8951, name="Done (ID: 3)"),
     project=Ref(id=8952, name="`quoted` project"),
 )
+
+
+# watchers (#53): one whose name could read as list syntax.
+WATCHER = Watcher(id=8961, name="Mara Lindqvist")
+SPACED_WATCHER = Watcher(id=8962, name="Line one\nline **two** (ID: 3)")
 
 
 def _work_package_page(count: int, total: int, **fields: object) -> Page:
@@ -2856,6 +2868,36 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
+    # watchers (#53): the whole list with a notice, and an empty one; a page of
+    # candidates with more after it, none, and a page past the end; the two
+    # confirmations
+    WATCHER,
+    WatcherList(
+        work_package_id=8963,
+        items=[WATCHER, SPACED_WATCHER],
+        page=page_of_list([WATCHER, SPACED_WATCHER]),
+        notices=[
+            Notice(code="sample", field="items", message="A sample watcher notice.")
+        ],
+    ),
+    WatcherList(work_package_id=8964, items=[], page=page_of_list([]), notices=[]),
+    AvailableWatcherList(
+        work_package_id=8965,
+        items=[WATCHER, SPACED_WATCHER],
+        page=_work_package_page(2, 8966, offset=20, next_offset=22),
+        notices=[],
+    ),
+    AvailableWatcherList(
+        work_package_id=8967, items=[], page=page_of_list([]), notices=[]
+    ),
+    AvailableWatcherList(
+        work_package_id=8968,
+        items=[],
+        page=_work_package_page(0, 8969, offset=40),
+        notices=[],
+    ),
+    AddedWatcher(work_package_id=8970, user=Ref(id=8971, name="Mara Lindqvist")),
+    RemovedWatcher(work_package_id=8972, user_id=8973),
 ]
 
 

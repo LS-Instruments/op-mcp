@@ -19,6 +19,7 @@ from openproject_mcp.tools import (
     time_entries,
     users,
     versions,
+    watchers,
     work_packages,
 )
 
@@ -30,6 +31,7 @@ AREAS: tuple[Area, ...] = (
     memberships.AREA,
     hierarchy.AREA,
     relations.AREA,
+    watchers.AREA,
     time_entries.AREA,
     budgets.AREA,
     versions.AREA,

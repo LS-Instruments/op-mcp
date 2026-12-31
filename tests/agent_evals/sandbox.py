@@ -21,13 +21,14 @@ The state directory (``.op-evals/`` in the checkout, git-ignored) holds:
   created on, for the clean-up.
 """
 
-import fcntl
 import json
 import os
 import secrets
 import time
 from pathlib import Path
 from typing import IO, Any
+
+import file_lock
 
 from .opapi import Api, ApiError
 
@@ -38,7 +39,7 @@ def write_private(path: Path, data: Any) -> None:
     """Write JSON readable by the owner only."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
 
 
@@ -50,7 +51,7 @@ def load_env(state_dir: Path) -> dict[str, str]:
             "no OpenProject for the evals: run scripts/run_evals.py --setup "
             "(docs/agent-evals.md)"
         )
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not data.get("container"):
         raise SystemExit(
             f"{path} names no test container: remove it and pool.json, then run "
@@ -68,7 +69,7 @@ def load_pool(state_dir: Path, url: str | None = None) -> list[dict[str, Any]]:
     path = state_dir / "pool.json"
     if not path.is_file():
         return []
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if url is not None and data.get("url") != url:
         raise SystemExit(
             f"{path} is for {data.get('url')}, not {url}: run "
@@ -84,10 +85,8 @@ def claim_slot(state_dir: Path, slots: int, wait: float = 120.0) -> tuple[int, I
     deadline = time.monotonic() + wait
     while True:
         for n in range(slots):
-            f = open(lock_dir / f"{n}.lock", "a+")  # noqa: SIM115 (held open)
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+            f = open(lock_dir / f"{n}.lock", "a+", encoding="utf-8")  # noqa: SIM115 (held open)
+            if not file_lock.try_lock(f.fileno()):
                 f.close()
                 continue
             return n, f
@@ -183,6 +182,6 @@ def record_project(
             "case": case,
         }
     )
-    with open(state_dir / "projects.jsonl", "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with open(state_dir / "projects.jsonl", "a", encoding="utf-8") as f:
+        file_lock.lock(f.fileno())
         f.write(line + "\n")

@@ -203,7 +203,7 @@ class Handle:
 
     def output(self) -> str:
         try:
-            return self.log.read_text(errors="replace")
+            return self.log.read_text(errors="replace", encoding="utf-8")
         except OSError:
             return ""
 
@@ -257,6 +257,7 @@ class Box:
                     # session's process group is killed as a whole (_end).
                     stdin=subprocess.DEVNULL,
                     start_new_session=True,
+                    encoding="utf-8",
                 )
             out, err = process.communicate(timeout=timeout)
         except FileNotFoundError:
@@ -343,6 +344,7 @@ class Box:
                     # Its own process group: `uv run` starts pytest or
                     # run_evals as a child, which a timeout must stop too.
                     process_group=0,
+                    encoding="utf-8",
                 )
                 reader.start()
                 timer.start()
@@ -443,6 +445,7 @@ class Box:
         spec = importlib.util.spec_from_file_location("_rc_checks_container", path)
         if spec is None or spec.loader is None or not path.is_file():
             raise Stop(f"{path} is missing.")
+        sys.path.insert(0, str(path.parent))  # it imports file_lock, beside it
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
@@ -495,7 +498,7 @@ def _write(stream: str, text: str) -> None:
         out.write(text)
         out.flush()
     except OSError:
-        setattr(sys, stream, open(os.devnull, "w"))  # noqa: SIM115
+        setattr(sys, stream, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
 
 
 def _quiet_thread(target: Callable[[], None]) -> threading.Thread:
@@ -1327,7 +1330,7 @@ def tools(s: Session) -> Outcome:
         timeout=3 * 3600,
         live=True,
     )
-    (s.logs / "integration.log").write_text(out + err)
+    (s.logs / "integration.log").write_text(out + err, encoding="utf-8")
     tail = [line for line in out.splitlines() if _COUNTS.search(line)]
     summary = tail[-1].strip("= ") if tail else (err or "no summary").strip()[-200:]
     counts = (
@@ -1383,14 +1386,14 @@ def evals(s: Session) -> Outcome:
         timeout=4 * 3600,
         live=True,
     )
-    (s.logs / "evals.log").write_text(out + err)
+    (s.logs / "evals.log").write_text(out + err, encoding="utf-8")
     start = out.find("| Case | Arm |")
     summary = out[start:].split("\nResults:")[0].strip() if start >= 0 else ""
     if summary:
-        (s.logs / "evals-summary.md").write_text(summary + "\n")
+        (s.logs / "evals-summary.md").write_text(summary + "\n", encoding="utf-8")
     means = _means(summary)
     with_skill, server = means.get("with-skill"), means.get("server-only")
-    doc = (path / "docs" / "agent-evals.md").read_text()
+    doc = (path / "docs" / "agent-evals.md").read_text(encoding="utf-8")
     base = re.search(r"\| \*\*Mean\*\* \| \*\*([0-9.]+)\*\* \| \*\*([0-9.]+)\*\*", doc)
     baseline = f"baseline {base[1]} and {base[2]}" if base else "no baseline found"
     if status != 0 or with_skill is None or server is None:
@@ -1558,7 +1561,9 @@ def _wait_healthy(s: Session, name: str, timeout: float = 150) -> str:
 
 def _env_file(s: Session, name: str, settings: dict[str, str]) -> Path:
     path = s.scratch() / name
-    path.write_text("".join(f"{k}={v}\n" for k, v in settings.items()))
+    path.write_text(
+        "".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8"
+    )
     path.chmod(0o600)
     return path
 
@@ -2003,12 +2008,12 @@ def _private(path: Path, text: str) -> None:
     with contextlib.suppress(FileNotFoundError):
         path.unlink()
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w") as out:
+    with os.fdopen(descriptor, "w", encoding="utf-8") as out:
         out.write(text)
 
 
 def _default_image(s: Session) -> str:
-    text = (s.top / "tests" / "openproject_container.py").read_text()
+    text = (s.top / "tests" / "openproject_container.py").read_text(encoding="utf-8")
     match = re.search(r'^DEFAULT_IMAGE = "([^"]+)"', text, re.M)
     if not match:
         raise Stop("No DEFAULT_IMAGE in tests/openproject_container.py")
@@ -2036,7 +2041,9 @@ def client_check(s: Session) -> Outcome:
                 f"`release_candidate.py test {s.version} --only client-check-cleanup`."
             )
         if ours:
-            seeded: dict[str, object] = json.loads(values_file.read_text())
+            seeded: dict[str, object] = json.loads(
+                values_file.read_text(encoding="utf-8")
+            )
             return _post_values(
                 s,
                 seeded,
@@ -2209,7 +2216,7 @@ def client_check(s: Session) -> Outcome:
             },
         )
         seeded["entry_id"] = entry["id"]  # the last: Build server maintenance
-    values_file.write_text(json.dumps(seeded, indent=2) + "\n")
+    values_file.write_text(json.dumps(seeded, indent=2) + "\n", encoding="utf-8")
     checks = [
         Check(
             f"The client check's OpenProject {seeded['openproject_version']} at {_shown(s, seeded)['url']}",
@@ -2261,7 +2268,7 @@ def _plan_url(s: Session, issue: int | None) -> str:
             raise Stop(f"Reading issue {issue}: gh's answer has no url.")
         return url
     opened = s.folder / "test-plan.url"
-    if opened.is_file() and (url := opened.read_text().strip()):
+    if opened.is_file() and (url := opened.read_text(encoding="utf-8").strip()):
         return url
     found = _gh_json(
         s.gh(
@@ -2341,13 +2348,23 @@ def _post_values(s: Session, seeded: dict[str, object], checks: list[Check]) -> 
             s.version,
             guide.heading(variant) + ", with the test OpenProject's numbers",
         )
-        posted = guide.post(run, url, bodies, s.folder)
-        checks.append(Check("Posted on the test plan", PASS, posted[0]))
-        for line in guide.retire(run, url, s.version, posted, s.folder):
-            done = line.startswith(guide.RETIRED)
-            checks.append(
-                Check("Earlier copies marked as replaced", PASS if done else LOOK, line)
-            )
+        try:
+            guide.keep_part_4(run, url, s.version, bodies)
+        except guide.GuideError as error:
+            # The test OpenProject is up: the checks and values that say so stay.
+            checks.append(Check("Posted on the test plan", FAIL, str(error)))
+        else:
+            posted = guide.post(run, url, bodies, s.folder)
+            checks.append(Check("Posted on the test plan", PASS, posted[0]))
+            for line in guide.retire(run, url, s.version, posted, s.folder):
+                done = line.startswith(guide.RETIRED)
+                checks.append(
+                    Check(
+                        "Earlier copies marked as replaced",
+                        PASS if done else LOOK,
+                        line,
+                    )
+                )
     table = "\n".join(f"| {k} | {v} |" for k, v in _shown(s, seeded).items())
     return Outcome("client-check", checks, 0, f"| Value | |\n|---|---|\n{table}")
 
@@ -2705,7 +2722,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="release_candidate.py test",
         description=__doc__.split("\n\n")[0]
-        + "\n\nRuns on macOS and Linux only (Windows is #507).",
+        + "\n\nRuns on macOS and Linux only (Windows is #634).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Parts: " + ", ".join(RUNNERS) + " (the last two only when named).",
     )
@@ -2764,7 +2781,7 @@ def main(argv: list[str] | None = None, box: Box | None = None) -> int:
     if not hasattr(os, "killpg"):
         print(
             "release_candidate test runs on macOS and Linux only (Windows is "
-            "#507): it stops a step's whole process group, which needs os.killpg.",
+            "#634): it stops a step's whole process group, which needs os.killpg.",
             file=sys.stderr,
         )
         return 2

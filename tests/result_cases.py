@@ -65,7 +65,7 @@ def load(version: str, fixture: str) -> Any | None:
         path = FIXTURES / version / f"{name}.json"
         if not path.exists():
             continue
-        recorded = json.loads(path.read_text())
+        recorded = json.loads(path.read_text(encoding="utf-8"))
         if len(names) > 1 and recorded["status"] not in (200, 201):
             continue
         assert recorded["status"] in (200, 201), (version, name, recorded["status"])

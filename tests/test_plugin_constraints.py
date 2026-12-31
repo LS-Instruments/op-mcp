@@ -24,8 +24,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 CONSTRAINTS = ROOT / "plugins" / "op-mcp" / "constraints.txt"
-VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-PYTHON = (ROOT / ".python-version").read_text().strip()
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+    "project"
+]["version"]
+PYTHON = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
 
 _spec = importlib.util.spec_from_file_location(
     "plugin_constraints", ROOT / "scripts" / "plugin_constraints.py"
@@ -46,7 +48,7 @@ def _pins(text: str) -> list[str]:
 def test_the_dependencies_are_pinned_for_this_version():
     """Fails on a release pull request until its dependencies are pinned:
     release-please bumps the version and the op-mcp line, not the stamp."""
-    pinned = plugin_constraints.pinned_for(CONSTRAINTS.read_text())
+    pinned = plugin_constraints.pinned_for(CONSTRAINTS.read_text(encoding="utf-8"))
     assert pinned == VERSION, (
         f"constraints.txt pins the dependencies of op-mcp {pinned}, not {VERSION}: "
         "on the release pull request's branch, run `uv run python "
@@ -57,7 +59,7 @@ def test_the_dependencies_are_pinned_for_this_version():
 def test_the_file_is_as_the_script_writes_it():
     """No hand edits to its form: the same pins, rendered again, give the same
     file. Whether they are the lock's is the `--check` in CI."""
-    text = CONSTRAINTS.read_text()
+    text = CONSTRAINTS.read_text(encoding="utf-8")
     pins = _pins(text)
     assert pins[0] == f"op-mcp=={VERSION}  # x-release-please-version"
     deps = dict(pin.split("==", 1) for pin in pins[1:])
@@ -87,13 +89,12 @@ def test_the_walk_finds_what_uv_export_does():
             "--no-hashes", "--no-header", "--no-annotate",
             "--format", "requirements.txt",
         ],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout  # fmt: skip
+        cwd=ROOT, capture_output=True, text=True, check=True,encoding="utf-8").stdout  # fmt: skip
     from_uv: dict[str, set[str]] = {}
     for line in exported.splitlines():
         name, version = line.split(";")[0].strip().split("==")
         from_uv.setdefault(plugin_constraints.normalize(name), set()).add(version)
-    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     pins = plugin_constraints.runtime_pins(lock, PYTHON)
     assert set(pins) <= set(from_uv)
     assert all(pins[name] in from_uv[name] for name in pins)
@@ -225,18 +226,18 @@ def _git(root: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
          "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
-        cwd=root, capture_output=True, text=True, check=True,
-    ).stdout  # fmt: skip
+        cwd=root, capture_output=True, text=True, check=True,encoding="utf-8").stdout  # fmt: skip
 
 
 def _project(root: Path, version: str, a: str) -> None:
     (root / "pyproject.toml").write_text(
-        f'[project]\nname = "op-mcp"\nversion = "{version}"\n'
+        f'[project]\nname = "op-mcp"\nversion = "{version}"\n', encoding="utf-8"
     )
     (root / "uv.lock").write_text(
         "version = 1\n"
         + ROOT_PACKAGE.replace('version = "9.9.9"', f'version = "{version}"')
-        + f'[[package]]\nname = "a"\nversion = "{a}"\n'
+        + f'[[package]]\nname = "a"\nversion = "{a}"\n',
+        encoding="utf-8",
     )
 
 
@@ -246,7 +247,7 @@ def repo(tmp_path: Path) -> Path:
     if shutil.which("git") is None:
         pytest.skip("needs git")
     (tmp_path / "plugins" / "op-mcp").mkdir(parents=True)
-    (tmp_path / ".python-version").write_text("3.14\n")
+    (tmp_path / ".python-version").write_text("3.14\n", encoding="utf-8")
     _project(tmp_path, "1.0.0", "1.0")
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "add", ".")
@@ -256,7 +257,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _pinned(root: Path) -> list[str]:
-    return _pins((root / plugin_constraints.CONSTRAINTS).read_text())
+    return _pins((root / plugin_constraints.CONSTRAINTS).read_text(encoding="utf-8"))
 
 
 def test_a_released_version_keeps_its_tags_pins(repo: Path, capsys):
@@ -285,7 +286,9 @@ def test_the_release_pull_request_pins_its_own_lock(repo: Path, capsys):
 def test_a_hand_edit_fails_the_check(repo: Path, capsys):
     assert plugin_constraints.main([], root=repo) == 0
     path = repo / plugin_constraints.CONSTRAINTS
-    path.write_text(path.read_text().replace("a==1.0", "a==1.1"))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("a==1.0", "a==1.1"), encoding="utf-8"
+    )
     assert plugin_constraints.main(["--check"], root=repo) == 1
     assert "-a==1.1" in capsys.readouterr().out
 
@@ -293,7 +296,10 @@ def test_a_hand_edit_fails_the_check(repo: Path, capsys):
 def test_an_explicit_lock_wins(repo: Path, tmp_path_factory):
     """The release build passes the tag's own uv.lock."""
     other = tmp_path_factory.mktemp("other") / "uv.lock"
-    other.write_text((repo / "uv.lock").read_text().replace('"1.0"\n', '"2.0"\n'))
+    other.write_text(
+        (repo / "uv.lock").read_text(encoding="utf-8").replace('"1.0"\n', '"2.0"\n'),
+        encoding="utf-8",
+    )
     assert plugin_constraints.main(["--lock", str(other)], root=repo) == 0
     assert _pinned(repo)[1:] == ["a==2.0"]
 

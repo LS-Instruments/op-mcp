@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 from starlette.testclient import TestClient
+from system_env import SYSTEM_ENV
 
 from openproject_mcp.auth import (
     APIKeyAuth,
@@ -171,7 +172,8 @@ def test_keys_in_dotenv_apply_when_the_entry_point_is_loaded_by_path(tmp_path):
     directory with a .env: MCP_API_KEYS comes from that file, like OPENPROJECT_*."""
     (tmp_path / ".env").write_text(
         "OPENPROJECT_URL=https://op.example\nOPENPROJECT_API_KEY=k\n"
-        "MCP_API_KEYS=dotenv-key:Dora\n"
+        "MCP_API_KEYS=dotenv-key:Dora\n",
+        encoding="utf-8",
     )
     root = Path(__file__).resolve().parent.parent
     probe = (
@@ -181,7 +183,7 @@ def test_keys_in_dotenv_apply_when_the_entry_point_is_loaded_by_path(tmp_path):
         "spec.loader.exec_module(module)\n"
         "print(type(module.mcp.auth).__name__, module.mcp.auth.keys.valid_keys)\n"
     )
-    env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)}
+    env = {**SYSTEM_ENV, "PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)}
     result = subprocess.run(
         [sys.executable, "-c", probe, str(root / "openproject_mcp" / "server.py")],
         cwd=tmp_path,
@@ -189,6 +191,7 @@ def test_keys_in_dotenv_apply_when_the_entry_point_is_loaded_by_path(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "APIKeyVerifier {'dotenv-key': 'Dora'}"

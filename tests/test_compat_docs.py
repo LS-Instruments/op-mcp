@@ -24,7 +24,7 @@ def tools():
 
 
 def test_committed_compatibility_page_is_current():
-    assert cd.OUTPUT.read_text() == cd.render(), (
+    assert cd.OUTPUT.read_text(encoding="utf-8") == cd.render(), (
         "docs/compatibility.md is out of date: run "
         "`uv run python -m openproject_mcp.utils.compat_docs` and commit the result"
     )
@@ -253,7 +253,7 @@ def test_the_tool_modules_reach_the_gates_only_through_compat():
     would hide one from it."""
     hiding = {}
     for module in cd.compat_order_modules():
-        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text())
+        tree = ast.parse((cd.TOOLS_DIR / f"{module}.py").read_text(encoding="utf-8"))
         if found := _hiding(tree):
             hiding[module] = found
     assert hiding == {}
@@ -324,7 +324,7 @@ async def _unused(client):
 
 
 def test_the_scan_follows_a_tool_into_its_modules_helpers(monkeypatch, tmp_path):
-    (tmp_path / "things.py").write_text(GATED_MODULE)
+    (tmp_path / "things.py").write_text(GATED_MODULE, encoding="utf-8")
     monkeypatch.setattr(cd, "TOOLS_DIR", tmp_path)
     monkeypatch.setattr(cd, "compat_order_modules", lambda: ["things"])
     assert _gate_calls_in_tools() == {

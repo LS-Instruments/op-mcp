@@ -53,7 +53,7 @@ _WRITE_PREFIXES = ("create_", "update_", "delete_", "add_", "upload_")
 def _write(path: Path, text: str) -> None:
     """Replace a file atomically, so a grader never reads half of it."""
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text)
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
 
 
@@ -244,7 +244,7 @@ class Relay:
                 "error": bool("error" in msg or result.get("isError")),
             }
             self.calls.append(call)
-            with open(OUT / "calls.jsonl", "a") as f:
+            with open(OUT / "calls.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps(call) + "\n")
             if call["write"]:
                 self.refresh()

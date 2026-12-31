@@ -311,6 +311,6 @@ def test_a_blank_query_was_refused_on_every_major(version):
     """Why the tool refuses a blank query itself: OpenProject 15-18 answer
     400 InvalidQuery."""
     path = FIXTURES / version / "error_400_relation_candidates_blank_query.json"
-    recorded = json.loads(path.read_text())
+    recorded = json.loads(path.read_text(encoding="utf-8"))
     assert recorded["status"] == 400
     assert recorded["body"]["errorIdentifier"].endswith(":InvalidQuery")

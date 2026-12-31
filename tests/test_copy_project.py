@@ -38,7 +38,9 @@ JOB = "eb9ee16d-348c-4328-9aa2-f31929e02284"
 
 
 def _recorded(version, name):
-    return json.loads((CONTRACT / version / f"{name}.json").read_text())["body"]
+    return json.loads(
+        (CONTRACT / version / f"{name}.json").read_text(encoding="utf-8")
+    )["body"]
 
 
 def _id(link):

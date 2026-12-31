@@ -17,6 +17,7 @@ import json
 import os
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -140,6 +141,8 @@ class FakeBox(checks.Box):
         self.rm_interrupted = 0  # how many of its own removals a Ctrl-C cuts
         self.ps_fails = False  # the sweep's docker ps
         self.more_files: list[dict] = []  # on PyPI for RC, beside the two
+        self.in_use = False  # port 8080, by another program
+        self.powershell = (127, "", "")  # not Windows, and not WSL
         self.tags = (
             f"{PREVIOUS_COMMIT}\trefs/tags/v{PREVIOUS}\n{COMMIT}\trefs/tags/v{RC}\n"
         )
@@ -170,6 +173,8 @@ class FakeBox(checks.Box):
             return self._gh(args[1:])
         if tool == "docker":
             return self._docker(args[1:])
+        if tool == "powershell.exe":
+            return self.powershell
         if tool == "uv" and args[1:3] == ["tool", "install"]:
             bin_dir = Path(env["UV_TOOL_BIN_DIR"])
             bin_dir.mkdir(parents=True, exist_ok=True)
@@ -422,7 +427,7 @@ class FakeBox(checks.Box):
         return None
 
     def refused(self, address, port):
-        return True
+        return not (self.in_use and port == 8080)
 
 
 @pytest.fixture
@@ -783,6 +788,36 @@ def test_the_client_check_again_marks_the_older_guide_as_replaced(box, status):
     assert f"{PLAN}#issuecomment-1" in written and "the older guide" in written
     (line,) = [x for x in _report(box).splitlines() if "marked as replaced |" in x]
     assert ("⚠️" if status else "✅") in line and older in line
+
+
+@pytest.mark.parametrize(
+    ("in_use", "powershell"),
+    [(True, (127, "", "")), (False, (0, "1\r\n", ""))],
+    ids=["here", "on Windows, seen from WSL"],
+)
+def test_client_check_names_a_port_in_use_before_it_starts_anything(
+    box, in_use, powershell
+):
+    box.in_use, box.powershell = in_use, powershell
+    assert checks.main([RC, "--only", "client-check"], box) == 1
+    assert "already uses port 8080 at 127.0.0.1" in _report(box)
+    assert not [c for c in box.log if c[:2] == ["docker", "run"]]
+
+
+@pytest.mark.parametrize("answer", [(0, "0\r\n", ""), (1, "", "an error")])
+def test_a_port_free_on_windows_too_is_no_obstacle(box, answer):
+    seeding = SeedingBox(box.top)
+    seeding.powershell = answer
+    assert checks.main([RC, "--only", "client-check"], seeding) == 0
+
+
+def test_a_port_answers_only_while_something_listens():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        assert not checks.Box().refused("127.0.0.1", port)
+    assert checks.Box().refused("127.0.0.1", port)
 
 
 class SeedingBox(FakeBox):

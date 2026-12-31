@@ -292,8 +292,8 @@ ACTIVITIES = [
 async def test_the_activities_state_each_one_whole(tool_text):
     """Each activity's kind in op-mcp's words, who made it with the user's ID
     ("Unknown" for a name the API key can't see or no user named), its time,
-    its whole comment and every change, each on one line (#423), then the
-    footer, which says the list is whole (#368). A blank change has no
+    its whole comment, line by line (#59), and every change, each on one line
+    (#423), then the footer, which says the list is whole (#368). A blank change has no
     text to give."""
     client = _Client(activities=_collection(ACTIVITIES), users={3: "Ada Lovelace"})
     text = await tool_text("list_work_package_activities", client, work_package_id=42)
@@ -306,7 +306,8 @@ async def test_the_activities_state_each_one_whole(tool_text):
         "**Activity #2** - comment\n"
         "  By: Unknown (ID: 5)\n"
         "  Date: 2026-12-05T21:08:11.501Z\n"
-        f"  Comment: {'Long note ' * 39}Long note\n"
+        '  Comment (each of its lines after "| "):\n'
+        f"    | Long\n{'    | note Long\n' * 39}    | note \n"
         "  🔒 Internal comment\n\n"
         "**Activity #3** - changes\n"
         "  By: Line break name (ID: 4)\n"

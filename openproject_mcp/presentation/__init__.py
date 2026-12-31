@@ -20,6 +20,7 @@ from openproject_mcp.presentation import memberships as memberships
 from openproject_mcp.presentation import news as news
 from openproject_mcp.presentation import notifications as notifications
 from openproject_mcp.presentation import projects as projects
+from openproject_mcp.presentation import queries as queries
 from openproject_mcp.presentation import relations as relations
 from openproject_mcp.presentation import rescheduling as rescheduling
 from openproject_mcp.presentation import sprints as sprints

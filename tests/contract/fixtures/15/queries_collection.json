@@ -1,0 +1,552 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "columns": [
+       {
+        "href": "/api/v3/queries/columns/id",
+        "title": "ID"
+       },
+       {
+        "href": "/api/v3/queries/columns/subject",
+        "title": "Subject"
+       },
+       {
+        "href": "/api/v3/queries/columns/type",
+        "title": "Type"
+       },
+       {
+        "href": "/api/v3/queries/columns/status",
+        "title": "Status"
+       },
+       {
+        "href": "/api/v3/queries/columns/assignee",
+        "title": "Assignee"
+       },
+       {
+        "href": "/api/v3/queries/columns/priority",
+        "title": "Priority"
+       }
+      ],
+      "delete": {
+       "href": "/api/v3/queries/31",
+       "method": "delete"
+      },
+      "groupBy": {
+       "href": null,
+       "title": null
+      },
+      "highlightedAttributes": [],
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-queries-dc6800d3"
+      },
+      "results": {
+       "href": "/api/v3/projects/22/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false"
+      },
+      "schema": {
+       "href": "/api/v3/projects/contract-queries-dc6800d3/queries/schema"
+      },
+      "self": {
+       "href": "/api/v3/queries/31",
+       "title": "Contract without a view"
+      },
+      "sortBy": [],
+      "star": {
+       "href": "/api/v3/queries/31/star",
+       "method": "patch"
+      },
+      "update": {
+       "href": "/api/v3/queries/31/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/queries/31",
+       "method": "patch"
+      },
+      "updateOrderedWorkPackages": {
+       "href": "/api/v3/queries/31/order",
+       "method": "put"
+      },
+      "user": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      }
+     },
+     "_type": "Query",
+     "createdAt": "2026-12-31T04:10:45.985Z",
+     "filters": [],
+     "hidden": true,
+     "highlightingMode": "none",
+     "id": 31,
+     "includeSubprojects": true,
+     "name": "Contract without a view",
+     "public": true,
+     "showHierarchies": false,
+     "starred": false,
+     "sums": false,
+     "timelineLabels": {},
+     "timelineVisible": false,
+     "timelineZoomLevel": "auto",
+     "timestamps": [
+      "PT0S"
+     ],
+     "updatedAt": "2026-12-31T04:10:45.985Z"
+    },
+    {
+     "_links": {
+      "columns": [
+       {
+        "href": "/api/v3/queries/columns/id",
+        "title": "ID"
+       },
+       {
+        "href": "/api/v3/queries/columns/subject",
+        "title": "Subject"
+       },
+       {
+        "href": "/api/v3/queries/columns/type",
+        "title": "Type"
+       },
+       {
+        "href": "/api/v3/queries/columns/status",
+        "title": "Status"
+       },
+       {
+        "href": "/api/v3/queries/columns/assignee",
+        "title": "Assignee"
+       },
+       {
+        "href": "/api/v3/queries/columns/priority",
+        "title": "Priority"
+       }
+      ],
+      "delete": {
+       "href": "/api/v3/queries/30",
+       "method": "delete"
+      },
+      "groupBy": {
+       "href": null,
+       "title": null
+      },
+      "highlightedAttributes": [],
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-queries-dc6800d3"
+      },
+      "results": {
+       "href": "/api/v3/projects/22/work_packages?filters=%5B%7B%22assignee%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2213%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false"
+      },
+      "schema": {
+       "href": "/api/v3/projects/contract-queries-dc6800d3/queries/schema"
+      },
+      "self": {
+       "href": "/api/v3/queries/30",
+       "title": "Contract same name"
+      },
+      "sortBy": [],
+      "star": {
+       "href": "/api/v3/queries/30/star",
+       "method": "patch"
+      },
+      "update": {
+       "href": "/api/v3/queries/30/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/queries/30",
+       "method": "patch"
+      },
+      "updateOrderedWorkPackages": {
+       "href": "/api/v3/queries/30/order",
+       "method": "put"
+      },
+      "user": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      }
+     },
+     "_type": "Query",
+     "createdAt": "2026-12-31T04:10:45.905Z",
+     "filters": [
+      {
+       "_links": {
+        "filter": {
+         "href": "/api/v3/queries/filters/assignee",
+         "title": "Assignee"
+        },
+        "operator": {
+         "href": "/api/v3/queries/operators/%3D",
+         "title": "is (OR)"
+        },
+        "schema": {
+         "href": "/api/v3/queries/filter_instance_schemas/assignee"
+        },
+        "values": [
+         {
+          "href": "/api/v3/users/13",
+          "title": "MCP Test User"
+         }
+        ]
+       },
+       "_type": "AssigneeQueryFilter",
+       "name": "Assignee"
+      }
+     ],
+     "hidden": false,
+     "highlightingMode": "none",
+     "id": 30,
+     "includeSubprojects": true,
+     "name": "Contract same name",
+     "public": true,
+     "showHierarchies": false,
+     "starred": false,
+     "sums": false,
+     "timelineLabels": {},
+     "timelineVisible": false,
+     "timelineZoomLevel": "auto",
+     "timestamps": [
+      "PT0S"
+     ],
+     "updatedAt": "2026-12-31T04:10:45.905Z"
+    },
+    {
+     "_links": {
+      "columns": [
+       {
+        "href": "/api/v3/queries/columns/id",
+        "title": "ID"
+       },
+       {
+        "href": "/api/v3/queries/columns/subject",
+        "title": "Subject"
+       },
+       {
+        "href": "/api/v3/queries/columns/type",
+        "title": "Type"
+       },
+       {
+        "href": "/api/v3/queries/columns/status",
+        "title": "Status"
+       },
+       {
+        "href": "/api/v3/queries/columns/assignee",
+        "title": "Assignee"
+       },
+       {
+        "href": "/api/v3/queries/columns/priority",
+        "title": "Priority"
+       }
+      ],
+      "delete": {
+       "href": "/api/v3/queries/29",
+       "method": "delete"
+      },
+      "groupBy": {
+       "href": null,
+       "title": null
+      },
+      "highlightedAttributes": [],
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-queries-dc6800d3"
+      },
+      "results": {
+       "href": "/api/v3/projects/22/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false"
+      },
+      "schema": {
+       "href": "/api/v3/projects/contract-queries-dc6800d3/queries/schema"
+      },
+      "self": {
+       "href": "/api/v3/queries/29",
+       "title": "Contract same name"
+      },
+      "sortBy": [],
+      "star": {
+       "href": "/api/v3/queries/29/star",
+       "method": "patch"
+      },
+      "update": {
+       "href": "/api/v3/queries/29/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/queries/29",
+       "method": "patch"
+      },
+      "updateOrderedWorkPackages": {
+       "href": "/api/v3/queries/29/order",
+       "method": "put"
+      },
+      "user": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      }
+     },
+     "_type": "Query",
+     "createdAt": "2026-12-31T04:10:45.798Z",
+     "filters": [],
+     "hidden": false,
+     "highlightingMode": "none",
+     "id": 29,
+     "includeSubprojects": true,
+     "name": "Contract same name",
+     "public": false,
+     "showHierarchies": false,
+     "starred": false,
+     "sums": false,
+     "timelineLabels": {},
+     "timelineVisible": false,
+     "timelineZoomLevel": "auto",
+     "timestamps": [
+      "PT0S"
+     ],
+     "updatedAt": "2026-12-31T04:10:45.798Z"
+    },
+    {
+     "_links": {
+      "columns": [
+       {
+        "href": "/api/v3/queries/columns/id",
+        "title": "ID"
+       },
+       {
+        "href": "/api/v3/queries/columns/subject",
+        "title": "Subject"
+       },
+       {
+        "href": "/api/v3/queries/columns/type",
+        "title": "Type"
+       },
+       {
+        "href": "/api/v3/queries/columns/status",
+        "title": "Status"
+       },
+       {
+        "href": "/api/v3/queries/columns/assignee",
+        "title": "Assignee"
+       },
+       {
+        "href": "/api/v3/queries/columns/priority",
+        "title": "Priority"
+       }
+      ],
+      "delete": {
+       "href": "/api/v3/queries/28",
+       "method": "delete"
+      },
+      "groupBy": {
+       "href": null,
+       "title": null
+      },
+      "highlightedAttributes": [],
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-queries-dc6800d3"
+      },
+      "results": {
+       "href": "/api/v3/projects/22/work_packages?filters=%5B%5D&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=false&sortBy=%5B%5B%22manualSorting%22%2C%22asc%22%5D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/contract-queries-dc6800d3/queries/schema"
+      },
+      "self": {
+       "href": "/api/v3/queries/28",
+       "title": "Contract by hand"
+      },
+      "sortBy": [
+       {
+        "href": "/api/v3/queries/sort_bys/manualSorting-asc",
+        "title": "Manual sort order (Ascending)"
+       }
+      ],
+      "star": {
+       "href": "/api/v3/queries/28/star",
+       "method": "patch"
+      },
+      "update": {
+       "href": "/api/v3/queries/28/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/queries/28",
+       "method": "patch"
+      },
+      "updateOrderedWorkPackages": {
+       "href": "/api/v3/queries/28/order",
+       "method": "put"
+      },
+      "user": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      }
+     },
+     "_type": "Query",
+     "createdAt": "2026-12-31T04:10:45.726Z",
+     "filters": [],
+     "hidden": false,
+     "highlightingMode": "none",
+     "id": 28,
+     "includeSubprojects": true,
+     "name": "Contract by hand",
+     "public": true,
+     "showHierarchies": false,
+     "starred": false,
+     "sums": false,
+     "timelineLabels": {},
+     "timelineVisible": false,
+     "timelineZoomLevel": "auto",
+     "timestamps": [
+      "PT0S"
+     ],
+     "updatedAt": "2026-12-31T04:10:45.726Z"
+    },
+    {
+     "_links": {
+      "columns": [
+       {
+        "href": "/api/v3/queries/columns/id",
+        "title": "ID"
+       },
+       {
+        "href": "/api/v3/queries/columns/subject",
+        "title": "Subject"
+       },
+       {
+        "href": "/api/v3/queries/columns/type",
+        "title": "Type"
+       },
+       {
+        "href": "/api/v3/queries/columns/status",
+        "title": "Status"
+       },
+       {
+        "href": "/api/v3/queries/columns/assignee",
+        "title": "Assignee"
+       },
+       {
+        "href": "/api/v3/queries/columns/priority",
+        "title": "Priority"
+       }
+      ],
+      "delete": {
+       "href": "/api/v3/queries/27",
+       "method": "delete"
+      },
+      "groupBy": {
+       "href": "/api/v3/queries/group_bys/assignee",
+       "title": "Assignee"
+      },
+      "highlightedAttributes": [],
+      "project": {
+       "href": "/api/v3/projects/22",
+       "title": "contract-queries-dc6800d3"
+      },
+      "results": {
+       "href": "/api/v3/projects/22/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%5D%7D%7D%2C%7B%22dueDate%22%3A%7B%22operator%22%3A%22%3C%3Ed%22%2C%22values%22%3A%5B%222027-01-01%22%2C%222027-01-31%22%5D%7D%7D%5D&groupBy=assigned_to&includeSubprojects=true&offset=1&pageSize=20&showHierarchies=false&showSums=true"
+      },
+      "schema": {
+       "href": "/api/v3/projects/contract-queries-dc6800d3/queries/schema"
+      },
+      "self": {
+       "href": "/api/v3/queries/27",
+       "title": "Contract grouped"
+      },
+      "sortBy": [],
+      "star": {
+       "href": "/api/v3/queries/27/star",
+       "method": "patch"
+      },
+      "update": {
+       "href": "/api/v3/queries/27/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/queries/27",
+       "method": "patch"
+      },
+      "updateOrderedWorkPackages": {
+       "href": "/api/v3/queries/27/order",
+       "method": "put"
+      },
+      "user": {
+       "href": "/api/v3/users/13",
+       "title": "MCP Test User"
+      }
+     },
+     "_type": "Query",
+     "createdAt": "2026-12-31T04:10:45.598Z",
+     "filters": [
+      {
+       "_links": {
+        "filter": {
+         "href": "/api/v3/queries/filters/status",
+         "title": "Status"
+        },
+        "operator": {
+         "href": "/api/v3/queries/operators/o",
+         "title": "open"
+        },
+        "schema": {
+         "href": "/api/v3/queries/filter_instance_schemas/status"
+        },
+        "values": []
+       },
+       "_type": "StatusQueryFilter",
+       "name": "Status"
+      },
+      {
+       "_links": {
+        "filter": {
+         "href": "/api/v3/queries/filters/dueDate",
+         "title": "Finish date"
+        },
+        "operator": {
+         "href": "/api/v3/queries/operators/%3C%3Ed",
+         "title": "between"
+        },
+        "schema": {
+         "href": "/api/v3/queries/filter_instance_schemas/dueDate"
+        }
+       },
+       "_type": "DueDateQueryFilter",
+       "name": "Finish date",
+       "values": [
+        "2027-01-01",
+        "2027-01-31"
+       ]
+      }
+     ],
+     "hidden": false,
+     "highlightingMode": "none",
+     "id": 27,
+     "includeSubprojects": true,
+     "name": "Contract grouped",
+     "public": true,
+     "showHierarchies": false,
+     "starred": false,
+     "sums": true,
+     "timelineLabels": {},
+     "timelineVisible": false,
+     "timelineZoomLevel": "auto",
+     "timestamps": [
+      "PT0S"
+     ],
+     "updatedAt": "2026-12-31T04:10:45.598Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/queries?filters=%5B%7B%22project_id%22%3A+%7B%22operator%22%3A+%22%3D%22%2C+%22values%22%3A+%5B%2222%22%5D%7D%7D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 5,
+  "total": 5
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

@@ -145,6 +145,19 @@ hard rules in SKILL.md: propose a change set first, verify after.
   One `list_work_packages(project_id, status_ids, page_size=1)` call per
   status, plus one with `overdue_only`. Each result gives the total number
   of matching work packages, not only the one it lists.
+- "Run our *`<view>`* view" / "What does the *`<view>`* view show?"
+  `list_queries(project_id)`, then `run_query(query_id)`. Not on any page of
+  the list: call `list_queries` without `project_id`, which adds the views of
+  subprojects and those saved outside any project, before you say that it
+  can't be found. The run's total, groups and sums cover every page; read the
+  other pages when the answer needs each work package. A name the user gives
+  beats rebuilding the filters with `list_work_packages`. Several views of
+  that name: say how they differ (project, owner, public or private, filters)
+  and ask which. Compare the filters in the answer with the name before
+  reporting: OpenProject drops a filter that no longer holds (a deleted
+  version, a person who left the project) without saying so, and "Anna's work"
+  then lists everyone's. Say so instead of reporting it as Anna's. Not listed:
+  it may be someone else's private view; its owner can make it public.
 - "The 5 highest-priority open work packages in `<project>`."
   `list_work_packages(project_id, sort_by="-priority", page_size=5)`.
 - "Everything assigned to me in every project, due in the next 3 days,

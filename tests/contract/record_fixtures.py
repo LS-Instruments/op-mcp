@@ -35,6 +35,7 @@ from openproject_mcp import compat  # noqa: E402
 from openproject_mcp.services import news as news_queries  # noqa: E402
 from openproject_mcp.services import notifications as notification_queries  # noqa: E402
 from openproject_mcp.services import projects as project_queries  # noqa: E402
+from openproject_mcp.services import queries as query_services  # noqa: E402
 from openproject_mcp.services import relations as relation_queries  # noqa: E402
 from openproject_mcp.services import rescheduling  # noqa: E402
 from openproject_mcp.services import sprints as sprint_queries  # noqa: E402
@@ -278,6 +279,7 @@ def record(image: str) -> Path:
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
         areas.run("custom fields", record_custom_fields, instance, save, scope)
+        areas.run("saved queries", record_queries, instance, save)
         areas.run("notifications", record_notifications, instance, save)
         areas.run("comment edits", record_comment_edits, instance, save)
 
@@ -2270,6 +2272,127 @@ puts 'JSON=' + {{role: role.id}}.to_json
         "WorkPackageCustomField.where(name: 'Contract quantity')"
         ".update_all(is_required: false); puts 'JSON={}'",
     )
+
+
+def record_queries(instance, save) -> None:
+    """Saved queries (#54), as the saved-query tools receive them: a project's,
+    of every sort the tools tell apart (filtered, grouped with sums, in manual
+    order, without a view), and their views; running them, a page at a time;
+    and as another member: someone's public query, and someone's private one,
+    which reads as missing."""
+    project = instance.create_scratch_project(prefix="contract-queries")
+    pid = project["id"]
+    owner, reader = (instance.create_user_with_token() for _ in range(2))
+    admin = seeded_role(instance, user_queries.project_role_filters(), "Project admin")
+    member = seeded_role(instance, user_queries.project_role_filters(), "Member")
+    membership(instance, owner, pid, admin)
+    membership(instance, reader, pid, member)
+    as_owner = as_user(instance, owner)
+
+    def href(path: str) -> dict[str, str]:
+        return {"href": f"/api/v3/{path}"}
+
+    for number, assigned in ((1, True), (2, True), (3, False)):
+        links = {
+            "project": href(f"projects/{pid}"),
+            "type": href(f"types/{instance.type_id(pid)}"),
+        }
+        if assigned:
+            links["assignee"] = href(f"users/{owner['id']}")
+        instance.request(
+            "POST",
+            "/work_packages",
+            {
+                "subject": f"Contract queried {number}",
+                "estimatedTime": f"PT{number}H30M",
+                "dueDate": f"2027-01-1{number}",
+                "_links": links,
+            },
+        )
+    version = instance.request(
+        "POST",
+        "/versions",
+        {
+            "name": "Contract queried version",
+            "_links": {"definingProject": href(f"projects/{pid}")},
+        },
+    )
+
+    def condition(name: str, operator: str, values: list[str], linked: str = ""):
+        links: dict[str, Any] = {
+            "filter": href(f"queries/filters/{name}"),
+            "operator": href(f"queries/operators/{quote(operator, safe='')}"),
+        }
+        if linked:
+            links["values"] = [href(f"{linked}/{value}") for value in values]
+            return {"_links": links}
+        return {"values": values, "_links": links}
+
+    def query(name: str, view: str | None, *filters: Any, **fields: Any) -> int:
+        links = {"project": href(f"projects/{pid}")} | fields.pop("links", {})
+        made = as_owner.request(
+            "POST",
+            "/queries",
+            {"name": name, "public": True, "filters": filters, "_links": links}
+            | fields,
+        )
+        if view:
+            shown = {"_links": {"query": href(f"queries/{made['id']}")}}
+            as_owner.request("POST", f"/views/{view}", shown)
+        return made["id"]
+
+    def run(query_id: int, page: int = 1, size: int = 20, api=as_owner):
+        # The request run_query's client method sends.
+        return api.call("GET", f"/queries/{query_id}?offset={page}&pageSize={size}")
+
+    table = "work_packages_table"
+    grouped = query(
+        "Contract grouped",
+        "gantt",
+        condition("status", "o", []),
+        condition("dueDate", "<>d", ["2027-01-01", "2027-01-31"]),
+        sums=True,
+        links={"groupBy": href("queries/group_bys/assignee")},
+    )
+    by_hand = query(
+        "Contract by hand",
+        table,
+        links={"sortBy": [href("queries/sort_bys/manualSorting-asc")]},
+    )
+    private = query("Contract same name", table, public=False)
+    public = query(
+        "Contract same name",
+        table,
+        condition("assignee", "=", [owner["id"]], "users"),
+    )
+    query("Contract without a view", None)
+    filters = quote(encode(query_services.project_filters(pid)) or "")
+    save("queries_collection", *as_owner.call("GET", f"/queries?filters={filters}"))
+    save(
+        "views_collection",
+        *as_owner.call("GET", f"/views?filters={filters}&offset=1&pageSize=100"),
+    )
+    empty = instance.create_scratch_project(prefix="contract-no-queries")
+    none = quote(encode(query_services.project_filters(empty["id"])) or "")
+    save("queries_collection_empty", *instance.call("GET", f"/queries?filters={none}"))
+
+    save("query_run_grouped", *run(grouped, 1, 2))
+    # The second page asked for: OpenProject answers with all of them.
+    status, whole = run(by_hand, 2, 2)
+    save("query_run_by_hand", status, whole)
+    assert whole["_embedded"]["results"]["count"] == 3, whole
+    save("query_run_public", *run(public, api=as_user(instance, reader)))
+    save("error_404_query_private", *run(private, api=as_user(instance, reader)))
+
+    # A filter that no longer holds is dropped, and the query finds more.
+    doomed = query(
+        "Contract deleted version",
+        table,
+        condition("version", "=", [version["id"]], "versions"),
+    )
+    assert run(doomed)[1]["_embedded"]["results"]["total"] == 0
+    instance.call("DELETE", f"/versions/{version['id']}")
+    save("query_run_dropped_filter", *run(doomed))
 
 
 def record_comment_edits(instance, save) -> None:

@@ -68,6 +68,7 @@ SECONDS = {
     "tests/test_integration_move_assignees.py": 2,
     "tests/test_integration_watchers.py": 5,
     "tests/test_integration_custom_fields.py": 5,
+    "tests/test_integration_queries.py": 6,
     "tests/test_integration_notifications.py": 5,
     "tests/test_integration_comment_edits.py": 5,
     "tests/test_integration_budgets.py": 1,

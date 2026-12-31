@@ -136,7 +136,9 @@ NOTES = {
     ),
     "list_notifications": (
         "Before 17.9, OpenProject filters by the reason `dateAlert` only with "
-        "its Enterprise plan; it knows the reason `reminder` from 15.2 on."
+        "its Enterprise plan; it knows the reason `reminder` from 15.2 on. "
+        "Before 17.0, OpenProject can write two notifications for one new work "
+        "package: both are listed, and marking one leaves the other."
     ),
     "copy_project": (
         "Waits up to 60 s for OpenProject's copy job. The parts it can copy "

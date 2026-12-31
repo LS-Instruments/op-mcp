@@ -83,28 +83,39 @@ async def test_notifications(openproject_instance, call_tool):
             assert answer.is_error, answer.content[0].text
             return answer.content[0].text
 
-        # OpenProject writes them in a background job.
-        for _ in range(60):
-            if len(await ids()) >= 2 and await ids(other):
+        # OpenProject writes them in background jobs, before 17.0 two for each
+        # new work package. When those run at once, each writes a notification
+        # of its own for the same activity, so this expects one or more. A
+        # late job would add one, or make one unread again: wait until nothing
+        # has changed for a while.
+        expected = {work[0]["id"], work[1]["id"]}
+        listed, before, quiet = {"items": []}, None, 0
+        for _ in range(90):
+            listed = await call("list_notifications")
+            now = (listed["items"], await ids(other))
+            quiet = quiet + 1 if now == before else 0
+            before = now
+            found = {item["work_package"]["id"] for item in listed["items"]}
+            if quiet >= 5 and found == expected and now[1]:
                 break
             await asyncio.sleep(1)
-        listed = await call("list_notifications", reasons=["assigned"], project_id=pid)
-        assert {item["work_package"]["id"] for item in listed["items"]} == {
-            work[0]["id"],
-            work[1]["id"],
-        }
-        assert {item["reason"] for item in listed["items"]} == {"assigned"}
-        # One each; more than that says here what OpenProject wrote.
-        theirs = await call("list_notifications", other)
-        assert len(listed["items"]) == 2 and len(theirs["items"]) == 1, "\n".join(
+        shown = "\n".join(
             f"notification {item['id']}: work package {item['work_package']['id']},"
             f" activity {item['activity_id']}, {item['reason']}, {item['created_at']}"
-            for item in listed["items"] + theirs["items"]
+            for item in listed["items"]
         )
-        newest, oldest = [item["id"] for item in listed["items"]]
-        assert newest > oldest
+        mine = [item["id"] for item in listed["items"]]
+        assert {i["work_package"]["id"] for i in listed["items"]} == expected, shown
+        assert {item["reason"] for item in listed["items"]} == {"assigned"}, shown
+        # Newest first, and each of them once.
+        assert mine == sorted(set(mine), reverse=True), shown
+        # One activity for each work package, however many notifications.
+        assert len({item["activity_id"] for item in listed["items"]}) == 2, shown
+
+        newest, *rest = mine
+        assert await ids(reasons=["assigned"], project_id=pid) == mine
         others = [reason for reason in queries.REASONS if reason != "dateAlert"]
-        assert await ids(reasons=others) == [newest, oldest]
+        assert await ids(reasons=others) == mine
         assert await ids(reasons=["mentioned"]) == []
         # As the description says: a project that doesn't exist has none.
         assert await ids(project_id=99_999_999) == []
@@ -112,21 +123,21 @@ async def test_notifications(openproject_instance, call_tool):
         for _ in range(2):  # the second time changes nothing
             marked = await call("mark_notifications_read", notification_ids=[newest])
             assert marked["notification_ids"] == [newest]
-            assert marked["unread_count"] == 1
-        assert await ids() == [oldest]
+            assert marked["unread_count"] == len(rest)
+        assert await ids() == rest
         assert await ids(show="read") == [newest]
-        assert await ids(show="all") == [newest, oldest]
+        assert await ids(show="all") == mine
 
-        (foreign,) = await ids(other)
-        text = await refused(notification_ids=[oldest, foreign])
+        foreign = await ids(other)
+        text = await refused(notification_ids=[rest[0], foreign[0]])
         assert text.startswith("Not found: ") and "Nothing was changed" in text
-        assert await ids() == [oldest]
+        assert await ids() == rest
         assert (await refused()).startswith("Invalid input: ")
-        assert await ids() == [oldest]
+        assert await ids() == rest
 
         everything = await call("mark_notifications_read", mark_all=True)
         assert everything["unread_count"] == 0
-        assert await ids(other) == [foreign]
+        assert await ids(other) == foreign
         back = await call("mark_notifications_read", mark_all=True, read=False)
-        assert back["unread_count"] == 2
+        assert back["unread_count"] == len(mine)
         assert back["notification_ids"] is None

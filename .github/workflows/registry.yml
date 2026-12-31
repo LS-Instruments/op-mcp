@@ -8,14 +8,18 @@ name: MCP registry
 #   gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z
 # Nothing starts it by itself: the registry is public and a version published
 # there can't be changed, so a person decides. The release doesn't depend on
-# it, so a failure here is fixed on main and run again.
+# it: a fault here or in the entry's text is fixed on main, and the workflow
+# started again. Only the Python version comes from the release's tag, since
+# main can already support another one.
 #
 # On pull requests that change the entry, it is built and checked, and nothing
 # is published.
 #
-# The registry trusts this repository through GitHub's OIDC token, so there is
-# no secret. Only the publish job can ask for that token, and it runs no code
-# of this repository: the entry and the publisher come from the first job.
+# There is no secret: the registry trusts GitHub's OIDC token, of any workflow
+# in any repository of the organisation (CONTRIBUTING.md, "Repository
+# settings"). Here only the publish job can ask for one. It runs no code of
+# this repository and takes nothing but the entry from the first job: it
+# downloads and checks the publisher itself.
 
 on:
   workflow_dispatch:
@@ -39,8 +43,7 @@ concurrency:
 
 env:
   # The registry's own publisher, pinned by version and checksum. Nothing
-  # updates it by itself: raise both together, the checksum from the release's
-  # registry_X.Y.Z_checksums.txt.
+  # updates it by itself (CONTRIBUTING.md, "Dependency updates and audits").
   PUBLISHER_VERSION: "1.8.63"
   PUBLISHER_SHA256: f941fe70294f400d98705b584c889d68172409eca22b392cc1e0a59eaf2ae043
 
@@ -83,17 +86,26 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           curl -fsSL --retry 3 "https://pypi.org/pypi/op-mcp/$VERSION/json" -o "$RUNNER_TEMP/pypi.json"
+          if jq -e '.info.yanked' "$RUNNER_TEMP/pypi.json" >/dev/null; then
+            echo "::error::op-mcp $VERSION is yanked on PyPI."
+            exit 1
+          fi
           if ! jq -e '.info.description | contains("mcp-name: io.github.LS-Instruments/op-mcp")' "$RUNNER_TEMP/pypi.json" >/dev/null; then
             echo "::error::op-mcp $VERSION on PyPI doesn't carry the registry's name (README.md, mcp-name)."
             exit 1
           fi
 
-      # The entry of the release, not of main: main can already support
-      # another Python version.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/v{0}', inputs.version) || '' }}
           persist-credentials: false
+
+      - name: The release's Python version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git fetch --depth 1 origin "refs/tags/v$VERSION"
+          git checkout FETCH_HEAD -- .python-version
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
@@ -122,8 +134,8 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: registry
-          path: ${{ runner.temp }}/registry/
+          name: registry-entry
+          path: ${{ runner.temp }}/registry/server.json
           if-no-files-found: error
           retention-days: 7
 
@@ -138,19 +150,42 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: registry
-          path: registry/
+          name: registry-entry
+          path: ${{ runner.temp }}/registry/
 
-      # --skip-existing: a run repeated after the entry was published passes
-      # when the entry is the same, and still fails when it differs.
-      - name: Publish
-        working-directory: registry
+      # Again, because "Re-run failed jobs" repeats this job alone, maybe
+      # after a newer release.
+      - name: The entry is still the latest release's
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
-          chmod +x mcp-publisher
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "v$VERSION" ]; then
+            echo "::error::v$VERSION is not the latest release, $latest is."
+            exit 1
+          fi
+          jq -e --arg version "$VERSION" '
+            .name == "io.github.LS-Instruments/op-mcp" and .version == $version and
+            ([.packages[] | [.identifier, .version]] == [["op-mcp", $version]])
+          ' "$RUNNER_TEMP/registry/server.json" >/dev/null || {
+            echo "::error::The entry isn't op-mcp $VERSION's."
+            exit 1
+          }
+
+      - name: Download the publisher, check its checksum
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v$PUBLISHER_VERSION/$file"
+          echo "$PUBLISHER_SHA256  $RUNNER_TEMP/$file" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/registry" mcp-publisher
+
+      # --skip-existing: started again after the entry was published, it
+      # passes when the published one is the same and active, and fails
+      # otherwise. The login lasts minutes and goes with the runner.
+      - name: Publish
+        working-directory: ${{ runner.temp }}/registry
+        run: |
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish --skip-existing server.json
-
-      - name: Forget the login
-        if: always()
-        working-directory: registry
-        run: ./mcp-publisher logout

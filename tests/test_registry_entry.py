@@ -1,6 +1,7 @@
 """op-mcp's entry for the official MCP registry (scripts/registry_entry.py, #705)."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,6 +10,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import SecretStr
+
+from openproject_mcp.settings import OpenProjectSettings
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -38,6 +42,26 @@ def test_only_a_final_version_gets_an_entry(version, capsys):
 def test_the_command_prints_the_entry(capsys):
     assert registry_entry.main(["9.8.7"]) == 0
     assert json.loads(capsys.readouterr().out) == registry_entry.entry("9.8.7")
+
+
+def test_the_entry_starts_op_mcp():
+    """A wrong setting name passes the registry's own check, and leaves its
+    users with a server that can't start."""
+    (package,) = registry_entry.entry("9.8.7")["packages"]
+    assert package["registryType"] == "pypi"
+    assert package["runtimeHint"] == "uvx"
+    assert package["transport"] == {"type": "stdio"}
+    required = {
+        field.validation_alias: field.annotation is SecretStr
+        for field in OpenProjectSettings.model_fields.values()
+        if field.is_required()
+    }
+    asked = {
+        variable["name"]: variable.get("isSecret", False)
+        for variable in package["environmentVariables"]
+        if variable["isRequired"]
+    }
+    assert asked == required
 
 
 def test_the_file_itself_names_no_release():
@@ -98,14 +122,38 @@ def test_the_job_that_can_publish_runs_no_code_of_the_repository():
     assert uses == ["actions/download-artifact"]
 
 
-def test_the_publisher_is_checked_before_it_runs():
-    names = [s.get("name") for s in WORKFLOW["jobs"]["entry"]["steps"]]
-    download = _step("entry", "Download the publisher, check its checksum")["run"]
+@pytest.mark.parametrize(
+    ("job", "first_use"),
+    [("entry", "The entry is valid"), ("publish", "Publish")],
+)
+def test_each_job_checks_the_publisher_before_it_runs(job, first_use):
+    names = [s.get("name") for s in WORKFLOW["jobs"][job]["steps"]]
+    download = _step(job, "Download the publisher, check its checksum")["run"]
     assert re.fullmatch(r"[0-9a-f]{64}", WORKFLOW["env"]["PUBLISHER_SHA256"])
     assert download.index("sha256sum --check --strict") < download.index("tar -xzf")
     assert names.index("Download the publisher, check its checksum") < names.index(
-        "The entry is valid"
+        first_use
     )
+
+
+def test_only_the_entry_goes_from_one_job_to_the_other():
+    (upload,) = [
+        s
+        for s in WORKFLOW["jobs"]["entry"]["steps"]
+        if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert upload["with"]["path"] == "${{ runner.temp }}/registry/server.json"
+
+
+def test_the_text_comes_from_main_and_the_python_version_from_the_release():
+    (checkout,) = [
+        s
+        for s in WORKFLOW["jobs"]["entry"]["steps"]
+        if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert "ref" not in checkout["with"]
+    fetch = _step("entry", "The release's Python version")["run"]
+    assert "git checkout FETCH_HEAD -- .python-version\n" in fetch
 
 
 def test_an_input_never_reaches_a_script_as_text():
@@ -113,6 +161,24 @@ def test_an_input_never_reaches_a_script_as_text():
     for job in WORKFLOW["jobs"].values():
         for step in job["steps"]:
             assert "${{" not in step.get("run", "")
+
+
+def _run(tmp_path, step, latest, **env):
+    """Run a step's script with a gh that answers with the latest release."""
+    gh = tmp_path / "gh"
+    gh.write_text(f"#!/bin/sh\necho '{latest}'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    return subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "LS-Instruments/op-mcp",
+            "RUNNER_TEMP": str(tmp_path),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the step runs on Linux")
@@ -128,25 +194,55 @@ def test_an_input_never_reaches_a_script_as_text():
     ],
 )
 def test_only_the_latest_release_is_published(tmp_path, ref, version, latest, error):
-    gh = tmp_path / "gh"
-    gh.write_text(f"#!/bin/sh\necho '{latest}'\n", encoding="utf-8")
-    gh.chmod(0o755)
-    ran = subprocess.run(
-        [
-            "bash",
-            "-e",
-            "-c",
-            _step("entry", "The version is the latest release")["run"],
-        ],
-        env={
-            "PATH": f"{tmp_path}:/usr/bin:/bin",
-            "GITHUB_REF": ref,
-            "GITHUB_REPOSITORY": "LS-Instruments/op-mcp",
-            "VERSION": version,
-        },
-        capture_output=True,
-        text=True,
+    step = _step("entry", "The version is the latest release")
+    ran = _run(tmp_path, step, latest, GITHUB_REF=ref, VERSION=version)
+    assert ran.returncode == (1 if error else 0), ran.stdout + ran.stderr
+    if error:
+        assert error in ran.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the step runs on Linux")
+@pytest.mark.parametrize(
+    ("change", "latest", "error"),
+    [
+        ({}, "v2.3.0", None),
+        ({}, "v2.3.1", "v2.3.0 is not the latest release"),
+        ({"version": "2.2.0"}, "v2.3.0", "isn't op-mcp 2.3.0's"),
+        ({"name": "io.github.LS-Instruments/other"}, "v2.3.0", "isn't op-mcp 2.3.0's"),
+        ({"packages": []}, "v2.3.0", "isn't op-mcp 2.3.0's"),
+    ],
+)
+def test_the_publishing_job_checks_again(tmp_path, change, latest, error):
+    """GitHub can repeat this job alone, days after the first one passed."""
+    (tmp_path / "registry").mkdir()
+    (tmp_path / "registry" / "server.json").write_text(
+        json.dumps(registry_entry.entry("2.3.0") | change), encoding="utf-8"
     )
+    step = _step("publish", "The entry is still the latest release's")
+    ran = _run(tmp_path, step, latest, VERSION="2.3.0")
+    assert ran.returncode == (1 if error else 0), ran.stdout + ran.stderr
+    if error:
+        assert error in ran.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the step runs on Linux")
+@pytest.mark.parametrize(
+    ("info", "error"),
+    [
+        ({"yanked": False, "description": "mcp-name: NAME -->"}, None),
+        ({"yanked": True, "description": "mcp-name: NAME -->"}, "is yanked"),
+        ({"yanked": False, "description": "op-mcp"}, "doesn't carry"),
+    ],
+)
+def test_pypi_must_have_the_version_with_the_registrys_name(tmp_path, info, error):
+    name = registry_entry.entry("2.3.0")["name"]
+    info = info | {"description": info["description"].replace("NAME", name)}
+    (tmp_path / "pypi.json").write_text(json.dumps({"info": info}), encoding="utf-8")
+    curl = tmp_path / "curl"
+    curl.write_text("#!/bin/sh\n", encoding="utf-8")
+    curl.chmod(0o755)
+    step = _step("entry", "PyPI has the version, with the registry's name in it")
+    ran = _run(tmp_path, step, "", VERSION="2.3.0")
     assert ran.returncode == (1 if error else 0), ran.stdout + ran.stderr
     if error:
         assert error in ran.stdout

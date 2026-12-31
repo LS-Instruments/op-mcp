@@ -889,6 +889,12 @@ checked; this section is how to work with it.
   (`0.3.0-alpha.0`). A pull request that moves the pin, Dependabot's too,
   regenerates both revisions' expected failures in the same pull request
   (see "Tests", MCP conformance).
+- **The MCP registry's publisher** is pinned in `registry.yml` by version and
+  checksum, and nothing proposes an update. Before you list a release, check
+  that it still works: a pull request that touches the workflow runs its
+  checks. To move the pin, take a version at least 7 days old, as Dependabot
+  would, and the checksum of `mcp-publisher_linux_amd64.tar.gz` from that
+  release's `registry_X.Y.Z_checksums.txt`.
 - **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`
   (released, as "Packaging"), or `security(deps)` when you make it because of
   an advisory. Never `chore`: release-please hides it, so the refresh would
@@ -1303,13 +1309,13 @@ on their own.
 
    - the official MCP registry lists the version, from 2.3.0 on (#705).
      Nothing publishes it there by itself, since a published version can't be
-     changed: a maintainer reads the text in `ci/registry/server.json` and
-     runs the first command. Once its run has passed, the second prints the
-     version:
+     changed: a maintainer reads the text in `ci/registry/server.json` on
+     `main`, which is what gets published, and runs the first command. Once
+     its run has passed, the second prints the version:
 
      ```bash
      gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z
-     curl -s 'https://registry.modelcontextprotocol.io/v0/servers?search=io.github.LS-Instruments/op-mcp&version=latest' | jq -r '.servers[].server.version'
+     curl -s 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.LS-Instruments%2Fop-mcp/versions/latest' | jq -r .server.version
      ```
 
    - no release candidate's draft is left: the command below prints
@@ -1747,6 +1753,11 @@ this list (and, for the rulesets, the files) should say what they are.
   mistakes only. Today only admins have write access. Revisit this (required
   reviewers on `pypi`, or `v*` tag creation limited to admins) before anyone
   else gets write access.
+- **The MCP registry** (#705) has no setting here: it lets any workflow, in
+  any repository of the organisation, publish under `io.github.LS-Instruments/`
+  and never looks at the branch or the environment. So write access to any of
+  them is enough to publish there; the checks in `registry.yml` catch mistakes
+  only.
 - **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
   workflow deploys the landing page through the `github-pages` environment,
   which deploys only from `main` and `v*` tags (Settings → Environments; a

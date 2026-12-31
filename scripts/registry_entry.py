@@ -7,8 +7,8 @@ ci/registry/server.json. The file in the repository says 0.0.0, as the
 extension's manifest does, so it can never name another version than the
 package. It prints the entry and publishes nothing.
 
-A release candidate is refused: the registry marks what it gets as the latest
-version, and a published version can't be changed there.
+A release candidate is refused: the registry lists what users install, and a
+published version can't be changed there.
 """
 
 from __future__ import annotations

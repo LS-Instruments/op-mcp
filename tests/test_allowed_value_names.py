@@ -165,13 +165,14 @@ async def test_linked_options_are_named_by_their_title(tool_text):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
+async def test_hierarchy_items_are_named_by_their_path(tool_text, major):
     form = copy.deepcopy(_recorded(major, "work_package_form"))
     # inject_hierarchy_schema (and weighted item lists from 16): an allowed
     # link to the custom field's items. Without a parent or depth the list
     # starts with the hierarchy root, which has no label and a null depth
-    # (-1 rendered as null), so it has no name; every other item has a label,
-    # and top-level items have depth 0.
+    # (-1 rendered as null): no value a work package can have, so it is left
+    # out. Every other item has a label, which another branch can hold too,
+    # and top-level items have depth 0; the list is depth first.
     form["_embedded"]["schema"]["customField9"] = {
         "type": "CustomField::Hierarchy::Item",
         "name": "Component",
@@ -181,14 +182,29 @@ async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
     items = _collection(
         [
             {"_type": "HierarchyItem", "id": item_id, "label": label, "depth": depth}
-            for item_id, label, depth in ((20, None, None), (21, "Optics", 0))
+            for item_id, label, depth in (
+                (20, None, None),
+                (21, "Optics", 0),
+                (22, "Lens", 1),
+                (23, "Coating", 2),
+                (24, "Detector", 0),
+                (25, "Lens", 1),
+            )
         ]
     )
     client = _Client(major, form, {"/api/v3/custom_fields/9/items": items})
 
     allowed = await _allowed(tool_text, client, ["customField9"])
 
-    assert allowed["customField9"] == _line([(20, "Unknown"), (21, "Optics")])
+    assert allowed["customField9"] == _line(
+        [
+            (21, "Optics"),
+            (22, "Optics / Lens"),
+            (23, "Optics / Lens / Coating"),
+            (24, "Detector"),
+            (25, "Detector / Lens"),
+        ]
+    )
 
 
 @pytest.mark.parametrize("major", MAJORS)

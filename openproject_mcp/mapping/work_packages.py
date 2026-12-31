@@ -676,6 +676,28 @@ def _allowed_link(value: Mapping[str, Any]) -> Ref:
     return Ref(id=id_of_href(value.get("href")), name=_allowed_value_name(value))
 
 
+def _selectable(elements: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The items of a linked collection that a field can hold, each hierarchy
+    item (a hierarchy's or a weighted item list's) labelled with its path
+    ("Detector / Lens"), since two branches can hold the same label.
+
+    OpenProject 15-18 send a hierarchy whole, depth first, after its root,
+    which has neither label nor depth and which no work package can hold;
+    the items below the root have depth 0 (flatten_tree_hash and
+    HierarchyItemRepresenter, lib/api/v3/custom_fields/hierarchy)."""
+    kept: list[Mapping[str, Any]] = []
+    path: list[str] = []
+    for item in elements:
+        if item.get("_type") == "HierarchyItem":
+            label, depth = item.get("label"), item.get("depth")
+            if label is None and depth is None:
+                continue
+            path[depth or 0 :] = [str(label or "Unknown")]
+            item = {**item, "label": " / ".join(path)}
+        kept.append(item)
+    return kept
+
+
 def _allowed(
     field_schema: Mapping[str, Any], collection: Mapping[str, Any] | None
 ) -> tuple[list[AllowedValue], int] | None:
@@ -690,8 +712,10 @@ def _allowed(
         return [_allowed_link(v) for v in linked], len(linked)
     if isinstance(linked, Mapping) and linked.get("href") and collection is not None:
         elements = (collection.get("_embedded") or {}).get("elements") or []
-        values: list[AllowedValue] = [_allowed_resource(v) for v in elements]
-        return values, collection.get("total", len(values))
+        kept = _selectable(elements)
+        values: list[AllowedValue] = [_allowed_resource(v) for v in kept]
+        left_out = len(elements) - len(kept)
+        return values, collection.get("total", len(elements)) - left_out
     plain = field_schema.get("allowedValues")
     if isinstance(plain, list):
         return list(plain), len(plain)
@@ -752,24 +776,6 @@ def custom_fields_of(schema: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     }
 
 
-def _selectable(collection: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
-    """A linked collection of allowed values without a hierarchy's root: its
-    items start with it, without a label or a depth, and no work package can
-    have it as its value."""
-    if collection is None:
-        return None
-    elements = (collection.get("_embedded") or {}).get("elements") or []
-    kept = [
-        item
-        for item in elements
-        if item.get("_type") != "HierarchyItem"
-        or item.get("label") is not None
-        or item.get("depth") is not None
-    ]
-    total = collection.get("total", len(elements)) - (len(elements) - len(kept))
-    return {"total": total, "_embedded": {"elements": kept}}
-
-
 def _custom_field(
     key: str,
     field: Mapping[str, Any],
@@ -778,7 +784,7 @@ def _custom_field(
 ) -> CustomField:
     kind = str(field["type"])
     restricted = is_restricted(field)
-    allowed = _allowed(form_field, _selectable(collection)) if restricted else None
+    allowed = _allowed(form_field, collection) if restricted else None
     values, total = allowed if allowed is not None else ([], None)
     single = kind.removeprefix("[]")
     return CustomField(

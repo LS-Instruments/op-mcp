@@ -82,11 +82,13 @@ hard rules in SKILL.md: propose a change set first, verify after.
   so the edit goes in a change set of its own, with the author and the whole
   text before → after, and waits for the user's yes, for another person's
   comment even under a pre-approval: it goes on showing that person as its
-  author. Say who is notified: anyone the new text mentions. Report the old
-  text the answer gives; if it had line breaks the new one lost, propose
-  putting them back. A comment can't be deleted, on the web either: offer
-  a new text instead, or a new comment (`add_work_package_comment`) when the
-  old one should stay on record.
+  author. Say that OpenProject notifies people as for a new comment (watchers,
+  assignee, accountable, anyone mentioned, by their settings), but not the
+  comment's author. Report the old text the answer or the error gives. A
+  comment can't be deleted, on the web either: offer a new text instead, or a
+  new comment (`add_work_package_comment`) when the old one should stay on
+  record. For an internal comment that is `internal=true`: without it, the
+  new comment is public.
 
 ## Dependencies and scheduling
 

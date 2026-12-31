@@ -1212,15 +1212,15 @@ Replace the text of a comment on a work package.
 
 OpenProject keeps no copy of the old text: only this answer gives it, so
 that it can be put back. The comment keeps its author and date, also when
-someone else edits it. OpenProject notifies the people the new text
-mentions, as for a new comment.
-
-The activity history can show a comment's line breaks as spaces. When the
-text before the edit had line breaks that the new one lost, edit it again.
+someone else edits it. OpenProject notifies people as for a new comment:
+those the text mentions, the watchers, the assignee, the accountable and
+others, as their settings say, but not the comment's author.
 
 The API key's user can edit their own comments; another person's only
 with the permission to moderate comments, which administrators have.
-Only comments are edited, not entries that only record changes. Comments
+Only comments are edited, not entries that only record changes. On
+OpenProject 15-17, an entry whose changes were undone reads as a comment,
+with OpenProject's own note as its text: don't edit that one. Comments
 can't be deleted: OpenProject has no delete, and emptying one is refused.
 
 | Parameter | Type | Required | Default | Rules | Description |

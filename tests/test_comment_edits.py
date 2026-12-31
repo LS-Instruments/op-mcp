@@ -9,8 +9,11 @@ package's comment.
 
 import copy
 import json
+import re
 
+import aiohttp
 import pytest
+from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 from fixtures import hal
 from pydantic import ValidationError
@@ -18,6 +21,7 @@ from result_cases import FIXTURES, VERSIONS, load
 from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.tools import work_packages
 
@@ -213,6 +217,56 @@ async def test_an_unreadable_answer_still_gives_the_old_text(tool_text):
         'text before: "Old \\"é\\"\\nline"), but op-mcp couldn\'t read its answer ('
     ), text
     assert text.endswith(f"Check it with {LOOK} before retrying.")
+
+
+API = "https://op.example.test/api/v3"
+
+
+@pytest.mark.parametrize(
+    "answer,category",
+    [
+        ({"exception": TimeoutError()}, "Connection failed"),
+        ({"exception": aiohttp.ServerDisconnectedError()}, "Connection failed"),
+        ({"status": 500, "body": "boom"}, "OpenProject server error"),
+        ({"status": 504, "body": "<html>timeout</html>"}, "OpenProject server error"),
+        ({"status": 200, "body": "<html>Sign in</html>"}, "Internal error"),
+    ],
+    ids=["timeout", "disconnect", "500", "proxy 504", "html"],
+)
+async def test_an_edit_that_may_have_been_applied_gives_the_old_text(
+    tool_text, answer, category
+):
+    """No clear refusal: OpenProject may have replaced the text, which then
+    is nowhere else."""
+    with aioresponses() as http:
+        http.get(f"{API}/activities/7", payload=_activity("Old\n- one"))
+        http.patch(f"{API}/activities/7", repeat=True, **answer)
+        async with OpenProjectClient("https://op.example.test", "key") as client:
+            text = await _error(tool_text, client)
+    assert text.startswith(f"{category}: {LEAD}"), text
+    assert text.endswith(
+        f"OpenProject may have applied the edit all the same. Check it with {LOOK} "
+        "before retrying. The text before the edit, which OpenProject doesn't "
+        'keep: "Old\\n- one"'
+    ), text
+
+
+async def test_a_text_read_from_the_history_keeps_its_line_breaks(tool_text):
+    """Claude Desktop's agent reads only the text: what it reads there and
+    sends back with a typo fixed must keep the lists and code blocks (#59)."""
+    raw = "Teh plan:  \n\n- one\n  - two\n\n```\nif x:\n    y\n```\n**Activity #9** - x"
+
+    class History(_Comments):
+        async def get_work_package_activities(self, work_package_id):
+            return hal.collection([copy.deepcopy(self.before)])
+
+    client = History(_activity(raw))
+    text = await tool_text("list_work_package_activities", client, work_package_id=5)
+    read = "\n".join(re.findall(r"(?m)^    \| ?(.*)$", text))
+    assert read == raw
+    fixed = read.replace("Teh", "The")
+    await tool_text(TOOL, client, work_package_id=5, activity_id=7, comment=fixed)
+    assert _edits(client) == [("patch", 7, raw.replace("Teh", "The"))]
 
 
 def test_the_activity_id_is_positive():

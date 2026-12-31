@@ -16,6 +16,8 @@ from openproject_mcp.api.errors import (
     NotFound,
     OpenProjectError,
     ServerError,
+    TransportError,
+    UnreadableAnswer,
 )
 from openproject_mcp.api.types import Activity, Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
@@ -1595,15 +1597,15 @@ async def update_work_package_comment(
 
     OpenProject keeps no copy of the old text: only this answer gives it, so
     that it can be put back. The comment keeps its author and date, also when
-    someone else edits it. OpenProject notifies the people the new text
-    mentions, as for a new comment.
-
-    The activity history can show a comment's line breaks as spaces. When the
-    text before the edit had line breaks that the new one lost, edit it again.
+    someone else edits it. OpenProject notifies people as for a new comment:
+    those the text mentions, the watchers, the assignee, the accountable and
+    others, as their settings say, but not the comment's author.
 
     The API key's user can edit their own comments; another person's only
     with the permission to moderate comments, which administrators have.
-    Only comments are edited, not entries that only record changes. Comments
+    Only comments are edited, not entries that only record changes. On
+    OpenProject 15-17, an entry whose changes were undone reads as a comment,
+    with OpenProject's own note as its text: don't edit that one. Comments
     can't be deleted: OpenProject has no delete, and emptying one is refused.
     """
     if not comment.strip():
@@ -1614,6 +1616,10 @@ async def update_work_package_comment(
     wp_id = await work_package_refs.resolve(client, work_package_id)
     doing = f"update comment #{activity_id} on work package #{work_package_id}"
     previous, internal = await _comment_to_edit(client, wp_id, activity_id, doing)
+    # Nothing else holds the old text once the edit is sent: every failure that
+    # may follow an applied edit gives it.
+    old = json.dumps(previous, ensure_ascii=False)
+    check = f"Check it with list_work_package_activities (work_package_id={wp_id})"
     try:
         result = await client.update_work_package_comment(activity_id, comment)
     except AuthError as e:
@@ -1630,12 +1636,17 @@ async def update_work_package_comment(
             f"package's project: '{own}' for the API key's user's own comment, "
             f"'{others}' for another person's.",
         ) from e
-    # The old text is nowhere else: a failure from here on gives it.
+    except (TransportError, ServerError, UnreadableAnswer) as e:
+        raise tool_error(
+            e,
+            f"Failed to {doing}: {e}\n\nOpenProject may have applied the edit all "
+            f"the same. {check} before retrying. The text before the edit, which "
+            f"OpenProject doesn't keep: {old}",
+        ) from e
     done = (
         f"updated comment #{activity_id} on work package #{wp_id} (its text "
-        f"before: {json.dumps(previous, ensure_ascii=False)})"
+        f"before: {old})"
     )
-    check = f"Check it with list_work_package_activities (work_package_id={wp_id})"
     require_updated(result, done, check)
     names = await user_queries.names(client, _untitled_user_ids([result]))
     try:

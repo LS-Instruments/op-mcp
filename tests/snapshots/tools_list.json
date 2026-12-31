@@ -5937,7 +5937,7 @@
       }
     },
     "annotations": null,
-    "description": "Replace the text of a comment on a work package.\n\nOpenProject keeps no copy of the old text: only this answer gives it, so\nthat it can be put back. The comment keeps its author and date, also when\nsomeone else edits it. OpenProject notifies the people the new text\nmentions, as for a new comment.\n\nThe activity history can show a comment's line breaks as spaces. When the\ntext before the edit had line breaks that the new one lost, edit it again.\n\nThe API key's user can edit their own comments; another person's only\nwith the permission to moderate comments, which administrators have.\nOnly comments are edited, not entries that only record changes. Comments\ncan't be deleted: OpenProject has no delete, and emptying one is refused.",
+    "description": "Replace the text of a comment on a work package.\n\nOpenProject keeps no copy of the old text: only this answer gives it, so\nthat it can be put back. The comment keeps its author and date, also when\nsomeone else edits it. OpenProject notifies people as for a new comment:\nthose the text mentions, the watchers, the assignee, the accountable and\nothers, as their settings say, but not the comment's author.\n\nThe API key's user can edit their own comments; another person's only\nwith the permission to moderate comments, which administrators have.\nOnly comments are edited, not entries that only record changes. On\nOpenProject 15-17, an entry whose changes were undone reads as a comment,\nwith OpenProject's own note as its text: don't edit that one. Comments\ncan't be deleted: OpenProject has no delete, and emptying one is refused.",
     "execution": null,
     "icons": null,
     "inputSchema": {

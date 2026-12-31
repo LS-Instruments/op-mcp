@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.LS-Instruments/op-mcp",
+  "title": "op-mcp for OpenProject",
+  "description": "Plan, run and report on OpenProject projects: work packages, time, sprints, budgets, meetings.",
+  "websiteUrl": "https://ls-instruments.github.io/op-mcp/",
+  "repository": {
+    "url": "https://github.com/LS-Instruments/op-mcp",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "op-mcp",
+      "version": "0.0.0",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--python",
+          "value": "0.0"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "OPENPROJECT_URL",
+          "description": "Your OpenProject's address, such as https://openproject.example.com",
+          "isRequired": true
+        },
+        {
+          "name": "OPENPROJECT_API_KEY",
+          "description": "Your personal API token, from your OpenProject account's Access tokens page",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

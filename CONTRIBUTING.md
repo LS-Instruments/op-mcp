@@ -235,7 +235,7 @@ that. When nothing moved, say "no change" and still give the times.
 
 The same as CI. Run them all once before each push (#447), so what you push
 has passed every check; for a change to docs and the site only,
-`--docs-only` replaces the two `pytest` runs (below). Before each commit, a
+`--docs-only` replaces the three `pytest` runs (below). Before each commit, a
 subset is enough: `ruff format`, `ruff check`, `mypy` and the tests the
 change touches (`uv run pytest tests/test_<area>.py ...`, or
 `--testmon`, below), or `--docs-only`.
@@ -246,13 +246,14 @@ uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest -n auto --cov=openproject_mcp      # unit tests; fails below the coverage floor
 uv run pytest -n auto --mcp-era legacy           # again, in the legacy MCP protocol era
+uv run pytest tests/test_parity.py               # the parity check alone, held to its time budget
 uv run python scripts/schema_compat.py           # output and input schemas against the last release
 uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 uv run python scripts/commit_messages.py           # the branch's commit messages (Workflow, 3)
 ```
 
 - **A change to docs and the site only** (`docs/`, `landing/`, Markdown
-  files): run `uv run pytest --docs-only` instead of the two unit-test runs,
+  files): run `uv run pytest --docs-only` instead of the `pytest` runs above,
   and leave the full suite to CI. It runs the tests that read those files
   (`tests/docs_only.py` finds them), in a few minutes instead of about
   twenty. CI's *Unit tests (current era)* job does the same on a pull
@@ -723,7 +724,7 @@ CI runs each OpenProject major's integration tests as three parallel jobs,
 each with its own container (#584): `--shard K/N` keeps the test files of
 part K of N (`tests/shards.py`). The files are dealt by the time each took
 on OpenProject 18 in CI, longest first, so the parts take about as long;
-a new file counts a few seconds per test until it is measured. When the
+a new file needs an estimate there, a few seconds per test. When the
 parts drift apart, refresh `SECONDS` in `tests/shards.py` from a run's log.
 `tests/test_shards.py` checks that the parts together run every live test
 once. To run one part as CI does:
@@ -731,6 +732,12 @@ once. To run one part as CI does:
 ```bash
 OPENPROJECT_DOCKER=1 uv run pytest -m integration --shard 2/3 -v
 ```
+
+On a container that only this run uses, add
+`OPENPROJECT_TEST_INSTANCE_SETTINGS=1`, as CI does: the harness then keeps
+one Rails process for the scripts it runs in the container, instead of
+starting Rails for each (#588). The process holds about 450 MB until the run
+ends, so never set it on a kept container that other sessions share.
 
 **Recorded responses.** `tests/contract/record_fixtures.py` records the
 contract fixtures. When you change it, the *Record contract fixtures* workflow

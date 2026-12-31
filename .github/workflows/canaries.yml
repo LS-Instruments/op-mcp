@@ -117,7 +117,7 @@ jobs:
               version=$(uv pip list --python "$venv" --format json \
                 | jq -r --arg p "$package" '.[] | select(.name | ascii_downcase | gsub("[._]"; "-") == $p) | .version')
               [ -n "$version" ] || return 1
-              if "$venv/bin/python" -m pytest -q -p no:cacheprovider; then
+              if "$venv/bin/python" -m pytest -n auto -q -p no:cacheprovider; then
                 outcome=passes
               else
                 outcome=fails

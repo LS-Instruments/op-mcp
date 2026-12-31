@@ -63,9 +63,9 @@ set: still print the change set, and for deletes the full list of what will
 go, as visible text before the first write. A change set that exists only
 in your reasoning has not been shown. The approval covers that batch only;
 anything new, including fixes for side effects found after writing, goes
-back to rule 1. A write that acts for another person (time logged for someone
-else, an assignment, adding or removing them as a watcher) always waits for the
-user's yes, with the person named, even under a pre-approval.
+back to rule 1. A write that acts for another person (time logged for someone else,
+an assignment, adding or removing them as a watcher, editing their comment) always
+waits for the user's yes, with the person named, even under a pre-approval.
 
 **A call that fails inside an approved batch.** If the corrected call does
 exactly what the approved row says (same item, same fields and values), run

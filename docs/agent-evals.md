@@ -196,6 +196,12 @@ second stage gets what the first left, the first stage's judge included.
 The cost is the API-equivalent estimate Claude Code reports; on a
 subscription the runs use tokens on the plan instead.
 
+With `--text-only` the agent reads what Claude Desktop's reads (#634). Claude
+Code gives its model the JSON of a tool's answer, Desktop the text
+([ADR 0006](adr/0006-text-and-structured-content-parity.md)), so the relay
+in front of op-mcp takes the JSON out, and Claude Code falls back to the
+text. Compare such a run only with another one in the same mode.
+
 Each run gets a project of its own, named "Website relaunch" as in the
 prompts. Afterwards the runner deletes the runs' projects one at a time
 (`--keep-projects` keeps them): only those recorded for the instance in

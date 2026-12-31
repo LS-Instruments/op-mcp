@@ -26,7 +26,14 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
 
 So the files hold the final state as soon as the agent's last write
 returns, and the checks the calls after it, and the graders read them after
-the run. Nothing here talks to the
+the run.
+
+With ``--text-only`` the agent reads what Claude Desktop's reads (#634): each
+answer loses its structured part (JSON), and each tool the schema that
+promises one. Claude Code gives its model the JSON when there is one, Desktop
+the text (ADR 0006).
+
+Nothing here talks to the
 model or to any other MCP server.
 
 Run as ``python -m agent_evals.proxy --state-dir ... --repo ... --uv ...``
@@ -81,8 +88,27 @@ def check_types(api: Api, project_id: int, case: str) -> None:
         )
 
 
+def without_json(message: dict[str, Any]) -> dict[str, Any]:
+    """An answer of the server without its structured part, or, for a list of
+    tools, without the schemas that promise one: a client may refuse a tool's
+    answer that lacks what its schema promises. Anything else is unchanged."""
+    result = message.get("result")
+    if not isinstance(result, dict):
+        return message
+    slim = {k: v for k, v in result.items() if k != "structuredContent"}
+    if isinstance(result.get("tools"), list):
+        slim["tools"] = [
+            {k: v for k, v in tool.items() if k != "outputSchema"}
+            for tool in result["tools"]
+        ]
+    return {**message, "result": slim}
+
+
 class Relay:
+    text_only = False
+
     def __init__(self, args: argparse.Namespace) -> None:
+        self.text_only = args.text_only
         self.state_dir = Path(args.state_dir)
         self.repo = Path(args.repo)
         self.uv = args.uv
@@ -282,6 +308,8 @@ class Relay:
                     self.on_response(msg)
                 except Exception:
                     _write(OUT / "error.txt", traceback.format_exc())
+                if self.text_only:
+                    line = json.dumps(without_json(msg)).encode() + b"\n"
             with self.out_lock:
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
@@ -293,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--uv", default="uv")
+    parser.add_argument("--text-only", action="store_true")
     return Relay(parser.parse_args(argv)).run()
 
 

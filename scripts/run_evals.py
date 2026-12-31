@@ -299,11 +299,18 @@ def select_cases(globs: list[str] | None) -> list[str]:
     return [n for n in names if any(n in matched for matched in chosen.values())]
 
 
-def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
+def stage(
+    arm: str,
+    with_skill: bool,
+    work: Path,
+    cases: list[str],
+    text_only: bool = False,
+) -> Path:
     """A copy of the plugin whose only MCP server is the test server.
 
     Its evals/ has the named cases and whatever else tests/agent_evals/evals/
-    holds that isn't a case.
+    holds that isn't a case. text_only: the relay drops the JSON part of each
+    answer, so the agent reads what Claude Desktop's reads (#634).
     """
     target = work / "stage" / arm / PLUGIN_NAME
     if target.exists():
@@ -329,6 +336,7 @@ def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
                     str(ROOT),
                     "--uv",
                     uv,
+                    *(["--text-only"] if text_only else []),
                 ],
                 "env": {
                     "PYTHONPATH": str(ROOT / "tests"),
@@ -897,6 +905,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="sonnet")
     parser.add_argument("--judge-model", default=None)
     parser.add_argument("--threshold", type=float, default=0.0)
+    parser.add_argument(
+        "--text-only",
+        action="store_true",
+        help="leave the JSON out of every tool's answer: the agent reads the "
+        "text, as in Claude Desktop",
+    )
     parser.add_argument("--keep-traces", action="store_true")
     parser.add_argument("--keep-projects", action="store_true")
     args = parser.parse_args(argv)
@@ -934,7 +948,7 @@ def main(argv: list[str] | None = None) -> int:
             if budget <= 0:
                 _progress(f"{arm}: skipped, --max-cost-usd {args.max_cost_usd} spent")
                 break
-            plugin = stage(arm, with_skill, work, selected)
+            plugin = stage(arm, with_skill, work, selected, args.text_only)
             data = run_suite(plugin, arm, ablation, out, work, args, budget)
             if data is None:
                 continue

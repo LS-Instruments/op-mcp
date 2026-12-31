@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InternalServerError",
+  "message": "An internal error has occurred.undefined method 'subject' for an instance of Project"
+ },
+ "coreVersion": "15.5.1",
+ "status": 500
+}

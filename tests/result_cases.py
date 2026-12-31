@@ -860,6 +860,16 @@ def _comment_of(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _edited_comment(bodies: Bodies) -> dict[str, Any]:
+    """The recorded edit: the comment read before it, and the text sent."""
+    before = bodies["get_activity"]
+    return {
+        "work_package_id": id_of_href(before["_links"]["workPackage"]["href"]),
+        "activity_id": before["id"],
+        "comment": bodies["update_work_package_comment"]["comment"]["raw"],
+    }
+
+
 # --- relations (#277 area 9) -------------------------------------------------------
 #
 # Recorded on 15-18 (tests/contract/record_fixtures.py): a follows relation
@@ -1767,6 +1777,16 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             "get_user": "users_me",
         },
         _comment_of,
+    ),
+    # a comment edited by its author (#59)
+    ResultCase(
+        "update_work_package_comment",
+        {
+            "get_activity": "activity_comment",
+            "update_work_package_comment": "activity_comment_updated",
+            "get_user": "users_me",
+        },
+        _edited_comment,
     ),
     ResultCase(
         "delete_work_package",

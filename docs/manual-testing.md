@@ -145,12 +145,17 @@ Assign work package #456 to user 7
 Unassign work package #456
 Add a comment to #456: "Waiting for the supplier's answer"
 Show the activity history of #456
+Correct my last comment on #456: "Waiting for the supplier's offer"
 ```
 
 Tools: `get_work_package`, `get_work_package_allowed_values`,
 `update_work_package` (`status_id`, `percentage_done`; `assignee_id: 7` to
 assign; `clear: ["assignee"]` to unassign), `add_work_package_comment`,
-`list_work_package_activities`.
+`list_work_package_activities`, `update_work_package_comment`.
+
+**Expected:** before correcting the comment, Claude shows its old and new
+text and waits for a yes; the answer gives the old text, which OpenProject
+doesn't keep.
 
 ### Creating
 

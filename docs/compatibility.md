@@ -55,6 +55,7 @@ where the server offers it; older versions get the one it replaces.
 | `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). When a move hides custom fields, or a type change removes them, it reads the schema the work package had (`/api/v3/work_packages/schemas/{id}`, from its `schema` link) for their names. A required custom field left empty is refused (422) only on 15, on any update, a move or a type change included: 15 checks every custom field, 16–18 only the values the call sets. |
+| `update_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/activities/{id}`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}` |  |
 
 ## Work package hierarchy
 
@@ -199,6 +200,7 @@ parent's from 17.5 on, where OpenProject sends them.
 | `list_work_packages` | `parent_id` |
 | `remove_work_package_watcher` | `work_package_id` |
 | `update_work_package` | `parent_id`, `work_package_id` |
+| `update_work_package_comment` | `work_package_id` |
 | `upload_attachment` | `work_package_id` |
 
 ## Not covered

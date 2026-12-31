@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:NotFound",
+  "message": "The requested resource could not be found."
+ },
+ "coreVersion": "16.6.10",
+ "status": 404
+}

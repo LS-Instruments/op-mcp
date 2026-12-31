@@ -95,7 +95,7 @@ What it does well:
 
 | You need | Use |
 |---|---|
-| Labels, a search over all custom fields, or display IDs | OpenProject's server |
+| Labels, custom-field discovery across all projects, or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
 | Creating, changing, archiving or deleting projects; deleting work packages; editing comments; creating versions; watchers, your notifications, memberships, news, attachments, file storages, budgets, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |

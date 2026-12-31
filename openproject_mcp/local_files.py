@@ -252,9 +252,14 @@ def _os_failure(
             f"{name!r}: the path has a symbolic link loop; pass a path without one"
         )
     if getattr(exc, "winerror", None) == _ERROR_INVALID_NAME and code == errno.EINVAL:
+        how = (  # the name may be the attachment's own, in the caller's folder
+            "pass a save_path that ends with another file name,"
+            if access == "write"
+            else "pass one"
+        )
         return InvalidArgument(
-            f"{name!r}: Windows can't store this name; pass one without any of "
-            '< > : " | ? *'
+            f"{name!r}: Windows can't store this name; {how} without control "
+            'characters or any of < > : " | ? *'
         )
     mistake = _PATH_MISTAKES.get(code) if code is not None else None
     if mistake is not None:

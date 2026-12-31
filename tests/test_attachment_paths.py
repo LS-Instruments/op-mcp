@@ -870,8 +870,8 @@ async def test_an_unknown_files_directory_reads_like_the_tools_other_errors(
 
 # --- Windows' own error codes (#714) ----------------------------------------
 # Windows reports a wrong path with other codes than macOS and Linux. These
-# run everywhere, with the errors as Windows raises them; on Windows the tests
-# above meet the real ones.
+# run everywhere, with the errors as Windows raises them; the tests above meet
+# the real ones when the suite runs on Windows.
 
 
 def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
@@ -899,7 +899,16 @@ def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
             "a?b",
             _windows_error(OSError, errno.EINVAL, 123),
             "read",
-            "Windows can't store this name; pass one without any of < > : \" | ? *",
+            "Windows can't store this name; pass one without control "
+            'characters or any of < > : " | ? *',
+        ),
+        (
+            "report?.pdf",
+            _windows_error(OSError, errno.EINVAL, 123),
+            "write",
+            "Windows can't store this name; pass a save_path that ends with "
+            "another file name, without control characters or any of "
+            '< > : " | ? *',
         ),
         (
             "afile/x",
@@ -915,7 +924,14 @@ def _windows_error(kind: type[OSError], code: int, winerror: int) -> OSError:
             "the path is a directory; pass the path of a file",
         ),
     ],
-    ids=["name-too-long", "path-too-long", "invalid-name", "below-a-file", "directory"],
+    ids=[
+        "name-too-long",
+        "path-too-long",
+        "invalid-name",
+        "invalid-attachment-name",
+        "below-a-file",
+        "directory",
+    ],
 )
 def test_a_wrong_path_reads_the_same_on_windows(
     tmp_path, monkeypatch, path, error, access, why

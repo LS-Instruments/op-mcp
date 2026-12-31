@@ -966,6 +966,40 @@ async def test_a_watcher_is_sent_as_a_user_link(client, http):
     assert kwargs["json"] == {"user": {"href": "/api/v3/users/9"}}
 
 
+async def test_notifications_send_the_query(client, http):
+    """GET /notifications (#55): the filters, the order and the page."""
+    http.get(re.compile(rf"{re.escape(API)}/notifications.*"), payload={"total": 0})
+    result = await client.get_notifications(
+        filters="[]", sort_by='[["id", "desc"]]', offset=2, page_size=20
+    )
+    assert result["_embedded"] == {"elements": []}
+    ((_, url, _),) = _calls(http)
+    assert _query(url) == {
+        "filters": "[]",
+        "sortBy": '[["id", "desc"]]',
+        "offset": "2",
+        "pageSize": "20",
+    }
+
+
+async def test_notifications_without_a_query(client, http):
+    http.get(f"{API}/notifications", payload={"total": 0})
+    assert (await client.get_notifications())["total"] == 0
+
+
+@pytest.mark.parametrize("read, action", [(True, "read_ian"), (False, "unread_ian")])
+async def test_marking_notifications_sends_the_filters(client, http, read, action):
+    """The filters say which: without them OpenProject would change them all."""
+    http.post(re.compile(rf"{re.escape(API)}/notifications/.*"), status=204)
+    mark = client.mark_notifications_read if read else client.mark_notifications_unread
+    filters = '[{"id": {"operator": "=", "values": ["5"]}}]'
+    assert await mark(filters) is True
+    ((method, url, _),) = _calls(http)
+    assert method == "POST"
+    assert urlsplit(url).path == f"/api/v3/notifications/{action}"
+    assert _query(url) == {"filters": filters}
+
+
 @pytest.mark.parametrize(
     "call,path",
     [

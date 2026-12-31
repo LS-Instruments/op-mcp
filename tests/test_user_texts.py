@@ -73,6 +73,11 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "see what is new for you",
+        "see what is new for you",
+        frozenset({"list_notifications", "mark_notifications_read"}),
+    ),
+    (
         "correct a comment already posted",
         "correct a comment already posted",
         frozenset({"update_work_package_comment"}),

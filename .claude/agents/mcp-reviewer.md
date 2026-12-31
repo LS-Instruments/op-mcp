@@ -106,8 +106,8 @@ breaking change). Read the sections that apply to the change.
      `tests/test_tool_contract.py` checks: `get_*`, `list_*`, `search_*`,
      `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
      `add_*`, `upload_*`, `copy_*` and `unarchive_*` take `ADDITIVE`;
-     `archive_*` and `delete_*` take `DESTRUCTIVE`; `update_*` and
-     `download_*` take none.
+     `archive_*`, `delete_*` and `remove_*` take `DESTRUCTIVE`; `update_*`,
+     `mark_*` and `download_*` take none.
    - A new area module's `AREA` is added to `AREAS` in
      `openproject_mcp/tools/__init__.py` and its name to `DOCS_ORDER` in
      `openproject_mcp/utils/tool_docs.py`.

@@ -860,6 +860,16 @@ def _comment_of(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _edited_comment(bodies: Bodies) -> dict[str, Any]:
+    """The recorded edit: the comment read before it, and the text sent."""
+    before = bodies["get_activity"]
+    return {
+        "work_package_id": id_of_href(before["_links"]["workPackage"]["href"]),
+        "activity_id": before["id"],
+        "comment": bodies["update_work_package_comment"]["comment"]["raw"],
+    }
+
+
 # --- relations (#277 area 9) -------------------------------------------------------
 #
 # Recorded on 15-18 (tests/contract/record_fixtures.py): a follows relation
@@ -984,6 +994,57 @@ def _relation_candidates(*, query: bool) -> Callable[[Bodies], dict[str, Any]]:
             "offset": 0,
             "page_size": 20,
         }
+
+    return arguments
+
+
+# --- watchers ----------------------------------------------------------------------
+
+
+def _watched(bodies: Bodies) -> dict[str, Any]:
+    """The recorded collection's work package, from its self href
+    (/api/v3/work_packages/<id>/watchers)."""
+    href = bodies["list_work_package_watchers"]["_links"]["self"]["href"]
+    return {"work_package_id": id_of_href(href.removesuffix("/watchers"))}
+
+
+def _available_watchers(bodies: Bodies) -> dict[str, Any]:
+    """The recorded call's page, from the collection's self href, which names
+    the users OpenProject filtered, not the work package."""
+    href = bodies["list_available_watchers"]["_links"]["self"]["href"]
+    query = parse_qs(urlsplit(href).query)
+    page_size = int(query["pageSize"][0])
+    offset = (int(query["offset"][0]) - 1) * page_size
+    return {"work_package_id": 7411, "offset": offset, "page_size": page_size}
+
+
+# --- notifications -----------------------------------------------------------------
+
+
+def _listed_notifications(show: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded call's page. The reason and the project only narrow it."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        return {
+            "show": show,
+            "reasons": None,
+            "project_id": None,
+            "offset": 0,
+            "page_size": 20,
+        }
+
+    return arguments
+
+
+MARKS = {"mark_notifications_read": True, "mark_notifications_unread": True}
+
+
+def _marked(read: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The notifications the recording read back."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        elements = bodies["get_notifications"]["_embedded"]["elements"]
+        return {"notification_ids": [n["id"] for n in elements], "read": read}
 
     return arguments
 
@@ -1717,6 +1778,16 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         },
         _comment_of,
     ),
+    # a comment edited by its author (#59)
+    ResultCase(
+        "update_work_package_comment",
+        {
+            "get_activity": "activity_comment",
+            "update_work_package_comment": "activity_comment_updated",
+            "get_user": "users_me",
+        },
+        _edited_comment,
+    ),
     ResultCase(
         "delete_work_package",
         {
@@ -1968,6 +2039,84 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         {"list_work_package_relations": "relations_collection"},
         _listed_relations,
         values={"_embedded.elements[].type": RELATION_TYPES},
+    ),
+    # watchers: a work package with one, and with none; the candidates; the
+    # answer is the user when they are added (201) and when they watched it
+    # already (200)
+    *(
+        ResultCase(
+            "list_work_package_watchers",
+            {"list_work_package_watchers": fixture},
+            _watched,
+            label=label,
+        )
+        for label, fixture in (
+            ("watched", "watchers_collection"),
+            ("nobody", "watchers_collection_empty"),
+        )
+    ),
+    ResultCase(
+        "list_available_watchers",
+        {"list_available_watchers": "available_watchers_collection"},
+        _available_watchers,
+    ),
+    *(
+        ResultCase(
+            "add_work_package_watcher",
+            {"add_work_package_watcher": fixture},
+            lambda bodies: {
+                "work_package_id": 7411,
+                "user_id": bodies["add_work_package_watcher"]["id"],
+            },
+            label=label,
+        )
+        for label, fixture in (
+            ("added", "watcher_added"),
+            ("already watching", "watcher_added_again"),
+        )
+    ),
+    ResultCase(
+        "remove_work_package_watcher",
+        arguments=lambda bodies: {"work_package_id": 7411, "user_id": 7412},
+        fixed={"remove_work_package_watcher": True},
+    ),
+    # notifications: every reason, read ones among them, and none; what
+    # marking some and all of them reads back (OpenProject answers 204)
+    *(
+        ResultCase(
+            "list_notifications",
+            {"get_notifications": fixture},
+            _listed_notifications(show),
+            label=show,
+        )
+        for show, fixture in (
+            ("unread", "notifications_collection"),
+            ("read", "notifications_collection_empty"),
+            ("all", "notifications_collection_all"),
+        )
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_marked_collection"},
+        _marked(read=True),
+        fixed=MARKS,
+        label="some read",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_collection"},
+        _marked(read=False),
+        fixed=MARKS,
+        label="some unread",
+    ),
+    ResultCase(
+        "mark_notifications_read",
+        {"get_notifications": "notifications_unread_count_none"},
+        lambda bodies: {"mark_all": True, "read": True},
+        fixed=MARKS,
+        label="all read",
+        # Without notification_ids, true is its only valid value.
+        values={"argument mark_all": (True,)},
     ),
     *(
         ResultCase(

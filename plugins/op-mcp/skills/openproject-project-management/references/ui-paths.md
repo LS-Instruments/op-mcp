@@ -15,7 +15,7 @@ here: see "What the connector already does" at the end.
    the last entry of the project's menu on the left. Mention who may do it
    when the row says so.
 3. **Name the issue** when the row has one: "This is tracked in op-mcp's
-   issue #53: https://github.com/LS-Instruments/op-mcp/issues/53. You can
+   issue #64: https://github.com/LS-Instruments/op-mcp/issues/64. You can
    follow it, or upvote it with a thumbs-up." For a step that isn't in the
    API, say that it depends on OpenProject, not on the connector.
 4. **Read it back** once the user says it's done, with the row's tool, and
@@ -162,14 +162,6 @@ compatibility page.
 OpenProject's API offers these, but op-mcp has no tool for them yet. When a
 tool ships, its row goes.
 
-### Adding or removing a watcher
-
-- **Where** (from OpenProject's user guide): open the work package → tab
-  **Watchers** → pick the person from the list, or type their name. To
-  remove one: point at the name → the cross icon.
-- **Read back**: no read-back yet.
-- **Issue**: #53.
-
 ### Creating a user account
 
 - **Where** (from OpenProject's user guide), for an administrator only: the
@@ -191,5 +183,9 @@ and run them.
   [projects.md](projects.md)).
 - Create, rename, share, lock, close or delete a version, and put work in
   it: [versions.md](versions.md).
+- Add or remove a watcher: `add_work_package_watcher`,
+  `remove_work_package_watcher` (see [requests.md](requests.md)).
+- Edit a comment: `update_work_package_comment` (see
+  [requests.md](requests.md)).
 - File work under an existing category: `category_id`.
 - Attach a file to a wiki page: `upload_attachment` with `wiki_page_id`.

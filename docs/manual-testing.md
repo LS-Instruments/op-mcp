@@ -145,12 +145,17 @@ Assign work package #456 to user 7
 Unassign work package #456
 Add a comment to #456: "Waiting for the supplier's answer"
 Show the activity history of #456
+Correct my last comment on #456: "Waiting for the supplier's offer"
 ```
 
 Tools: `get_work_package`, `get_work_package_allowed_values`,
 `update_work_package` (`status_id`, `percentage_done`; `assignee_id: 7` to
 assign; `clear: ["assignee"]` to unassign), `add_work_package_comment`,
-`list_work_package_activities`.
+`list_work_package_activities`, `update_work_package_comment`.
+
+**Expected:** before correcting the comment, Claude shows its old and new
+text and waits for a yes; the answer gives the old text, which OpenProject
+doesn't keep.
 
 ### Creating
 
@@ -178,12 +183,20 @@ List the children of #456
 Remove the parent of #457
 #456 must finish before #458 starts, with 2 days of lag
 List the relations of #456
+Who watches #456, and who else could?
+Add user 9 as a watcher of #456, then remove them again
+What's new for me? Who mentioned me?
+Mark the first one as read, then as unread again
 ```
 
 Tools: `update_work_package` (`parent_id: 456` to set the parent;
 `clear: ["parent"]` to remove it), `list_work_package_children`,
 `create_work_package_relation` (type `precedes`, `lag`),
-`list_work_package_relations`.
+`list_work_package_relations`, `list_work_package_watchers`,
+`list_available_watchers`, `add_work_package_watcher`,
+`remove_work_package_watcher`, `list_notifications`,
+`mark_notifications_read` (`notification_ids`; `mark_all` only when you ask
+for all of them).
 
 **Expected:** when a relation or a date change moves other work packages
 (automatic scheduling), the answer lists the ones OpenProject moved. The

@@ -113,6 +113,13 @@ CASES = [
     ("categories_collection", t.Collection[t.Category]),
     ("relation_candidates", t.Collection[t.WorkPackage]),
     ("work_package_with_category", t.WorkPackage),
+    ("watchers_collection", t.Collection[t.User]),
+    ("available_watchers_collection", t.Collection[t.User]),
+    ("watcher_added", t.User),
+    ("notifications_collection", t.Collection[t.Notification]),
+    ("notifications_collection_all", t.Collection[t.Notification]),
+    ("activity_comment", t.Activity),
+    ("activity_comment_updated", t.Activity),
 ]
 
 

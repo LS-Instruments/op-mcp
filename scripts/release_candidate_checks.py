@@ -2066,6 +2066,24 @@ def client_check(s: Session) -> Outcome:
                 f"`docker rm -f {CLIENT_CHECK}` if nothing uses it."
             )
         )
+    # Before the container: Docker leaves one behind when the port is taken.
+    # In WSL 2, a service of Windows can hold the port unseen from Linux, so
+    # ask Windows too (#696); elsewhere there is no powershell.exe.
+    status, listening, _ = s.run(
+        [
+            *("powershell.exe", "-NoProfile", "-Command"),
+            "@(Get-NetTCPConnection -State Listen -LocalPort 8080 "
+            "-ErrorAction SilentlyContinue).Count",
+        ],
+        timeout=60,
+    )
+    on_windows = status == 0 and listening.strip() not in ("", "0")
+    if on_windows or not s.box.refused(s.address, 8080):
+        raise Stop(
+            f"Something else already uses port 8080 at {s.address}, which the "
+            "client check's OpenProject needs: stop it, or give another address "
+            "of this computer with --address."
+        )
     image = s.image or _default_image(s)
     url = f"http://{s.address}:8080"
     password = secrets.token_urlsafe(18) + "aA1!"
@@ -2330,13 +2348,23 @@ def _post_values(s: Session, seeded: dict[str, object], checks: list[Check]) -> 
             s.version,
             guide.heading(variant) + ", with the test OpenProject's numbers",
         )
-        posted = guide.post(run, url, bodies, s.folder)
-        checks.append(Check("Posted on the test plan", PASS, posted[0]))
-        for line in guide.retire(run, url, s.version, posted, s.folder):
-            done = line.startswith(guide.RETIRED)
-            checks.append(
-                Check("Earlier copies marked as replaced", PASS if done else LOOK, line)
-            )
+        try:
+            guide.keep_part_4(run, url, s.version, bodies)
+        except guide.GuideError as error:
+            # The test OpenProject is up: the checks and values that say so stay.
+            checks.append(Check("Posted on the test plan", FAIL, str(error)))
+        else:
+            posted = guide.post(run, url, bodies, s.folder)
+            checks.append(Check("Posted on the test plan", PASS, posted[0]))
+            for line in guide.retire(run, url, s.version, posted, s.folder):
+                done = line.startswith(guide.RETIRED)
+                checks.append(
+                    Check(
+                        "Earlier copies marked as replaced",
+                        PASS if done else LOOK,
+                        line,
+                    )
+                )
     table = "\n".join(f"| {k} | {v} |" for k, v in _shown(s, seeded).items())
     return Outcome("client-check", checks, 0, f"| Value | |\n|---|---|\n{table}")
 

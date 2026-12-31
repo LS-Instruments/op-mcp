@@ -62,6 +62,27 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
+        "see who watches a work package, and add or remove watchers",
+        "see who watches a work package, and add or remove watchers",
+        frozenset(
+            {
+                "list_work_package_watchers",
+                "add_work_package_watcher",
+                "remove_work_package_watcher",
+            }
+        ),
+    ),
+    (
+        "see what is new for you",
+        "see what is new for you",
+        frozenset({"list_notifications", "mark_notifications_read"}),
+    ),
+    (
+        "correct a comment already posted",
+        "correct a comment already posted",
+        frozenset({"update_work_package_comment"}),
+    ),
+    (
         "deleting work packages",
         "deleting work packages",
         frozenset({"delete_work_package"}),
@@ -136,6 +157,7 @@ LEFT_OUT = {
     "get_work_package": "a plain read that every use includes",
     "get_work_package_allowed_values": "a step of creating or changing work packages",
     "get_work_package_relation": "a plain read, a step of changing dependencies",
+    "list_available_watchers": "a step of adding a watcher",
     "list_categories": "a plain read, a step of creating work packages",
     "list_priorities": "a plain read, a step of creating work packages",
     "list_projects": "a plain read that every use includes",

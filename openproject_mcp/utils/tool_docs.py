@@ -30,6 +30,8 @@ DOCS_ORDER = (
     "work_packages",
     "hierarchy",
     "relations",
+    "watchers",
+    "notifications",
     "time_entries",
     "budgets",
     "users",

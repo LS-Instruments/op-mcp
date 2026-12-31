@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from parity import (
     ABRIDGED,
     NOT_IN_TEXT,
+    RAISES,
     Exempt,
     Gap,
     Key,
@@ -65,6 +66,21 @@ EXEMPT: dict[Key, Exempt] = {
         "(presentation/projects.py, _preview, DESCRIPTION_PREVIEW); "
         "get_project gives it whole",
     ),
+    # update_work_package_comment (#59) refuses a comment of another work
+    # package than the call's, so neither ID can change alone. That the text
+    # gives the work package's ID is checked on the samples.
+    **{
+        ("update_work_package_comment", where, RAISES): Exempt(
+            "raises",
+            "the call's work package and the comment's must be the same: the "
+            "tool refuses any other before it writes "
+            "(tests/test_comment_edits.py)",
+        )
+        for where in (
+            "argument work_package_id",
+            "get_activity _links.workPackage.href",
+        )
+    },
 }
 
 GAPS: dict[Key, Gap] = {

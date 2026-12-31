@@ -221,11 +221,12 @@ def _expected_hints(name: str) -> dict:
         "check_permissions",
     ):
         return {"readOnlyHint": True}
-    if name.startswith(("delete_", "archive_")):
+    if name.startswith(("delete_", "archive_", "remove_")):
         return {"readOnlyHint": False, "destructiveHint": True}
     if name.startswith(("create_", "add_", "upload_", "copy_", "unarchive_")):
         return {"readOnlyHint": False, "destructiveHint": False}
-    return {}  # update_*, download_* (may write a local file): no claim
+    # update_*, mark_*, download_* (may write a local file): no claim
+    return {}
 
 
 async def test_tools_say_whether_they_change_anything():

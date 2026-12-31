@@ -173,7 +173,7 @@ OpenProject {{openproject_version}} (test container), made-up projects and users
 | 1.5 "+ API token" on /my/access_tokens | | |
 | 2.4–2.5 {{previous}} installed and working | | |
 | 2.6 update to {{version}} (settings kept / asked again) | | |
-| 2.7 settings dialog | | menu path: |
+| 2.7 settings dialog | | menu path: ; token in Advanced options: shown / hidden |
 | 2.8 address cut back | | |
 | 2.9 UV Discovery | | line: |
 | 2.10 Python {{python}}.… | | |

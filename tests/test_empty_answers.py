@@ -525,6 +525,24 @@ def _patches(http):
 # it, what OpenProject may have done, the check).
 UPDATES = [
     pytest.param(
+        "update_work_package_comment",
+        {"work_package_id": 5, "activity_id": 7, "comment": "New"},
+        f"{API}/activities/7",
+        {
+            f"{API}/activities/7": hal.comment_answer(
+                {
+                    "id": 7,
+                    "comment": {"raw": "Old"},
+                    "_links": {"workPackage": {"href": "/api/v3/work_packages/5"}},
+                }
+            )
+        },
+        "OpenProject may have updated comment #7 on work package #5 (its text "
+        'before: "Old")',
+        "Check it with list_work_package_activities (work_package_id=5)",
+        id="update_work_package_comment",
+    ),
+    pytest.param(
         "update_work_package",
         {"work_package_id": 5, "subject": "New"},
         f"{API}/work_packages/5",

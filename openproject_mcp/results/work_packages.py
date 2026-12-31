@@ -58,8 +58,9 @@ OpenProject's answer leaves out, not null: those a move hid, whose values
 OpenProject keeps, and those a type change removed, whose values it
 deleted. ``DeletedWorkPackage`` publishes what went with a deleted work
 package and what OpenProject kept (``Deletion``), and
-``WorkPackageComment`` the comment posted, as an activity. They hide no
-value: their text states what they publish (ADR 0006; #277 area 8, the
+``WorkPackageComment`` the comment posted, as an activity, as
+``UpdatedWorkPackageComment`` publishes an edited one, with the text it
+replaced (#59). They hide no value: their text states what they publish (ADR 0006; #277 area 8, the
 parity text pull request removed ``fields_given`` and a change's
 ``api_name``, ADR 0004, D3).
 """
@@ -866,4 +867,33 @@ class WorkPackageComment(WorkPackageActivity):
         description="What to know about this answer. Codes: internal_ignored "
         "(internal=true was asked for, and OpenProject stored the comment "
         "publicly: everyone who can see the work package can read it)."
+    )
+
+
+class UpdatedWorkPackageComment(WorkPackageActivity):
+    """The comment update_work_package_comment edited, as OpenProject stored
+    it, with the text it replaced (#59)."""
+
+    user: Ref | None = Field(
+        description="Who wrote the comment, which an edit by someone else "
+        "doesn't change. Its name is null when the API key can't see the user "
+        "or op-mcp couldn't look the name up (a failed lookup); the whole "
+        "reference is null when OpenProject names no user."
+    )
+    created_at: datetime = Field(
+        description="When the activity was made, which an edit doesn't change."
+    )
+    details: list[str] = Field(
+        description="The changes recorded in the same activity, each as "
+        "OpenProject words it ('Status changed from New to In progress'); [] "
+        "for none. The edit didn't make them."
+    )
+
+    work_package_id: int = Field(
+        description="The work package commented on (a project-based ID given "
+        "resolved to its numeric ID)."
+    )
+    previous_comment: str = Field(
+        description="The comment's text before the edit, as raw Markdown, read "
+        "just before it. OpenProject keeps no copy of it."
     )

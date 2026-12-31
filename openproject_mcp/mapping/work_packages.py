@@ -93,6 +93,7 @@ from openproject_mcp.results.work_packages import (
     ParentRef,
     ProjectRef,
     UpdatedWorkPackage,
+    UpdatedWorkPackageComment,
     WorkPackageActivity,
     WorkPackageActivityList,
     WorkPackageCategory,
@@ -1509,4 +1510,21 @@ def work_package_comment(
         )
     return WorkPackageComment(
         **posted, work_package_id=work_package_id, notices=notices
+    )
+
+
+def updated_work_package_comment(
+    item: Activity,
+    work_package_id: int,
+    names: Mapping[int, str],
+    *,
+    previous_comment: str,
+) -> UpdatedWorkPackageComment:
+    """The comment update_work_package_comment edited on work package
+    ``work_package_id``, from OpenProject's answer, read as an activity
+    (``activity``), with the text it replaced (#59)."""
+    return UpdatedWorkPackageComment(
+        **activity(item, names).model_dump(),
+        work_package_id=work_package_id,
+        previous_comment=previous_comment,
     )

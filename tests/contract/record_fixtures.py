@@ -276,6 +276,7 @@ def record(image: str) -> Path:
         record_2_2_areas(areas, instance, save)
         areas.run("watchers", record_watchers, instance, save)
         areas.run("custom fields", record_custom_fields, instance, save, scope)
+        areas.run("comment edits", record_comment_edits, instance, save)
 
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(
@@ -2265,6 +2266,82 @@ puts 'JSON=' + {{role: role.id}}.to_json
         instance,
         "WorkPackageCustomField.where(name: 'Contract quantity')"
         ".update_all(is_required: false); puts 'JSON={}'",
+    )
+
+
+def record_comment_edits(instance, save) -> None:
+    """Editing a comment (#59), as update_work_package_comment receives it:
+    the activity it reads first, a comment and one that only records changes;
+    an author's edit of their own comment and an administrator's of another
+    person's. And what OpenProject refuses, or does that the tool prevents: a
+    member's edit of another person's comment, a text on an activity that
+    only records changes, an empty text, and activities that don't exist or
+    aren't a work package's."""
+    project = instance.create_scratch_project(prefix="contract-comments")
+    pid = project["id"]
+    author, other = (instance.create_user_with_token() for _ in range(2))
+    # OpenProject 15 calls the permission edit_own_work_package_notes.
+    made = rails_json(
+        instance,
+        f"""
+known = OpenProject::AccessControl.permissions.map(&:name)
+wanted = %i[view_work_packages add_work_package_comments add_work_package_notes
+            edit_own_work_package_comments edit_own_work_package_notes]
+role = ProjectRole.create!(name: 'Contract author {secrets.token_hex(3)}', permissions: wanted & known)
+journal = Journal.where(journable_type: 'Project', journable_id: {int(pid)}).last
+puts 'JSON=' + {{role: role.id, project_activity: journal.id}}.to_json
+""",
+    )
+    membership(instance, author, pid, made["role"])
+    membership(instance, other, pid, made["role"])
+    work = instance.request(
+        "POST",
+        "/work_packages",
+        {
+            "subject": "Contract commented",
+            "_links": {
+                "project": {"href": f"/api/v3/projects/{pid}"},
+                "type": {"href": f"/api/v3/types/{instance.type_id(pid)}"},
+            },
+        },
+    )
+    activities = f"/work_packages/{work['id']}/activities"
+    as_author, as_other = as_user(instance, author), as_user(instance, other)
+
+    def edit(who, activity_id: int, text: str):
+        # The payload update_work_package_comment's client method sends.
+        return who.call("PATCH", f"/activities/{activity_id}", {"comment": text})
+
+    comment = as_author.request(
+        "POST", activities, {"comment": {"raw": "Contract *first* text"}}
+    )["id"]
+    save("activity_comment", *as_author.call("GET", f"/activities/{comment}"))
+    save(
+        "error_403_comment_update",
+        *edit(as_other, comment, "Contract text of another member"),
+    )
+    status, updated = edit(as_author, comment, "Contract **second** text\n\n- one")
+    save("activity_comment_updated", status, updated)
+    assert status == 200, updated
+    status, updated = edit(instance, comment, "Contract text of an administrator")
+    save("activity_comment_updated_by_admin", status, updated)
+    assert status == 200, updated
+    save("activity_comment_emptied", *edit(as_author, comment, ""))
+
+    created = instance.request("GET", activities)["_embedded"]["elements"][0]["id"]
+    save("activity_changes", *instance.call("GET", f"/activities/{created}"))
+    save(
+        "error_403_changes_update",
+        *edit(as_author, created, "Contract text on another's changes"),
+    )
+    save(
+        "activity_changes_updated",
+        *edit(instance, created, "Contract text on one's own changes"),
+    )
+    save("error_404_activity", *instance.call("GET", "/activities/99999999"))
+    save(
+        "error_500_project_activity",
+        *instance.call("GET", f"/activities/{made['project_activity']}"),
     )
 
 

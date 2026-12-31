@@ -12,10 +12,11 @@ or the command given after ``--`` (the Claude Desktop extension's, #203:
 connects (``initialize``, or the newer sessionless discovery) and sends ``tools/list``, and checks the server's name, version
 and tools. No OpenProject is needed: the settings are placeholders, and
 listing tools makes no API call. Only the public fastmcp client API is used,
-so the script works with any op-mcp release.
+so the script works with any op-mcp release (on Windows from 2.2.0: earlier
+ones log an emoji that Windows shows as an escape).
 
 It also sends accents, an emoji and Japanese through a tool and back, and
-reads the server's log (stderr): both must be UTF-8, whatever the system's
+reads the server's start-up log (stderr): both must be UTF-8, whatever the system's
 encoding is. On Windows it is another one (#616, #634).
 
 With ``--test-connection`` (scripts/release_candidate_checks.py, #566) the
@@ -148,11 +149,14 @@ async def check_encoding(client: Client) -> None:
     print("encoding of a tool's text: ok")
 
 
+def readable(log: bytes) -> str:
+    """The log, for a console of any encoding."""
+    return log.decode("utf-8", "replace").encode("ascii", "backslashreplace").decode()
+
+
 def check_log(log: bytes) -> None:
     """The server's log is UTF-8, with no character written as an escape."""
-    print("--- the server's log")
-    print(log.decode("utf-8", "replace").encode("ascii", "backslashreplace").decode())
-    print("---")
+    print(f"--- the server's log\n{readable(log)}\n---")
     if not log.strip():
         raise SystemExit("the server's log is empty")
     try:
@@ -177,7 +181,12 @@ async def handshake(
     with scratch_directory() as cwd, scratch_directory() as log_directory:
         log = Path(log_directory) / "server.log"
         transport = StdioTransport(
-            command=command, args=args, env=env, cwd=cwd, log_file=log
+            command=command,
+            args=args,
+            env=env,
+            cwd=cwd,
+            log_file=log,
+            keep_alive=False,  # stopped before its log is read and removed
         )
         try:
             async with Client(transport, timeout=TIMEOUT_SECONDS) as client:
@@ -199,7 +208,7 @@ async def handshake(
                     print(f"{EXPECTED_TOOL}: ok")
         except BaseException:
             if log.exists():  # says why the server didn't start
-                sys.stderr.write(ascii(log.read_text("utf-8", "replace")) + "\n")
+                sys.stderr.write(readable(log.read_bytes()) + "\n")
             raise
         check_log(log.read_bytes())
     print(f"tools/list: {len(tools)} tools")

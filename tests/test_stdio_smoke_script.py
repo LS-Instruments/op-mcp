@@ -159,3 +159,10 @@ class _Garbling:
 async def test_garbled_text_fails(smoke):
     with pytest.raises(SystemExit, match="came back changed"):
         await smoke.check_encoding(_Garbling())
+
+
+def test_a_server_that_doesnt_start_says_why():
+    code = "import sys; print('no settings \u2705', file=sys.stderr); print('why'); sys.exit(1)"
+    out = _run("--", sys.executable, "-X", "utf8", "-c", code)
+    assert out.returncode != 0
+    assert "no settings \\u2705\n" in out.stderr

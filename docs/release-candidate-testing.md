@@ -215,6 +215,23 @@ other options.
 It doesn't show how Claude Desktop itself behaves: the install, the
 permission prompts and Cowork stay in the guide.
 
+## The installed extension: `extension_check.ps1`
+
+After a person installed the candidate's extension in Claude Desktop on
+Windows and used it once, one script checks what the guide otherwise has them
+look up (#634). Copy the test token to the clipboard, then, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\extension_check.ps1 -Version X.Y.ZrcN -Python 3.14
+```
+
+It checks that one op-mcp extension is installed, in that version, on that
+Python and with its `uv.lock`; that op-mcp's log has no error and no broken
+characters since its last start; and that the token is in none of Claude
+Desktop's logs. It only reads files, and never shows the token. The table it
+prints holds no addresses and no log lines, so it can go into the results
+comment as it is. It exits 1 when a check failed.
+
 ## The person's part: the guide
 
 `prepare` renders the guide from the templates in

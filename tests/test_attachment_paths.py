@@ -379,7 +379,8 @@ async def test_a_file_where_a_directory_should_be_says_how_to_fix_it(
             "upload_attachment", client, work_package_id=1, file_path="afile/x"
         )
     assert str(caught.value) == (
-        "Invalid input: Failed to upload attachment: 'afile/x': a part of the "
+        "Invalid input: Failed to upload attachment: "
+        f"{str(Path('afile/x'))!r}: a part of the "
         "path before the file name is a file, not a directory; pass a path in "
         "an existing directory"
     )
@@ -704,7 +705,7 @@ async def test_download_under_a_file(client, tool_text, network, files_dir):
         save_path="afile/x.txt",
     )
     assert error == (
-        f"Invalid input: {DOWNLOAD}: 'afile/x.txt': a part of the path before "
+        f"Invalid input: {DOWNLOAD}: {str(Path('afile/x.txt'))!r}: a part of the path before "
         "the file name is a file, not a directory; pass a path in an existing "
         "directory"
     )
@@ -797,7 +798,7 @@ def _logged_levels(caplog):
             "download_attachment",
             {"attachment_id": 1, "save_path": "loop/x.txt"},
             DOWNLOAD,
-            "loop/x.txt",
+            str(Path("loop/x.txt")),  # as the system writes it
         ),
     ],
     ids=["upload", "download"],

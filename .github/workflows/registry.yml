@@ -8,8 +8,8 @@ name: MCP registry
 #   gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z
 # Nothing starts it by itself: the registry is public and a version published
 # there can't be changed, so a person decides. The release doesn't depend on
-# it: a fault here or in the entry's text is fixed on main, and the workflow
-# started again. Only the Python version comes from the release's tag, since
+# it: a fault here or in the entry's text is fixed on main, and a new run
+# started with that command (re-running the old run uses the old text). Only the Python version comes from the release's tag, since
 # main can already support another one.
 #
 # On pull requests that change the entry, it is built and checked, and nothing
@@ -146,7 +146,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      id-token: write  # prove to the registry which repository this is; nothing else
+      id-token: write  # prove to the registry which organisation this is; nothing else
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:

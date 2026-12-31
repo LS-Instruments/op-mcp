@@ -1311,7 +1311,9 @@ on their own.
      Nothing publishes it there by itself, since a published version can't be
      changed: a maintainer reads the text in `ci/registry/server.json` on
      `main`, which is what gets published, and runs the first command. Once
-     its run has passed, the second prints the version:
+     its run has passed, the second prints the version. After a correction on
+     `main`, run the first command again: *Re-run* on the old run uses the old
+     text.
 
      ```bash
      gh workflow run registry.yml --ref main -R LS-Instruments/op-mcp -f version=X.Y.Z

@@ -153,7 +153,52 @@ def test_the_text_comes_from_main_and_the_python_version_from_the_release():
     ]
     assert "ref" not in checkout["with"]
     fetch = _step("entry", "The release's Python version")["run"]
+    assert 'git fetch --depth 1 origin "refs/tags/v$VERSION"\n' in fetch
     assert "git checkout FETCH_HEAD -- .python-version\n" in fetch
+
+
+def test_every_check_runs_and_in_time():
+    """Each check is a step before the one that relies on it, and none is
+    switched off or allowed to fail."""
+    jobs = {
+        job: [s.get("name") or s["uses"].split("@")[0] for s in config["steps"]]
+        for job, config in WORKFLOW["jobs"].items()
+    }
+    assert jobs == {
+        "entry": [
+            "The version is the latest release",
+            "PyPI has the version, with the registry's name in it",
+            "actions/checkout",
+            "The release's Python version",
+            "astral-sh/setup-uv",
+            "Write the entry",
+            "Download the publisher, check its checksum",
+            "The entry is valid",
+            "actions/upload-artifact",
+        ],
+        "publish": [
+            "actions/download-artifact",
+            "The entry is still the latest release's",
+            "Download the publisher, check its checksum",
+            "Publish",
+        ],
+    }
+    conditions = {
+        s["name"]: s["if"]
+        for config in WORKFLOW["jobs"].values()
+        for s in config["steps"]
+        if "if" in s
+    }
+    assert conditions == dict.fromkeys(
+        [
+            "The version is the latest release",
+            "PyPI has the version, with the registry's name in it",
+            "The release's Python version",
+        ],
+        "github.event_name == 'workflow_dispatch'",
+    )
+    text = (ROOT / ".github" / "workflows" / "registry.yml").read_text("utf-8")
+    assert "continue-on-error" not in text
 
 
 def test_an_input_never_reaches_a_script_as_text():

@@ -323,3 +323,14 @@ def test_the_recorded_refusals(version):
     assert _recorded(version, "error_watcher_removed_unknown_user")["status"] == 404
     assert _recorded(version, "error_403_watchers")["status"] == 403
     assert _recorded(version, "error_403_available_watchers")["status"] == 403
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_who_cannot_be_added(version):
+    """A locked account is a 422 that says so. Someone outside the project,
+    for a key that can't see them: a 422 before OpenProject 17, then a 404."""
+    locked = _recorded(version, "error_watcher_locked")
+    assert locked["status"] == 422
+    assert "locked" in locked["body"]["message"]
+    outsider = _recorded(version, "error_watcher_outsider_as_member")
+    assert outsider["status"] == (404 if int(version) >= 17 else 422)

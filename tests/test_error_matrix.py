@@ -278,7 +278,7 @@ async def test_an_upload_file_name_aiohttp_refuses_is_invalid_input(
     """aiohttp refuses control characters in the file name with a ValueError,
     which would read "Internal error"; the tool checks it first (#275)."""
     path = tmp_path / "report.txt"
-    path.write_text("hello")
+    path.write_text("hello", encoding="utf-8")
     result = await call_tool(
         "upload_attachment",
         {"work_package_id": 1, "file_path": str(path), "file_name": file_name},

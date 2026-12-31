@@ -7,6 +7,7 @@ import time
 
 import openproject_container as oc
 import pytest
+from system_env import posix_only
 
 pytestmark = pytest.mark.skipif(shutil.which("ruby") is None, reason="needs Ruby")
 
@@ -35,16 +36,17 @@ exec ruby -e '
 @pytest.fixture(autouse=True)
 def calls(monkeypatch, tmp_path):
     """The stand-in ``docker`` first on PATH; the calls it got."""
+    posix_only("shell scripts as programs")
     docker = tmp_path / "bin" / "docker"
     docker.parent.mkdir()
-    docker.write_text(DOCKER)
+    docker.write_text(DOCKER, encoding="utf-8")
     docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("PATH", str(docker.parent), prepend=":")
     monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("OPENPROJECT_TEST_INSTANCE_SETTINGS", "1")
     monkeypatch.setattr(oc, "_rails_processes", {})
-    yield lambda: (tmp_path / "calls").read_text().splitlines()
+    yield lambda: (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
     oc.stop_rails_processes()
 
 

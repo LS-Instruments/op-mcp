@@ -21,8 +21,10 @@ CONSTRAINTS = PLUGIN / "constraints.txt"
 SKILL = PLUGIN / "skills" / "openproject-project-management" / "SKILL.md"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 
-VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-PYTHON = (ROOT / ".python-version").read_text().strip()
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+    "project"
+]["version"]
+PYTHON = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
 
 
 def _frontmatter(text: str) -> str:
@@ -32,13 +34,13 @@ def _frontmatter(text: str) -> str:
 
 
 def test_plugin_json_has_the_package_version():
-    assert json.loads(PLUGIN_JSON.read_text())["version"] == VERSION
+    assert json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))["version"] == VERSION
 
 
 def test_the_plugin_pins_op_mcp_at_the_package_version():
     pins = [
         line.split("#", 1)[0].strip()
-        for line in CONSTRAINTS.read_text().splitlines()
+        for line in CONSTRAINTS.read_text(encoding="utf-8").splitlines()
         if line.split("#", 1)[0].strip()
     ]
     # The first pin; the dependencies follow (tests/test_plugin_constraints.py).
@@ -49,7 +51,7 @@ def test_the_plugin_pins_op_mcp_at_the_package_version():
 def test_the_skill_carries_the_package_version():
     match = re.search(
         r"^metadata:\n(?:  .*\n)*?  version: \"([^\"]+)\"",
-        _frontmatter(SKILL.read_text()) + "\n",
+        _frontmatter(SKILL.read_text(encoding="utf-8")) + "\n",
         re.MULTILINE,
     )
     assert match, "SKILL.md frontmatter should have metadata.version"
@@ -59,12 +61,14 @@ def test_the_skill_carries_the_package_version():
 def test_the_marketplace_entry_leaves_the_version_to_plugin_json():
     # plugin.json wins at install time, and `claude plugin validate` warns
     # when both set one.
-    for entry in json.loads(MARKETPLACE.read_text())["plugins"]:
+    for entry in json.loads(MARKETPLACE.read_text(encoding="utf-8"))["plugins"]:
         assert "version" not in entry, entry["name"]
 
 
 def test_the_plugin_server_runs_on_the_supported_python():
-    server = json.loads(PLUGIN_JSON.read_text())["mcpServers"]["openproject"]
+    server = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))["mcpServers"][
+        "openproject"
+    ]
     args = server["args"]
     assert args[args.index("--python") + 1] == PYTHON
     constraints = args[args.index("--constraints") + 1]
@@ -72,10 +76,12 @@ def test_the_plugin_server_runs_on_the_supported_python():
 
 
 def test_release_please_bumps_every_versioned_plugin_file():
-    config = json.loads((ROOT / "release-please-config.json").read_text())
+    config = json.loads(
+        (ROOT / "release-please-config.json").read_text(encoding="utf-8")
+    )
     paths = {f["path"] for f in config["packages"]["."]["extra-files"]}
     for path in (PLUGIN_JSON, CONSTRAINTS, SKILL):
-        assert str(path.relative_to(ROOT)) in paths, path
+        assert path.relative_to(ROOT).as_posix() in paths, path
     # The generic updater changes only lines that carry its marker.
     for path in (CONSTRAINTS, SKILL):
-        assert "x-release-please-version" in path.read_text(), path
+        assert "x-release-please-version" in path.read_text(encoding="utf-8"), path

@@ -25,6 +25,7 @@ a fixture with ``server_log()`` among its arguments.
 
 import http.client
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -48,6 +49,8 @@ STARTUP_DEADLINE = 30.0  # seconds for the HTTP server to answer /health
 STOP_TIMEOUT = 10.0
 BIND_ATTEMPTS = 3
 
+# The system's words, or Windows' error number (its words are translated).
+PORT_TAKEN = re.compile(r"address already in use|\b10048\b", re.IGNORECASE)
 _KEPT = ("PATH", "SYSTEMROOT")
 
 
@@ -82,7 +85,7 @@ def _empty_dir(workdir: Path) -> Path:
 
 def _read(path: Path) -> str:
     try:
-        return path.read_text(errors="replace")
+        return path.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return "(no log)"
 
@@ -167,7 +170,7 @@ class HttpServer:
             if self._start():
                 return self
             log = _read(self.log)
-            if attempt == BIND_ATTEMPTS or "address already in use" not in log.lower():
+            if attempt == BIND_ATTEMPTS or not PORT_TAKEN.search(log):
                 raise RuntimeError(
                     f"op-mcp did not start over HTTP (attempt {attempt}):\n{log}"
                 )

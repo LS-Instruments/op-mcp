@@ -313,7 +313,7 @@ async def _create(tool_text, client, http, tmp_path, tool, arguments, url, other
         http.post(other, payload=payload)
     if tool == "upload_attachment":
         local = tmp_path / "notes.txt"
-        local.write_text("notes")
+        local.write_text("notes", encoding="utf-8")
         arguments = {**arguments, "file_path": str(local)}
     with pytest.raises(ToolError) as exc:
         await tool_text(tool, client, **arguments)

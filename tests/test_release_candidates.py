@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 import release_setup
 import yaml
+from system_env import posix_only
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = yaml.safe_load(
@@ -75,11 +76,13 @@ class Ran:
         self.status = done.returncode
         self.stdout = done.stdout
         self.outputs = dict(
-            line.split("=", 1) for line in out.read_text().splitlines() if line
+            line.split("=", 1)
+            for line in out.read_text(encoding="utf-8").splitlines()
+            if line
         )
-        self.gh = log.read_text().splitlines() if log.exists() else []
+        self.gh = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
         uv = log.with_name("uv.log")
-        self.uv = uv.read_text().splitlines() if uv.exists() else []
+        self.uv = uv.read_text(encoding="utf-8").splitlines() if uv.exists() else []
 
 
 def _run(
@@ -89,6 +92,7 @@ def _run(
     gh on PATH that logs each call, answers `.sha` for commits/ and otherwise
     exits with GH_STATUS (default 0), and a fake uv that logs each call and
     exits with UV_STATUS (default 0)."""
+    posix_only("shell scripts as programs")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
@@ -99,14 +103,17 @@ def _run(
         "  *commits/*) echo 0123456789abcdef ;;\n"
         '  *git/ref/heads/release*) exit "${RELEASE_BRANCH_MISSING:-0}" ;;\n'
         "esac\n"
-        'exit "${GH_STATUS:-0}"\n'
+        'exit "${GH_STATUS:-0}"\n',
+        encoding="utf-8",
     )
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     uv = bin_dir / "uv"
-    uv.write_text('#!/bin/sh\necho "$*" >> "$UV_LOG"\nexit "${UV_STATUS:-0}"\n')
+    uv.write_text(
+        '#!/bin/sh\necho "$*" >> "$UV_LOG"\nexit "${UV_STATUS:-0}"\n', encoding="utf-8"
+    )
     uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
     out = tmp_path / "output"
-    out.write_text("")
+    out.write_text("", encoding="utf-8")
     log = tmp_path / "gh.log"
     log.unlink(missing_ok=True)
     (tmp_path / "uv.log").unlink(missing_ok=True)
@@ -134,6 +141,7 @@ def _run(
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
     )
     return Ran(done, out, log)
 
@@ -586,7 +594,9 @@ SETUP = [
 
 
 def _manifest_version(root: Path = ROOT) -> str:
-    return json.loads((root / ".release-please-manifest.json").read_text())["."]
+    return json.loads(
+        (root / ".release-please-manifest.json").read_text(encoding="utf-8")
+    )["."]
 
 
 def _copy(root: Path, names=SETUP) -> Path:
@@ -601,13 +611,17 @@ def _candidate_of(version: str) -> str:
 
 
 def test_set_version_sets_what_release_please_sets():
-    config = json.loads((ROOT / "release-please-config.json").read_text())
+    config = json.loads(
+        (ROOT / "release-please-config.json").read_text(encoding="utf-8")
+    )
     extra = {f["path"] for f in config["packages"]["."]["extra-files"]}
     assert set(set_version.FILES) == {"pyproject.toml"} | extra
 
 
 def test_the_release_workflow_has_the_step_set_version_looks_for():
-    assert set_version.RC_STEP in (ROOT / set_version.RELEASE_WORKFLOW).read_text()
+    assert set_version.RC_STEP in (ROOT / set_version.RELEASE_WORKFLOW).read_text(
+        encoding="utf-8"
+    )
 
 
 def test_set_version_changes_only_the_version(tmp_path: Path):
@@ -615,13 +629,13 @@ def test_set_version_changes_only_the_version(tmp_path: Path):
     old = _manifest_version(root)
     new = _candidate_of(old)
     main = {
-        name: (root / name).read_text().splitlines()
+        name: (root / name).read_text(encoding="utf-8").splitlines()
         for name in set_version.FILES
         if name != set_version.CONSTRAINTS  # below
     }
     assert set_version.main([new, "--root", str(root)]) == 0
     for name, before in main.items():
-        after = (root / name).read_text().splitlines()
+        after = (root / name).read_text(encoding="utf-8").splitlines()
         assert len(before) == len(after), name
         changed = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
         assert changed, name
@@ -630,16 +644,16 @@ def test_set_version_changes_only_the_version(tmp_path: Path):
             assert a == b.replace(old, new), (name, a)
     assert _manifest_version(root) == old  # release-please's, untouched
     # The invariants the release build's tests check.
-    pyproject = (root / "pyproject.toml").read_text()
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
     assert re.search(rf'^version = "{re.escape(new)}"$', pyproject, re.M)
-    lock = (root / "uv.lock").read_text()
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
     assert f'name = "op-mcp"\nversion = "{new}"\n' in lock
-    plugin = json.loads((root / set_version.PLUGIN_JSON).read_text())
+    plugin = json.loads((root / set_version.PLUGIN_JSON).read_text(encoding="utf-8"))
     assert plugin["version"] == new
-    constraints = (root / "plugins/op-mcp/constraints.txt").read_text()
+    constraints = (root / "plugins/op-mcp/constraints.txt").read_text(encoding="utf-8")
     assert f"op-mcp=={new}  # x-release-please-version" in constraints
     assert plugin_constraints.pinned_for(constraints) == new
-    readme = (root / "README.md").read_text()
+    readme = (root / "README.md").read_text(encoding="utf-8")
     assert f"op-mcp=={new}" in readme and f"op-mcp=={old}" not in readme
 
 
@@ -650,12 +664,13 @@ def test_set_version_pins_the_plugins_dependencies_from_the_lock(
     of the pins against the tag's uv.lock passes for a candidate too."""
     root = _copy(tmp_path)
     new = _candidate_of(_manifest_version(root))
-    lock = (root / "uv.lock").read_text()
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
     assert set_version.main([new, "--root", str(root)]) == 0
     pins = plugin_constraints.runtime_pins(
-        tomllib.loads(lock), (root / ".python-version").read_text().strip()
+        tomllib.loads(lock),
+        (root / ".python-version").read_text(encoding="utf-8").strip(),
     )
-    constraints = (root / set_version.CONSTRAINTS).read_text()
+    constraints = (root / set_version.CONSTRAINTS).read_text(encoding="utf-8")
     assert constraints == plugin_constraints.render(new, pins)
     # The release build's step, on the candidate's tree.
     check = ["--check", "--lock", str(root / "uv.lock")]
@@ -665,7 +680,11 @@ def test_set_version_pins_the_plugins_dependencies_from_the_lock(
 def test_set_version_refuses_a_lock_it_cant_pin_from(tmp_path: Path):
     root = _copy(tmp_path)
     lock = root / "uv.lock"
-    lock.write_text(lock.read_text().replace("version = 1\n", "version = 9\n", 1))
+    lock.write_text(
+        lock.read_text(encoding="utf-8").replace("version = 1\n", "version = 9\n", 1),
+        encoding="utf-8",
+        newline="\n",
+    )
     with pytest.raises(set_version.Refused, match="can't pin from uv.lock"):
         set_version.plan(root, _candidate_of(_manifest_version(root)))
 
@@ -714,7 +733,10 @@ def test_set_version_refuses_a_base_without_release_candidates(tmp_path: Path):
     root = _copy(tmp_path)
     workflow = root / set_version.RELEASE_WORKFLOW
     workflow.write_text(
-        workflow.read_text().replace(set_version.RC_STEP, "name: Other")
+        workflow.read_text(encoding="utf-8").replace(
+            set_version.RC_STEP, "name: Other"
+        ),
+        encoding="utf-8",
     )
     with pytest.raises(set_version.Refused, match="predates release candidates"):
         set_version.plan(root, _candidate_of(_manifest_version(root)))
@@ -723,9 +745,9 @@ def test_set_version_refuses_a_base_without_release_candidates(tmp_path: Path):
 def test_set_version_refuses_files_release_please_would_not_set(tmp_path: Path):
     root = _copy(tmp_path)
     config = root / "release-please-config.json"
-    data = json.loads(config.read_text())
+    data = json.loads(config.read_text(encoding="utf-8"))
     data["packages"]["."]["extra-files"].append({"type": "generic", "path": "x.txt"})
-    config.write_text(json.dumps(data))
+    config.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(set_version.Refused, match="extra-files"):
         set_version.plan(root, _candidate_of(_manifest_version(root)))
 
@@ -735,11 +757,12 @@ def test_set_version_refuses_another_version_between_the_markers(tmp_path: Path)
     root = _copy(tmp_path)
     readme = root / "README.md"
     readme.write_text(
-        readme.read_text().replace(
+        readme.read_text(encoding="utf-8").replace(
             "<!-- x-release-please-end -->",
             "pip install other==3.2.1\n<!-- x-release-please-end -->",
             1,
-        )
+        ),
+        encoding="utf-8",
     )
     with pytest.raises(set_version.Refused, match="3.2.1"):
         set_version.plan(root, _candidate_of(_manifest_version(root)))
@@ -798,13 +821,18 @@ class FakeGitHub:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        encoding="utf-8",
     ).stdout.strip()
 
 
 def _commit(repo: Path, message: str, change: str | None = None) -> str:
     if change:
-        (repo / change).write_text(f"{message}\n")
+        (repo / change).write_text(f"{message}\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "--allow-empty", "-q", "-m", message)
     return _git(repo, "rev-parse", "HEAD")
@@ -826,7 +854,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "[user]\n\tname = Test\n\temail = test@example.com\n"
         "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
         "[init]\n\tdefaultBranch = main\n"
-        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
+        "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
+        encoding="utf-8",
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -874,12 +903,15 @@ def test_a_release_candidate_is_main_plus_its_version(repo: Path):
     "extra",
     [
         lambda r: (r / "README.md").write_text(
-            (r / "README.md").read_text() + "more\n"
+            (r / "README.md").read_text(encoding="utf-8") + "more\n", encoding="utf-8"
         ),
-        lambda r: (r / "new-file.txt").write_text("added\n"),
+        lambda r: (r / "new-file.txt").write_text("added\n", encoding="utf-8"),
         lambda r: (r / "release-please-config.json").unlink(),
         lambda r: (r / "uv.lock").write_text(
-            (r / "uv.lock").read_text().replace('version = "', 'version = "9', 1)
+            (r / "uv.lock")
+            .read_text(encoding="utf-8")
+            .replace('version = "', 'version = "9', 1),
+            encoding="utf-8",
         ),
     ],
     ids=["changed", "added", "removed", "lock"],
@@ -1285,8 +1317,10 @@ def test_publishing_a_final_only_warns_about_its_candidate(
     captured = capsys.readouterr()
     assert captured.out.startswith("::warning::Published anyway")
     assert warning in captured.err
-    assert summary.read_text().startswith("> [!WARNING]\n> Published anyway")
-    assert warning in summary.read_text()
+    assert summary.read_text(encoding="utf-8").startswith(
+        "> [!WARNING]\n> Published anyway"
+    )
+    assert warning in summary.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -1380,7 +1414,8 @@ def _changelog(repo: Path, listed: list[str], older: list[str] = ()) -> None:
     (repo / "CHANGELOG.md").write_text(
         f"# Changelog\n\n## [{FINAL}](https://example.test) (2026-12-12)\n\n"
         f"### Bug Fixes\n\n{entries(listed)}\n"
-        f"## [1.0.0](https://example.test) (2026-12-01)\n\n{entries(older)}"
+        f"## [1.0.0](https://example.test) (2026-12-01)\n\n{entries(older)}",
+        encoding="utf-8",
     )
     _commit(repo, f"chore: release {FINAL}")
 
@@ -1446,7 +1481,9 @@ def test_without_an_earlier_release_the_notes_are_not_compared(repo: Path, capsy
 
 def test_notes_without_the_versions_section_are_refused(repo: Path):
     _git(repo, "tag", "v1.0.0")
-    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## [1.0.0](x)\n")
+    (repo / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [1.0.0](x)\n", encoding="utf-8"
+    )
     _commit(repo, "chore: release")
     with pytest.raises(release_checks.Refused, match=f"no section for {FINAL}"):
         release_checks.check_notes(FINAL)

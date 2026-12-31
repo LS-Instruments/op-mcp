@@ -27,7 +27,9 @@ VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
 
 
 def _recorded(version, name):
-    return json.loads((CONTRACT / version / f"{name}.json").read_text())["body"]
+    return json.loads(
+        (CONTRACT / version / f"{name}.json").read_text(encoding="utf-8")
+    )["body"]
 
 
 PARENT = {"id": 98, "name": "CS Tasks", "identifier": "tasks", "active": True}

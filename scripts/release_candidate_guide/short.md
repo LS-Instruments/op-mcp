@@ -22,7 +22,8 @@ steps for the Mac too, with how to install the candidate there.
 
 **You need** a **Windows 11** computer with Claude Desktop, and a **Mac**
 with Docker and Claude Code, in a clone of op-mcp, for the test OpenProject.
-The two must reach each other, on the same network or over a VPN.
+The two must reach each other, on the same network or over a VPN. Without a
+Mac, it can run on the Windows computer: the start of Part 1 says how.
 
 **Claude can guide you through it.** Before step 1.1, in Claude Code on the
 Mac, in the clone of op-mcp where you will run step 1.2, ask Claude to guide

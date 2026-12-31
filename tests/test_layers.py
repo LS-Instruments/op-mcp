@@ -90,7 +90,7 @@ def test_a_layer_imports_only_what_it_may(layer):
         module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
         if parts[-1] == "__init__":
             module += ".__init__"  # relative imports resolve against the package
-        for name in sorted(imported(path.read_text(), module)):
+        for name in sorted(imported(path.read_text(encoding="utf-8"), module)):
             if not _allowed(name, ALLOWED[layer]):
                 wrong.append(f"{path.relative_to(PACKAGE)}: {name}")
     assert wrong == []
@@ -142,6 +142,6 @@ def test_hidden_fields_are_read_only_in_presentation():
         f"{path.relative_to(PACKAGE)}:{line}"
         for path in sorted(PACKAGE.rglob("*.py"))
         if path.relative_to(PACKAGE).parts[0] not in HIDDEN_READERS
-        for line in hidden_reads(path.read_text(), names)
+        for line in hidden_reads(path.read_text(encoding="utf-8"), names)
     ]
     assert found == []

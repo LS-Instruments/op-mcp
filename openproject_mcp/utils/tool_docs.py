@@ -300,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     text = render()
     if "--check" in argv:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             print(
                 f"{OUTPUT} is out of date; run: uv run python -m openproject_mcp.utils.tool_docs"
             )
@@ -308,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{OUTPUT} is up to date")
         return 0
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(text)
+    OUTPUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {OUTPUT} ({text.count('### `')} tools)")
     return 0
 

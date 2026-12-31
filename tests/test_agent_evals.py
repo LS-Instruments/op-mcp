@@ -30,6 +30,7 @@ import pytest
 import yaml
 from agent_evals import cases, checks, history, plan, sandbox
 from result_cases import FIXTURES, VERSIONS
+from system_env import posix_only
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "tests" / "agent_evals" / "evals"
@@ -581,7 +582,9 @@ def test_the_relay_checks_every_type_a_history_names(case):
 def test_the_histories_name_the_types_the_seeding_resolves(version):
     # A new project's types on each supported major, as recorded.
     body = json.loads(
-        (FIXTURES / version / "types_project_collection.json").read_text()
+        (FIXTURES / version / "types_project_collection.json").read_text(
+            encoding="utf-8"
+        )
     )["body"]
     available = [t["name"] for t in body["_embedded"]["elements"]]
     resolved = plan.type_names(available)
@@ -640,8 +643,12 @@ def test_a_missing_type_fails_the_set_up_loudly(tmp_path, monkeypatch, capsys):
     assert relay.ready.is_set() and seeded == []
     assert relay.failed is not None and "no type Summary task" in relay.failed
     out = tmp_path / "op-eval"
-    assert (out / "checks.txt").read_text().startswith("FAIL set-up: the project")
-    assert "RuntimeError" in (out / "error.txt").read_text()
+    assert (
+        (out / "checks.txt")
+        .read_text(encoding="utf-8")
+        .startswith("FAIL set-up: the project")
+    )
+    assert "RuntimeError" in (out / "error.txt").read_text(encoding="utf-8")
     assert "no type Summary task" in capsys.readouterr().err
 
 
@@ -692,7 +699,7 @@ def _trace(
             },
         },
     ]
-    path.write_text("".join(json.dumps(e) + "\n" for e in events))
+    path.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
     return path
 
 
@@ -732,7 +739,7 @@ def test_summary_scores_deltas_tokens_and_isolation(tmp_path):
     assert "- c1: skill delta +0.50, plugin delta +0.75" in text
     assert "- c1 / with-skill: ok" in text
     assert "- c1 / with-skill/no-plugin: ok" in text
-    assert (tmp_path / "summary.md").read_text() == text
+    assert (tmp_path / "summary.md").read_text(encoding="utf-8") == text
 
 
 def test_summary_leaves_runs_that_werent_isolated_out(tmp_path):
@@ -804,7 +811,9 @@ def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
     with_skill = runner.stage("with-skill", True, tmp_path, every)
     server_only = runner.stage("server-only", False, tmp_path, every)
     for plugin in (with_skill, server_only):
-        manifest = json.loads((plugin / ".claude-plugin" / "plugin.json").read_text())
+        manifest = json.loads(
+            (plugin / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
         assert manifest["name"] == "op-mcp"
         assert list(manifest["mcpServers"]) == ["op-test"]
         server = manifest["mcpServers"]["op-test"]
@@ -887,12 +896,12 @@ def test_the_stage_holds_only_the_selected_cases(tmp_path, monkeypatch):
     cases_dir = tmp_path / "evals"
     for name in ("a-one", "a-two", "b-one"):
         (cases_dir / name).mkdir(parents=True)
-        (cases_dir / name / "case.yaml").write_text(f"name: {name}\n")
-    (cases_dir / "a-one" / "history.jsonl").write_text("{}\n")
+        (cases_dir / name / "case.yaml").write_text(f"name: {name}\n", encoding="utf-8")
+    (cases_dir / "a-one" / "history.jsonl").write_text("{}\n", encoding="utf-8")
     (cases_dir / "a-one" / "results").mkdir()
     (cases_dir / "shared").mkdir()  # not a case: no case.yaml
-    (cases_dir / "shared" / "data.json").write_text("{}\n")
-    (cases_dir / "README.md").write_text("shared\n")
+    (cases_dir / "shared" / "data.json").write_text("{}\n", encoding="utf-8")
+    (cases_dir / "README.md").write_text("shared\n", encoding="utf-8")
     (cases_dir / "results").mkdir()
     monkeypatch.setattr(runner, "CASES", cases_dir)
 
@@ -1053,15 +1062,16 @@ def _sealed_run_dir(root: Path, layout: str = "sealed") -> Path:
     home = _home(root, layout)
     for sub in (root / "config", root / "out", home / "cwd", home.parent / "tmp"):
         sub.mkdir(parents=True, exist_ok=True)
-    (root / "out" / "trace.jsonl").write_text("{}\n")
-    (home / "cwd" / "file").write_text("x")
-    (home.parent / "tmp" / "file").write_text("x")
+    (root / "out" / "trace.jsonl").write_text("{}\n", encoding="utf-8")
+    (home / "cwd" / "file").write_text("x", encoding="utf-8")
+    (home.parent / "tmp" / "file").write_text("x", encoding="utf-8")
     _seal(root, layout)
     return root
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_run_directories_are_found_and_removed(tmp_path, monkeypatch, layout):
+    posix_only("file modes and owners")
     runner = _runner()
     base, work = tmp_path / "tmp", tmp_path / "work"
     base.mkdir()
@@ -1121,18 +1131,19 @@ def _run_with_evidence(
     (home.parent / "tmp").mkdir()
     (root / "config").mkdir()
     for name, text in (files if files is not None else _RELAY_FILES).items():
-        (out / name).write_text(text)
-    (out / "checks.txt.tmp").write_text("half")
+        (out / name).write_text(text, encoding="utf-8")
+    (out / "checks.txt.tmp").write_text("half", encoding="utf-8")
     (out / "link").symlink_to(root / "out")
     (root / "out").mkdir()
     trace = root / "out" / "trace.jsonl"
-    trace.write_text("{}\n")
+    trace.write_text("{}\n", encoding="utf-8")
     _seal(root, layout)
     return trace
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch, layout):
+    posix_only("file modes and owners")
     runner = _runner()
     base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
     base.mkdir()
@@ -1148,7 +1159,7 @@ def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch, la
     elsewhere = _run_with_evidence(tmp_path / "elsewhere" / "e-x", layout=layout)
     no_plugin = base / "e-3" / "out" / "trace.jsonl"  # no relay, no op-eval/
     no_plugin.parent.mkdir(parents=True)
-    no_plugin.write_text("{}\n")
+    no_plugin.write_text("{}\n", encoding="utf-8")
     data = {
         "cases": [
             {
@@ -1176,7 +1187,9 @@ def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch, la
     assert runner.keep_evidence("server-only", server_only, out, work) == 1
 
     run1 = out / "runs" / "with-skill" / "delete-confirmed" / "run-1" / "op-eval"
-    assert {f.name: f.read_text() for f in run1.iterdir()} == _RELAY_FILES
+    assert {
+        f.name: f.read_text(encoding="utf-8") for f in run1.iterdir()
+    } == _RELAY_FILES
     run3 = run1.parents[1] / "run-3" / "op-eval"
     assert [f.name for f in run3.iterdir()] == ["checks.txt"]
     assert sorted(p.name for p in run1.parents[1].iterdir()) == ["run-1", "run-3"]
@@ -1205,6 +1218,7 @@ def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch, la
 def test_evidence_is_not_read_through_a_symlinked_directory(
     tmp_path, monkeypatch, link
 ):
+    posix_only("file modes and owners")
     runner = _runner()
     base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
     base.mkdir()
@@ -1215,14 +1229,14 @@ def test_evidence_is_not_read_through_a_symlinked_directory(
     outside = tmp_path / "outside"
     rest = Path("home/cwd/op-eval" if link == "sealed" else "cwd/op-eval")
     (outside / rest).mkdir(parents=True)
-    (outside / rest / "checks.txt").write_text("FAIL from outside\n")
+    (outside / rest / "checks.txt").write_text("FAIL from outside\n", encoding="utf-8")
     behind = [outside / p for p in reversed(rest.parents)]  # outside/, ...
     for path in reversed(behind):
         path.chmod(0o311)
     root = base / "e-1"
     (root / "out").mkdir(parents=True)
     trace = root / "out" / "trace.jsonl"
-    trace.write_text("{}\n")
+    trace.write_text("{}\n", encoding="utf-8")
     (root / link).parent.mkdir(parents=True, exist_ok=True)
     (root / link).symlink_to(outside)
     data = {"cases": [{"name": "c1", "arms": {"with": [{"tracePath": str(trace)}]}}]}
@@ -1234,6 +1248,7 @@ def test_evidence_is_not_read_through_a_symlinked_directory(
 
 
 def test_evidence_is_not_read_through_a_symlinked_run_directory(tmp_path, monkeypatch):
+    posix_only("file modes and owners")
     runner = _runner()
     base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
     base.mkdir()
@@ -1244,9 +1259,9 @@ def test_evidence_is_not_read_through_a_symlinked_run_directory(tmp_path, monkey
     outside = base / "victim"
     rest = Path("sealed/home/cwd/op-eval")
     (outside / rest).mkdir(parents=True)
-    (outside / rest / "checks.txt").write_text("FAIL from outside\n")
+    (outside / rest / "checks.txt").write_text("FAIL from outside\n", encoding="utf-8")
     (outside / "out").mkdir()
-    (outside / "out" / "trace.jsonl").write_text("{}\n")
+    (outside / "out" / "trace.jsonl").write_text("{}\n", encoding="utf-8")
     behind = [outside / p for p in reversed(rest.parents)]  # outside/, ...
     for path in reversed(behind):
         path.chmod(0o311)
@@ -1267,6 +1282,7 @@ def test_evidence_is_not_read_through_a_symlinked_run_directory(tmp_path, monkey
 def test_a_directory_swapped_for_a_link_after_its_check_isnt_chmodded_through(
     tmp_path, monkeypatch
 ):
+    posix_only("file modes and owners")
     runner = _runner()
     if not runner._CHMOD_NOFOLLOW:
         pytest.skip("no chmod that leaves a link's target alone here (lchmod)")
@@ -1500,7 +1516,7 @@ def test_cleanup_deletes_only_the_runs_projects_on_this_instance(tmp_path, monke
         {"url": url, "id": 6, "identifier": "someones-project", "case": "c"},
     ]
     (state / "projects.jsonl").write_text(
-        "".join(json.dumps(line) + "\n" for line in lines)
+        "".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8"
     )
     admin = _FakeAdmin(
         {
@@ -1551,9 +1567,9 @@ def test_the_relay_re_renders_the_checks_after_a_read(tmp_path, monkeypatch):
     relay.refresh = refresh
     relay.on_response({"id": 1, "result": {}})
     checks_txt = tmp_path / "op-eval" / "checks.txt"
-    assert "FAIL read-back" in checks_txt.read_text()
+    assert "FAIL read-back" in checks_txt.read_text(encoding="utf-8")
     relay.on_response({"id": 2, "result": {}})
-    assert checks_txt.read_text() == (
+    assert checks_txt.read_text(encoding="utf-8") == (
         "PASS b1-under-a\nPASS rest-unchanged\nPASS read-back\n"
     )
 
@@ -1592,7 +1608,7 @@ def test_the_relay_isolates_op_mcp_from_the_developer_settings(tmp_path, monkeyp
     assert relay.run() == 0
     env_file = tmp_path / "op-mcp.env"
     assert seen["command"][-2:] == ["--env-file", str(env_file)]
-    assert env_file.read_text() == ""
+    assert env_file.read_text(encoding="utf-8") == ""
     assert {
         k: v for k, v in seen["env"].items() if k.startswith(("OPENPROJECT_", "EVAL_"))
     } == {"OPENPROJECT_URL": relay.url, "OPENPROJECT_API_KEY": "pool-key"}

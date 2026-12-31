@@ -11,7 +11,7 @@ from openproject_mcp.utils import tool_docs
 
 def test_committed_tool_reference_is_current():
     expected = tool_docs.render()
-    actual = tool_docs.OUTPUT.read_text()
+    actual = tool_docs.OUTPUT.read_text(encoding="utf-8")
     assert actual == expected, (
         "docs/tools.md is out of date: run `uv run python -m openproject_mcp.utils.tool_docs` "
         "and commit the result"
@@ -20,7 +20,7 @@ def test_committed_tool_reference_is_current():
 
 def test_every_tool_is_documented_once():
     tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    text = tool_docs.OUTPUT.read_text()
+    text = tool_docs.OUTPUT.read_text(encoding="utf-8")
     for name in tools:
         assert text.count(f"### `{name}`") == 1, name
     assert f"**{len(tools)} tools**" in text
@@ -45,7 +45,7 @@ def test_optional_parameters_keep_type_and_description_at_the_top():
 
 
 def test_python_only_docstring_sections_are_left_out():
-    text = tool_docs.OUTPUT.read_text()
+    text = tool_docs.OUTPUT.read_text(encoding="utf-8")
     for header in ("\nArgs:\n", "\nReturns:\n", "\nExample:\n", "\ninput: "):
         assert header not in text, header
 
@@ -130,7 +130,7 @@ def test_closed_sets_and_tools_without_a_schema():
 
 def test_only_the_tools_with_an_output_schema_get_an_output_table():
     tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    docs = tool_docs.OUTPUT.read_text()
+    docs = tool_docs.OUTPUT.read_text(encoding="utf-8")
     wrong = []
     for name, tool in tools.items():
         section = docs.split(f"### `{name}`", 1)[1].split("\n#", 1)[0]

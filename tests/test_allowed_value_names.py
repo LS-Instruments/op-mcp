@@ -31,7 +31,9 @@ LINKED = {
 
 
 def _recorded(major: str, name: str) -> Any:
-    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+    return json.loads((FIXTURES / major / f"{name}.json").read_text(encoding="utf-8"))[
+        "body"
+    ]
 
 
 def _collection(elements: list[dict[str, Any]]) -> dict[str, Any]:

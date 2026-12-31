@@ -154,7 +154,8 @@ def saver(instance):
                 sort_keys=True,
                 ensure_ascii=False,
             )
-            + "\n"
+            + "\n",
+            encoding="utf-8",
         )
         print(f"  {name}: HTTP {status}", flush=True)
         return body

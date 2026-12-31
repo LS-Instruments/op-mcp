@@ -60,7 +60,7 @@ def test_tools_are_decorated_with_their_areas_tool_only():
     decorated with a ``.tool`` decorator uses ``AREA.tool(...)``."""
     offenders = []
     for name in MODULES:
-        tree = ast.parse((TOOLS / f"{name}.py").read_text())
+        tree = ast.parse((TOOLS / f"{name}.py").read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue

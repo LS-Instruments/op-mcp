@@ -274,7 +274,9 @@ def test_text_about_a_later_release_stays_off_the_page(version, shown):
 def test_a_malformed_mark_fails_the_build(tmp_path):
     template = tmp_path / "landing"
     template.mkdir()
-    (template / "index.html").write_text("{{#with list_budgets}}no end")
+    (template / "index.html").write_text(
+        "{{#with list_budgets}}no end", encoding="utf-8"
+    )
     facts = site.read_facts(site.tree_reader())
     with pytest.raises(ValueError, match="malformed"):
         site.build(tmp_path / "out", facts, template)

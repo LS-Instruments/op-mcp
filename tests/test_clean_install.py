@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from system_env import posix_only
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = yaml.safe_load(
@@ -104,11 +105,15 @@ def test_the_python_step_needs_no_network():
 @pytest.mark.parametrize(
     ("mode", "args"),
     [
-        ("pinned", f"--python {(ROOT / '.python-version').read_text().strip()}"),
+        (
+            "pinned",
+            f"--python {(ROOT / '.python-version').read_text(encoding='utf-8').strip()}",
+        ),
         ("uv-default", ""),
     ],
 )
 def test_the_python_step_picks_the_python(tmp_path: Path, mode: str, args: str):
+    posix_only("/bin/bash")
     output = tmp_path / "output"
     subprocess.run(
         ["bash", "-eo", "pipefail", "-c", BY_ID["python"]["run"]],
@@ -122,6 +127,7 @@ def test_the_python_step_picks_the_python(tmp_path: Path, mode: str, args: str):
 
 def _report(tmp_path: Path, **outcomes: str) -> tuple[str, str]:
     """Run "Report a failure" in bash: its warnings, and its summary line."""
+    posix_only("/bin/bash")
     summary = tmp_path / "summary"
     env = {"WHAT": "success", "PYPI": "success", "PLUGIN": "success", "PR": "skipped"}
     env |= outcomes
@@ -137,6 +143,7 @@ def _report(tmp_path: Path, **outcomes: str) -> tuple[str, str]:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     return result.stdout, summary.read_text(encoding="utf-8")
 

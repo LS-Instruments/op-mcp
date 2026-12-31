@@ -94,7 +94,7 @@ where the server offers it; older versions get the one it replaces.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `list_notifications` | all (15+) | `/api/v3/notifications` | Before 17.9, OpenProject filters by the reason `dateAlert` only with its Enterprise plan; it knows the reason `reminder` from 15.2 on. |
+| `list_notifications` | all (15+) | `/api/v3/notifications` | Before 17.9, OpenProject filters by the reason `dateAlert` only with its Enterprise plan; it knows the reason `reminder` from 15.2 on. Before 17.0, OpenProject can write two notifications for one new work package: both are listed, and marking one leaves the other. |
 | `mark_notifications_read` | all (15+) | `/api/v3/notifications`, `/api/v3/notifications/read_ian`, `/api/v3/notifications/unread_ian` |  |
 
 ## Time tracking

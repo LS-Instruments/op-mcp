@@ -2480,7 +2480,8 @@ def record_meetings(instance, save) -> None:
     a presenter, for a work package, for a deleted one and for one the reader
     can't see), its outcomes and a meeting of a series; and the refusals: a
     cancelled meeting, no permission, the module off, and the time filter in
-    the other versions' form.
+    the other versions' form. Then what the writing tools get
+    (``record_meeting_writes``).
 
     The meetings are made in the container (15 and 16 can't create one through
     the API), with the backlog OpenProject gives a new one; notifications
@@ -2559,6 +2560,23 @@ puts 'JSON=' + ids.to_json
     save("error_404_meeting_no_permission", *as_outsider.call("GET", weekly))
     # 15 and 16 still give a cancelled meeting, 17.4 and later don't.
     save("meeting_cancelled", *instance.call("GET", f"/meetings/{made['cancelled']}"))
+    new = {
+        "title": "Contract new meeting",
+        "startTime": f"{date.today() + timedelta(days=9)}T09:00:00+01:00",
+        "duration": "PT90M",
+        "location": "Room 5",
+        "notify": False,
+        "_links": {"project": {"href": f"/api/v3/projects/{pid}"}},
+    }
+    if major(instance) >= 17:
+        record_meeting_writes(instance, save, new, reader["id"], weekly)
+        save(
+            "error_meeting_create_no_permission",
+            *as_reader.call("POST", "/meetings", new),
+        )
+    else:
+        # 15 and 16 have no such endpoint.
+        save("error_meeting_create", *instance.call("POST", "/meetings", new))
     rails_json(
         instance,
         f"""
@@ -2569,6 +2587,10 @@ puts 'JSON={{}}'
 """,
     )
     save("error_404_meeting_module_off", *instance.call("GET", weekly))
+    if major(instance) >= 17:
+        save(
+            "error_meeting_create_module_off", *instance.call("POST", "/meetings", new)
+        )
     save("meetings_collection_module_off", *listed(instance, "all", pid))
 
 
@@ -2651,6 +2673,136 @@ def record_meeting_agenda(
     save(
         "meeting_agenda_items_as_reader",
         *as_reader.call("GET", f"{weekly}/agenda_items"),
+    )
+
+
+def record_meeting_writes(
+    instance, save, new: dict[str, Any], reader: int, weekly: str
+) -> None:
+    """Creating and changing a meeting and its agenda (17.4+), as the writing
+    tools do it, and the refusals: a stale lock version, a closed meeting, an
+    outcome before the meeting is in progress, and the agenda's path before
+    17.6. Notifications stay off, so nothing is sent."""
+    admin = instance.request("GET", "/users/me")["id"]
+
+    def users(*ids: int) -> dict[str, Any]:
+        return {"participants": [{"href": f"/api/v3/users/{number}"} for number in ids]}
+
+    def patch(path: str, body: dict[str, Any], read: str = "") -> tuple[int, Any]:
+        lock = instance.request("GET", read or path)["lockVersion"]
+        return instance.call("PATCH", path, {"lockVersion": lock, **body})
+
+    status, meeting = instance.call("POST", "/meetings", new)
+    save("meeting_created", status, meeting)
+    assert status == 201, meeting
+    path = f"/meetings/{meeting['id']}"
+    own = {"meeting": {"href": f"/api/v3{path}"}}
+    both = {"location": "Room 6", "_links": users(admin, reader)}
+    save("meeting_updated", *patch(path, both))
+    one = {"state": "open", "_links": users(reader)}
+    save("meeting_updated_participants_replaced", *patch(path, one))
+    stale = {"lockVersion": 0, "title": "Contract stale"}
+    save("error_409_meeting", *instance.call("PATCH", path, stale))
+    status, item = instance.call(
+        "POST", "/meeting_agenda_items", {"title": "Contract first", "_links": own}
+    )
+    save("meeting_agenda_item_created_without_section", status, item)
+    assert status == 201, item
+    early = {
+        "kind": "information",
+        "notes": {"raw": "Contract early"},
+        "_links": {
+            "agendaItem": {"href": f"/api/v3/meeting_agenda_items/{item['id']}"}
+        },
+    }
+    save(
+        "error_meeting_outcome_not_in_progress",
+        *instance.call("POST", "/meeting_outcomes", early),
+    )
+    save(
+        "error_404_meeting_agenda_item_nested",
+        *instance.call("POST", f"{path}/agenda_items", {"title": "Contract nested"}),
+    )
+    save("meeting_updated_closed", *patch(path, {"state": "closed"}))
+    save("error_meeting_closed", *patch(path, {"title": "Contract closed"}))
+    late = {"title": "Contract late", "_links": own}
+    save(
+        "error_meeting_closed_agenda",
+        *instance.call("POST", "/meeting_agenda_items", late),
+    )
+    save("meeting_deleted", *instance.call("DELETE", path))
+    save("error_404_meeting_deleted", *instance.call("GET", path))
+
+    # The rest in the meeting in progress, whose agenda is recorded.
+    in_weekly = {"meeting": {"href": f"/api/v3{weekly}"}}
+    status, section = instance.call(
+        "POST", "/meeting_sections", {"title": "Contract actions", "_links": in_weekly}
+    )
+    save("meeting_section_created", status, section)
+    assert status == 201, section
+    save("meeting_section", *instance.call("GET", f"{weekly}/sections/{section['id']}"))
+    here = in_weekly | {"section": {"href": section["_links"]["self"]["href"]}}
+    presenter = {"presenter": {"href": f"/api/v3/users/{admin}"}}
+    status, item = instance.call(
+        "POST",
+        "/meeting_agenda_items",
+        {
+            "itemType": "simple",
+            "title": "Contract order",
+            "notes": {"raw": "Contract *old* notes:\n\n- one"},
+            "durationInMinutes": 10,
+            "_links": here | presenter,
+        },
+    )
+    save("meeting_agenda_item_created", status, item)
+    assert status == 201, item
+    read = f"{weekly}/agenda_items/{item['id']}"
+    save("meeting_agenda_item_before_update", *instance.call("GET", read))
+    change = {"title": "Contract new order", "notes": {"raw": "Contract new notes"}}
+    save(
+        "meeting_agenda_item_updated",
+        *patch(f"/meeting_agenda_items/{item['id']}", change, read),
+    )
+    on_item = {"agendaItem": {"href": f"/api/v3/meeting_agenda_items/{item['id']}"}}
+    decision = {"kind": "decision", "notes": {"raw": "Contract yes:\nbuy two"}}
+    status, outcome = instance.call(
+        "POST", "/meeting_outcomes", decision | {"_links": on_item}
+    )
+    save("meeting_outcome_created", status, outcome)
+    assert status == 201, outcome
+    shown = next(
+        listed["_links"]["workPackage"]
+        for listed in instance.request("GET", f"{weekly}/agenda_items")["_embedded"][
+            "elements"
+        ]
+        if (listed["_links"].get("workPackage") or {}).get("title")
+        == "Contract pump test"
+    )
+    linked = {"workPackage": {"href": shown["href"]}}
+    save(
+        "meeting_outcome_created_work_package",
+        *instance.call(
+            "POST",
+            "/meeting_outcomes",
+            {"kind": "work_package", "_links": on_item | linked},
+        ),
+    )
+    save(
+        "meeting_agenda_item_created_work_package",
+        *instance.call(
+            "POST",
+            "/meeting_agenda_items",
+            {"itemType": "work_package", "_links": here | linked},
+        ),
+    )
+    save("meeting_agenda_item", *instance.call("GET", read))
+    save(
+        "meeting_agenda_items_of_section",
+        *instance.call("GET", f"{weekly}/agenda_items"),
+    )
+    save(
+        "error_404_meeting_agenda_item",
+        *instance.call("GET", f"{weekly}/agenda_items/99999999"),
     )
 
 

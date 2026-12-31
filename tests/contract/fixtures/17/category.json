@@ -2,18 +2,18 @@
  "body": {
   "_links": {
    "project": {
-    "href": "/api/v3/projects/28",
-    "title": "contract-d62c6d6e"
+    "href": "/api/v3/projects/3",
+    "title": "contract-86096ca1"
    },
    "self": {
-    "href": "/api/v3/categories/27",
+    "href": "/api/v3/categories/3",
     "title": "Contract assembly"
    }
   },
   "_type": "Category",
-  "id": 27,
+  "id": 3,
   "name": "Contract assembly"
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

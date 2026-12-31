@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        openproject: ["15.5.1", "16.6.10", "17.9.11", "18.0.2"]  # keep in step with integration.yml
+        openproject: ["15.5.1", "16.6.10", "17.9.12", "18.0.3"]  # keep in step with integration.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

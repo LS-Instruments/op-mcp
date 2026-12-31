@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-11T19:49:03.245Z",
+    "createdAt": "2026-12-31T01:07:40.515Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -39,7 +39,7 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-11T19:49:03.245Z"
+    "updatedAt": "2026-12-31T01:07:40.515Z"
    },
    "container": {
     "_links": {
@@ -51,7 +51,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
+      "href": "/api/v3/workspaces/contract-86096ca1/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -126,9 +126,12 @@
       "title": "Copy work package 'Contract fixture (edited)'",
       "type": "text/html"
      },
+     "costsByType": {
+      "href": "/api/v3/work_packages/38/summarized_costs_by_type"
+     },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+      "href": "/projects/contract-86096ca1/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -155,6 +158,11 @@
      "gitlab_merge_requests": {
       "href": "/api/v3/work_packages/38/gitlab_merge_requests",
       "title": "Gitlab merge requests"
+     },
+     "logCosts": {
+      "href": "/work_packages/38/cost_entries/new",
+      "title": "Log costs on Contract fixture (edited)",
+      "type": "text/html"
      },
      "logTime": {
       "href": "/api/v3/time_entries",
@@ -188,7 +196,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-17b9f3ef"
+      "title": "contract-86096ca1"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -249,7 +257,8 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-11T19:49:50.654Z",
+    "createdAt": "2026-12-31T01:08:27.604Z",
+    "customField1": null,
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -269,6 +278,8 @@
     "ignoreNonWorkingDays": false,
     "laborCosts": "0.00 €",
     "lockVersion": 2,
+    "materialCosts": "0.00 €",
+    "overallCosts": "0.00 €",
     "percentageDone": 0,
     "position": 1,
     "scheduleManually": true,
@@ -276,7 +287,7 @@
     "startDate": null,
     "storyPoints": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-11T19:51:48.139Z"
+    "updatedAt": "2026-12-31T01:11:57.620Z"
    }
   },
   "_links": {
@@ -289,23 +300,23 @@
     "title": "Contract fixture (edited)"
    },
    "delete": {
-    "href": "/api/v3/attachments/3",
+    "href": "/api/v3/attachments/4",
     "method": "delete"
    },
    "downloadLocation": {
-    "href": "/api/v3/attachments/3/content"
+    "href": "/api/v3/attachments/4/content"
    },
    "self": {
-    "href": "/api/v3/attachments/3",
+    "href": "/api/v3/attachments/4",
     "title": "contract.txt"
    },
    "staticDownloadLocation": {
-    "href": "/api/v3/attachments/3/content"
+    "href": "/api/v3/attachments/4/content"
    }
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-11T19:51:48.026Z",
+  "createdAt": "2026-12-31T01:11:57.502Z",
   "description": {
    "format": "plain",
    "html": "",
@@ -317,9 +328,9 @@
   },
   "fileName": "contract.txt",
   "fileSize": 28,
-  "id": 3,
+  "id": 4,
   "status": "uploaded"
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

@@ -208,8 +208,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.200Z",
-     "date": "2026-12-06",
+     "createdAt": "2026-12-31T01:07:41.370Z",
+     "date": "2026-12-27",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -229,7 +229,7 @@
      "scheduleManually": true,
      "spentTime": "PT0S",
      "subject": "Start of project",
-     "updatedAt": "2026-12-11T19:49:04.200Z"
+     "updatedAt": "2026-12-31T01:07:41.370Z"
     },
     {
      "_links": {
@@ -459,19 +459,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.319Z",
-     "derivedDueDate": "2026-12-21",
+     "createdAt": "2026-12-31T01:07:41.530Z",
+     "derivedDueDate": "2027-01-11",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-12-07",
+     "derivedStartDate": "2026-12-28",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "2",
-     "dueDate": "2026-12-21",
+     "dueDate": "2027-01-11",
      "duration": "P11D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -482,9 +482,9 @@
      "percentageDone": null,
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "subject": "Organize open source conference",
-     "updatedAt": "2026-12-11T19:49:05.593Z"
+     "updatedAt": "2026-12-31T01:07:42.925Z"
     },
     {
      "_links": {
@@ -722,19 +722,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.350Z",
-     "derivedDueDate": "2026-12-10",
+     "createdAt": "2026-12-31T01:07:41.574Z",
+     "derivedDueDate": "2026-12-31",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-12-07",
+     "derivedStartDate": "2026-12-28",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "3",
-     "dueDate": "2026-12-10",
+     "dueDate": "2026-12-31",
      "duration": "P4D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -745,9 +745,9 @@
      "percentageDone": null,
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "subject": "Set date and location of conference",
-     "updatedAt": "2026-12-11T19:49:04.582Z"
+     "updatedAt": "2026-12-31T01:07:41.919Z"
     },
     {
      "_links": {
@@ -973,7 +973,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.383Z",
+     "createdAt": "2026-12-31T01:07:41.619Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -985,7 +985,7 @@
       "raw": ""
      },
      "displayId": "4",
-     "dueDate": "2026-12-07",
+     "dueDate": "2026-12-28",
      "duration": "P1D",
      "estimatedTime": "PT8H",
      "hasProjectAttributes": false,
@@ -997,9 +997,9 @@
      "remainingTime": "PT4H",
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "subject": "Send invitation to speakers",
-     "updatedAt": "2026-12-11T19:49:04.425Z"
+     "updatedAt": "2026-12-31T01:07:41.677Z"
     },
     {
      "_links": {
@@ -1225,7 +1225,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.458Z",
+     "createdAt": "2026-12-31T01:07:41.738Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1237,7 +1237,7 @@
       "raw": ""
      },
      "displayId": "5",
-     "dueDate": "2026-12-08",
+     "dueDate": "2026-12-29",
      "duration": "P2D",
      "estimatedTime": "PT16H",
      "hasProjectAttributes": false,
@@ -1249,9 +1249,9 @@
      "remainingTime": "PT16H",
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "subject": "Contact sponsoring partners",
-     "updatedAt": "2026-12-11T19:49:04.488Z"
+     "updatedAt": "2026-12-31T01:07:41.823Z"
     },
     {
      "_links": {
@@ -1477,7 +1477,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.515Z",
+     "createdAt": "2026-12-31T01:07:41.852Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1489,7 +1489,7 @@
       "raw": ""
      },
      "displayId": "6",
-     "dueDate": "2026-12-10",
+     "dueDate": "2026-12-31",
      "duration": "P4D",
      "estimatedTime": "P1DT8H",
      "hasProjectAttributes": false,
@@ -1501,9 +1501,9 @@
      "remainingTime": "P1DT8H",
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "subject": "Create sponsorship brochure and hand-outs",
-     "updatedAt": "2026-12-11T19:49:04.544Z"
+     "updatedAt": "2026-12-31T01:07:41.881Z"
     },
     {
      "_links": {
@@ -1724,7 +1724,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.618Z",
+     "createdAt": "2026-12-31T01:07:41.954Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1736,7 +1736,7 @@
       "raw": ""
      },
      "displayId": "7",
-     "dueDate": "2026-12-11",
+     "dueDate": "2027-01-01",
      "duration": "P1D",
      "estimatedTime": "PT8H",
      "hasProjectAttributes": false,
@@ -1748,9 +1748,9 @@
      "remainingTime": "PT8H",
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-11",
+     "startDate": "2027-01-01",
      "subject": "Invite attendees to conference",
-     "updatedAt": "2026-12-11T19:49:04.668Z"
+     "updatedAt": "2026-12-31T01:07:42.002Z"
     },
     {
      "_links": {
@@ -1971,7 +1971,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.703Z",
+     "createdAt": "2026-12-31T01:07:42.034Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1983,7 +1983,7 @@
       "raw": ""
      },
      "displayId": "8",
-     "dueDate": "2026-12-21",
+     "dueDate": "2027-01-11",
      "duration": "P7D",
      "estimatedTime": "P3DT16H",
      "hasProjectAttributes": false,
@@ -1995,9 +1995,9 @@
      "remainingTime": "P3DT16H",
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-11",
+     "startDate": "2027-01-01",
      "subject": "Setup conference website",
-     "updatedAt": "2026-12-11T19:49:04.734Z"
+     "updatedAt": "2026-12-31T01:07:42.064Z"
     },
     {
      "_links": {
@@ -2210,7 +2210,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.766Z",
+     "createdAt": "2026-12-31T01:07:42.095Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2222,7 +2222,7 @@
       "raw": ""
      },
      "displayId": "9",
-     "dueDate": "2026-12-24",
+     "dueDate": "2027-01-14",
      "duration": "P3D",
      "estimatedTime": "P1D",
      "hasProjectAttributes": false,
@@ -2234,9 +2234,9 @@
      "remainingTime": "P1D",
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-22",
+     "startDate": "2027-01-12",
      "subject": "Test and quality-check the conference website",
-     "updatedAt": "2026-12-11T19:49:04.766Z"
+     "updatedAt": "2026-12-31T01:07:42.095Z"
     },
     {
      "_links": {
@@ -2444,8 +2444,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.792Z",
-     "date": "2026-12-22",
+     "createdAt": "2026-12-31T01:07:42.120Z",
+     "date": "2027-01-12",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -2465,7 +2465,7 @@
      "scheduleManually": false,
      "spentTime": "PT0S",
      "subject": "Conference",
-     "updatedAt": "2026-12-11T19:49:04.792Z"
+     "updatedAt": "2026-12-31T01:07:42.120Z"
     },
     {
      "_links": {
@@ -2690,19 +2690,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.817Z",
-     "derivedDueDate": "2027-01-07",
+     "createdAt": "2026-12-31T01:07:42.147Z",
+     "derivedDueDate": "2027-01-28",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-12-28",
+     "derivedStartDate": "2027-01-18",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "11",
-     "dueDate": "2027-01-07",
+     "dueDate": "2027-01-28",
      "duration": "P9D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -2713,9 +2713,9 @@
      "percentageDone": null,
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-12-28",
+     "startDate": "2027-01-18",
      "subject": "Follow-up tasks",
-     "updatedAt": "2026-12-11T19:49:04.817Z"
+     "updatedAt": "2026-12-31T01:07:42.147Z"
     },
     {
      "_links": {
@@ -2936,7 +2936,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.838Z",
+     "createdAt": "2026-12-31T01:07:42.167Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2948,7 +2948,7 @@
       "raw": ""
      },
      "displayId": "12",
-     "dueDate": "2027-01-06",
+     "dueDate": "2027-01-27",
      "duration": "P8D",
      "estimatedTime": "P3DT8H",
      "hasProjectAttributes": false,
@@ -2960,9 +2960,9 @@
      "remainingTime": "P3DT8H",
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-12-28",
+     "startDate": "2027-01-18",
      "subject": "Upload presentations to website",
-     "updatedAt": "2026-12-11T19:49:04.863Z"
+     "updatedAt": "2026-12-31T01:07:42.192Z"
     },
     {
      "_links": {
@@ -3183,7 +3183,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.891Z",
+     "createdAt": "2026-12-31T01:07:42.219Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3195,7 +3195,7 @@
       "raw": "*   [ ] Beer\n*   [ ] Snacks\n*   [ ] Music\n*   [ ] Even more beer"
      },
      "displayId": "13",
-     "dueDate": "2027-01-07",
+     "dueDate": "2027-01-28",
      "duration": "P1D",
      "estimatedTime": "PT8H",
      "hasProjectAttributes": false,
@@ -3207,9 +3207,9 @@
      "remainingTime": "PT8H",
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2027-01-07",
+     "startDate": "2027-01-28",
      "subject": "Party for conference supporters :-)",
-     "updatedAt": "2026-12-11T19:49:04.916Z"
+     "updatedAt": "2026-12-31T01:07:42.245Z"
     },
     {
      "_links": {
@@ -3417,8 +3417,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:04.944Z",
-     "date": "2027-01-08",
+     "createdAt": "2026-12-31T01:07:42.273Z",
+     "date": "2027-01-29",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -3438,7 +3438,7 @@
      "scheduleManually": false,
      "spentTime": "PT0S",
      "subject": "End of project",
-     "updatedAt": "2026-12-11T19:49:04.944Z"
+     "updatedAt": "2026-12-31T01:07:42.273Z"
     },
     {
      "_links": {
@@ -3646,7 +3646,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:05.785Z",
+     "createdAt": "2026-12-31T01:07:43.060Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3668,10 +3668,10 @@
      "percentageDone": null,
      "position": 14,
      "scheduleManually": true,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "New login screen",
-     "updatedAt": "2026-12-11T19:49:05.785Z"
+     "updatedAt": "2026-12-31T01:07:43.060Z"
     },
     {
      "_links": {
@@ -3879,7 +3879,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:05.833Z",
+     "createdAt": "2026-12-31T01:07:43.102Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3901,10 +3901,10 @@
      "percentageDone": null,
      "position": 3,
      "scheduleManually": true,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Password reset does not send email",
-     "updatedAt": "2026-12-11T19:49:05.833Z"
+     "updatedAt": "2026-12-31T01:07:43.102Z"
     },
     {
      "_links": {
@@ -4124,19 +4124,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:05.864Z",
-     "derivedDueDate": "2027-01-04",
+     "createdAt": "2026-12-31T01:07:43.128Z",
+     "derivedDueDate": "2027-01-25",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-12-07",
+     "derivedStartDate": "2026-12-28",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "17",
-     "dueDate": "2027-01-04",
+     "dueDate": "2027-01-25",
      "duration": "P21D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -4146,10 +4146,10 @@
      "percentageDone": null,
      "position": 15,
      "scheduleManually": false,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "New website",
-     "updatedAt": "2026-12-11T19:49:05.864Z"
+     "updatedAt": "2026-12-31T01:07:43.128Z"
     },
     {
      "_links": {
@@ -4365,7 +4365,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:05.885Z",
+     "createdAt": "2026-12-31T01:07:43.148Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4387,10 +4387,10 @@
      "percentageDone": null,
      "position": 16,
      "scheduleManually": true,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Newsletter registration form",
-     "updatedAt": "2026-12-11T19:49:05.914Z"
+     "updatedAt": "2026-12-31T01:07:43.172Z"
     },
     {
      "_links": {
@@ -4606,7 +4606,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:05.941Z",
+     "createdAt": "2026-12-31T01:07:43.192Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4628,10 +4628,10 @@
      "percentageDone": null,
      "position": 13,
      "scheduleManually": true,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Implement product tour",
-     "updatedAt": "2026-12-11T19:49:05.972Z"
+     "updatedAt": "2026-12-31T01:07:43.218Z"
     },
     {
      "_links": {
@@ -4854,19 +4854,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.003Z",
-     "derivedDueDate": "2027-01-04",
+     "createdAt": "2026-12-31T01:07:43.240Z",
+     "derivedDueDate": "2027-01-25",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2027-01-04",
+     "derivedStartDate": "2027-01-25",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "20",
-     "dueDate": "2027-01-04",
+     "dueDate": "2027-01-25",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -4876,10 +4876,10 @@
      "percentageDone": null,
      "position": 4,
      "scheduleManually": false,
-     "startDate": "2027-01-04",
+     "startDate": "2027-01-25",
      "storyPoints": 3,
      "subject": "New landing page",
-     "updatedAt": "2026-12-11T19:49:06.089Z"
+     "updatedAt": "2026-12-31T01:07:43.318Z"
     },
     {
      "_links": {
@@ -5100,7 +5100,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.030Z",
+     "createdAt": "2026-12-31T01:07:43.263Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5112,7 +5112,7 @@
       "raw": ""
      },
      "displayId": "21",
-     "dueDate": "2027-01-04",
+     "dueDate": "2027-01-25",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -5122,10 +5122,10 @@
      "percentageDone": null,
      "position": 17,
      "scheduleManually": true,
-     "startDate": "2027-01-04",
+     "startDate": "2027-01-25",
      "storyPoints": null,
      "subject": "Create wireframes for new landing page",
-     "updatedAt": "2026-12-11T19:49:06.056Z"
+     "updatedAt": "2026-12-31T01:07:43.288Z"
     },
     {
      "_links": {
@@ -5333,7 +5333,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.118Z",
+     "createdAt": "2026-12-31T01:07:43.346Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5345,7 +5345,7 @@
       "raw": ""
      },
      "displayId": "22",
-     "dueDate": "2026-12-28",
+     "dueDate": "2027-01-18",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -5355,10 +5355,10 @@
      "percentageDone": null,
      "position": 12,
      "scheduleManually": true,
-     "startDate": "2026-12-28",
+     "startDate": "2027-01-18",
      "storyPoints": 1,
      "subject": "Contact form",
-     "updatedAt": "2026-12-11T19:49:06.118Z"
+     "updatedAt": "2026-12-31T01:07:43.346Z"
     },
     {
      "_links": {
@@ -5573,12 +5573,12 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.147Z",
-     "derivedDueDate": "2026-12-07",
+     "createdAt": "2026-12-31T01:07:43.373Z",
+     "derivedDueDate": "2026-12-28",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-12-07",
+     "derivedStartDate": "2026-12-28",
      "description": {
       "format": "markdown",
       "html": "",
@@ -5595,10 +5595,10 @@
      "percentageDone": null,
      "position": 6,
      "scheduleManually": false,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": 5,
      "subject": "Feature carousel",
-     "updatedAt": "2026-12-11T19:49:06.147Z"
+     "updatedAt": "2026-12-31T01:07:43.373Z"
     },
     {
      "_links": {
@@ -5814,7 +5814,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.171Z",
+     "createdAt": "2026-12-31T01:07:43.395Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5836,10 +5836,10 @@
      "percentageDone": null,
      "position": 18,
      "scheduleManually": true,
-     "startDate": "2026-12-07",
+     "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Make screenshots for feature tour",
-     "updatedAt": "2026-12-11T19:49:06.200Z"
+     "updatedAt": "2026-12-31T01:07:43.423Z"
     },
     {
      "_links": {
@@ -6047,7 +6047,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.226Z",
+     "createdAt": "2026-12-31T01:07:43.448Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6059,7 +6059,7 @@
       "raw": ""
      },
      "displayId": "25",
-     "dueDate": "2026-12-28",
+     "dueDate": "2027-01-18",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -6069,10 +6069,10 @@
      "percentageDone": null,
      "position": 7,
      "scheduleManually": true,
-     "startDate": "2026-12-28",
+     "startDate": "2027-01-18",
      "storyPoints": 1,
      "subject": "Wrong hover color",
-     "updatedAt": "2026-12-11T19:49:06.226Z"
+     "updatedAt": "2026-12-31T01:07:43.448Z"
     },
     {
      "_links": {
@@ -6280,7 +6280,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.260Z",
+     "createdAt": "2026-12-31T01:07:43.523Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6292,7 +6292,7 @@
       "raw": ""
      },
      "displayId": "26",
-     "dueDate": "2026-12-29",
+     "dueDate": "2027-01-19",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -6302,10 +6302,10 @@
      "percentageDone": null,
      "position": 1,
      "scheduleManually": true,
-     "startDate": "2026-12-29",
+     "startDate": "2027-01-19",
      "storyPoints": null,
      "subject": "SSL certificate",
-     "updatedAt": "2026-12-11T19:49:06.260Z"
+     "updatedAt": "2026-12-31T01:07:43.523Z"
     },
     {
      "_links": {
@@ -6513,7 +6513,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.292Z",
+     "createdAt": "2026-12-31T01:07:43.556Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6525,7 +6525,7 @@
       "raw": ""
      },
      "displayId": "27",
-     "dueDate": "2026-12-30",
+     "dueDate": "2027-01-20",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -6535,10 +6535,10 @@
      "percentageDone": null,
      "position": 2,
      "scheduleManually": true,
-     "startDate": "2026-12-30",
+     "startDate": "2027-01-20",
      "storyPoints": null,
      "subject": "Set-up Staging environment",
-     "updatedAt": "2026-12-11T19:49:06.292Z"
+     "updatedAt": "2026-12-31T01:07:43.556Z"
     },
     {
      "_links": {
@@ -6746,7 +6746,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.323Z",
+     "createdAt": "2026-12-31T01:07:43.589Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6758,7 +6758,7 @@
       "raw": ""
      },
      "displayId": "28",
-     "dueDate": "2026-12-31",
+     "dueDate": "2027-01-21",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -6768,10 +6768,10 @@
      "percentageDone": null,
      "position": 9,
      "scheduleManually": true,
-     "startDate": "2026-12-31",
+     "startDate": "2027-01-21",
      "storyPoints": null,
      "subject": "Choose a content management system",
-     "updatedAt": "2026-12-11T19:49:06.323Z"
+     "updatedAt": "2026-12-31T01:07:43.589Z"
     },
     {
      "_links": {
@@ -6986,19 +6986,19 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.351Z",
-     "derivedDueDate": "2027-01-01",
+     "createdAt": "2026-12-31T01:07:43.619Z",
+     "derivedDueDate": "2027-01-22",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2027-01-01",
+     "derivedStartDate": "2027-01-22",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "displayId": "29",
-     "dueDate": "2027-01-01",
+     "dueDate": "2027-01-22",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -7008,10 +7008,10 @@
      "percentageDone": null,
      "position": 8,
      "scheduleManually": false,
-     "startDate": "2027-01-01",
+     "startDate": "2027-01-22",
      "storyPoints": 3,
      "subject": "Website navigation structure",
-     "updatedAt": "2026-12-11T19:49:06.351Z"
+     "updatedAt": "2026-12-31T01:07:43.619Z"
     },
     {
      "_links": {
@@ -7227,7 +7227,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.374Z",
+     "createdAt": "2026-12-31T01:07:43.643Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7239,7 +7239,7 @@
       "raw": ""
      },
      "displayId": "30",
-     "dueDate": "2027-01-01",
+     "dueDate": "2027-01-22",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -7249,10 +7249,10 @@
      "percentageDone": null,
      "position": 19,
      "scheduleManually": true,
-     "startDate": "2027-01-01",
+     "startDate": "2027-01-22",
      "storyPoints": null,
      "subject": "Set up navigation concept for website.",
-     "updatedAt": "2026-12-11T19:49:06.399Z"
+     "updatedAt": "2026-12-31T01:07:43.669Z"
     },
     {
      "_links": {
@@ -7460,7 +7460,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.424Z",
+     "createdAt": "2026-12-31T01:07:43.697Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7472,7 +7472,7 @@
       "raw": ""
      },
      "displayId": "31",
-     "dueDate": "2027-01-01",
+     "dueDate": "2027-01-22",
      "duration": "P1D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -7482,10 +7482,10 @@
      "percentageDone": null,
      "position": 5,
      "scheduleManually": true,
-     "startDate": "2027-01-01",
+     "startDate": "2027-01-22",
      "storyPoints": null,
      "subject": "Internal link structure",
-     "updatedAt": "2026-12-11T19:49:06.424Z"
+     "updatedAt": "2026-12-31T01:07:43.697Z"
     },
     {
      "_links": {
@@ -7688,7 +7688,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.451Z",
+     "createdAt": "2026-12-31T01:07:43.726Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7700,7 +7700,7 @@
       "raw": ""
      },
      "displayId": "32",
-     "dueDate": "2026-12-24",
+     "dueDate": "2027-01-14",
      "duration": "P4D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -7710,10 +7710,10 @@
      "percentageDone": null,
      "position": 20,
      "scheduleManually": true,
-     "startDate": "2026-12-21",
+     "startDate": "2027-01-11",
      "storyPoints": null,
      "subject": "Develop v1.0",
-     "updatedAt": "2026-12-11T19:49:06.451Z"
+     "updatedAt": "2026-12-31T01:07:43.726Z"
     },
     {
      "_links": {
@@ -7911,8 +7911,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.475Z",
-     "date": "2026-12-25",
+     "createdAt": "2026-12-31T01:07:43.750Z",
+     "date": "2027-01-15",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -7932,7 +7932,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v1.0",
-     "updatedAt": "2026-12-11T19:49:06.475Z"
+     "updatedAt": "2026-12-31T01:07:43.750Z"
     },
     {
      "_links": {
@@ -8135,7 +8135,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.499Z",
+     "createdAt": "2026-12-31T01:07:43.773Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8147,7 +8147,7 @@
       "raw": ""
      },
      "displayId": "34",
-     "dueDate": "2026-12-31",
+     "dueDate": "2027-01-21",
      "duration": "P4D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -8157,10 +8157,10 @@
      "percentageDone": null,
      "position": 22,
      "scheduleManually": true,
-     "startDate": "2026-12-28",
+     "startDate": "2027-01-18",
      "storyPoints": null,
      "subject": "Develop v1.1",
-     "updatedAt": "2026-12-11T19:49:06.499Z"
+     "updatedAt": "2026-12-31T01:07:43.773Z"
     },
     {
      "_links": {
@@ -8358,8 +8358,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.523Z",
-     "date": "2027-01-01",
+     "createdAt": "2026-12-31T01:07:43.796Z",
+     "date": "2027-01-22",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -8379,7 +8379,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v1.1",
-     "updatedAt": "2026-12-11T19:49:06.523Z"
+     "updatedAt": "2026-12-31T01:07:43.796Z"
     },
     {
      "_links": {
@@ -8582,7 +8582,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.547Z",
+     "createdAt": "2026-12-31T01:07:43.819Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8594,7 +8594,7 @@
       "raw": ""
      },
      "displayId": "36",
-     "dueDate": "2027-01-07",
+     "dueDate": "2027-01-28",
      "duration": "P4D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
@@ -8604,10 +8604,10 @@
      "percentageDone": null,
      "position": 24,
      "scheduleManually": true,
-     "startDate": "2027-01-04",
+     "startDate": "2027-01-25",
      "storyPoints": null,
      "subject": "Develop v2.0",
-     "updatedAt": "2026-12-11T19:49:06.547Z"
+     "updatedAt": "2026-12-31T01:07:43.819Z"
     },
     {
      "_links": {
@@ -8805,8 +8805,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:06.571Z",
-     "date": "2027-01-08",
+     "createdAt": "2026-12-31T01:07:43.839Z",
+     "date": "2027-01-29",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -8826,7 +8826,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v2.0",
-     "updatedAt": "2026-12-11T19:49:06.571Z"
+     "updatedAt": "2026-12-31T01:07:43.839Z"
     },
     {
      "_links": {
@@ -8838,7 +8838,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
+       "href": "/api/v3/workspaces/contract-86096ca1/work_packages",
        "method": "post",
        "title": "Add child of Contract fixture"
       },
@@ -8915,7 +8915,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+       "href": "/projects/contract-86096ca1/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -8975,7 +8975,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-17b9f3ef"
+       "title": "contract-86096ca1"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9036,7 +9036,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:49:50.654Z",
+     "createdAt": "2026-12-31T01:08:27.604Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -9063,7 +9063,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract fixture",
-     "updatedAt": "2026-12-11T19:49:50.654Z"
+     "updatedAt": "2026-12-31T01:08:27.604Z"
     },
     {
      "_links": {
@@ -9075,7 +9075,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
+       "href": "/api/v3/workspaces/contract-86096ca1/work_packages",
        "method": "post",
        "title": "Add child of Contract parent"
       },
@@ -9160,7 +9160,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+       "href": "/projects/contract-86096ca1/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9220,7 +9220,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-17b9f3ef"
+       "title": "contract-86096ca1"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9286,20 +9286,20 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:50:29.381Z",
-     "derivedDueDate": "2026-11-11",
+     "createdAt": "2026-12-31T01:09:05.545Z",
+     "derivedDueDate": "2026-12-01",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
-     "derivedStartDate": "2026-11-02",
+     "derivedStartDate": "2026-11-23",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">Contract <strong>description</strong></p>",
       "raw": "Contract **description**"
      },
      "displayId": "39",
-     "dueDate": "2026-11-11",
-     "duration": "P8D",
+     "dueDate": "2026-12-01",
+     "duration": "P7D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
      "id": 39,
@@ -9310,10 +9310,10 @@
      "position": 2,
      "scheduleManually": false,
      "spentTime": "PT0S",
-     "startDate": "2026-11-02",
+     "startDate": "2026-11-23",
      "storyPoints": null,
      "subject": "Contract parent",
-     "updatedAt": "2026-12-11T19:50:29.705Z"
+     "updatedAt": "2026-12-31T01:09:05.857Z"
     },
     {
      "_links": {
@@ -9325,7 +9325,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
+       "href": "/api/v3/workspaces/contract-86096ca1/work_packages",
        "method": "post",
        "title": "Add child of Contract child"
       },
@@ -9408,7 +9408,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+       "href": "/projects/contract-86096ca1/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9470,7 +9470,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-17b9f3ef"
+       "title": "contract-86096ca1"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9531,7 +9531,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:50:29.679Z",
+     "createdAt": "2026-12-31T01:09:05.829Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -9543,8 +9543,8 @@
       "raw": ""
      },
      "displayId": "40",
-     "dueDate": "2026-11-11",
-     "duration": "P8D",
+     "dueDate": "2026-12-01",
+     "duration": "P7D",
      "estimatedTime": null,
      "hasProjectAttributes": false,
      "id": 40,
@@ -9555,10 +9555,10 @@
      "position": 3,
      "scheduleManually": true,
      "spentTime": "PT0S",
-     "startDate": "2026-11-02",
+     "startDate": "2026-11-23",
      "storyPoints": null,
      "subject": "Contract child",
-     "updatedAt": "2026-12-11T19:50:29.679Z"
+     "updatedAt": "2026-12-31T01:09:05.829Z"
     },
     {
      "_links": {
@@ -9642,7 +9642,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+       "href": "/projects/contract-86096ca1/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9702,7 +9702,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-17b9f3ef"
+       "title": "contract-86096ca1"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9763,8 +9763,8 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:50:29.919Z",
-     "date": "2026-11-11",
+     "createdAt": "2026-12-31T01:09:06.016Z",
+     "date": "2026-12-01",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
      "derivedRemainingTime": null,
@@ -9786,7 +9786,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-11T19:50:29.919Z"
+     "updatedAt": "2026-12-31T01:09:06.016Z"
     },
     {
      "_links": {
@@ -9870,7 +9870,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+       "href": "/projects/contract-86096ca1/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9930,7 +9930,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-17b9f3ef"
+       "title": "contract-86096ca1"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9991,7 +9991,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-11T19:50:30.927Z",
+     "createdAt": "2026-12-31T01:09:06.687Z",
      "date": "2027-03-05",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -10014,7 +10014,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-11T19:50:32.359Z"
+     "updatedAt": "2026-12-31T01:09:08.004Z"
     }
    ],
    "schemas": {
@@ -11148,7 +11148,7 @@
             }
            },
            "_type": "Query",
-           "createdAt": "2026-12-11T19:49:03.601Z",
+           "createdAt": "2026-12-31T01:07:40.817Z",
            "filters": [
             {
              "_links": {
@@ -11190,7 +11190,7 @@
            "timestamps": [
             "PT0S"
            ],
-           "updatedAt": "2026-12-11T19:49:03.601Z"
+           "updatedAt": "2026-12-31T01:07:40.817Z"
           }
          },
          "_links": {
@@ -12026,7 +12026,7 @@
             }
            },
            "_type": "Query",
-           "createdAt": "2026-12-11T19:49:03.588Z",
+           "createdAt": "2026-12-31T01:07:40.809Z",
            "filters": [
             {
              "_links": {
@@ -12095,7 +12095,7 @@
            "timestamps": [
             "PT0S"
            ],
-           "updatedAt": "2026-12-11T19:49:03.588Z"
+           "updatedAt": "2026-12-31T01:07:40.809Z"
           }
          },
          "_links": {
@@ -14310,6 +14310,6 @@
   "pageSize": 50,
   "total": 42
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

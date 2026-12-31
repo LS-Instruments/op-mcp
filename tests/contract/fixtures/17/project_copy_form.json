@@ -4,8 +4,8 @@
    "payload": {
     "_links": {
      "parent": {
-      "href": "/api/v3/projects/30",
-      "title": "contract-copy-parent-078d627f"
+      "href": "/api/v3/projects/14",
+      "title": "contract-copy-parent-0c477bff"
      },
      "status": {
       "href": null
@@ -38,8 +38,8 @@
      "html": "",
      "raw": ""
     },
-    "identifier": "contract-copy-375a8521",
-    "name": "contract-copy-375a8521",
+    "identifier": "contract-copy-e584d7d1",
+    "name": "contract-copy-e584d7d1",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
@@ -133,8 +133,8 @@
     "copyMembers": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
-      "raw": "No objects of this type"
+      "html": "<p class=\"op-uc-p\">2 objects of this type</p>",
+      "raw": "2 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -189,8 +189,8 @@
     "copySprints": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">No objects of this type</p>",
-      "raw": "No objects of this type"
+      "html": "<p class=\"op-uc-p\">2 objects of this type</p>",
+      "raw": "2 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -231,8 +231,8 @@
     "copyVersions": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">One object of this type</p>",
-      "raw": "One object of this type"
+      "html": "<p class=\"op-uc-p\">3 objects of this type</p>",
+      "raw": "3 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -301,8 +301,8 @@
     "copyWorkPackages": {
      "description": {
       "format": "markdown",
-      "html": "<p class=\"op-uc-p\">One object of this type</p>",
-      "raw": "One object of this type"
+      "html": "<p class=\"op-uc-p\">13 objects of this type</p>",
+      "raw": "13 objects of this type"
      },
      "hasDefault": true,
      "location": "_meta",
@@ -359,7 +359,7 @@
     "parent": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/projects/available_parent_projects?of=28"
+       "href": "/api/v3/projects/available_parent_projects?of=3"
       }
      },
      "hasDefault": false,
@@ -513,20 +513,20 @@
   },
   "_links": {
    "commit": {
-    "href": "/api/v3/projects/28/copy",
+    "href": "/api/v3/projects/3/copy",
     "method": "post"
    },
    "self": {
-    "href": "/api/v3/projects/28/copy/form",
+    "href": "/api/v3/projects/3/copy/form",
     "method": "post"
    },
    "validate": {
-    "href": "/api/v3/projects/28/copy/form",
+    "href": "/api/v3/projects/3/copy/form",
     "method": "post"
    }
   },
   "_type": "Form"
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

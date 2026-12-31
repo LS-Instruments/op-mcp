@@ -14,7 +14,7 @@
      },
      "self": {
       "href": "/api/v3/groups/7",
-      "title": "Contract group 55426e5d"
+      "title": "Contract group e204f718"
      },
      "updateImmediately": {
       "href": "/api/v3/groups/7",
@@ -22,11 +22,11 @@
      }
     },
     "_type": "Group",
-    "createdAt": "2026-12-11T19:51:36.815Z",
+    "createdAt": "2026-12-31T01:09:27.539Z",
     "id": 7,
-    "name": "Contract group 55426e5d",
+    "name": "Contract group e204f718",
     "organizationalUnit": false,
-    "updatedAt": "2026-12-11T19:51:36.815Z"
+    "updatedAt": "2026-12-31T01:09:27.539Z"
    },
    "project": {
     "_links": {
@@ -64,7 +64,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-6d0bb163"
+      "title": "contract-fdb53a1a"
      },
      "status": {
       "href": null
@@ -90,7 +90,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-11T19:50:32.465Z",
+    "createdAt": "2026-12-31T01:08:34.740Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -98,15 +98,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-6d0bb163",
-    "name": "contract-6d0bb163",
+    "identifier": "contract-fdb53a1a",
+    "name": "contract-fdb53a1a",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-11T19:50:32.742Z"
+    "updatedAt": "2026-12-31T01:08:34.917Z"
    },
    "roles": [
     {
@@ -125,11 +125,11 @@
   "_links": {
    "principal": {
     "href": "/api/v3/groups/7",
-    "title": "Contract group 55426e5d"
+    "title": "Contract group e204f718"
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-6d0bb163"
+    "title": "contract-fdb53a1a"
    },
    "roles": [
     {
@@ -142,7 +142,7 @@
    },
    "self": {
     "href": "/api/v3/memberships/5",
-    "title": "Contract group 55426e5d"
+    "title": "Contract group e204f718"
    },
    "update": {
     "href": "/api/v3/memberships/5/form",
@@ -154,10 +154,10 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-11T19:51:37.020Z",
+  "createdAt": "2026-12-31T01:09:27.696Z",
   "id": 5,
-  "updatedAt": "2026-12-11T19:51:37.021Z"
+  "updatedAt": "2026-12-31T01:09:27.698Z"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 201
 }

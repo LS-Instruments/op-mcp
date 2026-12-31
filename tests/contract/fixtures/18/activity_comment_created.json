@@ -32,7 +32,7 @@
    "html": "<p class=\"op-uc-p\">Contract <strong>comment</strong></p>",
    "raw": "Contract **comment**"
   },
-  "createdAt": "2026-12-11T19:50:33.507Z",
+  "createdAt": "2026-12-31T01:08:35.568Z",
   "details": [
    {
     "format": "custom",
@@ -41,8 +41,8 @@
    },
    {
     "format": "custom",
-    "html": "<strong>Project</strong> set to <i>contract-6d0bb163</i>",
-    "raw": "Project set to contract-6d0bb163"
+    "html": "<strong>Project</strong> set to <i>contract-fdb53a1a</i>",
+    "raw": "Project set to contract-fdb53a1a"
    },
    {
     "format": "custom",
@@ -81,20 +81,20 @@
    },
    {
     "format": "custom",
-    "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:42375/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
+    "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:55445/api/v3/attachments/4/content\">contract.txt</a> added as attachment",
     "raw": "File contract.txt added as attachment"
    },
    {
     "format": "custom",
-    "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:42375/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
+    "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:55445/api/v3/attachments/5/content\">contract-notes.md</a> added as attachment",
     "raw": "File contract-notes.md added as attachment"
    }
   ],
   "id": 60,
   "internal": false,
-  "updatedAt": "2026-12-11T19:53:49.530Z",
+  "updatedAt": "2026-12-31T01:13:24.267Z",
   "version": 1
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 201
 }

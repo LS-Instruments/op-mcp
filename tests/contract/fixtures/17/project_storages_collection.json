@@ -16,21 +16,21 @@
       },
       "project": {
        "href": "/api/v3/projects/16",
-       "title": "contract-storages-a2ae3e06"
+       "title": "contract-storages-83564186"
       },
       "self": {
        "href": "/api/v3/project_storages/3"
       },
       "storage": {
        "href": "/api/v3/storages/3",
-       "title": "Contract reports bcd265"
+       "title": "Contract reports 6b2db9"
       }
      },
      "_type": "ProjectStorage",
-     "createdAt": "2026-12-28T17:15:38.249Z",
+     "createdAt": "2026-12-31T01:11:01.183Z",
      "id": 3,
      "projectFolderMode": "automatic",
-     "updatedAt": "2026-12-28T17:15:38.249Z"
+     "updatedAt": "2026-12-31T01:11:01.183Z"
     },
     {
      "_links": {
@@ -46,21 +46,21 @@
       },
       "project": {
        "href": "/api/v3/projects/16",
-       "title": "contract-storages-a2ae3e06"
+       "title": "contract-storages-83564186"
       },
       "self": {
        "href": "/api/v3/project_storages/2"
       },
       "storage": {
        "href": "/api/v3/storages/2",
-       "title": "Contract archive bcd265"
+       "title": "Contract archive 6b2db9"
       }
      },
      "_type": "ProjectStorage",
-     "createdAt": "2026-12-28T17:15:38.229Z",
+     "createdAt": "2026-12-31T01:11:01.170Z",
      "id": 2,
      "projectFolderMode": "inactive",
-     "updatedAt": "2026-12-28T17:15:38.229Z"
+     "updatedAt": "2026-12-31T01:11:01.170Z"
     },
     {
      "_links": {
@@ -76,7 +76,7 @@
       },
       "project": {
        "href": "/api/v3/projects/16",
-       "title": "contract-storages-a2ae3e06"
+       "title": "contract-storages-83564186"
       },
       "projectFolder": {
        "href": "/api/v3/storages/1/files/4711"
@@ -86,14 +86,14 @@
       },
       "storage": {
        "href": "/api/v3/storages/1",
-       "title": "Contract drawings bcd265"
+       "title": "Contract drawings 6b2db9"
       }
      },
      "_type": "ProjectStorage",
-     "createdAt": "2026-12-28T17:15:38.206Z",
+     "createdAt": "2026-12-31T01:11:01.156Z",
      "id": 1,
      "projectFolderMode": "manual",
-     "updatedAt": "2026-12-28T17:15:38.206Z"
+     "updatedAt": "2026-12-31T01:11:01.156Z"
     }
    ]
   },
@@ -106,6 +106,6 @@
   "count": 3,
   "total": 3
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

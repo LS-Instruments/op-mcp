@@ -6,7 +6,7 @@
      "_links": {
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-d0929252"
+       "title": "contract-fdb53a1a"
       },
       "self": {
        "href": "/api/v3/categories/3",
@@ -21,7 +21,7 @@
      "_links": {
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-d0929252"
+       "title": "contract-fdb53a1a"
       },
       "self": {
        "href": "/api/v3/categories/4",
@@ -36,13 +36,13 @@
   },
   "_links": {
    "self": {
-    "href": "/api/v3/workspaces/contract-d0929252/categories"
+    "href": "/api/v3/workspaces/contract-fdb53a1a/categories"
    }
   },
   "_type": "Collection",
   "count": 2,
   "total": 2
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

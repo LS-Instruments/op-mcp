@@ -2,24 +2,24 @@
  "body": {
   "_links": {
    "self": {
-    "href": "/api/v3/job_statuses/eb9ee16d-348c-4328-9aa2-f31929e02284"
+    "href": "/api/v3/job_statuses/f3977874-8ff7-4158-a7f1-b596a420b0f1"
    }
   },
   "_type": "JobStatus",
-  "jobId": "eb9ee16d-348c-4328-9aa2-f31929e02284",
-  "message": "Created project contract-copy-8b3796b0",
+  "jobId": "f3977874-8ff7-4158-a7f1-b596a420b0f1",
+  "message": "Created project contract-copy-71619e93",
   "payload": {
    "_links": {
     "project": {
-     "href": "/api/v3/projects/6",
-     "title": "contract-copy-8b3796b0"
+     "href": "/api/v3/projects/15",
+     "title": "contract-copy-71619e93"
     }
    },
-   "redirect": "http://127.0.0.1:65440/projects/contract-copy-8b3796b0",
+   "redirect": "http://127.0.0.1:55445/projects/contract-copy-71619e93",
    "title": "Copy project"
   },
   "status": "success"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

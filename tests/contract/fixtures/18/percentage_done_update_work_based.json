@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-11T19:49:23.641Z",
+    "createdAt": "2026-12-31T01:07:37.445Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -52,7 +52,20 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-11T19:49:23.641Z"
+    "updatedAt": "2026-12-31T01:07:37.445Z"
+   },
+   "costsByType": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/work_packages/38/summarized_costs_by_type"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
    },
    "customActions": [],
    "labels": [],
@@ -108,7 +121,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-6d0bb163"
+      "title": "contract-fdb53a1a"
      },
      "status": {
       "href": null
@@ -134,7 +147,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-11T19:50:32.465Z",
+    "createdAt": "2026-12-31T01:08:34.740Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -142,15 +155,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-6d0bb163",
-    "name": "contract-6d0bb163",
+    "identifier": "contract-fdb53a1a",
+    "name": "contract-fdb53a1a",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-11T19:52:17.241Z"
+    "updatedAt": "2026-12-31T01:12:58.768Z"
    },
    "relations": {
     "_embedded": {
@@ -194,14 +207,14 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-11T19:49:21.233Z",
+    "createdAt": "2026-12-31T01:07:35.783Z",
     "description": null,
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-11T19:49:21.233Z"
+    "updatedAt": "2026-12-31T01:07:35.783Z"
    }
   },
   "_links": {
@@ -213,7 +226,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/workspaces/contract-6d0bb163/work_packages",
+    "href": "/api/v3/workspaces/contract-fdb53a1a/work_packages",
     "method": "post",
     "title": "Add child of Contract fixture (edited)"
    },
@@ -279,7 +292,7 @@
     "title": "Change parent of Contract fixture (edited)"
    },
    "configureForm": {
-    "href": "/types/1/form_configuration/edit",
+    "href": "/projects/contract-fdb53a1a/settings/work_packages/types/1/variants/8/form_configuration/edit",
     "title": "Configure form",
     "type": "text/html"
    },
@@ -287,6 +300,9 @@
     "href": "/work_packages/38/copy",
     "title": "Copy work package 'Contract fixture (edited)'",
     "type": "text/html"
+   },
+   "costsByType": {
+    "href": "/api/v3/work_packages/38/summarized_costs_by_type"
    },
    "customActions": [],
    "delete": {
@@ -311,6 +327,11 @@
     "title": "GitHub pull requests"
    },
    "labels": [],
+   "logCosts": {
+    "href": "/work_packages/38/cost_entries/new",
+    "title": "Log costs on Contract fixture (edited)",
+    "type": "text/html"
+   },
    "logTime": {
     "href": "/api/v3/time_entries",
     "title": "Log time on work package 'Contract fixture (edited)'"
@@ -348,7 +369,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-6d0bb163"
+    "title": "contract-fdb53a1a"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -409,7 +430,8 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-11T19:50:33.507Z",
+  "createdAt": "2026-12-31T01:08:35.568Z",
+  "customField1": null,
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -429,6 +451,8 @@
   "ignoreNonWorkingDays": false,
   "laborCosts": "0.00 €",
   "lockVersion": 2,
+  "materialCosts": "0.00 €",
+  "overallCosts": "0.00 €",
   "percentageDone": 50,
   "position": 1,
   "scheduleManually": true,
@@ -436,8 +460,8 @@
   "startDate": null,
   "storyPoints": null,
   "subject": "Contract fixture (edited)",
-  "updatedAt": "2026-12-11T19:53:18.703Z"
+  "updatedAt": "2026-12-31T01:12:59.436Z"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

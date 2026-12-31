@@ -41,6 +41,15 @@ def _recorded(version, name):
     return json.loads((CONTRACT / version / f"{name}.json").read_text())["body"]
 
 
+def _id(link):
+    return int(link["href"].rsplit("/", 1)[-1])
+
+
+# The copy the recorded job made, and the parent it has.
+COPY = _id(_recorded("18", "job_status_ended")["payload"]["_links"]["project"])
+PARENT = _id(_recorded("18", "project_copied")["_links"]["parent"])
+
+
 def _top_level():
     """The recorded copy, at the top level: the recorded one has a parent."""
     project = _recorded("18", "project_copied")
@@ -53,6 +62,13 @@ def _with_count(form, key, text):
     form = copying.deepcopy(form)
     form["_embedded"]["schema"][key]["description"] = {"raw": text}
     return form
+
+
+def _without_members():
+    """The recorded form, of a template without members."""
+    return _with_count(
+        _recorded("18", "project_copy_form"), "copyMembers", "No objects of this type"
+    )
 
 
 class _Client:
@@ -328,12 +344,12 @@ async def test_members_left_out_with_no_category_to_lose(call_tool, count, copy)
 
 
 async def test_none_of_the_parts(call_tool):
-    fake = _Client(project=_top_level())
+    fake = _Client(form=_without_members(), project=_top_level())
     result = await call_tool("copy_project", {**ARGS, "copy": []}, fake)
     [(_, _, payload)] = fake.sent("copy")
     assert not any(payload["_meta"].values())
     assert "**Parts copied**: none\n" in result.content[0].text
-    # The recorded template has no members: nothing to warn about.
+    # The template has no members: nothing to warn about.
     assert result.structured_content["notices"] == []
 
 
@@ -376,12 +392,12 @@ async def test_the_job_is_read_until_it_ends(tool_text):
     )
     text = await tool_text("copy_project", fake, **ARGS)
     assert fake.sent("job") == [("job", JOB), ("job", JOB)]
-    assert text.startswith("✅ Project #3 copied as project #6.")
+    assert text.startswith(f"✅ Project #3 copied as project #{COPY}.")
 
 
 async def test_a_copy_that_outlasts_the_wait(call_tool, monkeypatch):
     monkeypatch.setattr(project_tools, "COPY_WAIT_SECONDS", 0)
-    fake = _Client(jobs=[_recorded("18", "job_status_first")])
+    fake = _Client(form=_without_members(), jobs=[_recorded("18", "job_status_first")])
     result = await call_tool("copy_project", {**ARGS, "copy": ["wiki"]}, fake)
     assert not result.is_error
     assert fake.sent("project") == []
@@ -441,8 +457,8 @@ async def test_a_failed_job_is_a_failure(status, tool_text):
     assert str(caught.value) == (
         "OpenProject error: Failed to copy project #3: OpenProject's copy job "
         f'ended "{status}" without the new project: no message. Its status is '
-        f"at /api/v3/job_statuses/{JOB}. It links project #6 all the same: "
-        "check it with get_project (project_id=6)."
+        f"at /api/v3/job_statuses/{JOB}. It links project #{COPY} all the "
+        f"same: check it with get_project (project_id={COPY})."
     )
 
 
@@ -468,7 +484,8 @@ async def test_a_parent_other_than_the_one_asked_for(call_tool):
     assert notice["code"] == "parent_not_applied"
     assert notice["field"] == "parent_id"
     assert (
-        "OpenProject put the copy under project #5, not under project #99 as asked."
+        f"OpenProject put the copy under project #{PARENT}, not under project #99 as "
+        "asked."
     ) in result.content[0].text
 
 
@@ -489,12 +506,12 @@ async def test_the_template_s_parent_without_parent_id(call_tool):
     result = await call_tool("copy_project", ARGS, fake)
     [(_, _, payload)] = fake.sent("copy")
     assert "_links" not in payload
-    assert result.structured_content["project"]["parent"]["id"] == 5
+    assert result.structured_content["project"]["parent"]["id"] == PARENT
     [notice] = result.structured_content["notices"]
     assert notice["code"] == "parent_inherited"
     assert notice["field"] == "parent_id"
     assert (
-        "⚠️ OpenProject put the copy under project #5, the template's parent: "
+        f"⚠️ OpenProject put the copy under project #{PARENT}, the template's parent: "
         "without parent_id, a copy keeps the template's parent. Move it with "
         "update_project if needed."
     ) in result.content[0].text
@@ -660,8 +677,8 @@ async def test_a_copy_op_mcp_cant_read_back(tool_text):
         await tool_text("copy_project", fake, **ARGS)
     assert str(caught.value) == (
         "Not found: Failed to copy project #3: OpenProject copied it as project "
-        "#6, but op-mcp couldn't read that back (Gone.). Check it with "
-        "get_project (project_id=6) before retrying."
+        f"#{COPY}, but op-mcp couldn't read that back (Gone.). Check it with "
+        f"get_project (project_id={COPY}) before retrying."
     )
 
 
@@ -671,9 +688,9 @@ async def test_a_copy_op_mcp_cant_map(tool_text):
     with pytest.raises(ToolError) as caught:
         await tool_text("copy_project", _Client(project=project), **ARGS)
     assert str(caught.value) == (
-        "Internal error: OpenProject copied project #3 as project #6, but op-mcp "
+        f"Internal error: OpenProject copied project #3 as project #{COPY}, but op-mcp "
         "couldn't read its answer (KeyError: 'createdAt'). Check it with "
-        "get_project (project_id=6) before retrying."
+        f"get_project (project_id={COPY}) before retrying."
     )
 
 
@@ -780,7 +797,7 @@ async def test_the_form_and_the_job(client, http):
     form = await client.get_project_copy_form(3, {"name": "X"})
     assert form["_type"] == "Form"
     job = await client.get_job_status(JOB)
-    assert projects_mapping.copied_project_id(job) == 6
+    assert projects_mapping.copied_project_id(job) == COPY
 
 
 async def test_an_unknown_job(client, http):

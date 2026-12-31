@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
-    "createdAt": "2026-12-11T19:49:03.245Z",
+    "createdAt": "2026-12-31T01:07:40.515Z",
     "email": "admin@example.net",
     "firstName": "OpenProject",
     "id": 4,
@@ -52,7 +52,20 @@
     "login": "admin",
     "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-11T19:49:03.245Z"
+    "updatedAt": "2026-12-31T01:07:40.515Z"
+   },
+   "costsByType": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/work_packages/38/summarized_costs_by_type"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
    },
    "customActions": [],
    "observedInVersions": [],
@@ -107,7 +120,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-17b9f3ef"
+      "title": "contract-86096ca1"
      },
      "status": {
       "href": null
@@ -133,7 +146,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-11T19:49:50.018Z",
+    "createdAt": "2026-12-31T01:08:27.080Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -141,15 +154,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-17b9f3ef",
-    "name": "contract-17b9f3ef",
+    "identifier": "contract-86096ca1",
+    "name": "contract-86096ca1",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-11T19:50:53.052Z"
+    "updatedAt": "2026-12-31T01:09:28.876Z"
    },
    "relations": {
     "_embedded": {
@@ -192,13 +205,13 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-11T19:49:01.890Z",
+    "createdAt": "2026-12-31T01:07:39.198Z",
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-11T19:49:01.890Z"
+    "updatedAt": "2026-12-31T01:07:39.198Z"
    }
   },
   "_links": {
@@ -210,7 +223,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/workspaces/contract-17b9f3ef/work_packages",
+    "href": "/api/v3/workspaces/contract-86096ca1/work_packages",
     "method": "post",
     "title": "Add child of Contract fixture (edited)"
    },
@@ -285,9 +298,12 @@
     "title": "Copy work package 'Contract fixture (edited)'",
     "type": "text/html"
    },
+   "costsByType": {
+    "href": "/api/v3/work_packages/38/summarized_costs_by_type"
+   },
    "customActions": [],
    "customFields": {
-    "href": "/projects/contract-17b9f3ef/settings/custom_fields",
+    "href": "/projects/contract-86096ca1/settings/custom_fields",
     "title": "Custom fields",
     "type": "text/html"
    },
@@ -314,6 +330,11 @@
    "gitlab_merge_requests": {
     "href": "/api/v3/work_packages/38/gitlab_merge_requests",
     "title": "Gitlab merge requests"
+   },
+   "logCosts": {
+    "href": "/work_packages/38/cost_entries/new",
+    "title": "Log costs on Contract fixture (edited)",
+    "type": "text/html"
    },
    "logTime": {
     "href": "/api/v3/time_entries",
@@ -347,7 +368,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-17b9f3ef"
+    "title": "contract-86096ca1"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -408,7 +429,8 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-11T19:49:50.654Z",
+  "createdAt": "2026-12-31T01:08:27.604Z",
+  "customField1": null,
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -428,6 +450,8 @@
   "ignoreNonWorkingDays": false,
   "laborCosts": "0.00 €",
   "lockVersion": 2,
+  "materialCosts": "0.00 €",
+  "overallCosts": "0.00 €",
   "percentageDone": 50,
   "position": 1,
   "scheduleManually": true,
@@ -435,8 +459,8 @@
   "startDate": null,
   "storyPoints": null,
   "subject": "Contract fixture (edited)",
-  "updatedAt": "2026-12-11T19:51:29.877Z"
+  "updatedAt": "2026-12-31T01:11:39.568Z"
  },
- "coreVersion": "17.9.11",
+ "coreVersion": "17.9.12",
  "status": 200
 }

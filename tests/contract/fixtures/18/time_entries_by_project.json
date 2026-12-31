@@ -9,7 +9,7 @@
        "title": "Management"
       },
       "delete": {
-       "href": "/api/v3/time_entries/4",
+       "href": "/api/v3/time_entries/5",
        "method": "delete"
       },
       "entity": {
@@ -18,20 +18,20 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-5ae3fe64"
+       "title": "contract-fdb53a1a"
       },
       "schema": {
        "href": "/api/v3/time_entries/schema"
       },
       "self": {
-       "href": "/api/v3/time_entries/4"
+       "href": "/api/v3/time_entries/5"
       },
       "update": {
-       "href": "/api/v3/time_entries/4/form",
+       "href": "/api/v3/time_entries/5/form",
        "method": "post"
       },
       "updateImmediately": {
-       "href": "/api/v3/time_entries/4",
+       "href": "/api/v3/time_entries/5",
        "method": "patch"
       },
       "user": {
@@ -45,12 +45,12 @@
       "html": "<p>Contract meeting time</p>",
       "raw": "Contract meeting time"
      },
-     "createdAt": "2026-12-13T02:42:08.246Z",
+     "createdAt": "2026-12-31T01:14:11.381Z",
      "hours": "PT30M",
-     "id": 4,
+     "id": 5,
      "ongoing": false,
      "spentOn": "2026-11-05",
-     "updatedAt": "2026-12-13T02:42:08.246Z"
+     "updatedAt": "2026-12-31T01:14:11.381Z"
     },
     {
      "_links": {
@@ -59,7 +59,7 @@
        "title": "Management"
       },
       "delete": {
-       "href": "/api/v3/time_entries/1",
+       "href": "/api/v3/time_entries/2",
        "method": "delete"
       },
       "entity": {
@@ -69,20 +69,20 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-5ae3fe64"
+       "title": "contract-fdb53a1a"
       },
       "schema": {
        "href": "/api/v3/time_entries/schema"
       },
       "self": {
-       "href": "/api/v3/time_entries/1"
+       "href": "/api/v3/time_entries/2"
       },
       "update": {
-       "href": "/api/v3/time_entries/1/form",
+       "href": "/api/v3/time_entries/2/form",
        "method": "post"
       },
       "updateImmediately": {
-       "href": "/api/v3/time_entries/1",
+       "href": "/api/v3/time_entries/2",
        "method": "patch"
       },
       "user": {
@@ -100,12 +100,12 @@
       "html": "<p>Contract fixture (edited)</p>",
       "raw": "Contract fixture (edited)"
      },
-     "createdAt": "2026-12-13T02:41:17.472Z",
+     "createdAt": "2026-12-31T01:13:24.484Z",
      "hours": "PT2H",
-     "id": 1,
+     "id": 2,
      "ongoing": false,
      "spentOn": "2026-11-03",
-     "updatedAt": "2026-12-13T02:41:17.552Z"
+     "updatedAt": "2026-12-31T01:13:24.563Z"
     }
    ]
   },
@@ -136,6 +136,6 @@
   "pageSize": 100,
   "total": 2
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

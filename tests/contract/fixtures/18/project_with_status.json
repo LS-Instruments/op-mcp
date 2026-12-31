@@ -48,7 +48,7 @@
    },
    "self": {
     "href": "/api/v3/projects/9",
-    "title": "contract-status-ab0783c3"
+    "title": "contract-status-2fb35aa7"
    },
    "status": {
     "href": "/api/v3/project_statuses/at_risk",
@@ -75,7 +75,7 @@
   },
   "_type": "Project",
   "active": true,
-  "createdAt": "2026-12-13T01:57:23.279Z",
+  "createdAt": "2026-12-31T01:10:00.526Z",
   "description": {
    "format": "markdown",
    "html": "",
@@ -83,16 +83,16 @@
   },
   "favorited": false,
   "id": 9,
-  "identifier": "contract-status-ab0783c3",
-  "name": "contract-status-ab0783c3",
+  "identifier": "contract-status-2fb35aa7",
+  "name": "contract-status-2fb35aa7",
   "public": false,
   "statusExplanation": {
    "format": "markdown",
    "html": "<p class=\"op-uc-p\">Supplier <strong>late</strong>: boards ship in week 12.</p>\n<p class=\"op-uc-p\">Second paragraph</p>",
    "raw": "Supplier **late**: boards ship in week 12.\n\nSecond paragraph"
   },
-  "updatedAt": "2026-12-13T01:57:23.333Z"
+  "updatedAt": "2026-12-31T01:10:00.584Z"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

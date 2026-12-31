@@ -37,7 +37,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-d0929252"
+      "title": "contract-fdb53a1a"
      },
      "status": {
       "href": null
@@ -63,7 +63,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-12T17:30:10.009Z",
+    "createdAt": "2026-12-31T01:08:34.740Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -71,60 +71,60 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-d0929252",
-    "name": "contract-d0929252",
+    "identifier": "contract-fdb53a1a",
+    "name": "contract-fdb53a1a",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-12T17:30:10.127Z"
+    "updatedAt": "2026-12-31T01:09:59.898Z"
    }
   },
   "_links": {
    "availableInProjects": {
-    "href": "/api/v3/versions/4/workspaces"
+    "href": "/api/v3/versions/7/workspaces"
    },
    "definingProject": {
     "href": "/api/v3/projects/3",
-    "title": "contract-d0929252"
+    "title": "contract-fdb53a1a"
    },
    "delete": {
-    "href": "/api/v3/versions/4",
+    "href": "/api/v3/versions/7",
     "method": "delete"
    },
    "schema": {
     "href": "/api/v3/versions/schema"
    },
    "self": {
-    "href": "/api/v3/versions/4",
+    "href": "/api/v3/versions/7",
     "title": "Contract round 2"
    },
    "update": {
-    "href": "/api/v3/versions/4/form",
+    "href": "/api/v3/versions/7/form",
     "method": "post"
    },
    "updateImmediately": {
-    "href": "/api/v3/versions/4",
+    "href": "/api/v3/versions/7",
     "method": "patch"
    }
   },
   "_type": "Version",
-  "createdAt": "2026-12-12T17:30:10.943Z",
+  "createdAt": "2026-12-31T01:10:51.407Z",
   "description": {
    "format": "plain",
    "html": "",
    "raw": ""
   },
   "endDate": null,
-  "id": 4,
+  "id": 7,
   "name": "Contract round 2",
   "sharing": "none",
   "startDate": null,
   "status": "open",
-  "updatedAt": "2026-12-12T17:30:11.138Z"
+  "updatedAt": "2026-12-31T01:10:51.526Z"
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

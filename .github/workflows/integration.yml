@@ -63,8 +63,8 @@ jobs:
         openproject:
           - "15.5.1"
           - "16.6.10"
-          - "17.9.11"
-          - "18.0.2"
+          - "17.9.12"
+          - "18.0.3"
         # Shards per major: 1 to N (tests/test_shards.py checks the list).
         shards: [3]
         shard: [1, 2, 3]

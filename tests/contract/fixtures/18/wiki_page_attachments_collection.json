@@ -29,7 +29,7 @@
      },
      "_type": "Attachment",
      "contentType": "text/plain",
-     "createdAt": "2026-12-12T17:30:45.585Z",
+     "createdAt": "2026-12-31T01:11:45.882Z",
      "description": {
       "format": "plain",
       "html": "<p>Contract attachment description</p>",
@@ -55,6 +55,6 @@
   "count": 1,
   "total": 1
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

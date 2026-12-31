@@ -107,16 +107,17 @@ def test_a_recorded_page_without_files(major):
 
 async def test_the_text_states_every_fact(tool_text):
     page = _page_with_its_file("18")
+    (file,) = page["_embedded"]["attachments"]["_embedded"]["elements"]
     text = await tool_text("get_wiki_page", _Client(page=page), wiki_page_id=4)
     assert text == (
         "✅ **Wiki page #4: Contract report**\n\n"
-        "Project: contract-d0929252 (ID: 3)\n\n"
+        f"Project: {page['_links']['project']['title']} (ID: 3)\n\n"
         "**Attachments (1):**\n\n"
         "- **contract-report.md** (ID: 3)\n"
         "  Size: 18 bytes | Type: text/plain\n"
         "  Description: Contract attachment description\n"
         "  Author: OpenProject Admin (ID: 4)\n"
-        "  Created: 2026-12-12T17:30:45.585Z\n"
+        f"  Created: {file['createdAt']}\n"
         "  Status: uploaded\n"
         "  Attached to: wiki_page #4 Contract report\n\n"
     )
@@ -127,7 +128,7 @@ async def test_a_page_without_files_says_so(tool_text):
     text = await tool_text("get_wiki_page", _Client(page=page), wiki_page_id=4)
     assert text == (
         "✅ **Wiki page #4: Contract report**\n\n"
-        "Project: contract-d0929252 (ID: 3)\n"
+        f"Project: {page['_links']['project']['title']} (ID: 3)\n"
         "Attachments: none\n"
     )
 
@@ -215,7 +216,7 @@ async def test_a_file_is_attached_to_a_wiki_page(tool_text, call_tool, report):
         "**Type**: text/plain\n"
         "**Description**: Contract attachment description\n"
         "**Author**: OpenProject Admin (ID: 4)\n"
-        "**Created**: 2026-12-12T17:30:45.585Z\n"
+        f"**Created**: {uploaded['createdAt']}\n"
         "**Status**: uploaded\n"
         "**Attached to**: wiki_page #4 Contract report\n"
     )

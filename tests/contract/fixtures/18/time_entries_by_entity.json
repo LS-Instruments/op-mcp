@@ -9,7 +9,7 @@
        "title": "Management"
       },
       "delete": {
-       "href": "/api/v3/time_entries/1",
+       "href": "/api/v3/time_entries/2",
        "method": "delete"
       },
       "entity": {
@@ -19,20 +19,20 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-6d0bb163"
+       "title": "contract-fdb53a1a"
       },
       "schema": {
        "href": "/api/v3/time_entries/schema"
       },
       "self": {
-       "href": "/api/v3/time_entries/1"
+       "href": "/api/v3/time_entries/2"
       },
       "update": {
-       "href": "/api/v3/time_entries/1/form",
+       "href": "/api/v3/time_entries/2/form",
        "method": "post"
       },
       "updateImmediately": {
-       "href": "/api/v3/time_entries/1",
+       "href": "/api/v3/time_entries/2",
        "method": "patch"
       },
       "user": {
@@ -50,12 +50,12 @@
       "html": "<p>Contract fixture (edited)</p>",
       "raw": "Contract fixture (edited)"
      },
-     "createdAt": "2026-12-11T19:53:49.862Z",
+     "createdAt": "2026-12-31T01:13:24.484Z",
      "hours": "PT2H",
-     "id": 1,
+     "id": 2,
      "ongoing": false,
      "spentOn": "2026-11-03",
-     "updatedAt": "2026-12-11T19:53:49.994Z"
+     "updatedAt": "2026-12-31T01:13:24.563Z"
     }
    ]
   },
@@ -86,6 +86,6 @@
   "pageSize": 100,
   "total": 1
  },
- "coreVersion": "18.0.2",
+ "coreVersion": "18.0.3",
  "status": 200
 }

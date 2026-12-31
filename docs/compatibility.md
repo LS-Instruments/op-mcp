@@ -6,7 +6,7 @@
 
 **Supported OpenProject versions: 15–18**, the last four major
 versions (rolling; see [docs/versioning.md](versioning.md)).
-Every pull request that touches the server runs the integration tests against 15.5.1, 16.6.10, 17.9.11, 18.0.2.
+Every pull request that touches the server runs the integration tests against 15.5.1, 16.6.10, 17.9.12, 18.0.3.
 
 Each tool's minimum version below is derived from the code: the API endpoints
 its client methods can request (some only for certain arguments), checked

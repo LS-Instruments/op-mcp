@@ -49,8 +49,10 @@ class MeetingsGateway(Transport):
         self, meeting_id: int
     ) -> Collection[MeetingAgendaItem]:
         """A meeting's agenda items, whole, without paging: GET
-        /meetings/{id}/agenda_items (17.4+), in the agenda's order from 17.6
-        on, with their outcomes embedded, the backlog's items last."""
+        /meetings/{id}/agenda_items (17.4+). They come by position, which counts
+        from 1 in each section: group them by section for the agenda's order.
+        From 17.6 on their outcomes are embedded and the backlog's items come
+        last."""
         result = await self._request("GET", f"/meetings/{meeting_id}/agenda_items")
         return cast(Collection[MeetingAgendaItem], normalize_collection(result))
 

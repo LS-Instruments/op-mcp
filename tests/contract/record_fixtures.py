@@ -2181,7 +2181,8 @@ def record_meetings(instance, save) -> None:
     the other versions' form.
 
     The meetings are made in the container (15 and 16 can't create one through
-    the API); notifications stay off, so nothing is sent."""
+    the API), with the backlog OpenProject gives a new one; notifications
+    stay off, so nothing is sent."""
     project = instance.create_scratch_project(prefix="contract-meetings")
     hidden_project = instance.create_scratch_project(prefix="contract-hidden")
     pid = project["id"]
@@ -2206,6 +2207,7 @@ ids = {{past: ['Contract kick-off', hour - 2.days, :closed], weekly: ['Contract 
   meeting.notify = false if meeting.respond_to?(:notify=)
   [admin, reader].each {{ |user| meeting.participants.build(user: user, invited: true) }}
   meeting.save!(validate: false)
+  MeetingSection.new(meeting: meeting, backlog: true, title: 'Agenda backlog').save!(validate: false) if {major(instance)} >= 17
   [key, meeting.id]
 end
 puts 'JSON=' + ids.to_json

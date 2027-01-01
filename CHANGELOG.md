@@ -1,5 +1,55 @@
 # Changelog
 
+## [2.3.0](https://github.com/LS-Instruments/op-mcp/compare/v2.2.0...v2.3.0) (2027-01-01)
+
+
+### Features
+
+* **attachments:** send and fetch a small file by its content ([c0f9182](https://github.com/LS-Instruments/op-mcp/commit/c0f9182ad37a825552cd729e639d1d029345503b))
+* **file-links:** list the files linked to a work package ([ddc5ac9](https://github.com/LS-Instruments/op-mcp/commit/ddc5ac90759cd79df99967d82ea5dc5cfdf87296))
+* **meetings:** create meetings, fill their agendas and record outcomes ([#661](https://github.com/LS-Instruments/op-mcp/issues/661)) ([4267e20](https://github.com/LS-Instruments/op-mcp/commit/4267e20c3114d87224578eff8d587201a25357af))
+* **meetings:** keep every participant, and say what a series allows ([#661](https://github.com/LS-Instruments/op-mcp/issues/661)) ([f8d367e](https://github.com/LS-Instruments/op-mcp/commit/f8d367eb161c2eb1041d593107193540688fcfda))
+* **meetings:** list meetings and read one with its agenda and outcomes ([f7d9a1f](https://github.com/LS-Instruments/op-mcp/commit/f7d9a1f20575cd035e7868c6d6f468d58e023de6))
+* **meetings:** read meetings, agendas and outcomes in the client ([ee14e1c](https://github.com/LS-Instruments/op-mcp/commit/ee14e1c6f458343fb5f76d996a244ad5471a373e))
+* **meetings:** say what the writing tools do, and test them ([#661](https://github.com/LS-Instruments/op-mcp/issues/661)) ([f4626cf](https://github.com/LS-Instruments/op-mcp/commit/f4626cfd9f4921344f0a49f4b7cb11298cfe887f))
+* **notifications:** list notifications and mark them read or unread ([a40dede](https://github.com/LS-Instruments/op-mcp/commit/a40dede7378472f5e6b516b6dd111db9ae2f3c7f))
+* **queries:** list and run the views people saved ([620c88a](https://github.com/LS-Instruments/op-mcp/commit/620c88a9025cfb7508fed84d47a5ca14242d4fb7))
+* **server:** open the instructions with what op-mcp can do ([fdcc066](https://github.com/LS-Instruments/op-mcp/commit/fdcc066d34afc9a8e6045391567875340c5a8f60))
+* **watchers:** list, add and remove a work package's watchers ([031b0f0](https://github.com/LS-Instruments/op-mcp/commit/031b0f0db61fcf8b2a17f6f580dfb0ccb36f4e3b))
+* **work-packages:** edit a work package's comment ([2874e44](https://github.com/LS-Instruments/op-mcp/commit/2874e4438557edcaaf884b62619ff7ee7d56a772))
+* **work-packages:** find a custom field's allowed value by its name ([b74470b](https://github.com/LS-Instruments/op-mcp/commit/b74470b46a6f4d7c3c45f5dc9c3763a2a4fc2ea0))
+* **work-packages:** list the custom fields of a type in a project ([1658bac](https://github.com/LS-Instruments/op-mcp/commit/1658bac3c5a56b129bf03478b72e554bc14948ae))
+
+
+### Bug Fixes
+
+* **file-links:** keep the states' names apart from op-mcp's error categories ([62f04a6](https://github.com/LS-Instruments/op-mcp/commit/62f04a638fff8a2806e78a7f207062c894c34e2d))
+* **file-links:** read the linked files whole and page them here ([65b3233](https://github.com/LS-Instruments/op-mcp/commit/65b323356b22ff11404110e430561b975ac3da82))
+* **meetings:** describe every optional parameter of the writing tools ([#661](https://github.com/LS-Instruments/op-mcp/issues/661)) ([354a9f1](https://github.com/LS-Instruments/op-mcp/commit/354a9f1cab5010bd4fa33a0500470d688214c9a4))
+* **meetings:** tell the backlog from the agenda on every version ([d8280c3](https://github.com/LS-Instruments/op-mcp/commit/d8280c37a7c57e33b639efb0fd7f42ab6a00a78c))
+* name the characters Windows can't store in a folder's name too ([b60293d](https://github.com/LS-Instruments/op-mcp/commit/b60293d178d8bbad6e9cc30322572df4c2f2cabe))
+* **notifications:** read marked notifications back in full, and say what paging skips ([d22e735](https://github.com/LS-Instruments/op-mcp/commit/d22e7353fe6a3768a5e9c31772710ed723cf9955))
+* **queries:** page the list and say truly what a query in manual order can give ([02724a4](https://github.com/LS-Instruments/op-mcp/commit/02724a4739ce6a45641275e4a55d3cdcde46ea95))
+* say how to save an attachment whose name Windows can't store ([f3f7772](https://github.com/LS-Instruments/op-mcp/commit/f3f77721950a068f0079e174f792e3d7280cd0de))
+* say what is wrong with an attachment path on Windows too ([19e3633](https://github.com/LS-Instruments/op-mcp/commit/19e36339b2276cb1335d93e9d527e29b3786dfdc))
+* **watchers:** say where to find the right user, and that locked ones can't be added ([e537bde](https://github.com/LS-Instruments/op-mcp/commit/e537bde58d2a1621f6f7d7b18be9ca21bda79a05))
+* **work-packages:** give a comment's old text when an edit may have gone through ([cbd9127](https://github.com/LS-Instruments/op-mcp/commit/cbd91279ec3b35346d16e8bacc6ab7b532bb5f39))
+* **work-packages:** keep a comment's line breaks in the activity list's text ([42a6ac7](https://github.com/LS-Instruments/op-mcp/commit/42a6ac7500c36016c3dbbde0f0551d4d9557a473))
+* **work-packages:** list the other custom fields when one's values are missing ([fb16747](https://github.com/LS-Instruments/op-mcp/commit/fb167477074819df53722f4838e76919ae9dbde2))
+* **work-packages:** name a hierarchy field's allowed values by their path ([da2252a](https://github.com/LS-Instruments/op-mcp/commit/da2252a4d7f4c38b79f4c9bb99f543c2fd19d549))
+* **work-packages:** say once that a comment's edit may have been applied ([ec86bbe](https://github.com/LS-Instruments/op-mcp/commit/ec86bbedba64dc7ca7476d078bdc896d3b65c22a))
+
+
+### Security
+
+* **attachments:** keep files in the directory their path names, on Windows ([f6e6f7d](https://github.com/LS-Instruments/op-mcp/commit/f6e6f7d56610616426180c445b6686c42b943fea))
+
+
+### Packaging
+
+* **deps:** bump httpx2 from 2.18.1 to 2.18.2 in the lock-refresh group ([7ea4b25](https://github.com/LS-Instruments/op-mcp/commit/7ea4b254405a4ab11ab9f413d09b4d6bf8e8b9f1))
+* **deps:** bump the lock-refresh group across 1 directory with 32 updates ([919ac94](https://github.com/LS-Instruments/op-mcp/commit/919ac9471f504b2d8d482f1408c8a60171d0b72a))
+
 ## [2.2.0](https://github.com/LS-Instruments/op-mcp/compare/v2.1.0...v2.2.0) (2026-12-29)
 
 

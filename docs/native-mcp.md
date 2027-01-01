@@ -1,15 +1,64 @@
 # op-mcp and OpenProject's own MCP server
 
 OpenProject has its own MCP server, built into OpenProject. Since 18.0 it is
-part of the Community edition. op-mcp is a companion to it, not a replacement
-([ADR 0001](adr/0001-platform-baseline.md), decision 1). This page says what
-each one does, so you can pick one or use both.
+part of the Community edition. Why use op-mcp, then? Because Claude can run
+the whole project with it, not only the work packages. OpenProject's own
+server has 25 tools, and op-mcp has a counterpart for 23 of them. Of op-mcp's
+88 tools, [56 have no counterpart there](#only-with-op-mcp).
+
+op-mcp is the extended option of the two
+([ADR 0001](adr/0001-platform-baseline.md), decision 1), and both can be
+connected at once. This page says what each one does, so you can pick one or
+use both.
 
 The facts about OpenProject's server below were checked against OpenProject
-18.0.1 (the source at tag `v18.0.1` and the
-[admin guide](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/))
-in December 2026. It changes with every OpenProject release: check the admin
+18.0.3 in January 2027, from its source and the
+[admin guide](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/).
+The links go to the source at tag `v18.0.1`, which is the same in these files.
+The server changes with every OpenProject release: check the admin
 guide for the current state.
+
+## Only with op-mcp
+
+These 56 tools have no counterpart on OpenProject's server:
+
+| Area | What Claude can do | Number | Tools |
+|---|---|---|---|
+| **Meetings** | Prepare agendas, record outcomes, change or delete meetings | 11 | `list_meetings`, `get_meeting`, `create_meeting`, `update_meeting`, `delete_meeting`, `add_meeting_section`, `delete_meeting_section`, `add_meeting_agenda_item`, `update_meeting_agenda_item`, `delete_meeting_agenda_item`, `add_meeting_outcome` |
+| **Projects** | Create, copy, change, archive, bring back or delete them; see their file storages | 7 | `create_project`, `copy_project`, `update_project`, `archive_project`, `unarchive_project`, `delete_project`, `list_project_storages` |
+| **Members and roles** | Add and remove members, change their roles | 7 | `list_memberships`, `get_membership`, `create_membership`, `update_membership`, `delete_membership`, `list_roles`, `get_role` |
+| **Watchers and notifications** | Add or remove watchers; read your notifications and mark them as read | 6 | `list_work_package_watchers`, `list_available_watchers`, `add_work_package_watcher`, `remove_work_package_watcher`, `list_notifications`, `mark_notifications_read` |
+| **Files and wiki** | Upload, download and delete attachments, also on wiki pages; see which files are linked | 5 | `upload_attachment`, `download_attachment`, `delete_attachment`, `get_wiki_page`, `list_work_package_file_links` |
+| **News** | Write, change and delete news | 5 | `list_news`, `get_news`, `create_news`, `update_news`, `delete_news` |
+| **Sprints and backlog** | Follow sprints and the backlog | 4 | `list_sprints`, `get_sprint`, `list_sprint_work_packages`, `list_backlog_work_packages` |
+| **Work packages** | Delete them, edit comments, find what can be linked | 3 | `delete_work_package`, `update_work_package_comment`, `list_relation_candidates` |
+| **Versions** | Create, change and delete them | 3 | `create_version`, `update_version`, `delete_version` |
+| **Saved views** | List and run your saved views | 2 | `list_queries`, `run_query` |
+| **Budgets** | See what was spent | 1 | `list_budgets` |
+| **Helpers** | Test the connection, list the activities for time entries | 2 | `test_connection`, `list_time_entry_activities` |
+
+Some need a newer OpenProject, such as writing meetings (17.4) and sprints
+(17.3): [compatibility.md](compatibility.md) gives each tool's minimum
+version.
+
+## Which one to use
+
+| You need | Use |
+|---|---|
+| Meetings: agendas, sections and outcomes | op-mcp |
+| Creating, copying, changing, archiving or deleting projects | op-mcp |
+| Planning versions, and following sprints, the backlog and budgets | op-mcp |
+| Managing members and their roles | op-mcp |
+| Attachments, linked files and project news | op-mcp |
+| Watchers, your notifications and your saved views | op-mcp |
+| Deleting work packages and editing comments | op-mcp |
+| Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
+| A report of what OpenProject rescheduled after a change | op-mcp |
+| A working method for Claude: the project-management skill | op-mcp |
+| A tool interface under semantic versioning | op-mcp |
+| OpenProject 15–17 without the Enterprise add-on | op-mcp |
+| Nothing to install, and one server where each person signs in as themselves | OpenProject's server |
+| Labels, estimated or remaining work, the person accountable, a search over all custom fields, or display IDs | OpenProject's server |
 
 ## OpenProject's MCP server
 
@@ -69,7 +118,7 @@ guide for the current state.
   ([17.8.0](https://www.openproject.org/docs/release-notes/17-8-0/)). When a
   tool fails on OpenProject's side (not found, validation, a stale lock
   version), it returns `{"error": "<message>"}` with OpenProject's own
-  message and, at 18.0.1, without MCP's `isError` flag
+  message and, at 18.0.3, without MCP's `isError` flag
   ([`mcp_tools/base.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/services/mcp_tools/base.rb#L112-L136)).
   Missing or invalid arguments are rejected with `isError` set by the MCP
   library it uses
@@ -81,6 +130,9 @@ What it does well:
   deploy;
 - each person acts under their own OpenProject identity and permissions, so
   the history shows who did what;
+- it reads and writes every work-package field the API has; op-mcp doesn't yet
+  show or set estimated and remaining work, duration, or the person
+  accountable ([#752](https://github.com/LS-Instruments/op-mcp/issues/752));
 - it covers concepts op-mcp doesn't: labels (new in 18.0), a search over all
   custom fields and hierarchy items (op-mcp lists the fields of one type in
   one project), and the display IDs of work packages (tools accept them as
@@ -91,33 +143,11 @@ What it does well:
   the work package's lock version and rejects a stale one;
 - admins can switch off single tools or retitle them.
 
-## Which one to use
-
-| You need | Use |
-|---|---|
-| Labels, custom-field discovery across all projects, or display IDs | OpenProject's server |
-| Nothing extra to install or run | OpenProject's server |
-| Creating, changing, archiving or deleting projects; deleting work packages; editing comments; creating versions; saved views, watchers, your notifications, meetings, memberships, news, attachments, file storages and linked files, budgets, sprints and backlog | op-mcp |
-| Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
-| A report of what OpenProject rescheduled after a write | op-mcp |
-| A tool interface under semantic versioning | op-mcp |
-| The project-management skill and the Claude Code plugin | op-mcp |
-| OpenProject 15–17 without the Enterprise add-on | op-mcp |
-
 ## What op-mcp adds
 
-- **Wider coverage.** 88 tools. Besides what both servers do: projects
-  (create, copy, update, archive, delete), deleting work packages, editing
-  comments, listing children and filtering by parent, the work packages a
-  relation can link to, saved views (list, run), watchers (list, add, remove), your notifications
-  (list, mark as read or unread), memberships and roles, versions (create,
-  read, update, delete), categories, meetings with their agendas and
-  outcomes (create, read, update, delete; outcomes: create and read),
-  news, attachments (by path, or by content up to 16 KiB), wiki pages (read), a
-  project's file storages and the files linked to a work package (read), what
-  was spent on its budgets (read), sprints and backlog (read, OpenProject
-  17.3+), priorities and time-entry activities.
-  Its work-package list filters by due, overdue, created and updated dates,
+- **Wider coverage.** 88 tools, 56 of them [only with op-mcp](#only-with-op-mcp).
+  The others do more than their counterparts in places: the work-package list
+  filters by due, overdue, created and updated dates,
   priority, parent, % complete and open or closed, and sorts. See
   [tools.md](tools.md).
 - **Rescheduling reports.** After a write that can move dates (creating a
@@ -146,8 +176,11 @@ What it does well:
   OpenProject major: once 21 is out, every supported major (18–21) has a
   native server in the Community edition.
 
-op-mcp acts as one OpenProject user, the owner of its API key. Over HTTP its
-client keys decide who may connect, but every call still uses that one key.
+op-mcp acts as the OpenProject user whose API key it has. Installed on your own
+computer, as the Claude Desktop extension or the Claude Code plugin, that is
+you: each person uses their own key, and OpenProject's history shows who did
+what. A shared op-mcp server over HTTP acts as one user for everyone: its
+client keys decide who may connect, but every call uses that one API key.
 
 ## Tool by tool
 
@@ -171,11 +204,17 @@ differ.
 | `get_work_package` | `search_work_packages` with the full level of detail, or the `work_package` resource |
 | `get_work_package_allowed_values` | `get_work_package_form` |
 | `list_custom_fields` | `get_work_package_form`; `search_custom_fields` searches the whole instance |
-| `create_work_package` | `create_work_package` (takes API v3 JSON) |
-| `update_work_package` | `update_work_package` (takes API v3 JSON and the lock version) |
+| `list_priorities` | `get_work_package_form` (in part: for one project and type) |
+| `list_categories` | `get_work_package_form` (in part: for one project and type) |
+| `list_work_package_children` | `search_work_packages` with the full level of detail, or the `work_package` resource (in part: links to the children) |
+| `list_attachments` | the `work_package` resource (in part: a work package's only) |
+| `get_attachment` | the `work_package` resource (in part: a work package's only) |
+| `create_work_package` | `create_work_package` (takes API v3 JSON, so more fields: see "Which one to use") |
+| `update_work_package` | `update_work_package` (takes API v3 JSON, so more fields, and the lock version) |
 | `add_work_package_comment` | `create_work_package_comment` |
 | `list_work_package_activities` | `list_work_package_comments` (in part: comments only, no field changes) |
 | `list_work_package_relations` | `list_work_package_relations` |
+| `get_work_package_relation` | `list_work_package_relations` |
 | `create_work_package_relation` | `create_work_package_relation` |
 | `update_work_package_relation` | `update_work_package_relation` |
 | `delete_work_package_relation` | `delete_work_package_relation` |
@@ -184,18 +223,8 @@ differ.
 | `update_time_entry` | `update_time_entry` |
 | `delete_time_entry` | `delete_time_entry` |
 
-op-mcp tools with no counterpart: `test_connection`; `create_project`,
-`copy_project`, `update_project`, `archive_project`, `unarchive_project`,
-`delete_project`, `list_project_storages`; `list_budgets`;
-`delete_work_package`, `update_work_package_comment`,
-`list_work_package_children`, `list_priorities`, `list_categories`;
-`list_queries`, `run_query`;
-`get_work_package_relation`, `list_relation_candidates`; the four watcher tools;
-`list_notifications`, `mark_notifications_read`;
-`list_time_entry_activities`; `list_roles`, `get_role`; the five membership
-tools; `create_version`, `update_version`, `delete_version`; the five news
-tools; the eleven meeting tools; the five attachment tools and
-`get_wiki_page`; `list_work_package_file_links`; the four sprint and backlog tools.
+The op-mcp tools with no counterpart are listed under
+[Only with op-mcp](#only-with-op-mcp).
 
 OpenProject's tools with no counterpart in op-mcp: `search_labels` and
 `search_custom_field_items`. op-mcp also has no MCP resources.

@@ -6,6 +6,8 @@
 
 **Let Claude plan, run and report on your OpenProject projects, and show you every change before it makes it.**
 
+With 88 tools, op-mcp covers far more of OpenProject than its built-in MCP server, which has 25: [why op-mcp](#why-op-mcp-when-openproject-has-its-own-mcp-server).
+
 op-mcp is for teams who run their projects in OpenProject and use Claude: project managers, team leads, and whoever keeps the plan up to date. Ask Claude to plan a project from a brief, report on its status, log time or restructure the work. It shows you the change set, waits for your go-ahead, then checks what OpenProject did.
 
 It has two parts, built and tested together:
@@ -63,18 +65,42 @@ It asks for your OpenProject's address and API key. More, and the shell commands
 
 Every write reports what OpenProject rescheduled on its own, and every delete what went with it. Claude Desktop and Claude Code get the same facts from each tool: readable text in Desktop, structured data in Claude Code, both built from one result. The connector's tools cover projects, work packages, saved views, relations, watchers, notifications, time tracking, budgets, memberships, versions, meetings, news, attachments, linked files, sprints and backlog: [docs/tools.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/tools.md) lists them, [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) gives each one's minimum OpenProject version.
 
-## op-mcp and OpenProject's own MCP server
+## Why op-mcp, when OpenProject has its own MCP server?
 
-Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth. op-mcp is a companion to it, not a replacement. What op-mcp adds:
+**Because Claude can run the whole project with it, not only the work packages.** [OpenProject's own server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) has 25 tools, and op-mcp has a counterpart for 23 of them. Of op-mcp's 88 tools, 56 have no counterpart there.
 
-- wider coverage: creating, copying, changing, archiving and deleting projects; deleting work packages; editing comments; listing children and filtering by parent; saved views, watchers, your notifications, memberships, versions, categories, meetings, news, attachments, wiki pages, a project's file storages and the files linked to a work package, what was spent on its budgets, sprints and backlog; richer work-package filters (88 tools);
-- answers that list the work packages OpenProject rescheduled after a write;
-- lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
-- failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;
-- [the skill](#claude-plugin-and-skill) and the Claude Code plugin;
-- OpenProject 15–17, where the Community edition has no MCP server.
+**Only with op-mcp:**
 
-OpenProject's server is the simpler choice when its tools cover what you do: there is nothing to install. op-mcp acts as one user, the owner of its API key. Both servers can be connected side by side. [docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares them tool by tool, with sources.
+| Area | What Claude can do | Tools |
+|---|---|---|
+| **Meetings** | Prepare agendas, record outcomes, change or delete meetings | 11 |
+| **Projects** | Create, copy, change, archive, bring back or delete them; see their file storages | 7 |
+| **Members and roles** | Add and remove members, change their roles | 7 |
+| **Watchers and notifications** | Add or remove watchers; read your notifications and mark them as read | 6 |
+| **Files and wiki** | Upload, download and delete attachments, also on wiki pages; see which files are linked | 5 |
+| **News** | Write, change and delete news | 5 |
+| **Sprints and backlog** | Follow sprints and the backlog | 4 |
+| **Work packages** | Delete them, edit comments, find what can be linked | 3 |
+| **Versions** | Create, change and delete them | 3 |
+| **Saved views** | List and run your saved views | 2 |
+| **Budgets** | See what was spent | 1 |
+| **Helpers** | Test the connection, list the activities for time entries | 2 |
+| | **Total** | **56** |
+
+Some need a newer OpenProject, such as writing meetings (17.4) and sprints (17.3): [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md).
+
+**Also only with op-mcp:**
+
+- **See what moved:** after a change that can move dates, Claude gets a list of the other work packages OpenProject shifted.
+- **Work with a method:** with [the skill](#claude-plugin-and-skill), Claude proposes each change, waits for your go-ahead and checks the result. In Claude Code, a plugin installs both parts.
+- **OpenProject 15–17**, where the free Community edition has no MCP server. OpenProject's own came with 17.2 as an Enterprise add-on, and is in the Community edition since 18.0.
+- **For developers:** work-package filters by dates, priority, parent and % complete; lock versions handled for the agent; failures flagged as errors in one of nine fixed categories; a tool interface under semantic versioning.
+
+**Choose OpenProject's own server** if you want nothing to install, or need labels, a work package's estimated work or the person accountable, a search over all custom fields, or display IDs. You can also connect both.
+
+**Who Claude acts as:** you. Each person who installs the connector uses their own API key, so OpenProject's history shows who did what. Only a shared op-mcp server acts as one user for everyone; where many people share one server and each has to sign in as themselves, use OpenProject's own.
+
+[docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares the two tool by tool, with sources (checked against OpenProject 18.0.3 in January 2027).
 
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here. It started as a fork of [AndyEverything/openproject-mcp-server](https://github.com/AndyEverything/openproject-mcp-server).
 

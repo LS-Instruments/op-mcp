@@ -50,10 +50,14 @@ COUNT = re.compile(r"(?<![\w.])(\d+)\**\s+(?:MCP\s+)?tools\b", re.IGNORECASE)
 # its words). Each must match at least once.
 OTHER_COUNTS = [
     # OpenProject's own MCP server.
-    ("README.md", r"comes with (25) tools"),
-    ("landing/index.html", r"offers (25) tools"),
+    ("README.md", r"has (25) tools"),
+    ("landing/index.html", r"has (25) tools"),
+    ("docs/native-mcp.md", r"server has (25) tools"),
     ("docs/native-mcp.md", r"\*\*Tools\.\*\* (25) tools and 11 resources"),
     ("docs/native-mcp.md", r"no prompts: (21) tools in the core"),
+    # op-mcp's tools with no counterpart there; tests/test_native_comparison.py
+    # holds this number to the table.
+    ("docs/native-mcp.md", r"These (\d+) tools have no counterpart"),
 ]
 
 

@@ -354,6 +354,16 @@ td {
   vertical-align: top;
 }
 
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tfoot th,
+tfoot td {
+  font-weight: 700;
+}
+
 th {
   background: var(--bg-alt);
 }

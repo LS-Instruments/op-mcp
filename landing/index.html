@@ -51,9 +51,9 @@
       </a>
       <ul>
         <li><a href="#example">Example</a></li>
+        <li><a href="#comparison">Why op-mcp</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#skill">Skill</a></li>
-        <li><a href="#comparison">Comparison</a></li>
         <li><a href="#quick-start">Quick start</a></li>
         <li><a href="{{repo_url}}">GitHub</a></li>
       </ul>
@@ -67,7 +67,9 @@
         <h1 id="hero-title">Agentic project management on OpenProject</h1>
         <p class="lead">
           Let Claude plan, run and report on your OpenProject projects, and
-          show you every change before it makes it.
+          show you every change before it makes it. With {{tool_count}} tools,
+          op-mcp covers far more of OpenProject than its built-in MCP server,
+          which has 25.
         </p>
         <p>
           <strong>The connector</strong> gives Claude access to your
@@ -80,7 +82,7 @@
           <a class="button button-quiet" href="{{repo_url}}">Source on GitHub</a>
         </p>
         <ul class="facts" aria-label="At a glance">
-          <li><strong>{{tool_count}}</strong> MCP tools</li>
+          <li><strong>{{tool_count}}</strong> MCP tools, <a href="#comparison"><strong>{{only_count}}</strong> of them not in OpenProject's own server</a></li>
           <li>OpenProject <strong>{{op_range}}</strong></li>
           <li>Release <strong>{{version}}</strong></li>
           <li>Open source, <strong>MIT</strong></li>
@@ -202,6 +204,101 @@ Milestone MS1 Launch: fixed on 2027-03-26, after B3.</code></pre>
             </p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="comparison" aria-labelledby="comparison-title">
+      <div class="wrap">
+        <h2 id="comparison-title">Why op-mcp, when OpenProject has its own MCP server?</h2>
+        <p>
+          <strong>Because Claude can run the whole project with it, not only
+          the work packages.</strong> OpenProject's own server has 25 tools,
+          and op-mcp has a counterpart for 23 of them. Of op-mcp's
+          {{tool_count}} tools, {{only_count}} have no counterpart there.
+        </p>
+        <div class="table-wrap">
+          <table class="only-here">
+            <caption>Only with op-mcp</caption>
+            <thead>
+              <tr><th scope="col">Area</th><th scope="col">What Claude can do</th><th scope="col" class="number">Tools</th></tr>
+            </thead>
+            <tbody>
+              {{#with create_meeting}}<tr><th scope="row">Meetings</th><td>Prepare agendas, record outcomes, change or delete meetings</td><td class="number">{{only_meetings}}</td></tr>{{/with}}
+              {{#with create_project}}<tr><th scope="row">Projects</th><td>Create, copy, change, archive, bring back or delete them; see their file storages</td><td class="number">{{only_projects}}</td></tr>{{/with}}
+              {{#with create_membership}}<tr><th scope="row">Members and roles</th><td>Add and remove members, change their roles</td><td class="number">{{only_members_and_roles}}</td></tr>{{/with}}
+              {{#with list_notifications}}<tr><th scope="row">Watchers and notifications</th><td>Add or remove watchers; read your notifications and mark them as read</td><td class="number">{{only_watchers_and_notifications}}</td></tr>{{/with}}
+              {{#with upload_attachment}}<tr><th scope="row">Files and wiki</th><td>Upload, download and delete attachments, also on wiki pages; see which files are linked</td><td class="number">{{only_files_and_wiki}}</td></tr>{{/with}}
+              {{#with create_news}}<tr><th scope="row">News</th><td>Write, change and delete news</td><td class="number">{{only_news}}</td></tr>{{/with}}
+              {{#with list_sprints}}<tr><th scope="row">Sprints and backlog</th><td>Follow sprints and the backlog</td><td class="number">{{only_sprints_and_backlog}}</td></tr>{{/with}}
+              {{#with update_work_package_comment}}<tr><th scope="row">Work packages</th><td>Delete them, edit comments, find what can be linked</td><td class="number">{{only_work_packages}}</td></tr>{{/with}}
+              {{#with create_version}}<tr><th scope="row">Versions</th><td>Create, change and delete them</td><td class="number">{{only_versions}}</td></tr>{{/with}}
+              {{#with run_query}}<tr><th scope="row">Saved views</th><td>List and run your saved views</td><td class="number">{{only_saved_views}}</td></tr>{{/with}}
+              {{#with list_budgets}}<tr><th scope="row">Budgets</th><td>See what was spent</td><td class="number">{{only_budgets}}</td></tr>{{/with}}
+              {{#with test_connection}}<tr><th scope="row">Helpers</th><td>Test the connection, list the activities for time entries</td><td class="number">{{only_helpers}}</td></tr>{{/with}}
+            </tbody>
+            <tfoot>
+              <tr><th scope="row" colspan="2">Total</th><td class="number">{{only_count}}</td></tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="qs-note">
+          Some need a newer OpenProject, such as writing meetings (17.4) and
+          sprints (17.3):
+          <a href="{{docs_url}}/docs/compatibility.md">each tool's minimum version</a>.
+        </p>
+        <h3>Also only with op-mcp</h3>
+        <ul class="plain">
+          <li>
+            <strong>See what moved:</strong> after a change that can move
+            dates, Claude gets a list of the other work packages OpenProject
+            shifted.
+          </li>
+          <li>
+            <strong>Work with a method:</strong> with <strong>the
+            skill</strong>, Claude proposes each change, waits for your
+            go-ahead and checks the result. In Claude Code, a plugin installs
+            both parts.
+          </li>
+          <li>
+            <strong>OpenProject {{before_native}}</strong>, where the free
+            Community edition has no MCP server. OpenProject's own came with
+            17.2 as an Enterprise add-on, and is part of the Community edition
+            since 18.0.
+          </li>
+        </ul>
+        <div class="table-wrap">
+          <table class="which-one">
+            <caption>Which one to use</caption>
+            <thead>
+              <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
+            </thead>
+            <tbody>
+              {{#with create_meeting}}<tr><td>Meetings: agendas, sections and outcomes</td><td>op-mcp</td></tr>{{/with}}
+              <tr><td>Creating, copying, changing, archiving or deleting projects</td><td>op-mcp</td></tr>
+              <tr><td>Planning versions, and following sprints, the backlog and budgets</td><td>op-mcp</td></tr>
+              <tr><td>Managing members and their roles</td><td>op-mcp</td></tr>
+              <tr><td>Attachments, linked files and project news</td><td>op-mcp</td></tr>
+              <tr><td>Watchers, your notifications and your saved views</td><td>op-mcp</td></tr>
+              <tr><td>Deleting work packages and editing comments</td><td>op-mcp</td></tr>
+              <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
+              <tr><td>A report of what OpenProject rescheduled after a change</td><td>op-mcp</td></tr>
+              <tr><td>A working method for Claude: the project-management skill</td><td>op-mcp</td></tr>
+              <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>
+              <tr><td>OpenProject {{before_native}}, where the Community edition has no MCP server</td><td>op-mcp</td></tr>
+              <tr><td>Nothing to install, and one server where each person signs in as themselves</td><td>OpenProject's server</td></tr>
+              <tr><td>Labels, estimated or remaining work, the person accountable, a search over all custom fields, or display IDs</td><td>OpenProject's server</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>You can also connect both.</strong> With <strong>the
+          connector</strong> on your own computer, Claude acts as you, with
+          your own API key. Only a shared op-mcp server acts as one user for
+          everyone. The facts about OpenProject's server were checked against
+          OpenProject 18.0.3 in January 2027;
+          <a href="{{repo_url}}/blob/main/docs/native-mcp.md">the full comparison</a>
+          goes tool by tool, with sources.
+        </p>
       </div>
     </section>
 
@@ -402,71 +499,6 @@ Scheduling mode: automatic (its dates follow
             </p>
           </article>
         </div>
-      </div>
-    </section>
-
-    <section id="comparison" aria-labelledby="comparison-title">
-      <div class="wrap">
-        <h2 id="comparison-title">op-mcp and OpenProject's own MCP server</h2>
-        <p>
-          OpenProject has its own MCP server, built into OpenProject: an
-          Enterprise add-on from 17.2, and part of the Community edition since
-          18.0. It needs nothing installed, offers 25 tools, and lets each
-          person connect as themselves. op-mcp is a companion to it, not a
-          replacement, and the two can be connected side by side. What op-mcp
-          adds:
-        </p>
-        <ul class="plain">
-          <li>
-            <strong>Wider coverage:</strong> creating, copying, changing,
-            archiving and deleting projects; deleting work packages;
-            {{#with update_work_package_comment}}editing comments;{{/with}}
-            {{#with run_query}}saved views, {{/with}}
-            {{#with add_work_package_watcher}}watchers, {{/with}}
-            {{#with list_notifications}}your notifications, {{/with}}{{#with get_meeting}}meetings, {{/with}}
-            memberships, versions, news, attachments, wiki pages, a project's
-            file storages{{#with list_work_package_file_links}} and the files linked to a work package{{/with}},
-            what was spent on its budgets, sprints and backlog;
-            richer work-package filters.
-          </li>
-          <li>
-            <strong>The skill</strong>, its working method, and the Claude Code
-            plugin.
-          </li>
-          <li>
-            <strong>A report of what OpenProject rescheduled</strong> after
-            each write.
-          </li>
-          <li>
-            <strong>OpenProject {{before_native}}</strong>, where the Community
-            edition has no MCP server.
-          </li>
-        </ul>
-        <div class="table-wrap">
-          <table>
-            <caption>Which one to use</caption>
-            <thead>
-              <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Labels, custom-field discovery{{#with list_custom_fields}} across all projects,{{/with}} or display IDs</td><td>OpenProject's server</td></tr>
-              <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing, archiving or deleting projects; deleting work packages; {{#with update_work_package_comment}}editing comments; {{/with}}creating versions; {{#with run_query}}saved views, {{/with}}{{#with add_work_package_watcher}}watchers, {{/with}}{{#with list_notifications}}your notifications, {{/with}}{{#with get_meeting}}meetings, {{/with}}memberships, news, attachments, file storages{{#with list_work_package_file_links}} and linked files{{/with}}, budgets, sprints and backlog</td><td>op-mcp</td></tr>
-              <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
-              <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
-              <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>
-              <tr><td>The project-management skill and the Claude Code plugin</td><td>op-mcp</td></tr>
-              <tr><td>OpenProject {{before_native}}, where the Community edition has no MCP server</td><td>op-mcp</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>
-          op-mcp acts as one OpenProject user, the owner of its API key. The
-          facts about OpenProject's server were checked against OpenProject
-          18.0.1 in December 2026;
-          <a href="{{repo_url}}/blob/main/docs/native-mcp.md">the full comparison</a>
-          goes tool by tool, with sources.
-        </p>
       </div>
     </section>
 

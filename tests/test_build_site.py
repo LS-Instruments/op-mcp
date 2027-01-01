@@ -534,17 +534,22 @@ def _native_table() -> list[tuple[str, str]]:
 
 
 def test_the_comparison_table_is_docs_native_mcps(built):
-    """Row for row, but for the last, whose majors the build fills in."""
+    """Row for row, but for the one whose majors the build fills in."""
     text = html.unescape((built / "index.html").read_text(encoding="utf-8"))
     # The comparison's own table, not the example conversation's (#523).
     section = text.split('<table class="which-one"', 1)[1].split("</table>", 1)[0]
     page_rows = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td></tr>", section)
     doc_rows = _native_table()
     assert len(page_rows) == len(doc_rows) > 1
-    assert page_rows[:-1] == doc_rows[:-1]
-    (page_need, page_use), (doc_need, doc_use) = page_rows[-1], doc_rows[-1]
+    older = [n for n, row in enumerate(doc_rows) if row[0].startswith("OpenProject ")]
+    assert len(older) == 1
+    (page_need, page_use), (_, doc_use) = (
+        page_rows.pop(older[0]),
+        doc_rows.pop(older[0]),
+    )
+    assert page_rows == doc_rows
     assert page_use == doc_use == "op-mcp"
-    assert page_need.startswith("OpenProject ") and doc_need.startswith("OpenProject ")
+    assert page_need.startswith("OpenProject ")
 
 
 def test_sitemap_and_robots(built):

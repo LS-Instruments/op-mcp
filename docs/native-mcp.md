@@ -45,14 +45,20 @@ version.
 
 | You need | Use |
 |---|---|
-| Nothing extra to install or run | OpenProject's server |
-| Labels, custom-field discovery across all projects, or display IDs | OpenProject's server |
-| A work package's estimated or remaining work, or the person accountable | OpenProject's server |
-| One shared server where each person signs in as themselves | OpenProject's server |
-| Any of the tools listed above | op-mcp |
+| Meetings: agendas, sections and outcomes | op-mcp |
+| Creating, copying, changing, archiving or deleting projects | op-mcp |
+| Planning versions, and following sprints, the backlog and budgets | op-mcp |
+| Managing members and their roles | op-mcp |
+| Attachments, linked files and project news | op-mcp |
+| Watchers, your notifications and your saved views | op-mcp |
+| Deleting work packages and editing comments | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
+| A report of what OpenProject rescheduled after a change | op-mcp |
+| A working method for Claude: the project-management skill | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
 | OpenProject 15–17 without the Enterprise add-on | op-mcp |
+| Nothing to install, and one server where each person signs in as themselves | OpenProject's server |
+| Labels, estimated or remaining work, the person accountable, a search over all custom fields, or display IDs | OpenProject's server |
 
 ## OpenProject's MCP server
 
@@ -126,7 +132,7 @@ What it does well:
   the history shows who did what;
 - it reads and writes every work-package field the API has; op-mcp doesn't yet
   show or set estimated and remaining work, duration, or the person
-  accountable ([#486](https://github.com/LS-Instruments/op-mcp/issues/486));
+  accountable ([#752](https://github.com/LS-Instruments/op-mcp/issues/752));
 - it covers concepts op-mcp doesn't: labels (new in 18.0), a search over all
   custom fields and hierarchy items (op-mcp lists the fields of one type in
   one project), and the display IDs of work packages (tools accept them as

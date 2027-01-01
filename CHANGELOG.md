@@ -2,6 +2,23 @@
 
 ## [2.3.0](https://github.com/LS-Instruments/op-mcp/compare/v2.2.0...v2.3.0) (2027-01-01)
 
+### In short
+
+- **Meetings:** list and read them, create them, fill their agendas, invite people and record outcomes.
+- **Notifications, saved views and watchers.**
+- **Work packages:** correct a comment, find custom fields and their values by name, and list the linked files (SharePoint, OneDrive, Nextcloud).
+- **Attachments:** send and fetch a small file by its content.
+- **Attachments on Windows:** a name with a colon is refused, and with `OP_MCP_FILES_DIR` set, so is a path on another computer.
+
+op-mcp has 88 tools now; 2.2.0 had 66.
+
+### For HTTP servers: some answers changed
+
+From the newer MCP library ([#691](https://github.com/LS-Instruments/op-mcp/issues/691), [#701](https://github.com/LS-Instruments/op-mcp/issues/701)):
+
+- `DELETE /mcp` still answers 405, now with "Method Not Allowed" and the header `Allow: POST`; before, the text also said that session termination isn't supported, and there was no `Allow` header.
+- A body that isn't JSON-RPC gets code -32600 instead of -32602, the text for a body that isn't JSON is shorter, and `initialize` also lists `extensions` among the capabilities.
+
 
 ### Features
 
@@ -47,6 +64,7 @@
 
 ### Packaging
 
+* **deps:** bump astral-sh/uv from 0.11.24 to 0.14.0 ([1e1ae6b](https://github.com/LS-Instruments/op-mcp/commit/1e1ae6b3f946f851800cef83bd73e343b059cbbf))
 * **deps:** bump httpx2 from 2.18.1 to 2.18.2 in the lock-refresh group ([7ea4b25](https://github.com/LS-Instruments/op-mcp/commit/7ea4b254405a4ab11ab9f413d09b4d6bf8e8b9f1))
 * **deps:** bump the lock-refresh group across 1 directory with 32 updates ([919ac94](https://github.com/LS-Instruments/op-mcp/commit/919ac9471f504b2d8d482f1408c8a60171d0b72a))
 

@@ -39,11 +39,13 @@ on:
     paths:
       - "landing/**"
       - "scripts/build_site.py"
+      - "docs/native-mcp.md"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "landing/**"
       - "scripts/build_site.py"
+      - "docs/native-mcp.md"
       - "scripts/lighthouse_check.py"
       - ".github/workflows/pages.yml"
       - "ci/lighthouse/**"

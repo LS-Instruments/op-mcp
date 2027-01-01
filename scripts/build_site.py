@@ -13,6 +13,7 @@ so the page can't drift from it (ENGINEERING.md, principle 2):
 | version | `.release-please-manifest.json` |
 | Python | `.python-version` |
 | tools and areas | `docs/tools.md` (generated from the registered tools) |
+| tools only op-mcp has | `docs/native-mcp.md` beside the template, counted if the facts have them |
 | OpenProject majors | `OLDEST_SUPPORTED_MAJOR`, `NEWEST_TESTED_MAJOR` in `openproject_mcp/compat.py` |
 | error categories | `CATEGORIES` in `openproject_mcp/tool_errors.py` |
 
@@ -228,9 +229,9 @@ def description(facts: Facts) -> str:
     It opens with the words people search for (#646).
     """
     return (
-        "OpenProject MCP server and Claude project management skill: let "
-        "Claude plan, run and report on your projects, and see every change "
-        f"first. OpenProject {facts.oldest_major}–{facts.newest_major}."
+        "OpenProject MCP server and Claude project management skill: "
+        f"{facts.tool_count} tools, against 25 in the built-in server, and every "
+        f"change shown first. OpenProject {facts.oldest_major}–{facts.newest_major}."
     )
 
 
@@ -287,6 +288,27 @@ def json_ld(facts: Facts) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False).replace("</", "<\\/")
 
 
+ONLY_ROW = re.compile(
+    r"^\| \*\*(?P<area>[^|*]+)\*\* \| [^|]+ \| \d+ \| (?P<tools>[^|]+) \|$",
+    re.MULTILINE,
+)
+
+
+def only_here() -> dict[str, frozenset[str]]:
+    """The tools OpenProject's own MCP server has no counterpart for, by area:
+    the table "Only with op-mcp" in docs/native-mcp.md. It is read beside the
+    template, not from the release: the page's rows are the template's."""
+    text = (ROOT / "docs" / "native-mcp.md").read_text(encoding="utf-8")
+    section = text.split("\n## Only with op-mcp\n", 1)[-1].split("\n## ", 1)[0]
+    areas = {
+        row["area"]: frozenset(re.findall(r"`([a-z_]+)`", row["tools"]))
+        for row in ONLY_ROW.finditer(section)
+    }
+    if not areas:
+        raise ValueError('docs/native-mcp.md: no table under "Only with op-mcp"')
+    return areas
+
+
 def values(facts: Facts) -> dict[str, str]:
     """Every placeholder the template uses, with its text."""
     before_native = [str(m) for m in facts.majors if m < NATIVE_COMMUNITY_MAJOR]
@@ -295,6 +317,8 @@ def values(facts: Facts) -> dict[str, str]:
             "every supported major has OpenProject's own MCP server: update the "
             "comparison on the page"
         )
+    # Only what the release has: a tool added on main isn't counted yet.
+    only = {area: len(tools & facts.tools) for area, tools in only_here().items()}
     areas = "\n".join(
         f'          <li>{html.escape(title)} <span class="count">({count})</span></li>'
         for title, count in facts.areas
@@ -309,6 +333,11 @@ def values(facts: Facts) -> dict[str, str]:
         "version": facts.version,
         "python": facts.python,
         "tool_count": str(facts.tool_count),
+        "only_count": str(sum(only.values())),
+        **{
+            f"only_{area.lower().replace(' ', '_')}": str(count)
+            for area, count in only.items()
+        },
         "area_count_words": _words(len(facts.areas)),
         "areas": areas.strip(),
         "op_range": f"{facts.oldest_major}–{facts.newest_major}",

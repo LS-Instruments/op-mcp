@@ -513,7 +513,7 @@ def test_the_comparison_quotes_docs_native_mcp(built):
     """The page's facts about OpenProject's server come from docs/native-mcp.md."""
     native = (ROOT / "docs" / "native-mcp.md").read_text(encoding="utf-8")
     page_text = (built / "index.html").read_text(encoding="utf-8")
-    for fact in ("25 tools", "18.0.1", "17.2", "December 2026"):
+    for fact in ("25 tools", "18.0.3", "17.2", "January 2027"):
         assert fact in page_text and fact in native, fact
     major = site.NATIVE_COMMUNITY_MAJOR
     assert f"Since {major}.0 it is part of the Community edition" in _flat(native)
@@ -537,7 +537,7 @@ def test_the_comparison_table_is_docs_native_mcps(built):
     """Row for row, but for the last, whose majors the build fills in."""
     text = html.unescape((built / "index.html").read_text(encoding="utf-8"))
     # The comparison's own table, not the example conversation's (#523).
-    section = text.split('<section id="comparison"', 1)[1].split("</section>", 1)[0]
+    section = text.split('<table class="which-one"', 1)[1].split("</table>", 1)[0]
     page_rows = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td></tr>", section)
     doc_rows = _native_table()
     assert len(page_rows) == len(doc_rows) > 1

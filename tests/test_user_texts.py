@@ -31,8 +31,8 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
-        "creating, copying, changing, archiving and deleting projects",
-        "creating, copying, changing, archiving and deleting projects",
+        "create, copy, change, archive, bring back or delete them",
+        "create, copy, change, archive, bring back or delete them",
         frozenset({"copy_project", "update_project", "delete_project"}),
     ),
     (
@@ -41,8 +41,8 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"archive_project", "unarchive_project"}),
     ),
     (
-        "a project's file storages",
-        "a project's file storages",
+        "see their file storages",
+        "see their file storages",
         frozenset({"list_project_storages"}),
     ),
     (
@@ -100,13 +100,13 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         frozenset({"update_work_package_comment"}),
     ),
     (
-        "deleting work packages",
-        "deleting work packages",
+        "delete them, edit comments, find what can be linked",
+        "delete them, edit comments, find what can be linked",
         frozenset({"delete_work_package"}),
     ),
     (
-        "richer work-package filters",
-        "richer work-package filters",
+        "work-package filters by dates, priority, parent and % complete",
+        "work-package filters by dates, overdue, priority, parent or % complete, and sorting",
         frozenset({"list_work_packages", "search_work_packages"}),
     ),
     (
@@ -122,18 +122,34 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
         ),
     ),
     (
-        "memberships, versions",
-        "memberships, versions",
+        "add and remove members, change their roles",
+        "add and remove members, change their roles",
         frozenset(
-            f"{verb}_{noun}"
-            for noun in ("membership", "version")
-            for verb in ("create", "get", "update", "delete")
-        )
-        | {"list_memberships", "list_versions"},
+            {
+                "create_membership",
+                "get_membership",
+                "list_memberships",
+                "update_membership",
+                "delete_membership",
+            }
+        ),
     ),
     (
-        "news, attachments, wiki pages",
-        "news, attachments, wiki pages",
+        "**versions** | create, change and delete them",
+        "versions create, change and delete them",
+        frozenset(
+            {
+                "create_version",
+                "get_version",
+                "list_versions",
+                "update_version",
+                "delete_version",
+            }
+        ),
+    ),
+    (
+        "write, change and delete news",
+        "write, change and delete news",
         frozenset(
             {
                 "create_news",
@@ -141,6 +157,14 @@ USER_TEXTS: tuple[tuple[str, str, frozenset[str]], ...] = (
                 "list_news",
                 "update_news",
                 "delete_news",
+            }
+        ),
+    ),
+    (
+        "upload, download and delete attachments, also on wiki pages",
+        "upload, download and delete attachments, also on wiki pages",
+        frozenset(
+            {
                 "upload_attachment",
                 "download_attachment",
                 "get_attachment",
@@ -238,7 +262,7 @@ def readme() -> str:
             text.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
             for title in (
                 "What Claude can do",
-                "op-mcp and OpenProject's own MCP server",
+                "Why op-mcp, when OpenProject has its own MCP server?",
             )
         )
     )

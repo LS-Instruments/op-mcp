@@ -2,7 +2,7 @@
 
 Most people run op-mcp on their own machine: Claude Desktop, Claude Code or the plugin starts it over stdio, and nothing on this page applies ([README](https://github.com/LS-Instruments/op-mcp/blob/main/README.md#installation)).
 
-op-mcp can also serve MCP's streamable HTTP, to many clients at once, each with its own entry in `MCP_API_KEYS`. But every client acts as the **one OpenProject user** who owns the server's API key (`OPENPROJECT_API_KEY`): OpenProject sees that user, and that user's permissions apply, whoever the client is. A shared deployment is therefore a service account: a team bot, an automation, an agent platform, or one person reaching op-mcp from another machine. For several people each acting as themselves, OpenProject's own MCP server (OpenProject 18 or later) fits better: see [op-mcp and OpenProject's own MCP server](https://github.com/LS-Instruments/op-mcp/blob/main/README.md#op-mcp-and-openprojects-own-mcp-server).
+op-mcp can also serve MCP's streamable HTTP, to many clients at once, each with its own entry in `MCP_API_KEYS`. But every client acts as the **one OpenProject user** who owns the server's API key (`OPENPROJECT_API_KEY`): OpenProject sees that user, and that user's permissions apply, whoever the client is. A shared deployment is therefore a service account: a team bot, an automation, an agent platform, or one person reaching op-mcp from another machine. For several people each acting as themselves, OpenProject's own MCP server (OpenProject 18 or later) fits better: see [op-mcp and OpenProject's own MCP server](https://github.com/LS-Instruments/op-mcp/blob/main/README.md#why-op-mcp-when-openproject-has-its-own-mcp-server).
 
 ## Starting it
 
